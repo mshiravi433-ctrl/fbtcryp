@@ -12,15 +12,12 @@ import { fetchAvantisEquities } from '../lib/avantisEquities';
 import { createStoryAmbientController } from '../lib/storyAudio';
 import { getCalm } from '../lib/audio';
 import { useRadioStore } from '../store/useRadioStore';
-import { openUrl } from '../lib/browser';
-import { APARAT_CHANNEL_URL } from '../lib/aparat';
 import {
   IconChevronLeft,
   IconChevronRight,
   IconExternal,
   IconPlay,
   IconSparkle,
-  IconVideo,
   IconVolume,
   IconX
 } from './Icons';
@@ -42,7 +39,7 @@ import {
  *    play glyph is the only visible cue while audio is actually playing.
  * 2. ONE SVG PER PROGRESS CHIP. The chip is a circle that fills as the story
  *    runs (`--p`, painted as a conic ring) with the story's own glyph inside.
- *    `test/market-stories-and-aparat.test.jsx` counts exactly eight `svg`
+ *    `test/market-stories-and-aparat.test.jsx` counts exactly seven `svg`
  *    elements inside `.market-story-progress-seg`, so the "seen" tick is drawn
  *    in CSS, not with a second icon.
  * 3. RADIO IS THE APP'S RADIO. The Crypto Radio story reads the SAME
@@ -58,18 +55,6 @@ import {
  */
 export const STORY_DURATION_MS = 60_000;
 
-/*
- * Optional REAL promo film. «اگر فیلمی میشود پخش شود تبلیغاتی» — when a video
- * source is configured, the video story plays it as a sponsored clip instead
- * of the animated stage. It is opt-in by environment because the app ships no
- * video asset of its own (a 1 MB file in the APK for one story is not a trade
- * worth making), and because a promotional clip is a business decision that
- * changes without a release. `muted` + `playsInline` are mandatory: an
- * unmuted autoplaying video is blocked by every mobile browser, and a blocked
- * video shows as a black rectangle.
- */
-const STORY_PROMO_VIDEO = String(import.meta.env?.VITE_STORY_PROMO_VIDEO ?? '').trim();
-
 export const MARKET_STORY_ITEMS = [
   {
     id: 'stocks',
@@ -82,18 +67,6 @@ export const MARKET_STORY_ITEMS = [
     accent: '#3ddc97',
     accent2: '#a3e635',
     ink: '#04150e'
-  },
-  {
-    id: 'aparat',
-    badge: 'FILM',
-    route: '/aparat',
-    film: true,
-    secondaryRoutes: [
-      { to: '/learn', labelKey: 'stories.quick.learnHub' }
-    ],
-    accent: '#ff7ab8',
-    accent2: '#ffb86b',
-    ink: '#1a0511'
   },
   {
     id: 'swap',
@@ -245,16 +218,6 @@ const StoryGlyph = memo(function StoryGlyph({ id, accent, accent2, gid, classNam
         </g>
       )}
 
-      {/* 2 · Film academy — a screen with a play glyph and a strip of frames. */}
-      {id === 'aparat' && (
-        <g {...stroke}>
-          <rect x="4.5" y="7.5" width="23" height="17" rx="4.5" fill={`url(#${soft})`} stroke={`url(#${g})`} />
-          <path d="M13.6 12.6l5.6 3.4-5.6 3.4z" fill={accent2} stroke={accent2} strokeWidth="1.4" />
-          <path d="M9 11.4v9.2M23 11.4v9.2" stroke={`url(#${g})`} opacity="0.5" />
-          <path d="M11.4 27.5h9.2" stroke={accent2} opacity="0.85" />
-        </g>
-      )}
-
       {/* 3 · Smart swap — two assets trading places on a closed loop. */}
       {id === 'swap' && (
         <g {...stroke}>
@@ -315,44 +278,12 @@ const StoryGlyph = memo(function StoryGlyph({ id, accent, accent2, gid, classNam
   );
 });
 
-/**
- * THE CINEMATIC STAGE.
- *
- * «تصاویر خیره‌کننده» and «اگر فیلمی میشود پخش شود تبلیغاتی».
- *
- * Two implementations of one slot:
- *   · If a promo film is configured, it plays — muted, looped, inline — inside
- *     a glass frame with a SPONSORED label, because an unlabeled promotional
- *     clip inside a finance app is the thing the AdBanner header comment warns
- *     about.
- *   · Otherwise the stage is an animated vector scene. It is built to be
- *     WATCHED: a horizon glow, drifting light, a line that draws itself, and
- *     particles that rise. All of it is `transform`/`opacity`/`stroke-dashoffset`
- *     on the compositor, and all of it stops under reduced motion.
- */
-function StoryStage({ item, gid, still, t, promo }) {
+/** The animated, compact scene shown first in every market story. */
+function StoryStage({ item, gid, still }) {
   const { id, accent, accent2 } = item;
   const g = `${gid}-st`;
   const glow = `${gid}-gl`;
 
-  if (promo && item.film) {
-    return (
-      <div className="market-story-stage-wrap is-film" data-testid="story-stage-film">
-        <video
-          className="market-story-promo-video"
-          src={promo}
-          autoPlay
-          muted
-          loop
-          playsInline
-          preload="auto"
-          disablePictureInPicture
-          aria-label={t('stories.promo.label')}
-        />
-        <span className="market-story-promo-flag mono">{t('stories.promo.label')}</span>
-      </div>
-    );
-  }
 
   return (
     <div className="market-story-stage-wrap" data-testid="story-stage">
@@ -393,27 +324,11 @@ function StoryStage({ item, gid, still, t, promo }) {
             <circle className="st-pulse" cx="256" cy="22" r="6" fill={accent} />
             <g className="st-float">
               <rect x="212" y="56" width="128" height="62" rx="18" fill="rgba(6,11,24,0.72)" stroke={accent} strokeOpacity="0.5" />
-              <text x="276" y="82" textAnchor="middle" fill={accent} fontSize="13" fontWeight="800" fontFamily="monospace">xSTOCKS · RWA</text>
-              <text x="276" y="102" textAnchor="middle" fill="rgba(255,255,255,0.86)" fontSize="10.5" fontFamily="monospace">NVDA · AAPL · TSLA</text>
+              <text x="276" y="91" textAnchor="middle" fill="rgba(255,255,255,0.86)" fontSize="10.5" fontFamily="monospace">NVDA · AAPL · TSLA</text>
             </g>
           </g>
         )}
 
-        {id === 'aparat' && (
-          <g>
-            <g className="st-float">
-              <rect x="34" y="24" width="180" height="102" rx="20" fill="rgba(8,13,26,0.78)" stroke={accent} strokeOpacity="0.55" />
-              <circle className="st-pulse" cx="124" cy="75" r="26" fill={accent} fillOpacity="0.22" />
-              <path d="M115 62l24 13-24 13z" fill="#fff" />
-              <path d="M52 40h24M52 110h40" stroke={accent2} strokeWidth="3" strokeLinecap="round" opacity="0.8" />
-            </g>
-            <g className="st-float-b">
-              <rect x="232" y="42" width="104" height="66" rx="18" fill="rgba(6,11,24,0.74)" stroke={accent2} strokeOpacity="0.5" />
-              <text x="284" y="70" textAnchor="middle" fill="#fff" fontSize="12.5" fontWeight="800" fontFamily="monospace">APARAT</text>
-              <text x="284" y="90" textAnchor="middle" fill={accent2} fontSize="10" fontFamily="monospace">@Fbtcompany</text>
-            </g>
-          </g>
-        )}
 
         {id === 'swap' && (
           <g>
@@ -526,15 +441,10 @@ function MarketStories({ coins = [], global = null }) {
   const still = useStill();
   const lang = (i18n.language || i18n.resolvedLanguage || 'en').split('-')[0].toLowerCase();
   const isRtl = lang === 'fa' || lang === 'ar' || lang === 'ur';
-  const isPersian = lang === 'fa';
-  const storyItems = useMemo(
-    () => MARKET_STORY_ITEMS.filter((item) => item.id !== 'aparat' || isPersian),
-    [isPersian]
-  );
+  const storyItems = MARKET_STORY_ITEMS;
 
-  /* Store the active story by identity, not by its position in the rail. When
-     Aparat is filtered out after a language change, the remaining stories keep
-     their identity and sequence instead of silently shifting under the modal. */
+  /* Story identity is stable through locale changes; sequence never depends on
+     language-specific filtering or optional content. */
   const [activeStoryId, setActiveStoryId] = useState(null);
   const [elapsedMs, setElapsedMs] = useState(0);
   /*
@@ -606,9 +516,8 @@ function MarketStories({ coins = [], global = null }) {
     return () => { alive = false; };
   }, [openIndex]);
 
-  /* If a Persian Aparat story is open when the user switches languages, close
-     it cleanly rather than leaving an invisible modal or showing another
-     story in its old position. */
+  /* If locale changes while an open story is no longer resolvable, close it
+     instead of leaving an invisible modal on screen. */
   useEffect(() => {
     if (activeStoryId != null && openIndex == null) {
       setActiveStoryId(null);
@@ -645,7 +554,8 @@ function MarketStories({ coins = [], global = null }) {
      * sources at once is the single worst thing an audio UI can do.
      */
     if (!useRadioStore.getState().playing) {
-      setScoreOn(audioRef.current.start('cinema'));
+      const alreadyRunning = Boolean(audioRef.current?.isPlaying());
+      setScoreOn(alreadyRunning || Boolean(audioRef.current?.start('cinema')));
     }
   };
 
@@ -774,8 +684,6 @@ function MarketStories({ coins = [], global = null }) {
 
   const remainingSeconds = Math.max(0, Math.ceil((STORY_DURATION_MS - elapsedMs) / 1000));
   const progressPct = Math.min(100, (elapsedMs / STORY_DURATION_MS) * 100);
-  /* Any real audio — the app's radio — outranks the synthesized score in the
-     headline cue, because that is the sound the user actually hears. */
   const soundLive = radioPlaying || scoreOn;
 
   return (
@@ -889,31 +797,20 @@ function MarketStories({ coins = [], global = null }) {
                     })}
                   </div>
 
-                  {/* ─── HEADLINE: full title, kicker, badge, countdown ─────── */}
-                  <div className="market-story-top-bar">
-                    <div className="market-story-head-id">
-                      <span className="market-story-head-kicker">
-                        <IconSparkle width={12} height={12} />
-                        <span>{t(`stories.items.${activeStory.id}.kicker`)}</span>
-                      </span>
-                      <h2 className="market-story-head-title">
-                        {t(`stories.items.${activeStory.id}.title`)}
-                      </h2>
-                      <div className="market-story-head-sub">
-                        <span className="market-story-head-badge mono">{activeStory.badge}</span>
-                        {soundLive && (
-                          <span
-                            className="market-story-playing-indicator"
-                            role="img"
-                            aria-label={t('stories.score.cue')}
-                          >
-                            <IconPlay width={13} height={13} aria-hidden="true" />
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                  {/* The story scene leads; only compact navigation stays above the copy. */}
+                  <StoryStage
+                    item={activeStory}
+                    gid={`stage-${activeStory.id}`}
+                    still={still}
+                  />
 
+                  <div className="market-story-top-bar">
                     <div className="market-story-top-actions">
+                      {soundLive && (
+                        <span className="market-story-playing-indicator" role="img" aria-label={t('stories.score.cue')}>
+                          <IconPlay width={13} height={13} aria-hidden="true" />
+                        </span>
+                      )}
                       <span className="market-story-count-pill mono" aria-live="off">
                         {remainingSeconds}s
                       </span>
@@ -928,15 +825,6 @@ function MarketStories({ coins = [], global = null }) {
                       </button>
                     </div>
                   </div>
-
-                  {/* ─── CINEMATIC STAGE (or the promo film, when configured) ── */}
-                  <StoryStage
-                    item={activeStory}
-                    gid={`stage-${activeStory.id}`}
-                    still={still}
-                    t={t}
-                    promo={STORY_PROMO_VIDEO}
-                  />
 
                   {/* ─── BODY ─────────────────────────────────────────────────── */}
                   <div className="market-story-body">
@@ -1003,52 +891,6 @@ function MarketStories({ coins = [], global = null }) {
                             );
                           })}
                         </div>
-                      </div>
-                    )}
-
-                    {/* 2 · FILM ACADEMY (Aparat) */}
-                    {activeStory.id === 'aparat' && (
-                      <div className="market-story-panel" data-testid="story-panel-aparat">
-                        <div className="market-story-panel-head">
-                          <span className="market-story-panel-title">
-                            {t('stories.aparat.featuredTitle')}
-                          </span>
-                          <span className="mono market-story-tag-accent" dir="ltr">
-                            aparat.com/Fbtcompany
-                          </span>
-                        </div>
-
-                        <div className="market-story-feature-grid">
-                          {['wallet', 'swap', 'stocks', 'ai'].map((cid, i) => (
-                            <button
-                              key={cid}
-                              type="button"
-                              className="market-story-feature-card"
-                              onClick={() => handlePrimaryNavigate('/aparat')}
-                            >
-                              <span className="market-story-feature-top">
-                                <span className="mono market-story-feature-idx">0{i + 1}</span>
-                                <IconVideo width={15} height={15} />
-                              </span>
-                              <span className="market-story-feature-name">
-                                {t(`aparat.courses.${cid}.title`)}
-                              </span>
-                              <span className="market-story-feature-desc">
-                                {t(`aparat.courses.${cid}.step1`)}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-
-                        <button
-                          type="button"
-                          className="btn btn-ghost market-story-ext-btn"
-                          onClick={() => openUrl(APARAT_CHANNEL_URL)}
-                        >
-                          <IconVideo width={15} height={15} />
-                          <span>{t('aparat.hero.watchOnAparat')}</span>
-                          <IconExternal width={14} height={14} />
-                        </button>
                       </div>
                     )}
 
@@ -1340,10 +1182,9 @@ function MarketStories({ coins = [], global = null }) {
  *
  *   · it reads the language from `useTranslation()` INTERNALLY, not from a
  *     prop, so a parent-level comparator cannot see a language change;
- *   · and a language change MUST re-render it — the Aparat story leaves the
- *     rail, every label changes, and the popup's `dir`/`lang` flip. A memo on
- *     market numbers alone passed all the market tests and broke exactly that
- *     behaviour (test/market-stories-and-aparat.test.jsx caught it).
+ *   · and a language change MUST re-render it — every label changes, and the
+ *     popup's `dir`/`lang` flip. A memo on market numbers alone passed all the
+ *     market tests and broke exactly that behaviour (test/market-stories-and-aparat.test.jsx caught it).
  *
  * A correct memo would compare i18n state too, which means the parent has to
  * pass the language down and every consumer has to keep using it — a refactor,

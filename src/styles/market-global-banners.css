@@ -308,3 +308,70 @@
   .mx-market .mx-market-service-action svg,
   .mx-market .mx-market-service-copy { transition: none !important; animation: none !important; }
 }
+
+/* Market carousel refinement: glass surface, a distinct accent per card, and
+   a living RGB rim around the centered feature mark. */
+.mx-market .mx-market-service-slide {
+  border-color: color-mix(in srgb, var(--service-accent) 31%, transparent);
+  background:
+    radial-gradient(90% 145% at 96% -18%, color-mix(in srgb, var(--service-accent) 15%, transparent), transparent 70%),
+    linear-gradient(145deg, rgba(24, 30, 46, .76), rgba(10, 14, 26, .82));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 16px 34px -28px rgba(0,0,0,.68);
+}
+.mx-market .mx-market-service-slide[data-slide='swap'] { --service-accent: #59d9bd; }
+.mx-market .mx-market-service-slide[data-slide='whales'] { --service-accent: #f0b563; }
+.mx-market .mx-market-service-slide[data-slide='lending'] { --service-accent: #63c8a8; }
+.mx-market .mx-market-service-slide[data-slide='farm'] { --service-accent: #add36e; }
+.mx-market .mx-market-service-label i {
+  background: var(--service-accent);
+  box-shadow: 0 0 9px color-mix(in srgb, var(--service-accent) 50%, transparent);
+}
+.mx-market .mx-market-service-action { color: var(--service-accent); }
+.mx-market .mx-service-art-mark {
+  width: 72px;
+  height: 72px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--service-accent) 20%, #141925), rgba(10,15,26,.9)) padding-box,
+    conic-gradient(from 0deg, #ff536e, #ffbf55, #a5e76c, #45d8c2, #55a8ff, #a077ff, #ff536e) border-box;
+  box-shadow: 0 15px 35px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.2), 0 0 22px -12px var(--service-accent);
+  transform: none;
+}
+.mx-market .mx-service-art-mark::after {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  inset: -2px;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: linear-gradient(transparent,transparent) padding-box, conic-gradient(from 0deg, #ff536e, #ffbf55, #a5e76c, #45d8c2, #55a8ff, #a077ff, #ff536e) border-box;
+  animation: mx-service-rgb-rotate 11s linear infinite;
+  pointer-events: none;
+}
+.mx-market .mx-service-art-mark svg { position: relative; z-index: 1; color: var(--service-accent); }
+@keyframes mx-service-rgb-rotate { to { transform: rotate(1turn); } }
+:root[data-theme='light'] .mx-market .mx-market-service-slide {
+  background:
+    radial-gradient(90% 145% at 96% -18%, color-mix(in srgb, var(--service-accent) 12%, transparent), transparent 70%),
+    linear-gradient(145deg, rgba(255,255,255,.88), rgba(241,245,251,.9));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.95), 0 14px 28px -24px rgba(40,55,86,.24);
+}
+:root[data-theme='light'] .mx-market .mx-market-service-slide[data-slide='swap'] { --service-accent: #087c68; }
+:root[data-theme='light'] .mx-market .mx-market-service-slide[data-slide='whales'] { --service-accent: #9a5b08; }
+:root[data-theme='light'] .mx-market .mx-market-service-slide[data-slide='lending'] { --service-accent: #19755d; }
+:root[data-theme='light'] .mx-market .mx-market-service-slide[data-slide='farm'] { --service-accent: #5f781d; }
+:root[data-theme='light'] .mx-market .mx-market-service-slide { color: #1d2a3f; }
+:root[data-theme='light'] .mx-market .mx-service-art-mark {
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--service-accent) 12%, #fff), #f9fbff) padding-box,
+    conic-gradient(from 0deg, #e6435b, #c38713, #4a9c39, #087c68, #2877bd, #6f50bd, #e6435b) border-box;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mx-market .mx-service-art-mark::after { animation: none !important; }
+}
+:root[data-native='true'] .mx-market .mx-service-art-mark::after,
+:root[data-lite='true'] .mx-market .mx-service-art-mark::after,
+:root[data-reduce-motion='true'] .mx-market .mx-service-art-mark::after {
+  animation: none !important;
+}

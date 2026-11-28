@@ -526,6 +526,25 @@
   transition: transform .28s ease-out, border-color .45s ease, box-shadow .45s ease;
 }
 
+/* Color-cycling RGB bezel around the center lens. Only the ring rotates. */
+.mhb-portal::after {
+  content: '';
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  border: 2px solid transparent;
+  border-radius: inherit;
+  background:
+    linear-gradient(transparent, transparent) padding-box,
+    conic-gradient(from 0deg, #ff5470, #ffc857, #75e69b, #55d8f2, #826cff, #ff5470) border-box;
+  pointer-events: none;
+  animation: mhb-rgb-ring 12s linear infinite;
+}
+
+@keyframes mhb-rgb-ring {
+  to { transform: rotate(1turn); }
+}
+
 .mhb.is-touched .mhb-portal {
   transform: scale(1.035);
 }
@@ -1040,6 +1059,7 @@
 .mhb[data-inview='false'] .mhb-hud-ring--outer,
 .mhb[data-inview='false'] .mhb-hud-orbit,
 .mhb[data-inview='false'] .mhb-art.is-active,
+.mhb[data-inview='false'] .mhb-portal::after,
 .mhb[data-inview='false'] .mhb-scene-fill {
   animation-play-state: paused !important;
 }
@@ -1062,6 +1082,13 @@
 .mhb[data-still='true'] :is(.mhb-rim, .mhb-aurora, .mhb-sheen, .mhb-kicker-gem, .mhb-hud-ring--outer, .mhb-hud-orbit, .mhb-art.is-active, .mhb-scene-fill) {
   animation: none !important;
   transition: none !important;
+}
+
+:root[data-native='true'] .mhb .mhb-portal::after,
+:root[data-lite='true'] .mhb .mhb-portal::after,
+:root[data-reduce-motion='true'] .mhb .mhb-portal::after,
+.mhb[data-still='true'] .mhb-portal::after {
+  animation: none !important;
 }
 
 :root[data-lite='true'] .mhb-mesh { display: none; }

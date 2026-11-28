@@ -51,21 +51,22 @@
  */
 const MOODS = {
   cinema: {
-    // A minor add9, voiced wide: A2 · E3 · C4 · E4 · B4
-    pad: [110.0, 164.81, 261.63, 329.63, 493.88],
-    root: 55.0,
+    // D-major add9, voiced wide: D2 · A2 · D3 · F#3 · A3 · D4.
+    // A calmer major harmony and a softer pulse keep it cinematic, not ominous.
+    pad: [73.42, 110.0, 146.83, 185.0, 220.0, 293.66],
+    root: 36.71,
     padWave: 'triangle',
-    padGain: 0.085,
-    cutoff: 780,
-    cutoffDepth: 420,
-    swellHz: 0.055,
-    bells: [440.0, 523.25, 587.33, 659.25, 880.0],
-    bellEvery: 3400,
-    bellGain: 0.03,
-    heartbeatEvery: 1800,
-    heartbeatGain: 0.085,
-    airGain: 0.012,
-    master: 0.19
+    padGain: 0.072,
+    cutoff: 920,
+    cutoffDepth: 300,
+    swellHz: 0.047,
+    bells: [587.33, 659.25, 739.99, 880.0, 987.77],
+    bellEvery: 3000,
+    bellGain: 0.022,
+    heartbeatEvery: 2600,
+    heartbeatGain: 0.038,
+    airGain: 0.008,
+    master: 0.17
   },
   focus: {
     pad: [98.0, 146.83, 220.0, 293.66],

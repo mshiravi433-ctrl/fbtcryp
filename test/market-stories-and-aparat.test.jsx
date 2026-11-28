@@ -183,7 +183,7 @@ afterEach(() => {
   cleanup();
 });
 
-describe('Glassmorphic Market Cap & Bitcoin Hero Cards + 1-Minute Stories + Aparat Academy', () => {
+describe('Market cards, compact 1-minute stories, and standalone Aparat Academy', () => {
   it('renders the compact intelligence overview and Bitcoin panel with tabular numerals', async () => {
     render(
       <MemoryRouter>
@@ -208,7 +208,7 @@ describe('Glassmorphic Market Cap & Bitcoin Hero Cards + 1-Minute Stories + Apar
 
   it('renders Instagram-style story icons below the Bitcoin box and opens a 1-minute (60s) popup for Stocks with top gainers & CTA', async () => {
     expect(STORY_DURATION_MS).toBe(60_000);
-    expect(MARKET_STORY_ITEMS.length).toBeGreaterThanOrEqual(8);
+    expect(MARKET_STORY_ITEMS).toHaveLength(7);
 
     let currentPath = '/';
     render(
@@ -220,7 +220,7 @@ describe('Glassmorphic Market Cap & Bitcoin Hero Cards + 1-Minute Stories + Apar
 
     const rail = screen.getByTestId('market-stories-rail');
     expect(rail).toBeTruthy();
-    expect(screen.getByTestId('market-story-item-aparat')).toBeTruthy();
+    expect(screen.queryByTestId('market-story-item-aparat')).toBeNull();
 
     const stocksBubble = screen.getByTestId('market-story-item-stocks');
     expect(stocksBubble).toBeTruthy();
@@ -237,7 +237,7 @@ describe('Glassmorphic Market Cap & Bitcoin Hero Cards + 1-Minute Stories + Apar
 
     expect(screen.queryByTestId('story-audio-toggle')).toBeNull();
     expect(screen.queryByTestId('story-pause-toggle')).toBeNull();
-    expect(popup.querySelectorAll('.market-story-progress-seg svg').length).toBe(8);
+    expect(popup.querySelectorAll('.market-story-progress-seg svg').length).toBe(7);
 
     // Click bottom CTA button to open Stocks page
     const ctaBtn = screen.getByTestId('story-cta-stocks');
@@ -254,25 +254,26 @@ describe('Glassmorphic Market Cap & Bitcoin Hero Cards + 1-Minute Stories + Apar
     const popup = screen.getByTestId('market-story-popup');
     expect(popup.getAttribute('dir')).toBe('ltr');
     expect(popup.getAttribute('lang')).toBe('en');
-    for (const item of MARKET_STORY_ITEMS.filter((story) => story.id !== 'aparat')) {
+    for (const item of MARKET_STORY_ITEMS) {
       fireEvent.click(screen.getByRole('button', { name: en.stories.items[item.id].short }));
-      expect(popup.querySelector('.market-story-head-title').textContent).toBe(en.stories.items[item.id].title);
+      expect(popup.querySelector('.market-story-head-title')).toBeNull();
       expect(popup.textContent).not.toMatch(/[\u0600-\u06ff]/);
     }
   });
 
-  it('shows the Aparat story only in Persian and keeps the non-Persian progress rail aligned', async () => {
-    LANG = 'en';
-    render(<MemoryRouter><Market /></MemoryRouter>);
-
-    const rail = screen.getByTestId('market-stories-rail');
-    expect(screen.queryByTestId('market-story-item-aparat')).toBeNull();
-    expect(rail.querySelectorAll('.market-story-Bubble')).toHaveLength(MARKET_STORY_ITEMS.length - 1);
-
-    fireEvent.click(screen.getByTestId('market-story-item-stocks'));
-    const popup = await screen.findByTestId('market-story-popup');
-    expect(popup.querySelectorAll('.market-story-progress-seg')).toHaveLength(MARKET_STORY_ITEMS.length - 1);
-    expect(screen.queryByTestId('story-panel-aparat')).toBeNull();
+  it('keeps the Aparat story out of the market rail in every locale', async () => {
+    for (const lang of ['fa', 'en']) {
+      LANG = lang;
+      const { unmount } = render(<MemoryRouter><Market /></MemoryRouter>);
+      const rail = screen.getByTestId('market-stories-rail');
+      expect(screen.queryByTestId('market-story-item-aparat')).toBeNull();
+      expect(rail.querySelectorAll('.market-story-Bubble')).toHaveLength(7);
+      fireEvent.click(screen.getByTestId('market-story-item-stocks'));
+      const popup = await screen.findByTestId('market-story-popup');
+      expect(popup.querySelectorAll('.market-story-progress-seg')).toHaveLength(7);
+      expect(screen.queryByTestId('story-panel-aparat')).toBeNull();
+      unmount();
+    }
   });
 
   it('shares News music queue and keeps radio selected after closing the story', async () => {
@@ -387,19 +388,34 @@ describe('Glassmorphic Market Cap & Bitcoin Hero Cards + 1-Minute Stories + Apar
     expect(css).toMatch(/\.market-story-dialog\.market-glass-surface\s*\{[\s\S]*?width:\s*100%;[\s\S]*?height:\s*100dvh;[\s\S]*?border-radius:\s*0/);
 
     /* «دایره‌هایی که بالا قرار می‌گیرد و پر می‌شود، با آیکون و رنگ‌بندی درست» —
-       eight circles, one glyph each, the live one carrying its fill as --p. */
+       seven circles, one glyph each, the live one carrying its fill as --p. */
     const segs = popup.querySelectorAll('.market-story-progress-seg');
-    expect(segs).toHaveLength(8);
-    expect(popup.querySelectorAll('.market-story-progress-seg svg')).toHaveLength(8);
+    expect(segs).toHaveLength(7);
+    expect(popup.querySelectorAll('.market-story-progress-seg svg')).toHaveLength(7);
     const live = popup.querySelector('.market-story-progress-seg.is-live');
     expect(live).toBeTruthy();
     expect(live.style.getPropertyValue('--p')).not.toBe('');
     expect(live.style.getPropertyValue('--story-accent')).not.toBe('');
     expect(popup.querySelector('.market-story-progress-fill')).toBeTruthy();
 
-    /* «عنوان‌های کامل» — kicker, full title and three fact chips. */
-    expect(popup.querySelector('.market-story-head-kicker').textContent.trim().length).toBeGreaterThan(4);
+    /* Keep the oversized title/category badge out of the limited story viewport. */
+    expect(popup.querySelector('.market-story-head-kicker')).toBeNull();
+    expect(popup.querySelector('.market-story-head-title')).toBeNull();
+    expect(popup.querySelector('.market-story-head-badge')).toBeNull();
+    expect(popup.querySelector('.market-story-progress-row').nextElementSibling.classList.contains('market-story-stage-wrap')).toBe(true);
     expect(popup.querySelectorAll('.market-story-fact')).toHaveLength(3);
+  });
+
+  it('keeps one score playing continuously while moving between stories', async () => {
+    render(<MemoryRouter><Market /></MemoryRouter>);
+    fireEvent.click(screen.getByTestId('market-story-item-stocks'));
+    const popup = await screen.findByTestId('market-story-popup');
+    expect(audioSpy.start).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(popup.querySelectorAll('.market-story-progress-seg')[1]);
+    expect(audioSpy.start).toHaveBeenCalledTimes(1);
+    expect(audioSpy.stop).not.toHaveBeenCalled();
+    expect(popup.querySelector('.market-story-playing-indicator')).toBeTruthy();
   });
 
   it('hands the radio story over to the app player, which keeps running in the background', async () => {

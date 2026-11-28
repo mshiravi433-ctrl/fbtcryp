@@ -233,7 +233,6 @@ test('the budget still neutralises the loops it already owned', () => {
  */
 const MODAL_SURFACES = new Set([
   'market-story-backdrop',
-  'market-story-promo-flag',
   'market-story-dialog',
   'market-story-chip',
   'market-story-ring',

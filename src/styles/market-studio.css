@@ -637,3 +637,102 @@
   .mx-market .market-swap-btn,
   .mx-market .mx-smart-banner .mx-smart-cta { border-color: var(--mx-line-strong) !important; }
 }
+
+/* 2026-11 · requested refinements: glassier hero, slide-specific warm actions,
+   and non-blue heatmap controls. Keep transparency painted, not blurred, so
+   the market's measured scroll budget remains intact. */
+.mx-market .mhb {
+  background:
+    radial-gradient(100% 90% at 86% 0%, color-mix(in srgb, var(--mhb-acc) 17%, transparent), transparent 66%),
+    radial-gradient(90% 85% at 8% 100%, color-mix(in srgb, var(--mhb-acc-2) 12%, transparent), transparent 70%),
+    linear-gradient(145deg, rgba(18, 28, 46, .76), rgba(7, 13, 25, .83)) padding-box,
+    var(--mhb-prism-a) border-box !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 26px 56px -38px rgba(0,0,0,.88), 0 0 34px -24px color-mix(in srgb, var(--mhb-acc) 58%, transparent) !important;
+}
+.mx-market .mhb[data-scene='pulse'] { --mhb-action-a: #48c9a5; --mhb-action-b: #eabf66; }
+.mx-market .mhb[data-scene='swap'] { --mhb-action-a: #f0a65f; --mhb-action-b: #65c9a5; }
+.mx-market .mhb[data-scene='wealth'] { --mhb-action-a: #ef8b76; --mhb-action-b: #76bd93; }
+.mx-market .mhb .mhb-cta--primary {
+  color: #092019;
+  background: linear-gradient(125deg, var(--mhb-action-a), var(--mhb-action-b)) !important;
+  border-color: color-mix(in srgb, var(--mhb-action-a) 64%, white 18%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.46), 0 12px 26px -16px color-mix(in srgb, var(--mhb-action-a) 82%, transparent);
+}
+.mx-market .mhb .mhb-cta--secondary {
+  color: var(--mx-text);
+  border-color: color-mix(in srgb, var(--mhb-action-a) 50%, var(--mx-line));
+  background: linear-gradient(120deg, color-mix(in srgb, var(--mhb-action-a) 14%, transparent), color-mix(in srgb, var(--mhb-action-b) 9%, transparent)), rgba(255,255,255,.075);
+}
+.mx-market .mhb .mhb-cta--secondary:hover {
+  background: linear-gradient(120deg, color-mix(in srgb, var(--mhb-action-a) 22%, transparent), color-mix(in srgb, var(--mhb-action-b) 17%, transparent)), rgba(255,255,255,.1);
+}
+:root[data-theme='light'] .mx-market .mhb {
+  background:
+    radial-gradient(100% 90% at 86% 0%, color-mix(in srgb, var(--mhb-acc) 13%, transparent), transparent 66%),
+    radial-gradient(90% 85% at 8% 100%, color-mix(in srgb, var(--mhb-acc-2) 9%, transparent), transparent 70%),
+    linear-gradient(145deg, rgba(255,255,255,.84), rgba(241,246,253,.9)) padding-box,
+    var(--mhb-prism-a) border-box !important;
+}
+:root[data-theme='light'] .mx-market .mhb .mhb-cta--primary { color: #10251f; }
+:root[data-theme='light'] .mx-market .mhb .mhb-cta--secondary {
+  color: #23344b;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--mhb-action-a) 11%, white), color-mix(in srgb, var(--mhb-action-b) 8%, white));
+}
+
+.mx-market .mx-hm-toolbar .mx-control-trigger,
+.mx-market .mx-hm-toolbar .mx-hm-filter {
+  border-color: rgba(91, 193, 146, .28);
+}
+.mx-market .mx-hm-toolbar .mx-control-trigger.is-active,
+.mx-market .mx-hm-toolbar .mx-control-badge,
+.mx-market .mx-control-check { color: #9fdbad; }
+.mx-market .mx-hm-toolbar .mx-control-trigger.is-active,
+.mx-market .mx-hm-toolbar .mx-control-badge { background-color: rgba(87, 171, 119, .16); }
+.mx-market .mx-control-trigger:hover,
+.mx-market .mx-control-trigger[aria-expanded='true'],
+.mx-market .mx-p2-seg-btn.is-active,
+.mx-market .mx-control-switch.is-on .mx-control-switch-track {
+  border-color: rgba(113, 202, 143, .52);
+  background: linear-gradient(130deg, #a9d58f, #63bea0);
+  color: #14251a;
+}
+.mx-market .mx-p2-seg-btn.is-active { box-shadow: 0 4px 12px -6px rgba(99, 190, 160, .5); }
+.mx-market .mx-p2-action-btn--primary {
+  color: #10251a;
+  background: linear-gradient(130deg, #a9d58f, #63bea0);
+}
+.mx-market .mx-p2-action-btn--ghost {
+  color: #8fce9f;
+  border-color: rgba(113, 202, 143, .38);
+  background: rgba(113, 202, 143, .1);
+}
+:root[data-theme='light'] .mx-market .mx-hm-toolbar .mx-control-trigger.is-active,
+:root[data-theme='light'] .mx-market .mx-hm-toolbar .mx-control-badge,
+:root[data-theme='light'] .mx-market .mx-control-check { color: #216b4b; }
+:root[data-theme='light'] .mx-market .mx-hm-toolbar .mx-control-trigger.is-active,
+:root[data-theme='light'] .mx-market .mx-hm-toolbar .mx-control-badge { background-color: rgba(91, 156, 104, .13); }
+:root[data-theme='light'] .mx-market .mx-hm-toolbar .mx-control-trigger,
+:root[data-theme='light'] .mx-market .mx-hm-toolbar .mx-hm-filter { border-color: rgba(44, 117, 77, .22); }
+:root[data-theme='light'] .mx-market .mx-p2-seg-btn.is-active,
+:root[data-theme='light'] .mx-market .mx-control-trigger:hover,
+:root[data-theme='light'] .mx-market .mx-control-trigger[aria-expanded='true'],
+:root[data-theme='light'] .mx-market .mx-control-switch.is-on .mx-control-switch-track,
+:root[data-theme='light'] .mx-market .mx-p2-action-btn--primary {
+  color: #fff;
+  background: linear-gradient(130deg, #287a58, #16866e);
+  border-color: #287a58;
+}
+:root[data-theme='light'] .mx-market .mx-p2-action-btn--ghost {
+  color: #216b4b;
+  border-color: rgba(44, 117, 77, .3);
+  background: rgba(67, 145, 92, .08);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .mx-market .mhb {
+    background: #101a2b padding-box, var(--mhb-prism-a) border-box !important;
+  }
+  :root[data-theme='light'] .mx-market .mhb {
+    background: #f4f7fc padding-box, var(--mhb-prism-a) border-box !important;
+  }
+}

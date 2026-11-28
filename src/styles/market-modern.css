@@ -610,31 +610,6 @@
   height: auto;
   max-height: min(27dvh, 230px);
 }
-.market-story-stage-wrap.is-film { aspect-ratio: 16 / 9; max-height: min(34dvh, 280px); }
-.market-story-promo-video {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  background: #05070f;
-}
-/* A promotional clip inside a finance app is labelled, always — the same rule
-   AdBanner's header comment states for house ads. */
-.market-story-promo-flag {
-  position: absolute;
-  top: 10px;
-  inset-inline-start: 10px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 9px;
-  font-weight: 900;
-  letter-spacing: 0.1em;
-  color: #fff;
-  background: rgba(6, 10, 20, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-}
 /* Stage motion. `transform`, `opacity` and `stroke-dashoffset` only — the
    first two are compositor properties, and dash-offset runs on at most two
    paths per story. Nothing here animates a filter or a layout property. */
@@ -4124,3 +4099,22 @@
 :root[data-theme='light'] .market-story-dialog.market-glass-surface {
   background: radial-gradient(90% 45% at 50% 0%, color-mix(in srgb, var(--story-accent) 15%, transparent), transparent 75%), linear-gradient(165deg, #f8fbff, #eaf0fa);
 }
+
+/* Compact story reader: lead with the animated scene and return room to the copy. */
+.market-story-stage-wrap {
+  width: min(100%, 460px);
+  height: clamp(112px, 17dvh, 148px);
+  max-height: min(17dvh, 148px);
+  margin: 2px auto 8px;
+  border-radius: 20px;
+}
+.market-story-stage-svg {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+}
+.market-story-top-bar {
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+.market-story-top-actions { align-items: center; }
