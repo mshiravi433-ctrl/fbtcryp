@@ -26,7 +26,7 @@ import MarketSearch from '../components/market/MarketSearch';
 import MarketSectorRail from '../components/market/MarketSectorRail';
 import MarketOverview from '../components/market/MarketOverview';
 import MarketFreshness from '../components/market/MarketFreshness';
-import SmartMoneyBanner from '../components/market/SmartMoneyBanner';
+import FuturesPromoBanner from '../components/market/SmartMoneyBanner';
 import HotCoins from '../components/market/HotCoins';
 import MarketStackedHero from '../components/market/MarketStackedHero';
 import MarketTabStrip from '../components/market/MarketTabStrip';
@@ -1112,7 +1112,7 @@ export default function Market() {
                 overviewIntel={overviewIntel}
               />
 
-              <SmartMoneyBanner />
+              <FuturesPromoBanner />
               </>
             )}
           </div>

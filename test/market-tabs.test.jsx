@@ -168,7 +168,7 @@ describe('۱ · مدلِ دو تب', () => {
     for (const id of [
       'market-overview',           // باکس ارزش کل + باکس بیت‌کوین
       'market-stories-rail',       // باکس استوری‌ها
-      'market-smart-money-banner', // بنر پول هوشمند
+      'market-futures-banner', // بنر پول هوشمند
       'market-hot-coins',          // باکس داغ‌ترین‌ها
       'market-search-wrap',        // باکس جستجو
       'market-list-rows'           // توکن‌ها

@@ -71,7 +71,7 @@ export const MARKET_TAB_CONTENT = {
     'market-capital-pulse',       // نبض جریان سرمایه و تحرکات بازار
     'market-defi-intel',          // ۷ · DeFi & Network Intelligence
     'market-fbt-networks',        // ۸ · وضعیت شبکه‌های پشتیبانی‌شده FBT Swap
-    'market-smart-money-banner'   // بنر پول هوشمند
+    'market-futures-banner'   // بنر پول هوشمند
   ],
   /* Discovery: what is hot, then every token with its own search field. */
   tokens: [

@@ -10,8 +10,7 @@
  *   ۲ · the Bitcoin box is not permanently green: its colour, arrow and sign
  *       come from the digits it prints;
  *   ۳ · the market rail does not offer categories that have no tokens;
- *   ۴ · the «مرور» advertisement sells Global Intelligence, with artwork, an
- *       icon set, a route and motion that can be frozen;
+ *   ۴ · the market overview promotes futures in a compact banner linked to /perp;
  *   ۵ · the limit order's two execution modes are tabs: equal plates, a real
  *       tablist, drawn marks, and copy that fits a phone.
  */
@@ -42,12 +41,12 @@ vi.mock('react-i18next', () => ({
 }));
 
 import MarketOverview from '../src/components/market/MarketOverview.jsx';
-import SmartMoneyBanner from '../src/components/market/SmartMoneyBanner.jsx';
+import FuturesPromoBanner from '../src/components/market/SmartMoneyBanner.jsx';
 
 const read = (rel) => readFileSync(rel, 'utf8');
 const ordersSrc = read('src/pages/Orders.jsx');
 const ordersCss = read('src/styles/orders-modern.css');
-const bannerCss = read('src/styles/market-request-fixes.css');
+const bannerCss = read('src/styles/market-global-banners.css');
 const marketSrc = read('src/pages/Market.jsx');
 
 const BTC = {
@@ -160,11 +159,11 @@ describe('۳ · دسته‌بندی‌های سید، تحت نظر و لانچ�
 
 /* ── ۴ · بنر تبلیغاتی فیوچرز ──────────────────────────────────────────────── */
 describe('۴ · بنر فیوچرز: یک ردیف کوچک با نمودار شماتیک', () => {
-  const mount = () => render(<MemoryRouter><SmartMoneyBanner /></MemoryRouter>);
+  const mount = () => render(<MemoryRouter><FuturesPromoBanner /></MemoryRouter>);
 
   it('promotes futures and links to the perpetual markets route', () => {
     mount();
-    const banner = screen.getByTestId('market-smart-money-banner');
+    const banner = screen.getByTestId('market-futures-banner');
     expect(banner.textContent).toContain(fa.marketFuturesAd.title);
     expect(banner.textContent).toContain(fa.marketFuturesAd.desc);
     expect(banner.textContent).toContain(fa.marketFuturesAd.cta);
@@ -175,42 +174,29 @@ describe('۴ · بنر فیوچرز: یک ردیف کوچک با نمودار ش
 
   it('is one compact row with an orbital icon and no artwork or extra sections', () => {
     mount();
-    const banner = screen.getByTestId('market-smart-money-banner');
+    const banner = screen.getByTestId('market-futures-banner');
     expect(banner.querySelector('img')).toBeNull();
     expect(banner.querySelector('.mx-global-art')).toBeNull();
     expect(banner.querySelector('.mx-smart-route')).toBeNull();
     expect(banner.querySelector('.mx-smart-pools')).toBeNull();
     expect(banner.querySelector('.mx-smart-foot')).toBeNull();
-    expect(banner.querySelector('.mx-smart-main')).toBeTruthy();
-    expect(banner.querySelector('.mx-smart-mark svg')).toBeTruthy();
-    expect(banner.querySelector('.mx-futures-preview .mx-futures-candle')).toBeTruthy();
-    expect(banner.querySelector('.mx-futures-preview .mx-futures-trend')).toBeTruthy();
+    expect(banner.querySelector('.mx-futures-promo-copy')).toBeTruthy();
+    expect(banner.querySelector('.mx-futures-promo-mark svg')).toBeTruthy();
+    expect(banner.querySelector('.mx-futures-promo-candles')).toBeTruthy();
+    expect(banner.querySelector('.mx-futures-promo-trend')).toBeTruthy();
     expect(banner.querySelectorAll('a')).toHaveLength(1);
-    const block = bannerCss.slice(bannerCss.indexOf('THE MARKET SCREEN'));
-    expect(block).not.toMatch(/url\(/);
-    expect(block).toMatch(/\.mx-global-banner \{[\s\S]*?display: flex/);
-    expect(block).toMatch(/min-height: 62px/);
+    expect(banner.querySelector('.mx-futures-promo-chart')).toBeTruthy();
   });
 
   it('invents no number, so it cannot disagree with the feed', () => {
     mount();
-    expect(screen.getByTestId('market-smart-money-banner').textContent).not.toMatch(/\d+([.,]\d+)?\s?%/);
+    expect(screen.getByTestId('market-futures-banner').textContent).not.toMatch(/\d+([.,]\d+)?\s?%/);
   });
 
-  it('animates transform and opacity only, and every loop can be frozen', () => {
-    const block = bannerCss.slice(bannerCss.indexOf('THE MARKET SCREEN'));
-    expect(block).not.toMatch(/backdrop-filter/);
-    for (const name of ['mx-global-scan', 'mx-global-orbit', 'mx-global-radar', 'mx-global-pulse']) {
-      const frames = new RegExp(`@keyframes ${name} \\{([\\s\\S]*?)\\n\\}`, 'g');
-      const found = [...block.matchAll(frames)].map((m) => m[1]).join('\n');
-      expect(found, name).toBeTruthy();
-      expect(found, name).not.toMatch(/\b(width|height|top|left|right|bottom|margin|padding|filter|box-shadow)\s*:/);
-    }
-    expect(block).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*animation: none/);
-    expect(block).toMatch(/:root\[data-native='true'\][\s\S]*animation: none/);
-    expect(block).toMatch(/:root\[data-lite='true'\][\s\S]*animation: none/);
-    expect(block).toMatch(/:root\[data-theme\]:not\(\[data-motion='full'\]\) \.mx-market \.mx-global-banner/);
-    expect(block).not.toMatch(/^:root:not\(\[data-motion/m);
+  it('uses a compact, theme-aware promo with no fabricated market performance', () => {
+    expect(bannerCss).toMatch(/\.mx-market \.mx-futures-promo \{[\s\S]*?background:/);
+    expect(bannerCss).toMatch(/:root\[data-theme='light'\] \.mx-market \.mx-futures-promo/);
+    expect(bannerCss).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
     expect(read('src/components/market/SmartMoneyBanner.jsx')).not.toMatch(/<animate/);
   });
 });

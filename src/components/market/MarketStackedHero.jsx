@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
@@ -23,12 +23,6 @@ const SLIDES = {
   ]
 };
 
-const NAV = {
-  fa: { previous: 'اسلاید قبلی', next: 'اسلاید بعدی', slide: 'رفتن به اسلاید {{number}}', position: '{{current}} از {{total}}' },
-  en: { previous: 'Previous slide', next: 'Next slide', slide: 'Go to slide {{number}}', position: '{{current}} of {{total}}' },
-  ar: { previous: 'الشريحة السابقة', next: 'الشريحة التالية', slide: 'انتقل إلى الشريحة {{number}}', position: '{{current}} من {{total}}' }
-};
-
 function FeatureGlyph({ type }) {
   return (
     <svg viewBox="0 0 48 48" fill="none" focusable="false">
@@ -42,47 +36,48 @@ function FeatureGlyph({ type }) {
 
 function MarketStackedHero() {
   const { i18n } = useTranslation();
-  const lang = String(i18n.resolvedLanguage || i18n.language || 'fa').split('-')[0];
-  const locale = SLIDES[lang] ? lang : 'en';
-  const slides = SLIDES[locale];
-  const nav = NAV[locale];
+  const locale = String(i18n.resolvedLanguage || i18n.language || 'fa').split('-')[0];
+  const lang = SLIDES[locale] ? locale : 'en';
+  const slides = SLIDES[lang];
   const [active, setActive] = useState(0);
+  const [paused, setPaused] = useState(false);
   const slide = slides[active];
-  const step = (delta) => setActive((index) => (index + delta + slides.length) % slides.length);
+
+  useEffect(() => {
+    if (paused || (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return undefined;
+    const timer = window.setInterval(() => setActive((index) => (index + 1) % slides.length), 6500);
+    return () => window.clearInterval(timer);
+  }, [paused, slides.length]);
+
+  const label = lang === 'fa' ? 'خدمات بازار' : lang === 'ar' ? 'خدمات السوق' : 'Market features';
 
   return (
-    <section className="mx-global-hero mx-market-feature-carousel" aria-label={locale === 'fa' ? 'خدمات بازار' : locale === 'ar' ? 'خدمات السوق' : 'Market features'} data-testid="market-feature-carousel">
-      <Link className="mx-global-hero-link" to={slide.route} aria-label={`${slide.title}. ${slide.action}`} data-slide={slide.id}>
-        <span className="mx-global-hero-copy">
-          <span className="mx-global-hero-label"><i aria-hidden="true" />{slide.label}</span>
-          <span className="mx-global-hero-title">{slide.title}</span>
-          <span className="mx-global-hero-subtitle">{slide.subtitle}</span>
-          <span className="mx-global-hero-action">
+    <section
+      className="mx-market-feature-carousel"
+      aria-label={label}
+      data-testid="market-feature-carousel"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false); }}
+    >
+      <Link className="mx-market-service-slide" to={slide.route} aria-label={`${slide.title}. ${slide.action}`} data-slide={slide.id}>
+        <span className="mx-market-service-copy" key={slide.id}>
+          <span className="mx-market-service-label"><i aria-hidden="true" />{slide.label}</span>
+          <span className="mx-market-service-title">{slide.title}</span>
+          <span className="mx-market-service-subtitle">{slide.subtitle}</span>
+          <span className="mx-market-service-action">
             {slide.action}
             <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 10h11M10 5l5 5-5 5" /></svg>
           </span>
         </span>
-        <span className={`mx-global-hero-art mx-feature-art mx-feature-art--${slide.id}`} aria-hidden="true">
-          <span className="mx-feature-art-orbit" />
-          <span className="mx-feature-art-mark"><FeatureGlyph type={slide.id} /></span>
-          <span className="mx-feature-art-line" />
-          <span className="mx-feature-art-caption">{slide.caption}</span>
+        <span className={`mx-service-art mx-service-art--${slide.id}`} aria-hidden="true">
+          <span className="mx-service-art-orbit" />
+          <span className="mx-service-art-mark"><FeatureGlyph type={slide.id} /></span>
+          <span className="mx-service-art-line" />
+          <span className="mx-service-art-caption">{slide.caption}</span>
         </span>
       </Link>
-      <div className="mx-feature-controls" aria-label={locale === 'fa' ? 'کنترل اسلایدها' : locale === 'ar' ? 'عناصر التحكم بالشرائح' : 'Slide controls'}>
-        <button className="mx-feature-arrow" type="button" onClick={() => step(-1)} aria-label={nav.previous}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" /></svg>
-        </button>
-        <div className="mx-feature-dots" role="group" aria-label={locale === 'fa' ? 'انتخاب اسلاید' : locale === 'ar' ? 'اختيار الشريحة' : 'Choose a slide'}>
-          {slides.map((item, index) => (
-            <button key={item.id} type="button" className={`mx-feature-dot${index === active ? ' is-active' : ''}`} aria-label={nav.slide.replace('{{number}}', String(index + 1))} aria-pressed={index === active} onClick={() => setActive(index)} />
-          ))}
-        </div>
-        <span className="mx-feature-position" aria-live="polite">{nav.position.replace('{{current}}', String(active + 1)).replace('{{total}}', String(slides.length))}</span>
-        <button className="mx-feature-arrow" type="button" onClick={() => step(1)} aria-label={nav.next}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 4.5 5.5 5.5-5.5 5.5" /></svg>
-        </button>
-      </div>
     </section>
   );
 }

@@ -5309,9 +5309,7 @@
     "eyebrow": "FUTURES TRADING",
     "title": "Explore the derivatives market.",
     "desc": "Discover perpetual markets and trading tools in one focused workspace.",
-    "cta": "Explore futures",
-    "previewLabel": "PERPETUAL MARKETS",
-    "previewFoot": "Advanced trading tools"
+    "cta": "Explore futures"
   },
   "marketIntel": {
     "searchPlaceholder": "Search name, ticker, or contract address",

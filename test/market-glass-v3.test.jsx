@@ -29,7 +29,7 @@ vi.mock('react-i18next', () => ({
 
 import MarketOverview from '../src/components/market/MarketOverview.jsx';
 import HotCoins from '../src/components/market/HotCoins.jsx';
-import SmartMoneyBanner from '../src/components/market/SmartMoneyBanner.jsx';
+import FuturesPromoBanner from '../src/components/market/SmartMoneyBanner.jsx';
 
 const css = readFileSync('src/styles/market-glass-v3.css', 'utf8');
 const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -180,35 +180,29 @@ describe('۳ · داغ‌ترین‌ها داده‌ی درست نشان می‌
 
 /* ── 4 · FUTURES: the compact market promotion ──────────────────────────── */
 describe('۴ · بنر فشرده فیوچرز', () => {
-  const fixes = readFileSync('src/styles/market-request-fixes.css', 'utf8');
+  const fixes = readFileSync('src/styles/market-global-banners.css', 'utf8');
 
   it('has an abstract futures mark and candle preview, with no fabricated figures', () => {
-    render(<MemoryRouter><SmartMoneyBanner /></MemoryRouter>);
-    const blade = screen.getByTestId('market-smart-money-banner');
+    render(<MemoryRouter><FuturesPromoBanner /></MemoryRouter>);
+    const blade = screen.getByTestId('market-futures-banner');
     expect(blade.querySelector('img')).toBeNull();
     expect(blade.querySelectorAll('.mx-route-node')).toHaveLength(0);
     expect(blade.querySelectorAll('.mx-pool')).toHaveLength(0);
-    expect(blade.querySelector('.mx-futures-mark svg')).toBeTruthy();
-    expect(blade.querySelector('.mx-futures-preview .mx-futures-candle')).toBeTruthy();
-    expect(blade.querySelector('.mx-futures-preview .mx-futures-trend')).toBeTruthy();
+    expect(blade.querySelector('.mx-futures-promo-mark svg')).toBeTruthy();
+    expect(blade.querySelector('.mx-futures-promo-candles')).toBeTruthy();
+    expect(blade.querySelector('.mx-futures-promo-trend')).toBeTruthy();
     expect(blade.textContent).not.toMatch(/\d+%/);
   });
 
-  it('is a slim flex row and loads no artwork in the winning stylesheet', () => {
-    const block = fixes.slice(fixes.indexOf("THE MARKET SCREEN'S ADVERTISEMENT"));
-    expect(block).toMatch(/\.mx-global-banner \{[\s\S]*?display: flex/);
-    expect(block).toMatch(/min-height: 62px/);
-    expect(block).toMatch(/@media \(max-width: 420px\)[\s\S]*?min-height: 58px/);
-    expect(block).not.toMatch(/url\(/);
+  it('is a compact flex row with a purple palette and light-theme adjustment', () => {
+    expect(fixes).toMatch(/\.mx-market \.mx-futures-promo \{[\s\S]*?display: flex/);
+    expect(fixes).toMatch(/min-height: 78px/);
+    expect(fixes).toMatch(/:root\[data-theme='light'\] \.mx-market \.mx-futures-promo/);
+    expect(fixes).not.toMatch(/url\(/);
   });
 
-  it('animates only the scan, orbit, radar and pulse, with stop guards', () => {
-    for (const name of ['mx-global-scan', 'mx-global-orbit', 'mx-global-radar', 'mx-global-pulse']) {
-      expect(fixes).toContain(`@keyframes ${name}`);
-    }
-    expect(fixes).toMatch(/prefers-reduced-motion: reduce[\s\S]*animation: none/);
-    expect(fixes).toMatch(/data-native='true'[\s\S]*animation: none/);
-    expect(fixes).toMatch(/data-lite='true'[\s\S]*animation: none/);
+  it('respects reduced-motion preferences', () => {
+    expect(fixes).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?animation: none/);
   });
 });
 
@@ -269,7 +263,7 @@ describe('material and motion rules', () => {
 
   it('parks every loop it adds for reduced motion, native and lite', () => {
     const guard = bare.slice(bare.indexOf('@media (prefers-reduced-motion: reduce)'));
-    for (const selector of ['.mx-helix-scroll', '.mx-smart-banner::before', '.mx-smart-radar', '.mx-trend-mid::after']) {
+    for (const selector of ['.mx-helix-scroll', '.mx-market-service-copy', '.mx-trend-mid::after']) {
       expect(guard, selector).toContain(selector);
     }
     expect(bare).toMatch(/:root\[data-native='true'\] \.mx-market \.mx-helix-scroll/);

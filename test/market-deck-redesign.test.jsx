@@ -226,10 +226,10 @@ describe('۱/۲ · independent overview and Bitcoin readings', () => {
 describe('۲ · the compact futures promotion', () => {
   it('shows a futures CTA and abstract candle art without market figures', async () => {
     await open();
-    const blade = screen.getByTestId('market-smart-money-banner');
-    expect(blade.querySelector('.mx-smart-mark svg')).toBeTruthy();
+    const blade = screen.getByTestId('market-futures-banner');
+    expect(blade.querySelector('.mx-futures-promo-mark svg')).toBeTruthy();
     expect(blade.querySelector('img')).toBeNull();
-    expect(blade.querySelector('.mx-futures-preview .mx-futures-candle')).toBeTruthy();
+    expect(blade.querySelector('.mx-futures-promo-candles')).toBeTruthy();
     expect(blade.querySelector('a').getAttribute('href')).toBe('/perp');
     expect(blade.textContent).toContain(fa.marketFuturesAd.title);
     expect(blade.textContent).toContain(fa.marketFuturesAd.desc);
@@ -237,18 +237,13 @@ describe('۲ · the compact futures promotion', () => {
     expect(blade.textContent).not.toMatch(/\d+%/);
   });
 
-  it('uses relevant composited loops with global motion guards', () => {
-    const fixes = readFileSync('src/styles/market-request-fixes.css', 'utf8');
+  it('uses a lightweight theme-aware futures promo with reduced-motion support', () => {
+    const banners = readFileSync('src/styles/market-global-banners.css', 'utf8');
     const bannerSrc = readFileSync('src/components/market/SmartMoneyBanner.jsx', 'utf8');
     expect(bannerSrc).not.toMatch(/<animate/);
-    expect(fixes).toMatch(/@keyframes mx-global-scan/);
-    expect(fixes).toMatch(/@keyframes mx-global-orbit/);
-    expect(fixes).toMatch(/@keyframes mx-global-radar/);
-    expect(fixes).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*animation: none/);
-    expect(fixes).toMatch(/data-native='true'[\s\S]*animation: none/);
-    expect(fixes).toMatch(/data-lite='true'[\s\S]*animation: none/);
-    expect(bare).toMatch(/\.mx-deck-live i \{(?![^}]*animation)/);
-    expect(bare).toMatch(/\.mx-fresh i \{(?![^}]*animation)/);
+    expect(banners).toMatch(/:root\[data-theme='light'\] \.mx-market \.mx-futures-promo/);
+    expect(banners).toMatch(/prefers-reduced-motion: reduce/);
+    expect(banners).not.toMatch(/url\(/);
   });
 });
 
@@ -407,7 +402,7 @@ describe('۶ · the stories box sits between the hot rail and the blade', () => 
     await open();
     const overview = screen.getByTestId('market-overview');
     const stories = screen.getByTestId('market-stories-rail');
-    const blade = screen.getByTestId('market-smart-money-banner');
+    const blade = screen.getByTestId('market-futures-banner');
     expect(after(overview, stories)).toBe(true);
     expect(after(stories, blade)).toBe(true);
 

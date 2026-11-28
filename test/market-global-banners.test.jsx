@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import fa from '../src/i18n/locales/fa.json';
 
@@ -12,38 +12,46 @@ vi.mock('react-i18next', () => ({
 }));
 
 import MarketStackedHero from '../src/components/market/MarketStackedHero.jsx';
-import SmartMoneyBanner from '../src/components/market/SmartMoneyBanner.jsx';
+import FuturesPromoBanner from '../src/components/market/SmartMoneyBanner.jsx';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe('market feature carousel and futures promotion', () => {
-  it('shows swap first, then lets the user navigate to whale, lending and farm slides', () => {
+  it('rotates swap, whale, lending and farm automatically without slide controls', () => {
+    vi.useFakeTimers();
     render(<MemoryRouter><MarketStackedHero /></MemoryRouter>);
     const carousel = screen.getByTestId('market-feature-carousel');
-    const link = carousel.querySelector('.mx-global-hero-link');
+    const link = carousel.querySelector('.mx-market-service-slide');
     expect(link.getAttribute('href')).toBe('/swap');
     expect(link.dataset.slide).toBe('swap');
-    expect(link.querySelector('.mx-global-hero-title').textContent).toContain('سواپ');
-    expect(carousel.querySelectorAll('.mx-feature-dot')).toHaveLength(4);
+    expect(link.querySelector('.mx-market-service-title').textContent).toContain('سواپ');
+    expect(carousel.querySelectorAll('button')).toHaveLength(0);
 
-    fireEvent.click(screen.getByRole('button', { name: 'رفتن به اسلاید 2' }));
+    act(() => vi.advanceTimersByTime(6500));
     expect(link.getAttribute('href')).toBe('/smart-money');
     expect(link.dataset.slide).toBe('whales');
-    fireEvent.click(screen.getByRole('button', { name: 'اسلاید بعدی' }));
+    act(() => vi.advanceTimersByTime(6500));
     expect(link.getAttribute('href')).toBe('/loan');
     expect(link.dataset.slide).toBe('lending');
-    fireEvent.click(screen.getByRole('button', { name: 'اسلاید بعدی' }));
+    act(() => vi.advanceTimersByTime(6500));
     expect(link.getAttribute('href')).toBe('/farm');
+    expect(link.dataset.slide).toBe('farm');
+
+    fireEvent.mouseEnter(carousel);
+    act(() => vi.advanceTimersByTime(13000));
     expect(link.dataset.slide).toBe('farm');
   });
 
-  it('promotes futures from a compact banner with an abstract candle chart', () => {
-    render(<MemoryRouter><SmartMoneyBanner /></MemoryRouter>);
-    const banner = screen.getByTestId('market-smart-money-banner');
+  it('promotes futures in a compact purple banner that links to perpetual markets', () => {
+    render(<MemoryRouter><FuturesPromoBanner /></MemoryRouter>);
+    const banner = screen.getByTestId('market-futures-banner');
     expect(banner.dataset.promoType).toBe('futures');
     expect(banner.textContent).toContain(fa.marketFuturesAd.title);
     expect(banner.textContent).toContain(fa.marketFuturesAd.desc);
-    expect(banner.querySelector('.mx-futures-preview svg')).toBeTruthy();
+    expect(banner.querySelector('.mx-futures-promo-chart')).toBeTruthy();
     expect(banner.querySelector('a').getAttribute('href')).toBe('/perp');
     expect(banner.textContent).not.toMatch(/\d+([.,]\d+)?\s?%/);
   });
