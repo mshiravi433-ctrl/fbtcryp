@@ -3,6 +3,7 @@ import React from 'react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
+import { readFileSync } from 'node:fs';
 import { setLanguage } from '../src/i18n';
 import QuickAccess from '../src/components/QuickAccess';
 
@@ -24,13 +25,28 @@ describe('quick access', () => {
   it('shows market destinations and replaces the current page with the hub', () => {
     mount('/');
     openRail();
-    expect(labels()).toEqual(['فیوچرز', 'سهام', 'آزمایشگاه', 'فروشگاه', 'خرید و فروش']);
-    expect(document.querySelectorAll('.quick-access__item svg')).toHaveLength(5);
+    expect(labels()).toEqual(['فیوچرز', 'سهام', 'هوش مصنوعی Intent', 'جهانی', 'آزمایشگاه', 'فروشگاه', 'خرید و فروش']);
+    expect(document.querySelectorAll('.quick-access__item svg')).toHaveLength(7);
     fireEvent.click(screen.getByRole('link', { name: 'فیوچرز' }));
     expect(screen.getByTestId('location').textContent).toBe('/perp');
     expect(screen.getByRole('button', { name: 'باز کردن دسترسی سریع' }).getAttribute('aria-expanded')).toBe('false');
     openRail();
-    expect(labels()).toEqual(['بازار', 'سهام', 'آزمایشگاه', 'فروشگاه', 'خرید و فروش']);
+    expect(labels()).toEqual(['بازار', 'سهام', 'هوش مصنوعی Intent', 'جهانی', 'آزمایشگاه', 'فروشگاه', 'خرید و فروش']);
+  });
+
+  it('includes Intent AI and Global in the centered market shortcuts', () => {
+    mount('/', true);
+    openRail();
+    const links = [...document.querySelectorAll('.quick-access__item')];
+    expect(links.some((link) => link.getAttribute('href') === '/intent' && link.textContent.includes('هوش مصنوعی Intent'))).toBe(true);
+    expect(links.some((link) => link.getAttribute('href') === '/global' && link.textContent.includes('جهانی'))).toBe(true);
+  });
+
+  it('keeps a rotating RGB bezel around the centered shortcut orb', () => {
+    const css = readFileSync('src/styles/quick-access.css', 'utf8');
+    expect(css).toMatch(/\.quick-access--centered:not\(\.quick-access--footer\) \.quick-access__toggle::after/);
+    expect(css).toMatch(/@keyframes quick-access-rgb-ring/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.quick-access__toggle::after \{ animation: none !important; \}/);
   });
 
   it('puts Swap first in the centered Futures panel and navigates to it', () => {
@@ -51,7 +67,7 @@ describe('quick access', () => {
       openRail();
       const links = within(screen.getByRole('navigation', { name: 'دسترسی سریع' })).getAllByRole('link');
       expect(links.map((link) => link.getAttribute('href'))).toEqual(
-        ['/swap', '/', '/perp', '/stocks', '/lab', '/shop', '/buy', '/bridge', '/launch', '/p2p'].filter((route) => route !== path)
+        ['/swap', '/', '/perp', '/stocks', '/intent', '/global', '/lab', '/shop', '/buy', '/bridge', '/launch', '/p2p'].filter((route) => route !== path)
       );
     }
   );

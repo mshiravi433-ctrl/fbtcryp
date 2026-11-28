@@ -81,6 +81,18 @@ export const MARKET_STORY_ITEMS = [
     ink: '#04141f'
   },
   {
+    id: 'global',
+    badge: 'MACRO',
+    route: '/global',
+    secondaryRoutes: [
+      { to: '/intent', labelKey: 'stories.quick.signals' },
+      { to: '/news', labelKey: 'stories.quick.global' }
+    ],
+    accent: '#60a5fa',
+    accent2: '#22d3ee',
+    ink: '#06152a'
+  },
+  {
     id: 'intent',
     badge: 'AI',
     route: '/intent',
@@ -262,6 +274,15 @@ const StoryGlyph = memo(function StoryGlyph({ id, accent, accent2, gid, classNam
           <path d="M23.2 4.6v4.6h-4.6" stroke={accent2} />
           <path d="M16 11.2V16l3.4 2.1" stroke={`url(#${g})`} />
           <circle cx="16" cy="16" r="1.3" fill={accent2} stroke="none" />
+        </g>
+      )}
+
+      {/* Global markets — a globe with an illuminated macro horizon. */}
+      {id === 'global' && (
+        <g {...stroke}>
+          <circle cx="16" cy="16" r="10.4" fill={`url(#${soft})`} stroke={`url(#${g})`} />
+          <path d="M5.6 16h20.8M16 5.6c2.8 3 4.2 6.4 4.2 10.4S18.8 23.4 16 26.4c-2.8-3-4.2-6.4-4.2-10.4S13.2 8.6 16 5.6z" stroke={`url(#${g})`} opacity="0.82" />
+          <path d="M8.2 10.3c2.2 1.5 4.8 2.2 7.8 2.2s5.6-.7 7.8-2.2M8.2 21.7c2.2-1.5 4.8-2.2 7.8-2.2s5.6.7 7.8 2.2" stroke={accent2} opacity="0.68" />
         </g>
       )}
 

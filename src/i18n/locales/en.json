@@ -6,6 +6,7 @@
   },
   "nav": {
     "aiAnalysis": "Market AI",
+    "intentAI": "Intent AI",
     "missions": "Mission Control",
     "market": "Market",
     "trade": "Trade",
@@ -18320,6 +18321,16 @@
       "insurance": "DeFi Insurance"
     },
     "items": {
+      "global": {
+        "short": "Global Markets",
+        "kicker": "The pulse of the world economy",
+        "title": "Global markets, from rates to capital flows",
+        "subtitle": "A unified view of global assets, monetary policy and shifting capital to support more informed decisions.",
+        "hl1": "Track global markets",
+        "hl2": "Rates and macro liquidity",
+        "hl3": "Connect economies and digital assets",
+        "cta": "Explore global markets"
+      },
       "stocks": {
         "short": "Stocks & RWA",
         "kicker": "Tokenized real-world assets",

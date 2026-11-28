@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { act, cleanup, render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import fa from '../src/i18n/locales/fa.json';
@@ -20,6 +21,16 @@ afterEach(() => {
 });
 
 describe('market feature carousel and futures promotion', () => {
+  it('keeps RGB on the centered quick-access bezel, not on the hero artwork', () => {
+    const banners = readFileSync('src/styles/market-global-banners.css', 'utf8');
+    const hero = readFileSync('src/styles/market-hero-banner.css', 'utf8');
+    const shortcut = readFileSync('src/styles/quick-access.css', 'utf8');
+    expect(banners).toMatch(/\.mx-service-art-mark\s*\{[^}]*border-radius:\s*24px/);
+    expect(banners).not.toMatch(/\.mx-service-art-mark::after/);
+    expect(hero).not.toMatch(/\.mhb-portal::after/);
+    expect(shortcut).toMatch(/\.quick-access--centered:not\(\.quick-access--footer\) \.quick-access__toggle::after/);
+  });
+
   it('rotates swap, whale, lending and farm automatically without slide controls', () => {
     vi.useFakeTimers();
     render(<MemoryRouter><MarketStackedHero /></MemoryRouter>);

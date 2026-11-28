@@ -309,8 +309,8 @@
   .mx-market .mx-market-service-copy { transition: none !important; animation: none !important; }
 }
 
-/* Market carousel refinement: glass surface, a distinct accent per card, and
-   a living RGB rim around the centered feature mark. */
+
+/* Glassier carousel surfaces with a different, coordinated accent per slide. */
 .mx-market .mx-market-service-slide {
   border-color: color-mix(in srgb, var(--service-accent) 31%, transparent);
   background:
@@ -327,30 +327,6 @@
   box-shadow: 0 0 9px color-mix(in srgb, var(--service-accent) 50%, transparent);
 }
 .mx-market .mx-market-service-action { color: var(--service-accent); }
-.mx-market .mx-service-art-mark {
-  width: 72px;
-  height: 72px;
-  border: 2px solid transparent;
-  border-radius: 50%;
-  background:
-    linear-gradient(145deg, color-mix(in srgb, var(--service-accent) 20%, #141925), rgba(10,15,26,.9)) padding-box,
-    conic-gradient(from 0deg, #ff536e, #ffbf55, #a5e76c, #45d8c2, #55a8ff, #a077ff, #ff536e) border-box;
-  box-shadow: 0 15px 35px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.2), 0 0 22px -12px var(--service-accent);
-  transform: none;
-}
-.mx-market .mx-service-art-mark::after {
-  content: '';
-  position: absolute;
-  z-index: 0;
-  inset: -2px;
-  border: 1px solid transparent;
-  border-radius: 50%;
-  background: linear-gradient(transparent,transparent) padding-box, conic-gradient(from 0deg, #ff536e, #ffbf55, #a5e76c, #45d8c2, #55a8ff, #a077ff, #ff536e) border-box;
-  animation: mx-service-rgb-rotate 11s linear infinite;
-  pointer-events: none;
-}
-.mx-market .mx-service-art-mark svg { position: relative; z-index: 1; color: var(--service-accent); }
-@keyframes mx-service-rgb-rotate { to { transform: rotate(1turn); } }
 :root[data-theme='light'] .mx-market .mx-market-service-slide {
   background:
     radial-gradient(90% 145% at 96% -18%, color-mix(in srgb, var(--service-accent) 12%, transparent), transparent 70%),
@@ -362,16 +338,3 @@
 :root[data-theme='light'] .mx-market .mx-market-service-slide[data-slide='lending'] { --service-accent: #19755d; }
 :root[data-theme='light'] .mx-market .mx-market-service-slide[data-slide='farm'] { --service-accent: #5f781d; }
 :root[data-theme='light'] .mx-market .mx-market-service-slide { color: #1d2a3f; }
-:root[data-theme='light'] .mx-market .mx-service-art-mark {
-  background:
-    linear-gradient(145deg, color-mix(in srgb, var(--service-accent) 12%, #fff), #f9fbff) padding-box,
-    conic-gradient(from 0deg, #e6435b, #c38713, #4a9c39, #087c68, #2877bd, #6f50bd, #e6435b) border-box;
-}
-@media (prefers-reduced-motion: reduce) {
-  .mx-market .mx-service-art-mark::after { animation: none !important; }
-}
-:root[data-native='true'] .mx-market .mx-service-art-mark::after,
-:root[data-lite='true'] .mx-market .mx-service-art-mark::after,
-:root[data-reduce-motion='true'] .mx-market .mx-service-art-mark::after {
-  animation: none !important;
-}

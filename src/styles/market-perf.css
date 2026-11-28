@@ -362,7 +362,6 @@
 :root[data-theme]:not([data-motion='full']) .mhb :is(.mhb-hud-ring--outer, .mhb-hud-orbit) {
   animation: none !important;
 }
-:root[data-theme]:not([data-motion='full']) .mhb .mhb-portal::after { animation: none !important; }
 :root[data-theme]:not([data-motion='full']) .mhb .mhb-art.is-active { animation: none !important; }
 
 /* ══ 8 · THE LOOPS A COUNT FOUND, NOT A REVIEW (2026-11-12) ════════════════

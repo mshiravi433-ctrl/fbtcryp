@@ -4100,18 +4100,27 @@
   background: radial-gradient(90% 45% at 50% 0%, color-mix(in srgb, var(--story-accent) 15%, transparent), transparent 75%), linear-gradient(165deg, #f8fbff, #eaf0fa);
 }
 
-/* Compact story reader: lead with the animated scene and return room to the copy. */
+/* Compact story reader: keep the animated scene centered inside its own
+   column on narrow screens, never wider than the available content box. */
 .market-story-stage-wrap {
+  align-self: center;
+  flex: 0 1 460px;
   width: min(100%, 460px);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   height: clamp(112px, 17dvh, 148px);
   max-height: min(17dvh, 148px);
   margin: 2px auto 8px;
   border-radius: 20px;
 }
 .market-story-stage-svg {
+  display: block;
   width: 100%;
+  max-width: 100%;
   height: 100%;
   max-height: none;
+  overflow: hidden;
 }
 .market-story-top-bar {
   justify-content: flex-end;

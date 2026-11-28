@@ -208,7 +208,9 @@ describe('Market cards, compact 1-minute stories, and standalone Aparat Academy'
 
   it('renders Instagram-style story icons below the Bitcoin box and opens a 1-minute (60s) popup for Stocks with top gainers & CTA', async () => {
     expect(STORY_DURATION_MS).toBe(60_000);
-    expect(MARKET_STORY_ITEMS).toHaveLength(7);
+    expect(MARKET_STORY_ITEMS).toHaveLength(8);
+    expect(MARKET_STORY_ITEMS.some((item) => item.id === 'intent' && item.route === '/intent')).toBe(true);
+    expect(MARKET_STORY_ITEMS.some((item) => item.id === 'global' && item.route === '/global')).toBe(true);
 
     let currentPath = '/';
     render(
@@ -220,6 +222,8 @@ describe('Market cards, compact 1-minute stories, and standalone Aparat Academy'
 
     const rail = screen.getByTestId('market-stories-rail');
     expect(rail).toBeTruthy();
+    expect(screen.getByTestId('market-story-item-global')).toBeTruthy();
+    expect(screen.getByTestId('market-story-item-intent')).toBeTruthy();
     expect(screen.queryByTestId('market-story-item-aparat')).toBeNull();
 
     const stocksBubble = screen.getByTestId('market-story-item-stocks');
@@ -237,7 +241,7 @@ describe('Market cards, compact 1-minute stories, and standalone Aparat Academy'
 
     expect(screen.queryByTestId('story-audio-toggle')).toBeNull();
     expect(screen.queryByTestId('story-pause-toggle')).toBeNull();
-    expect(popup.querySelectorAll('.market-story-progress-seg svg').length).toBe(7);
+    expect(popup.querySelectorAll('.market-story-progress-seg svg').length).toBe(MARKET_STORY_ITEMS.length);
 
     // Click bottom CTA button to open Stocks page
     const ctaBtn = screen.getByTestId('story-cta-stocks');
@@ -267,10 +271,10 @@ describe('Market cards, compact 1-minute stories, and standalone Aparat Academy'
       const { unmount } = render(<MemoryRouter><Market /></MemoryRouter>);
       const rail = screen.getByTestId('market-stories-rail');
       expect(screen.queryByTestId('market-story-item-aparat')).toBeNull();
-      expect(rail.querySelectorAll('.market-story-Bubble')).toHaveLength(7);
+      expect(rail.querySelectorAll('.market-story-Bubble')).toHaveLength(MARKET_STORY_ITEMS.length);
       fireEvent.click(screen.getByTestId('market-story-item-stocks'));
       const popup = await screen.findByTestId('market-story-popup');
-      expect(popup.querySelectorAll('.market-story-progress-seg')).toHaveLength(7);
+      expect(popup.querySelectorAll('.market-story-progress-seg')).toHaveLength(MARKET_STORY_ITEMS.length);
       expect(screen.queryByTestId('story-panel-aparat')).toBeNull();
       unmount();
     }
@@ -390,8 +394,8 @@ describe('Market cards, compact 1-minute stories, and standalone Aparat Academy'
     /* «دایره‌هایی که بالا قرار می‌گیرد و پر می‌شود، با آیکون و رنگ‌بندی درست» —
        seven circles, one glyph each, the live one carrying its fill as --p. */
     const segs = popup.querySelectorAll('.market-story-progress-seg');
-    expect(segs).toHaveLength(7);
-    expect(popup.querySelectorAll('.market-story-progress-seg svg')).toHaveLength(7);
+    expect(segs).toHaveLength(MARKET_STORY_ITEMS.length);
+    expect(popup.querySelectorAll('.market-story-progress-seg svg')).toHaveLength(MARKET_STORY_ITEMS.length);
     const live = popup.querySelector('.market-story-progress-seg.is-live');
     expect(live).toBeTruthy();
     expect(live.style.getPropertyValue('--p')).not.toBe('');
@@ -402,8 +406,14 @@ describe('Market cards, compact 1-minute stories, and standalone Aparat Academy'
     expect(popup.querySelector('.market-story-head-kicker')).toBeNull();
     expect(popup.querySelector('.market-story-head-title')).toBeNull();
     expect(popup.querySelector('.market-story-head-badge')).toBeNull();
-    expect(popup.querySelector('.market-story-progress-row').nextElementSibling.classList.contains('market-story-stage-wrap')).toBe(true);
+    const stage = popup.querySelector('.market-story-stage-wrap');
+    expect(popup.querySelector('.market-story-progress-row').nextElementSibling).toBe(stage);
     expect(popup.querySelectorAll('.market-story-fact')).toHaveLength(3);
+    const stageRules = css.match(/\.market-story-stage-wrap\s*\{[^}]*\}/g) ?? [];
+    const compactStageRule = stageRules.at(-1) ?? '';
+    expect(compactStageRule).toMatch(/align-self:\s*center/);
+    expect(compactStageRule).toMatch(/max-width:\s*100%/);
+    expect(compactStageRule).toMatch(/min-width:\s*0/);
   });
 
   it('keeps one score playing continuously while moving between stories', async () => {
