@@ -206,7 +206,7 @@
   border-radius: 50%;
   background:
     linear-gradient(transparent, transparent) padding-box,
-    conic-gradient(from 0deg, #ff536e, #ffbf55, #a5e76c, #45d8c2, #55a8ff, #a077ff, #ff536e) border-box;
+    conic-gradient(from 0deg, #ffc4cf, #ffe4b8, #dff3bb, #b9eee3, #c4ddff, #ddcaff, #ffc4cf) border-box;
   animation: quick-access-rgb-ring 9s linear infinite;
   pointer-events: none;
 }

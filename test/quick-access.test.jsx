@@ -25,21 +25,13 @@ describe('quick access', () => {
   it('shows market destinations and replaces the current page with the hub', () => {
     mount('/');
     openRail();
-    expect(labels()).toEqual(['فیوچرز', 'سهام', 'هوش مصنوعی Intent', 'جهانی', 'آزمایشگاه', 'فروشگاه', 'خرید و فروش']);
-    expect(document.querySelectorAll('.quick-access__item svg')).toHaveLength(7);
+    expect(labels()).toEqual(['فیوچرز', 'سهام', 'آزمایشگاه', 'فروشگاه', 'خرید و فروش']);
+    expect(document.querySelectorAll('.quick-access__item svg')).toHaveLength(5);
     fireEvent.click(screen.getByRole('link', { name: 'فیوچرز' }));
     expect(screen.getByTestId('location').textContent).toBe('/perp');
     expect(screen.getByRole('button', { name: 'باز کردن دسترسی سریع' }).getAttribute('aria-expanded')).toBe('false');
     openRail();
-    expect(labels()).toEqual(['بازار', 'سهام', 'هوش مصنوعی Intent', 'جهانی', 'آزمایشگاه', 'فروشگاه', 'خرید و فروش']);
-  });
-
-  it('includes Intent AI and Global in the centered market shortcuts', () => {
-    mount('/', true);
-    openRail();
-    const links = [...document.querySelectorAll('.quick-access__item')];
-    expect(links.some((link) => link.getAttribute('href') === '/intent' && link.textContent.includes('هوش مصنوعی Intent'))).toBe(true);
-    expect(links.some((link) => link.getAttribute('href') === '/global' && link.textContent.includes('جهانی'))).toBe(true);
+    expect(labels()).toEqual(['بازار', 'سهام', 'آزمایشگاه', 'فروشگاه', 'خرید و فروش']);
   });
 
   it('keeps a rotating RGB bezel around the centered shortcut orb', () => {
@@ -67,7 +59,7 @@ describe('quick access', () => {
       openRail();
       const links = within(screen.getByRole('navigation', { name: 'دسترسی سریع' })).getAllByRole('link');
       expect(links.map((link) => link.getAttribute('href'))).toEqual(
-        ['/swap', '/', '/perp', '/stocks', '/intent', '/global', '/lab', '/shop', '/buy', '/bridge', '/launch', '/p2p'].filter((route) => route !== path)
+        ['/swap', '/', '/perp', '/stocks', '/lab', '/shop', '/buy', '/bridge', '/launch', '/p2p'].filter((route) => route !== path)
       );
     }
   );

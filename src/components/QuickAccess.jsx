@@ -20,8 +20,6 @@ const MARKET_LINKS = [
   { to: '/', key: 'nav.market', Icon: IconMarket },
   ...(SPECULATION_ENABLED ? [{ to: '/perp', key: 'nav.perp', Icon: IconTrend, aliases: ['/dydx', '/ostium', '/derivatives'] }] : []),
   { to: '/stocks', key: 'nav.stocks', Icon: IconBuilding },
-  { to: '/intent', key: 'nav.intentAI', Icon: IconSmartMoney },
-  { to: '/global', key: 'nav.global', Icon: IconWorld },
   ...(SPECULATION_ENABLED ? [{ to: '/lab', key: 'lab.title', Icon: IconActivity }] : []),
   { to: '/shop', key: 'nav.shop', Icon: IconBriefcase },
   { to: '/buy', key: 'nav.buy', Icon: IconSwap }
@@ -134,7 +132,7 @@ export default function QuickAccess({ centered = false, footer = false }) {
         {footer ? (
           <FluidVoiceOrb size={56} active={open} variant="purple" />
         ) : centered ? (
-          <FluidVoiceOrb size={50} active={open} variant="rgb" />
+          <FluidVoiceOrb size={50} active={open} variant="purple" />
         ) : (
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <rect x="3.5" y="3.5" width="7" height="7" rx="2" /><rect x="13.5" y="3.5" width="7" height="7" rx="2" /><rect x="3.5" y="13.5" width="7" height="7" rx="2" /><path d="M17 14v6m-3-3h6" />
