@@ -156,7 +156,7 @@
   pointer-events: none;
 }
 
-/* Market desk launcher: a flat 2D circle with only its RGB outline animated. */
+/* Market desk launcher: a 3D dotted RGB orb inside the animated circular rim. */
 .quick-access--centered:not(.quick-access--footer) .quick-access__toggle,
 .quick-access--centered:not(.quick-access--footer).is-open .quick-access__toggle,
 :root[data-theme='light'] .quick-access--centered:not(.quick-access--footer) .quick-access__toggle {
@@ -171,7 +171,7 @@
 .quick-access--centered:not(.quick-access--footer) .quick-access__toggle::before {
   content: '';
   position: absolute;
-  z-index: -1;
+  z-index: 0;
   inset: -2px;
   padding: 1.5px;
   border-radius: inherit;
@@ -182,6 +182,12 @@
   mask-composite: exclude;
   animation: quick-access-rgb-ring 4s linear infinite;
   pointer-events: none;
+}
+.quick-access--centered:not(.quick-access--footer) .fluid-voice-orb {
+  position: relative;
+  z-index: 1;
+  width: 42px;
+  height: 42px;
 }
 .quick-access--centered:not(.quick-access--footer) .quick-access__toggle svg {
   position: relative;

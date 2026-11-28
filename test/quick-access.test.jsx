@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { readFileSync } from 'node:fs';
@@ -18,18 +18,25 @@ function mount(path, centered = false) {
 function openRail() { fireEvent.click(screen.getByRole('button', { name: 'باز کردن دسترسی سریع' })); }
 function labels() { return [...document.querySelectorAll('.quick-access__item')].map((item) => item.textContent); }
 
-beforeAll(async () => { await setLanguage('fa'); });
+beforeAll(async () => {
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => null);
+  await setLanguage('fa');
+});
 afterEach(cleanup);
 
 describe('quick access', () => {
-  it('uses a flat centered market circle with an animated RGB outline, not the 3D orb', () => {
+  it('uses a 3D dotted RGB orb inside the centered market circle and keeps the animated ring', () => {
     mount('/perp', true);
     const trigger = screen.getByRole('button', { name: 'باز کردن دسترسی سریع' });
-    expect(trigger.querySelector('canvas')).toBeNull();
-    expect(trigger.querySelector('svg')).toBeTruthy();
+    const orb = trigger.querySelector('canvas.fluid-voice-orb');
+    expect(orb).toBeTruthy();
+    expect(trigger.querySelector('svg')).toBeNull();
 
+    const source = readFileSync('src/components/QuickAccess.jsx', 'utf8');
+    expect(source).toContain('<FluidVoiceOrb size={42} active={open} variant="rgb" />');
     const css = readFileSync('src/styles/quick-access.css', 'utf8');
     expect(css).toContain('.quick-access--centered:not(.quick-access--footer) .quick-access__toggle::before');
+    expect(css).toContain('.quick-access--centered:not(.quick-access--footer) .fluid-voice-orb');
     expect(css).toContain('animation: quick-access-rgb-ring 4s linear infinite');
     expect(css).toContain('@keyframes quick-access-rgb-ring');
     expect(css).toContain('animation:none;');

@@ -36,6 +36,7 @@ import {
   TabIcon as WorldTabIcon, TAB_ACCENTS, faNum as worldFaNum
 } from './worldState/WorldPanels.jsx';
 import { buildBriefingTiles } from './worldState/worldModel.js';
+import GlobalPromoPanel from './worldState/GlobalPromoPanel.jsx';
 
 /* ── Styles (scoped, same visual language as the AI control center) ────── */
 const STYLES = `
@@ -1821,6 +1822,9 @@ function AiGlobalIntelligenceInner() {
 
         </div>
       )}
+
+      {/* A bespoke first-party closing panel, visible only on the Global page. */}
+      <GlobalPromoPanel L={L} isPersian={isPersian} />
     </div>
   );
 }
