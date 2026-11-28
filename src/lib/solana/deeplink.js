@@ -2059,6 +2059,18 @@ export function installDeeplinkReturnListeners(win = typeof window !== 'undefine
       try {
         const result = JSON.parse(event.newValue);
         settleAwaiter(id, result);
+        // The wallet can return in another tab of the same browser. Resolving
+        // an awaiter is not enough: the connect sheet subscribes to flow state.
+        // Only adopt the result for the request this tab is actually waiting on.
+        if (id === 'last' || state.status !== 'waiting' || state.requestId !== id) return;
+        if (result.ok && result.op === 'connect') {
+          const session = deeplinkSession();
+          if (!session?.address || session.address !== result.address) return;
+          emit({ status: 'connected', address: session.address, walletId: result.walletId, requestId: id, code: null });
+          emitWalletChange(session.address);
+        } else if (!result.ok) {
+          emit({ status: 'error', code: result.code || 'WALLET_ERROR', walletId: result.walletId, requestId: id, wallet: result.wallet });
+        }
       } catch {
         /* a result we cannot read is a result we do not have */
       }

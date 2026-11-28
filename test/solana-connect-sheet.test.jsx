@@ -197,6 +197,23 @@ describe('connecting a Solana wallet on a phone', () => {
     expect(lastOpenedUrl()).toBe(lastOpenedUrl());
   });
 
+  it('updates the waiting sheet when the wallet completes in another same-origin tab', async () => {
+    await openSheetThroughWalletTab();
+    fireEvent.click(screen.getByTestId('sol-connect-phantom'));
+    await waitFor(() => expect(Browser.open).toHaveBeenCalledTimes(1));
+    const id = deeplink.deeplinkState().requestId;
+    const result = { ok: true, op: 'connect', address: ADDRESS, walletId: 'phantom' };
+    // Simulate the shared storage writes and storage event from the return tab.
+    localStorage.setItem('fbt:solana:session:v1', JSON.stringify({
+      address: ADDRESS, session: SESSION, dappSecretKey: 'key', walletId: 'phantom'
+    }));
+    await act(async () => window.dispatchEvent(new StorageEvent('storage', {
+      key: `fbt:solana:result:${id}`, newValue: JSON.stringify(result)
+    })));
+    await screen.findByText(en.solana.connect.doneTitle);
+    expect(solanaAddress()).toBe(ADDRESS);
+  });
+
   it('connects the app when the wallet answers, with no provider involved', async () => {
     await openSheetThroughWalletTab();
     fireEvent.click(screen.getByTestId('sol-connect-phantom'));

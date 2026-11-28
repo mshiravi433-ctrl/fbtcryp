@@ -443,9 +443,9 @@ export function mwaAccountInfo() {
 export function mwaWalletAccountAddress() {
   const mwa = getMwaWallet();
   if (!mwa) return null;
-  const account = mwaAccount ?? mwa.accounts?.[0] ?? null;
+  const account = mwa.accounts?.[0] ?? null;
   const address = account?.address;
-  if (!address) return null;
+  if (!address) { mwaAddress = null; mwaAccount = null; return null; }
   /* Keep the module view in step with what the wallet says, so the two can
      never disagree about who is connected. */
   mwaAddress = address;
@@ -573,7 +573,10 @@ export function solanaAddress() {
   /* The wallet, when it has an opinion, outranks anything this document
      remembers — including a revocation the user performed in the wallet app. */
   const fromWallet = mwaAuthoritativeAddress();
-  if (fromWallet !== undefined) return fromWallet;
+  if (fromWallet) return fromWallet;
+  // An unconnected MWA registration must not hide a separate deeplink session.
+  // Still discard MWA's stale account when the wallet reports no accounts.
+  if (fromWallet === null) return deeplinkSessionAddress();
 
   return (
     mwaAddress ??
@@ -735,7 +738,7 @@ export async function getSolanaBalance(owner) {
  */
 export async function signSolanaTransaction(base64Tx) {
   const provider = getSolanaProvider();
-  const mwa = !provider ? getMwaWallet() : null;
+  const mwa = !provider && mwaWalletAccountAddress() ? getMwaWallet() : null;
 
   /*
    * MWA is Wallet Standard, not an injected provider — the same gap that
@@ -844,7 +847,7 @@ export async function signSolanaTransaction(base64Tx) {
  */
 export async function signAndSendSolana(base64Tx, versioned = true) {
   const provider = getSolanaProvider();
-  const mwa = !provider ? getMwaWallet() : null;
+  const mwa = !provider && mwaWalletAccountAddress() ? getMwaWallet() : null;
 
   /*
    * MWA is Wallet Standard, not an injected provider. The old implementation
