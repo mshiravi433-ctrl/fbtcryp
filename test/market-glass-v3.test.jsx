@@ -178,19 +178,19 @@ describe('۳ · داغ‌ترین‌ها داده‌ی درست نشان می‌
   });
 });
 
-/* ── 4 · GLOBAL INTELLIGENCE: the compact final override ────────────────── */
-describe('۴ · بنر فشرده هوش جهانی', () => {
+/* ── 4 · FUTURES: the compact market promotion ──────────────────────────── */
+describe('۴ · بنر فشرده فیوچرز', () => {
   const fixes = readFileSync('src/styles/market-request-fixes.css', 'utf8');
 
-  it('has one orbital mark and no photograph, route diagram or feature chips', () => {
+  it('has an abstract futures mark and candle preview, with no fabricated figures', () => {
     render(<MemoryRouter><SmartMoneyBanner /></MemoryRouter>);
     const blade = screen.getByTestId('market-smart-money-banner');
     expect(blade.querySelector('img')).toBeNull();
     expect(blade.querySelectorAll('.mx-route-node')).toHaveLength(0);
     expect(blade.querySelectorAll('.mx-pool')).toHaveLength(0);
-    expect(blade.querySelector('.mx-smart-radar')).toBeTruthy();
-    expect(blade.querySelectorAll('.mx-smart-ring')).toHaveLength(1);
-    expect(blade.querySelector('.mx-global-pulse')).toBeTruthy();
+    expect(blade.querySelector('.mx-futures-mark svg')).toBeTruthy();
+    expect(blade.querySelector('.mx-futures-preview .mx-futures-candle')).toBeTruthy();
+    expect(blade.querySelector('.mx-futures-preview .mx-futures-trend')).toBeTruthy();
     expect(blade.textContent).not.toMatch(/\d+%/);
   });
 

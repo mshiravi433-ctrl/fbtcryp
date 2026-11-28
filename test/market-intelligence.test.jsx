@@ -40,11 +40,11 @@ describe('market intelligence surfaces', () => {
     expect(document.querySelector('.mx-deck-live').textContent).not.toBe(fa.marketIntel.deckLive);
   });
 
-  it('links the Global Intelligence banner to its real route', () => {
+  it('links the futures promotion to the perpetual markets route', () => {
     render(<MemoryRouter><SmartMoneyBanner /></MemoryRouter>);
-    const link = screen.getByRole('link', { name: fa.marketGlobalAd.cta });
-    expect(link.getAttribute('href')).toBe('/global');
-    expect(screen.getByText(fa.marketGlobalAd.title)).toBeTruthy();
+    const link = screen.getByRole('link', { name: fa.marketFuturesAd.cta });
+    expect(link.getAttribute('href')).toBe('/perp');
+    expect(screen.getByText(fa.marketFuturesAd.title)).toBeTruthy();
   });
 
   it('renders hot coins with real joined volume and opens the coin', () => {

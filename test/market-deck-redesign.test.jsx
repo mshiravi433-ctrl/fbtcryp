@@ -223,18 +223,17 @@ describe('۱/۲ · independent overview and Bitcoin readings', () => {
   });
 });
 
-describe('۲ · the compact Global Intelligence promotion', () => {
-  it('shows one sentence and a CTA without artwork or a feature grid', async () => {
+describe('۲ · the compact futures promotion', () => {
+  it('shows a futures CTA and abstract candle art without market figures', async () => {
     await open();
     const blade = screen.getByTestId('market-smart-money-banner');
     expect(blade.querySelector('.mx-smart-mark svg')).toBeTruthy();
     expect(blade.querySelector('img')).toBeNull();
-    expect(blade.querySelector('.mx-smart-route')).toBeNull();
-    expect(blade.querySelector('.mx-smart-pools')).toBeNull();
-    expect(blade.querySelector('a').getAttribute('href')).toBe('/global');
-    expect(blade.textContent).toContain(fa.marketGlobalAd.title);
-    expect(blade.textContent).toContain(fa.marketGlobalAd.desc);
-    expect(blade.textContent).toContain(fa.marketGlobalAd.cta);
+    expect(blade.querySelector('.mx-futures-preview .mx-futures-candle')).toBeTruthy();
+    expect(blade.querySelector('a').getAttribute('href')).toBe('/perp');
+    expect(blade.textContent).toContain(fa.marketFuturesAd.title);
+    expect(blade.textContent).toContain(fa.marketFuturesAd.desc);
+    expect(blade.textContent).toContain(fa.marketFuturesAd.cta);
     expect(blade.textContent).not.toMatch(/\d+%/);
   });
 

@@ -158,19 +158,19 @@ describe('۳ · دسته‌بندی‌های سید، تحت نظر و لانچ�
   });
 });
 
-/* ── ۴ · تبلیغ هوش جهانی ──────────────────────────────────────────────────── */
-describe('۴ · بنر «هوش جهانی»: یک ردیف کوچک، بدون عکس و با انیمیشن مرتبط', () => {
+/* ── ۴ · بنر تبلیغاتی فیوچرز ──────────────────────────────────────────────── */
+describe('۴ · بنر فیوچرز: یک ردیف کوچک با نمودار شماتیک', () => {
   const mount = () => render(<MemoryRouter><SmartMoneyBanner /></MemoryRouter>);
 
-  it('sells Global Intelligence and links to /global', () => {
+  it('promotes futures and links to the perpetual markets route', () => {
     mount();
     const banner = screen.getByTestId('market-smart-money-banner');
-    expect(banner.textContent).toContain(fa.marketGlobalAd.title);
-    expect(banner.textContent).toContain(fa.marketGlobalAd.desc);
-    expect(banner.textContent).toContain(fa.marketGlobalAd.cta);
-    expect(banner.querySelector('a').getAttribute('href')).toBe('/global');
-    expect(banner.querySelector('a').getAttribute('aria-label')).toBe(fa.marketGlobalAd.cta);
-    expect(banner.textContent).not.toContain(fa.marketIntel.smartTitle);
+    expect(banner.textContent).toContain(fa.marketFuturesAd.title);
+    expect(banner.textContent).toContain(fa.marketFuturesAd.desc);
+    expect(banner.textContent).toContain(fa.marketFuturesAd.cta);
+    expect(banner.querySelector('a').getAttribute('href')).toBe('/perp');
+    expect(banner.querySelector('a').getAttribute('aria-label')).toBe(fa.marketFuturesAd.cta);
+    expect(banner.dataset.promoType).toBe('futures');
   });
 
   it('is one compact row with an orbital icon and no artwork or extra sections', () => {
@@ -183,8 +183,8 @@ describe('۴ · بنر «هوش جهانی»: یک ردیف کوچک، بدون 
     expect(banner.querySelector('.mx-smart-foot')).toBeNull();
     expect(banner.querySelector('.mx-smart-main')).toBeTruthy();
     expect(banner.querySelector('.mx-smart-mark svg')).toBeTruthy();
-    expect(banner.querySelector('.mx-smart-ring')).toBeTruthy();
-    expect(banner.querySelector('.mx-global-pulse')).toBeTruthy();
+    expect(banner.querySelector('.mx-futures-preview .mx-futures-candle')).toBeTruthy();
+    expect(banner.querySelector('.mx-futures-preview .mx-futures-trend')).toBeTruthy();
     expect(banner.querySelectorAll('a')).toHaveLength(1);
     const block = bannerCss.slice(bannerCss.indexOf('THE MARKET SCREEN'));
     expect(block).not.toMatch(/url\(/);

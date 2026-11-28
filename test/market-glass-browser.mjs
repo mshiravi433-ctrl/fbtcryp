@@ -212,17 +212,18 @@ try {
   await page.click('[data-testid="market-swap-bitcoin"]');
   assert.match(await page.$eval('[data-testid="route-probe"]', (el) => el.textContent), /^\/swap\?/);
   await page.click('.mx-smart-cta');
-  assert.equal(await page.$eval('[data-testid="route-probe"]', (el) => el.textContent), '/global');
-  console.log('Autocomplete, detached swap and Global Intelligence navigation PASS');
+  assert.equal(await page.$eval('[data-testid="route-probe"]', (el) => el.textContent), '/perp');
+  console.log('Autocomplete, detached swap and futures navigation PASS');
 
-  // Every animation stop must work without remounting the component.
+  // The feature art has no ambient loop; existing market-card animations still stop without remounting.
   await open();
-  assert.notEqual(await page.$eval('.mx-global-pulse', (el) => getComputedStyle(el).animationName), 'none');
+  assert.ok(await page.$('.mx-feature-art-mark'));
+  assert.equal(await page.$eval('.mx-feature-art-mark', (el) => getComputedStyle(el).animationName), 'none');
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-  /* The deck's own light is on the list too: rim comets, the sheen, the
-     chart scan and ping, and the one-shot reveal. The obsidian pass adds one
-     painted backdrop loop, and it is checked as a pseudo-element below. */
-  for (const selector of ['.mx-global-pulse', '.mx-smart-ring', '.mx-smart-radar', '.mx-deck-veil i', '.mx-deck-orbit i', '.mx-deck-sheen', '.mx-trend-scan', '.mx-dominance-shine', '.mx-spark-live i', '.mx-trend-chart svg', '.mx-deck-rim', '.mx-deck-gloss', '.mx-btc-rim', '.mx-btc-gloss', '.mx-btc-scan', '.mx-btc-chart svg', '.mx-deck', '.mx-trio-aura i']) {
+  /* The deck's own light is on the list too: rim comets, sheen, chart scan,
+     and the one-shot reveal. The obsidian pass adds one painted backdrop
+     loop, checked as a pseudo-element below. */
+  for (const selector of ['.mx-feature-art-mark', '.mx-deck-veil i', '.mx-deck-orbit i', '.mx-deck-sheen', '.mx-trend-scan', '.mx-dominance-shine', '.mx-spark-live i', '.mx-trend-chart svg', '.mx-deck-rim', '.mx-deck-gloss', '.mx-btc-rim', '.mx-btc-gloss', '.mx-btc-scan', '.mx-btc-chart svg', '.mx-deck', '.mx-trio-aura i']) {
     assert.equal(await page.$eval(selector, (el) => getComputedStyle(el).animationName), 'none');
   }
   /* The room's ceiling is a ::after layer, so it cannot be reached with
@@ -234,9 +235,9 @@ try {
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
   for (const attribute of ['lite', 'native', 'reduce-motion']) {
     await page.evaluate((name) => document.documentElement.setAttribute(`data-${name}`, 'true'), attribute);
-    /* The deck's own light is on the list too: rim comets, the sheen, the
-       chart scan and ping, and the one-shot reveal. */
-    for (const selector of ['.mx-global-pulse', '.mx-smart-ring', '.mx-smart-radar', '.mx-deck-veil i', '.mx-deck-orbit i', '.mx-deck-sheen', '.mx-trend-scan', '.mx-dominance-shine', '.mx-spark-live i', '.mx-trend-chart svg', '.mx-deck-rim', '.mx-deck-gloss', '.mx-btc-rim', '.mx-btc-gloss', '.mx-btc-scan', '.mx-btc-chart svg', '.mx-deck', '.mx-trio-aura i']) {
+    /* The feature art remains static; the deck's own glow and chart loops
+       obey the same native/lite stop policy. */
+    for (const selector of ['.mx-feature-art-mark', '.mx-deck-veil i', '.mx-deck-orbit i', '.mx-deck-sheen', '.mx-trend-scan', '.mx-dominance-shine', '.mx-spark-live i', '.mx-trend-chart svg', '.mx-deck-rim', '.mx-deck-gloss', '.mx-btc-rim', '.mx-btc-gloss', '.mx-btc-scan', '.mx-btc-chart svg', '.mx-deck', '.mx-trio-aura i']) {
       assert.equal(await page.$eval(selector, (el) => getComputedStyle(el).animationName), 'none');
     }
     assert.equal(
