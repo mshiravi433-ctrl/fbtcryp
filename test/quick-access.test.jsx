@@ -3,6 +3,7 @@ import React from 'react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
+import { readFileSync } from 'node:fs';
 import { setLanguage } from '../src/i18n';
 import QuickAccess from '../src/components/QuickAccess';
 
@@ -21,6 +22,19 @@ beforeAll(async () => { await setLanguage('fa'); });
 afterEach(cleanup);
 
 describe('quick access', () => {
+  it('uses a flat centered market circle with an animated RGB outline, not the 3D orb', () => {
+    mount('/perp', true);
+    const trigger = screen.getByRole('button', { name: 'باز کردن دسترسی سریع' });
+    expect(trigger.querySelector('canvas')).toBeNull();
+    expect(trigger.querySelector('svg')).toBeTruthy();
+
+    const css = readFileSync('src/styles/quick-access.css', 'utf8');
+    expect(css).toContain('.quick-access--centered:not(.quick-access--footer) .quick-access__toggle::before');
+    expect(css).toContain('animation: quick-access-rgb-ring 4s linear infinite');
+    expect(css).toContain('@keyframes quick-access-rgb-ring');
+    expect(css).toContain('animation:none;');
+  });
+
   it('shows market destinations and replaces the current page with the hub', () => {
     mount('/');
     openRail();

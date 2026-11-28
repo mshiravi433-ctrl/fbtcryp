@@ -110,7 +110,10 @@
 :root[data-theme='light'] .quick-access.quick-access--centered .quick-access__rail { background:#f8fbff; box-shadow:0 18px 44px -18px #15325950; }
 :root[data-theme='light'] .quick-access--centered .quick-access__item { background:#eaf2fc; border-color:#345e8d2e; }
 :root[data-theme='light'] .quick-access--centered .quick-access__item[href$='/swap'] { background:#d9f1f6; border-color:#13859e55; }
-@media (prefers-reduced-motion:reduce) { .quick-access--centered :is(.quick-access__rail,.quick-access__toggle,.quick-access__toggle svg) { transition:none; } }
+@media (prefers-reduced-motion:reduce) {
+  .quick-access--centered :is(.quick-access__rail,.quick-access__toggle,.quick-access__toggle svg) { transition:none; }
+  .quick-access--centered:not(.quick-access--footer) .quick-access__toggle::before { animation:none; }
+}
 
 /* The intel footer's central button replaces the AI shortcut, not the bar. */
 .quick-access.quick-access--footer {
@@ -153,20 +156,46 @@
   pointer-events: none;
 }
 
-/* Market desk centered-only circle: 50x50 borderless 3D fluid RGB shifting orb */
+/* Market desk launcher: a flat 2D circle with only its RGB outline animated. */
 .quick-access--centered:not(.quick-access--footer) .quick-access__toggle,
 .quick-access--centered:not(.quick-access--footer).is-open .quick-access__toggle,
 :root[data-theme='light'] .quick-access--centered:not(.quick-access--footer) .quick-access__toggle {
-  overflow: hidden;
+  overflow: visible;
+  isolation: isolate;
   border: 0;
-  background: radial-gradient(circle at 32% 28%, #160c28, #090612 68%, #04030a 100%);
-  box-shadow:
-    0 10px 26px -8px rgba(0, 0, 0, 0.72),
-    0 0 18px -4px rgba(56, 189, 248, 0.28);
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+  color: #b9f5ff;
+  background: #0b1020;
+  box-shadow: 0 8px 20px -9px rgba(0, 0, 0, 0.72);
+  transition: transform 0.2s cubic-bezier(.22, 1, .36, 1), box-shadow 0.25s ease;
+}
+.quick-access--centered:not(.quick-access--footer) .quick-access__toggle::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -2px;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: conic-gradient(from 0deg, #00e5ff, #7c4dff, #ff2d95, #00ff9d, #00e5ff);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  animation: quick-access-rgb-ring 4s linear infinite;
+  pointer-events: none;
+}
+.quick-access--centered:not(.quick-access--footer) .quick-access__toggle svg {
+  position: relative;
+  z-index: 1;
+}
+.quick-access--centered:not(.quick-access--footer) .quick-access__toggle:hover {
+  color: #fff;
+  box-shadow: 0 8px 22px -8px rgba(0, 229, 255, 0.34);
 }
 .quick-access--centered:not(.quick-access--footer) .quick-access__toggle:active {
   transform: scale(0.93);
+}
+@keyframes quick-access-rgb-ring {
+  to { transform: rotate(1turn); }
 }
 /* Modern frosted glass panel when the centered orb is tapped */
 .quick-access.quick-access--centered .quick-access__rail {
