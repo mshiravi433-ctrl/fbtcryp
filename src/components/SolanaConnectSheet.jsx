@@ -27,7 +27,7 @@
  *   4. CONNECTED — the address the wallet returned, named, so the user sees
  *      the thing they approved land in the app they started from.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Sheet from './Sheet';
 import InfoBox from './InfoBox';
@@ -37,6 +37,7 @@ import {
   canInjectSolana,
   canUseMwa,
   connectSolana,
+  mwaWalletAccountAddress,
   solanaWalletAvailable,
   solanaWalletName
 } from '../lib/solanaWallet';
@@ -75,6 +76,7 @@ export default function SolanaConnectSheet({ open, onClose, initialWallet = null
   const [walletSaid, setWalletSaid] = useState(null);
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
+  const connectAttempt = useRef(0);
   const [requestId, setRequestId] = useState(null);
   /*
    * WHICH channel carried the request. `universal` is the one that sends the
@@ -192,28 +194,58 @@ export default function SolanaConnectSheet({ open, onClose, initialWallet = null
   }, [open]);
 
   const finish = useCallback((value) => {
+    connectAttempt.current += 1;
+    setBusy(false);
     setError(null);
     setPhase('choose');
     setRequestId(null);
     onClose?.(value);
   }, [onClose]);
 
+  // MWA can publish its approved account before its connect promise settles.
+  // Adopt only the wallet's actual account, never a remembered address.
+  useEffect(() => {
+    if (!open || !busy || !caps.mwa) return undefined;
+    const check = () => {
+      const address = mwaWalletAccountAddress();
+      if (!address) return;
+      connectAttempt.current += 1;
+      setBusy(false);
+      setResult({ ok: true, address });
+      setPhase('connected');
+      haptic?.('success');
+      onConnected?.(address);
+    };
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    const timer = setInterval(check, 1000);
+    check();
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [open, busy, caps.mwa, haptic, onConnected]);
+
   /** The wallet that is already here: extension, or our page inside its browser. */
   const connectInPage = useCallback(async () => {
+    const attempt = ++connectAttempt.current;
     setBusy(true);
     setError(null);
     try {
       const address = await connectSolana();
+      if (attempt !== connectAttempt.current) return;
       haptic?.('success');
       setResult({ ok: true, address });
       setPhase('connected');
       onConnected?.(address);
     } catch (err) {
+      if (attempt !== connectAttempt.current) return;
       haptic?.('error');
       setError(String(err?.message || 'CONNECT_FAILED'));
       setPhase('error');
     } finally {
-      setBusy(false);
+      if (attempt === connectAttempt.current) setBusy(false);
     }
   }, [haptic, onConnected]);
 

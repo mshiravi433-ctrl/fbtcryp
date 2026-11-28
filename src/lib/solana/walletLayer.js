@@ -47,6 +47,7 @@ import {
   connectSolana,
   disconnectSolana,
   getMwaWallet,
+  mwaWalletAccountAddress,
   getSolanaProvider,
   getStandardWallets,
   registerMobileWalletAdapter,
@@ -177,8 +178,8 @@ export function activeSolanaTransport({ win } = {}) {
       address: provider.publicKey?.toString?.() ?? solanaAddress()
     };
   }
-  if (getMwaWallet() && solanaAddress()) {
-    return { transport: 'standard', walletId: 'mwa', name: 'Mobile Wallet Adapter', address: solanaAddress() };
+  if (mwaWalletAccountAddress()) {
+    return { transport: 'standard', walletId: 'mwa', name: 'Mobile Wallet Adapter', address: mwaWalletAccountAddress() };
   }
   const session = deeplinkSession();
   if (session?.address) {

@@ -144,6 +144,22 @@ describe('an MWA connection survives a refresh', () => {
     expect(await after.restoreSolanaConnection(IDENTITY)).toBeNull();
   });
 
+  it('does not let an empty MWA hide a separately approved deeplink session', async () => {
+    androidChrome();
+    const wallet = authorizedWallet();
+    wallet.accounts = [];
+    globalThis.__mwaWallets = { get: () => [wallet] };
+    localStorage.setItem('fbt:solana:session:v1', JSON.stringify({
+      address: ADDRESS, session: 'session', dappSecretKey: 'key', walletId: 'phantom'
+    }));
+    const m = await newDocument();
+    await m.registerMobileWalletAdapter(IDENTITY);
+    expect(m.solanaAddress()).toBe(ADDRESS);
+    const { activeSolanaTransport } = await import('../src/lib/solana/walletLayer.js');
+    expect(activeSolanaTransport().transport).toBe('deeplink');
+    localStorage.removeItem('fbt:solana:session:v1');
+  });
+
   it('reports nothing when the wallet has authorized nothing', async () => {
     androidChrome();
     globalThis.__mwaWallets = {
