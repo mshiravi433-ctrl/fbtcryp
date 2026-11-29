@@ -33,10 +33,11 @@
  * app display a fee the contract does not charge, or vice versa.
  */
 
+import { buildEnv } from '../buildEnv.js';
 import { buildCoder } from './abiLite.js';
 import { parseReceiptLogs } from './executionGuards.js';
 
-const env = (k) => (typeof import.meta !== 'undefined' ? import.meta.env?.[k] : undefined) || '';
+const env = (k) => buildEnv(k) || '';
 
 /** Mirrors the contract's compiled MAX_FEE_BPS. A sanity ceiling, not a config. */
 export const SPLIT_ROUTER_MAX_FEE_BPS = 100;

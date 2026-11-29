@@ -24,6 +24,7 @@
  * file and there must never be.
  */
 
+import { buildEnv } from './buildEnv.js';
 /** Address families we can validate. */
 export const FAMILY = {
   EVM: 'evm',
@@ -40,7 +41,7 @@ const RE = {
 
 export const isValidFor = (family, addr) => Boolean(addr) && RE[family]?.test(String(addr).trim());
 
-const env = (k) => (typeof import.meta !== 'undefined' && import.meta.env?.[k]) || '';
+const env = (k) => buildEnv(k) || '';
 
 /**
  * The operator's receiving addresses.

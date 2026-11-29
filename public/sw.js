@@ -355,8 +355,16 @@
  * remedy: a v38 shell's cached index.html names a Smart-Money entry point that
  * does not contain the new card, so an install carrying it renders the page as
  * it was before this deploy and reads that as "nothing shipped". The model
- * buckets (`fbt-kronos-*`) stay untouched. */
-const SHELL = 'fbt-shell-v39';
+ * buckets (`fbt-kronos-*`) stay untouched.
+ *
+ * v39 -> v40 (2026-11-29): the ENTRY chunk changed. Every eager env read moved
+ * from `import.meta.env?.[key]` to the literal-key table in
+ * `src/lib/buildEnv.js`, which removes three inlined copies of the whole env
+ * object from the first-paint file (1 848.13 -> 1 849.56 KB sandbox with the
+ * copies gone; the Vercel build was failing the 1 860 KB ratchet at 1 860.99
+ * KB). A v39 shell's cached index.html names the old entry hash, so an install
+ * that keeps it would run the old bundle — same hazard, same remedy. */
+const SHELL = 'fbt-shell-v40';
 
 /*
  * ─── PHASE 94: cachePolicyFor, PUBLIC PAGES ONLY ────────────────────────────

@@ -50,7 +50,17 @@ function parseRule(raw) {
 
 const OFF = ['false', '0', 'off', 'no'];
 
-export function readLoopFeatureFlags(env = import.meta.env) {
+/* The default is a three-key literal object, not `import.meta.env` itself:
+ * handing the env object to a function inlines ALL of it into the chunk. */
+const loopEnvDefault = () => ({
+  VITE_COLLATERAL_LOOP_CALCULATOR_ENABLED: buildEnv('VITE_COLLATERAL_LOOP_CALCULATOR_ENABLED'),
+  VITE_COLLATERAL_LOOP_EXECUTION_ENABLED: buildEnv('VITE_COLLATERAL_LOOP_EXECUTION_ENABLED'),
+  VITE_COLLATERAL_LOOP_ALLOWLIST: buildEnv('VITE_COLLATERAL_LOOP_ALLOWLIST')
+});
+
+import { buildEnv } from './buildEnv.js';
+
+export function readLoopFeatureFlags(env = loopEnvDefault()) {
   const calculatorValue = String(env?.VITE_COLLATERAL_LOOP_CALCULATOR_ENABLED ?? 'true').trim().toLowerCase();
   const executionValue = String(env?.VITE_COLLATERAL_LOOP_EXECUTION_ENABLED ?? 'true').trim().toLowerCase();
   const rawAllowlist = String(env?.VITE_COLLATERAL_LOOP_ALLOWLIST ?? '').trim();

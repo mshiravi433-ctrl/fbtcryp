@@ -54,6 +54,7 @@
  * not mean the code reads it.
  */
 
+import { buildEnv } from './buildEnv.js';
 /**
  * The affiliate address. Overridable per build, with the verified address as
  * the default so a missing env var degrades to "still earns" rather than
@@ -66,7 +67,7 @@
  * twelve-word recovery phrase that controls it is a different thing entirely
  * and must never enter this repository, any env var, or any chat.
  */
-const env = (k) => (typeof import.meta !== 'undefined' ? import.meta.env?.[k] : undefined) || '';
+const env = (k) => buildEnv(k) || '';
 
 export const THOR_AFFILIATE =
   env('VITE_THOR_AFFILIATE') || 'thor12cqv53jqz6tnzmlsg9y207xe83raeem8nywqxt';

@@ -51,7 +51,8 @@
  * anything but the variable.
  */
 
-const env = (k) => (typeof import.meta !== 'undefined' ? import.meta.env?.[k] : undefined) || '';
+import { buildEnv } from './buildEnv.js';
+const env = (k) => buildEnv(k) || '';
 
 /**
  * The vendors.

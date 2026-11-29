@@ -18,12 +18,17 @@
 const DEFAULT_BOT_USERNAME = 'fbtco_bot';
 const DEFAULT_BOT_ID = '7837421575';
 
+import { buildEnv } from './buildEnv.js';
+
 const USERNAME_RE = /^[A-Za-z0-9_]{5,32}$/;
 const BOT_ID_RE = /^\d{5,20}$/;
 const START_PARAM_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
-const clientEnv = () =>
-  typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
+/* Public bot identity, read by literal key (see src/lib/buildEnv.js). */
+const clientEnv = () => ({
+  VITE_TELEGRAM_BOT_USERNAME: buildEnv('VITE_TELEGRAM_BOT_USERNAME'),
+  VITE_TELEGRAM_BOT_ID: buildEnv('VITE_TELEGRAM_BOT_ID')
+});
 
 function publicUsername(value) {
   const normalized = String(value ?? '').trim().replace(/^@/, '');
