@@ -780,7 +780,12 @@
     "riskNotice": "Layar ini hanya berjalan dengan kredit virtual; dana nyata tidak dapat dihubungkan. Taruhan arah harga jangka pendek dengan uang nyata dilarang oleh hukum Iran dan juga bagi ritel di Inggris dan UE. Ini hanya untuk mengajarkan mekanismenya."
   },
   "invest": {
-    "simNotice": "Modul ini untuk belajar: imbal hasilnya simulasi dan dibayar dari kredit virtual dengan rumus tetap, jadi tidak ada uang nyata yang dikumpulkan atau dipertaruhkan. Produk investasi nyata butuh izin resmi — Fanous Bazaar Pishgam memilikinya dan versi nyata ada di peta jalan; sampai saat itu, ini latihan."
+    "simNotice": "Modul ini untuk belajar: imbal hasilnya simulasi dan dibayar dari kredit virtual dengan rumus tetap, jadi tidak ada uang nyata yang dikumpulkan atau dipertaruhkan. Produk investasi nyata butuh izin resmi — Fanous Bazaar Pishgam memilikinya dan versi nyata ada di peta jalan; sampai saat itu, ini latihan.",
+    "risk": {
+      "low": "Risiko rendah",
+      "medium": "Risiko sedang",
+      "high": "Risiko tinggi"
+    }
   },
   "rank": {
     "title": "Peringkat",
@@ -815,6 +820,51 @@
         "tag": "Hasil pinjaman",
         "note": "Likuidasi tidak dapat dibalik. Hanya simpan yang bisa Anda tanggung."
       }
+    },
+    "live": {
+      "title": "Peluang langsung",
+      "subtitle": "Suku bunga nyata dari umpan imbal hasil langsung, disaring demi keamanan — bukan angka yang ditulis di layar ini.",
+      "sortLabel": "Urutan",
+      "sort": {
+        "trust": "Kepercayaan dulu",
+        "rate": "Bunga dulu"
+      },
+      "trust": {
+        "baseYield": "Bunga dasar",
+        "tvl": "Likuiditas",
+        "realYield": "Imbal hasil nyata",
+        "stability": "Stabilitas"
+      },
+      "apy": "APY",
+      "tvl": "Likuiditas",
+      "spike": "Bunga tak biasa",
+      "stale": "Data terakhir",
+      "updatedNow": "Baru saja diperbarui",
+      "unavailable": "Bunga langsung sedang tidak tersedia.",
+      "empty": "Tidak ada peluang yang lolos filter keamanan.",
+      "refresh": "Segarkan",
+      "split": "{{real}}% imbal hasil nyata",
+      "splitUnknown": "Pemisahan nyata/emisi tidak diketahui",
+      "open": "Buka",
+      "why": "Mengapa urutan ini",
+      "unknown": "—",
+      "age": {
+        "minute": "{{n}} mnt lalu",
+        "hour": "{{n}} jam lalu",
+        "day": "{{n}} hr lalu"
+      }
+    },
+    "project": {
+      "title": "Berapa hasilnya?",
+      "pick": "Pilih baris di atas",
+      "amount": "Jumlah (USDT)",
+      "horizon": "Jangka",
+      "days": "{{n}} hr",
+      "profit": "Perkiraan untung",
+      "real": "dari itu nyata: {{value}}",
+      "total": "Saldo akhir",
+      "caveat": "Ini ilustrasi, bukan janji: bunganya berubah dan bisa turun ke nol. Biaya, slippage, dan kerugian sementara tidak dihitung.",
+      "noRate": "Tidak ada bunga langsung untuk baris ini."
     }
   },
   "help": {

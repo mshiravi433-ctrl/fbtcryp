@@ -14,6 +14,7 @@ import { IconCheck, IconChevronRight, IconKey, IconShield, IconSwap, IconUser, I
 import SegIndicator from '../components/SegIndicator';
 import ShareSheet from '../components/ShareSheet';
 import VaultCard from '../components/VaultCard';
+import EarnLivePanel from '../components/earn/EarnLivePanel';
 import InfoBox from '../components/InfoBox';
 import { perksFor } from '../lib/perks';
 import { useShare } from '../hooks/useShare';
@@ -263,6 +264,22 @@ export default function Earn({ embedded = false }) {
             </div>
             <p className="prose-sm" style={{ lineHeight: 1.85 }}>{t('earn.realBody')}</p>
           </motion.section>
+
+          {/*
+            ─── THE DECISION LAYER, BEFORE THE CATALOGUE ────────────────────
+            Everything below this panel answers «چه محصولی دارید؟». This panel
+            answers the question somebody with money in hand actually asks —
+            «الان کجا، با چه ریسکی، و ۱۰۰۰ دلار من در ۳۰ روز چقدر میشود؟» —
+            and it answers it from the live `/api/yields` feed, ranked by the
+            audited trust score rather than by the headline number.
+
+            It sits above our own-product list on purpose: a catalogue that
+            cannot be compared against today's market is a menu, and the first
+            thing a visitor comparing us with any other DEX does is check
+            whether the numbers are real. The list is still here, one scroll
+            down, and nothing about it changed.
+          */}
+          <EarnLivePanel />
 
           {/*
             ─── OUR OWN VAULT, WHEN IT EXISTS ───────────────────────────────

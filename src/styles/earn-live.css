@@ -1,0 +1,527 @@
+/*
+ * EARN — LIVE YIELD BOARD (.earn-live-*)
+ * ============================================================================
+ * ─── WHY THIS LIVES IN ITS OWN FILE ─────────────────────────────────────────
+ * `src/index.css` is first paint: it ships with the shell before any route is
+ * chosen, and the project runs against a hard first-paint budget
+ * (`scripts/check-first-paint.mjs`). Earn is a lazy route, so a stylesheet
+ * imported by `components/earn/EarnLivePanel.jsx` is emitted into the Earn
+ * chunk and costs the homepage nothing. Putting these rules in index.css would
+ * spend homepage bytes on a screen most visitors never open.
+ *
+ * ─── COLOUR RULES ───────────────────────────────────────────────────────────
+ * No literal hex values and no raw `rgba()`: every colour is derived from the
+ * theme variables with `color-mix()`, so the board follows the app's light and
+ * dark themes instead of freezing one of them into the file. The three risk
+ * bands read the same semantic tokens the rest of the app uses (`--up`,
+ * `--down`, `--warn`), which is what stops "high risk" being drawn in a
+ * different red on this screen than on every other one.
+ */
+
+.earn-live {
+  margin-top: 14px;
+  padding: 16px;
+  border-radius: 18px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  /* No backdrop-filter here on purpose: this board can hold six cards and sits
+     on a page that is already blurred. A second blur layer is the difference
+     between "smooth on a mid-range phone" and "drops frames while scrolling". */
+  box-shadow: var(--glass-shadow);
+}
+
+.earn-live-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.earn-live-head-text { min-width: 0; }
+
+.earn-live-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--text-1);
+}
+
+.earn-live-title svg { color: var(--rgb-4); flex-shrink: 0; }
+
+.earn-live-sub {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.earn-live-refresh {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--glass-bg) 70%, transparent);
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.earn-live-refresh:hover { color: var(--text-1); border-color: var(--line-strong); }
+
+.earn-live-spin { animation: earn-live-spin 900ms linear infinite; }
+
+@keyframes earn-live-spin { to { transform: rotate(360deg); } }
+
+/* ------------------------------- freshness ------------------------------- */
+
+.earn-live-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 11px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.earn-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--text-2);
+}
+
+.earn-live-status.is-live .earn-live-dot {
+  background: var(--up);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--up) 22%, transparent);
+}
+
+.earn-live-status.is-stale .earn-live-dot { background: var(--warn); }
+
+.earn-live-status.is-unavailable .earn-live-dot { background: var(--down); }
+
+/* --------------------------------- sort ---------------------------------- */
+
+.earn-live-sort {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.earn-live-sort-btn {
+  flex: 1;
+  min-height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.earn-live-sort-btn.active {
+  border-color: color-mix(in srgb, var(--rgb-4) 45%, transparent);
+  background: color-mix(in srgb, var(--rgb-4) 14%, transparent);
+  color: var(--text-1);
+}
+
+/* --------------------------------- rows ---------------------------------- */
+
+.earn-live-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.earn-live-list > li {
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--glass-bg) 60%, transparent);
+  overflow: hidden;
+}
+
+.earn-live-list > li:has(.is-selected) {
+  border-color: color-mix(in srgb, var(--rgb-4) 40%, transparent);
+}
+
+.earn-live-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 12px 8px;
+  background: transparent;
+  border: 0;
+  text-align: start;
+  cursor: pointer;
+  color: inherit;
+}
+
+.earn-live-glyph {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: var(--text-1);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--rgb-1) 26%, transparent),
+    color-mix(in srgb, var(--rgb-2) 18%, transparent)
+  );
+  border: 1px solid var(--line);
+}
+
+.earn-live-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.earn-live-sym {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.earn-live-meta {
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.earn-live-tags {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 3px;
+}
+
+.earn-live-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--text-2);
+}
+
+.earn-live-tag.risk-low { color: var(--up); border-color: color-mix(in srgb, var(--up) 35%, transparent); }
+.earn-live-tag.risk-medium { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+.earn-live-tag.risk-high { color: var(--down); border-color: color-mix(in srgb, var(--down) 35%, transparent); }
+.earn-live-tag.warn { color: var(--warn); }
+.earn-live-tag.muted { color: var(--text-3); }
+
+.earn-live-numbers {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.earn-live-apy {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--up);
+  font-variant-numeric: tabular-nums;
+}
+
+.earn-live-apy small,
+.earn-live-tvl small {
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--text-3);
+  margin-inline-start: 3px;
+}
+
+.earn-live-tvl {
+  font-size: 11px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------- real / emissions split ---------------------- */
+
+.earn-live-split {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 10px;
+}
+
+.earn-live-split-bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--down) 26%, transparent);
+  overflow: hidden;
+}
+
+.earn-live-split-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--up);
+}
+
+.earn-live-split-label {
+  font-size: 10px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.earn-live-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text-1);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.earn-live-open:hover {
+  border-color: color-mix(in srgb, var(--rgb-4) 45%, transparent);
+  color: var(--rgb-4);
+}
+
+/* ------------------------------ why-this-rank ---------------------------- */
+
+.earn-live-why {
+  margin-top: 12px;
+  padding: 11px 12px;
+  border-radius: 13px;
+  border: 1px dashed var(--line);
+  background: color-mix(in srgb, var(--glass-bg) 45%, transparent);
+}
+
+.earn-live-why-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+.earn-live-why-head strong {
+  margin-inline-start: auto;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.earn-live-why-parts {
+  list-style: none;
+  margin: 9px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+}
+
+.earn-live-why-parts li {
+  display: grid;
+  grid-template-columns: 92px 1fr 34px;
+  align-items: center;
+  gap: 8px;
+  font-size: 10.5px;
+  color: var(--text-3);
+}
+
+.earn-live-why-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.earn-live-why-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--rgb-1), var(--rgb-4));
+}
+
+.earn-live-why-value {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+/* -------------------------------- projector ------------------------------ */
+
+.earn-live-project {
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+
+.earn-live-project-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.earn-live-project-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-1);
+}
+
+.earn-live-project-for {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.earn-live-project-controls {
+  display: flex;
+  gap: 9px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.earn-live-amount {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 130px;
+  font-size: 10.5px;
+  color: var(--text-3);
+}
+
+.earn-live-amount input {
+  min-height: 38px;
+  padding: 0 11px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--glass-bg) 70%, transparent);
+  color: var(--text-1);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.earn-live-amount input:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--rgb-1) 55%, transparent);
+  outline-offset: 1px;
+}
+
+.earn-live-horizon {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+  flex: 1 1 180px;
+}
+
+.earn-live-horizon button {
+  flex: 1;
+  min-height: 38px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.earn-live-horizon button.active {
+  border-color: color-mix(in srgb, var(--rgb-1) 50%, transparent);
+  background: color-mix(in srgb, var(--rgb-1) 14%, transparent);
+  color: var(--text-1);
+}
+
+.earn-live-project-out {
+  display: flex;
+  gap: 14px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.earn-live-project-out > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10.5px;
+}
+
+.earn-live-project-out strong {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.earn-live-project-real {
+  font-size: 10px;
+  color: var(--text-3);
+}
+
+.earn-live-caveat {
+  margin: 10px 0 0;
+  font-size: 10.5px;
+  line-height: 1.75;
+}
+
+/* ------------------------- empty / loading states ------------------------ */
+
+.earn-live-empty {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.earn-live-skeleton {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.earn-live-skeleton span {
+  display: block;
+  height: 56px;
+  border-radius: 13px;
+  background: linear-gradient(
+    90deg,
+    var(--line) 25%,
+    color-mix(in srgb, var(--line) 55%, transparent) 50%,
+    var(--line) 75%
+  );
+  background-size: 200% 100%;
+  animation: earn-live-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes earn-live-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .earn-live-spin,
+  .earn-live-skeleton span { animation: none; }
+}

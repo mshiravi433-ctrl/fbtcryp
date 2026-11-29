@@ -337,7 +337,17 @@
  * shell on the site and on an in-place APK update alike; the model buckets
  * (`fbt-kronos-*`) stay untouched, as always, so a 33 MB verified download is
  * not thrown away by a cache refresh. */
-const SHELL = 'fbt-shell-v37';
+/* v37 -> v38 (2026-11-28): the Earn section became a decision layer over the
+ * live yield feed (LiveOpportunities board, "why this rank" breakdown, deposit
+ * projector) in a NEW lazy chunk (`src/components/earn/EarnLivePanel.jsx` +
+ * `src/styles/earn-live.css`). A brand-new chunk is the sharpest version of the
+ * hazard above: the v37 shell's cached index.html does not merely name an old
+ * hash for a file we changed — it names an entry point that never heard of
+ * `/earn`'s new panel at all, so an install carrying it renders the section as
+ * it was before this deploy and reads it as "nothing shipped". Renaming the
+ * cache evicts the shell on the site and on an in-place APK update alike; the
+ * model buckets (`fbt-kronos-*`) stay untouched, as always. */
+const SHELL = 'fbt-shell-v38';
 
 /*
  * ─── PHASE 94: cachePolicyFor, PUBLIC PAGES ONLY ────────────────────────────

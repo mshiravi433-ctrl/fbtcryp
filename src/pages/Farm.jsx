@@ -33,7 +33,8 @@ import FullScreenSheet from '../components/FullScreenSheet';
 import { TOKENS } from '../lib/chains';
 import {
   farmScore, farmScoreBreakdown, impermanentLoss, investRoute, pairTokens,
-  projectCompoundedEarnings, projectEarnings, rateIsUnusual, realShare
+  projectCompoundedEarnings, projectEarnings, rateIsUnusual, realShare,
+  swapPathForRoute
 } from '../lib/yields';
 import { getSolanaAssets, MIN_EQUITY_LIQUIDITY, projectStake, yieldForLst } from '../lib/solanaAssetsClient';
 import { LST_ASSETS } from '../lib/solanaAssets';
@@ -1886,22 +1887,17 @@ export default function Farm() {
     try { sessionStorage.setItem('fbt:farm-context', JSON.stringify(context)); } catch { }
     emitFarmEvent('POOL_UPDATED', context);
   };
+  /*
+   * Route → URL lives in lib/yields.js (`swapPathForRoute`) so the Farm card,
+   * the pool sheet and the Earn board cannot build three different swap links
+   * from the same route. A route it cannot prefill returns null and we stay
+   * put rather than navigating to a half-filled form.
+   */
   const getTokens = (route) => {
-    if (!route) return;
+    const path = swapPathForRoute(route);
+    if (!path) return;
     haptic?.('select');
-    const query = new URLSearchParams();
-    if (route.kind === 'solana') {
-      if (route.fromMint) query.set('fromMint', route.fromMint);
-      if (route.toMint) query.set('toMint', route.toMint);
-      navigate(`/solana?${query.toString()}`);
-      return;
-    }
-    query.set('chain', String(route.chainId));
-    if (route.fromAddress) query.set('fromAddress', route.fromAddress);
-    else if (route.from) query.set('from', route.from);
-    if (route.toAddress) query.set('toAddress', route.toAddress);
-    else if (route.to) query.set('to', route.to);
-    navigate(`/swap?${query.toString()}`);
+    navigate(path);
   };
   const openPool = (url) => {
     haptic?.('light');

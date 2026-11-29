@@ -780,7 +780,12 @@
     "riskNotice": "Bu ekran yalnızca sanal kredi ile çalışır; gerçek para bağlanamaz. Gerçek parayla kısa vadeli yön bahsi İran yasalarında yasaktır; Birleşik Krallık ve AB'de de bireysel yatırımcılara yasaktır. Burası yalnızca mekanizmayı öğretmek içindir."
   },
   "invest": {
-    "simNotice": "Bu modül öğrenmek içindir: getiri simüledir ve sabit bir formülle sanal krediden ödenir; gerçek para toplanmaz ve riske atılmaz. Gerçek bir yatırım ürünü resmi izin gerektirir — Fanous Bazaar Pishgam bu lisansa sahiptir ve gerçek sürüm yol haritasındadır; o zamana kadar burası pratiktir."
+    "simNotice": "Bu modül öğrenmek içindir: getiri simüledir ve sabit bir formülle sanal krediden ödenir; gerçek para toplanmaz ve riske atılmaz. Gerçek bir yatırım ürünü resmi izin gerektirir — Fanous Bazaar Pishgam bu lisansa sahiptir ve gerçek sürüm yol haritasındadır; o zamana kadar burası pratiktir.",
+    "risk": {
+      "low": "Düşük risk",
+      "medium": "Orta risk",
+      "high": "Yüksek risk"
+    }
   },
   "rank": {
     "title": "Sıralama",
@@ -815,6 +820,51 @@
         "tag": "Kredi getirisi",
         "note": "Tasfiye geri dönülemez. Sadece kaybedebileceğinizi yatırın."
       }
+    },
+    "live": {
+      "title": "Canlı fırsatlar",
+      "subtitle": "Canlı getiri akışından gelen gerçek oranlar, güvenlik filtresinden geçmiş — bu ekrana yazılmış sayılar değil.",
+      "sortLabel": "Sıra",
+      "sort": {
+        "trust": "Önce güven",
+        "rate": "Önce oran"
+      },
+      "trust": {
+        "baseYield": "Temel getiri",
+        "tvl": "Likidite",
+        "realYield": "Gerçek getiri",
+        "stability": "Kararlılık"
+      },
+      "apy": "Yıllık getiri",
+      "tvl": "Likidite",
+      "spike": "Olağandışı oran",
+      "stale": "Son veri",
+      "updatedNow": "Az önce güncellendi",
+      "unavailable": "Canlı oranlar şu anda kullanılamıyor.",
+      "empty": "Güvenlik filtresini geçen fırsat yok.",
+      "refresh": "Yenile",
+      "split": "Oranın %{{real}} kadarı gerçek getiri",
+      "splitUnknown": "Gerçek getiri / emisyon ayrımı bilinmiyor",
+      "open": "Aç",
+      "why": "Bu sıra neden",
+      "unknown": "—",
+      "age": {
+        "minute": "{{n}} dk önce",
+        "hour": "{{n}} sa önce",
+        "day": "{{n}} gün önce"
+      }
+    },
+    "project": {
+      "title": "Ne kadar öder?",
+      "pick": "Yukarıdan bir satır seç",
+      "amount": "Tutar (USDT)",
+      "horizon": "Vade",
+      "days": "{{n}} gün",
+      "profit": "Tahmini kâr",
+      "real": "bunun gerçeği: {{value}}",
+      "total": "Dönem sonu bakiye",
+      "caveat": "Bu bir gösterim, vaat değil: oran değişkendir ve sıfıra düşebilir. Komisyon, kayma ve geçici kayıp hesaba katılmamıştır.",
+      "noRate": "Bu satır için canlı oran yok."
     }
   },
   "help": {
