@@ -780,7 +780,12 @@
     "riskNotice": "Cet écran fonctionne uniquement avec du crédit virtuel ; aucun fonds réel ne peut y être connecté. Les paris à court terme sur le prix avec de l'argent réel sont interdits par la loi iranienne et aux particuliers au Royaume-Uni et dans l'UE. Ceci n'existe que pour expliquer le mécanisme."
   },
   "invest": {
-    "simNotice": "Ce module sert à apprendre : le rendement est simulé et versé en crédit virtuel selon une formule fixe, aucun argent réel n'est collecté ni exposé. Un vrai produit d'investissement exige un agrément : Fanous Bazaar Pishgam détient cette licence et une version réelle est prévue ; d'ici là, ceci est un entraînement."
+    "simNotice": "Ce module sert à apprendre : le rendement est simulé et versé en crédit virtuel selon une formule fixe, aucun argent réel n'est collecté ni exposé. Un vrai produit d'investissement exige un agrément : Fanous Bazaar Pishgam détient cette licence et une version réelle est prévue ; d'ici là, ceci est un entraînement.",
+    "risk": {
+      "low": "Risque faible",
+      "medium": "Risque moyen",
+      "high": "Risque élevé"
+    }
   },
   "rank": {
     "title": "Classement",
@@ -815,6 +820,51 @@
         "tag": "Rendement de prêt",
         "note": "La liquidation est irréversible. Ne déposez que ce que vous pouvez vous permettre de perdre."
       }
+    },
+    "live": {
+      "title": "Opportunités en direct",
+      "subtitle": "Des taux réels issus du flux de rendement, filtrés par sécurité — pas des chiffres saisis dans cet écran.",
+      "sortLabel": "Ordre",
+      "sort": {
+        "trust": "Confiance d’abord",
+        "rate": "Taux d'abord"
+      },
+      "trust": {
+        "baseYield": "Rendement de base",
+        "tvl": "Liquidité",
+        "realYield": "Rendement réel",
+        "stability": "Stabilité"
+      },
+      "apy": "APY",
+      "tvl": "Liquidité",
+      "spike": "Taux inhabituel",
+      "stale": "Dernière donnée",
+      "updatedNow": "Mis à jour à l'instant",
+      "unavailable": "Les taux en direct sont indisponibles pour le moment.",
+      "empty": "Aucune opportunité n'a passé le filtre de sécurité.",
+      "refresh": "Actualiser",
+      "split": "{{real}} % de rendement réel",
+      "splitUnknown": "Répartition réel/émissions inconnue",
+      "open": "Ouvrir",
+      "why": "Pourquoi ce rang",
+      "unknown": "—",
+      "age": {
+        "minute": "il y a {{n}} min",
+        "hour": "il y a {{n}} h",
+        "day": "il y a {{n}} j"
+      }
+    },
+    "project": {
+      "title": "Combien cela rapporterait ?",
+      "pick": "Choisissez une ligne ci-dessus",
+      "amount": "Montant (USDT)",
+      "horizon": "Horizon",
+      "days": "{{n}} j",
+      "profit": "Gain estimé",
+      "real": "dont réel : {{value}}",
+      "total": "Solde final",
+      "caveat": "Une illustration, pas une promesse : le taux est variable et peut tomber à zéro. Frais, glissement et perte impermanente non inclus.",
+      "noRate": "Pas de taux en direct pour cette ligne."
     }
   },
   "help": {

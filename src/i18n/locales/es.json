@@ -780,7 +780,12 @@
     "riskNotice": "Esta pantalla funciona solo con crédito virtual; no se pueden conectar fondos reales. Las apuestas a corto plazo sobre el precio con dinero real están prohibidas por la ley iraní y también para minoristas en el Reino Unido y la UE. Esto existe solo para enseñar el mecanismo."
   },
   "invest": {
-    "simNotice": "Este módulo existe para aprender: el rendimiento es simulado y se paga con crédito virtual según una fórmula fija, así que no se agrupa ni se arriesga dinero real. Un producto de inversión real requiere autorización formal: Fanous Bazaar Pishgam posee esa licencia y una versión real está en la hoja de ruta; hasta entonces, esto es práctica."
+    "simNotice": "Este módulo existe para aprender: el rendimiento es simulado y se paga con crédito virtual según una fórmula fija, así que no se agrupa ni se arriesga dinero real. Un producto de inversión real requiere autorización formal: Fanous Bazaar Pishgam posee esa licencia y una versión real está en la hoja de ruta; hasta entonces, esto es práctica.",
+    "risk": {
+      "low": "Riesgo bajo",
+      "medium": "Riesgo medio",
+      "high": "Riesgo alto"
+    }
   },
   "rank": {
     "title": "Clasificación",
@@ -815,6 +820,51 @@
         "tag": "Rendimiento de préstamo",
         "note": "La liquidación es irreversible. Solo deposita lo que puedas perder."
       }
+    },
+    "live": {
+      "title": "Oportunidades en vivo",
+      "subtitle": "Tasas reales del feed de rendimiento, filtradas por seguridad — no números escritos en esta pantalla.",
+      "sortLabel": "Orden",
+      "sort": {
+        "trust": "Confianza primero",
+        "rate": "Tasa primero"
+      },
+      "trust": {
+        "baseYield": "Rendimiento base",
+        "tvl": "Liquidez",
+        "realYield": "Rendimiento real",
+        "stability": "Estabilidad"
+      },
+      "apy": "APY",
+      "tvl": "Liquidez",
+      "spike": "Tasa inusual",
+      "stale": "Último dato",
+      "updatedNow": "Actualizado ahora mismo",
+      "unavailable": "Las tasas en vivo no están disponibles ahora.",
+      "empty": "Ninguna oportunidad superó el filtro de seguridad.",
+      "refresh": "Actualizar",
+      "split": "{{real}}% de rendimiento real",
+      "splitUnknown": "Reparto real/emisiones desconocido",
+      "open": "Abrir",
+      "why": "Por qué este orden",
+      "unknown": "—",
+      "age": {
+        "minute": "hace {{n}} min",
+        "hour": "hace {{n}} h",
+        "day": "hace {{n}} d"
+      }
+    },
+    "project": {
+      "title": "¿Cuánto pagaría?",
+      "pick": "Elige una fila arriba",
+      "amount": "Importe (USDT)",
+      "horizon": "Plazo",
+      "days": "{{n}} d",
+      "profit": "Ganancia estimada",
+      "real": "de ello real: {{value}}",
+      "total": "Saldo final",
+      "caveat": "Es una ilustración, no una promesa: la tasa es variable y puede caer a cero. No incluye comisiones, deslizamiento ni pérdida impermanente.",
+      "noRate": "Sin tasa en vivo para esta fila."
     }
   },
   "help": {

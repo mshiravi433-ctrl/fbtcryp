@@ -651,7 +651,52 @@
     "aprNote": "No rate on this list is written down in advance, and that is deliberate. A staking or pool rate is a live number that moves with the network, so it is shown on the screen that measures it rather than printed here where it would be stale within a week. Gold pays no yield at all — you are holding a price, not earning a rate.",
     "realRisk": "Each of these carries a real risk and they are not the same risk. A gold token can be frozen or burned by its issuer, which is not the same as owning a bar. A staking token can trade below the asset it tracks while a withdrawal queue clears. Tokenized stocks settle in USDT, are not shares, and give you no vote or dividend. Forex can take the whole margin on one move. And any contract can be drained however long it has run without trouble. So read the issuer's terms before you buy rather than after, and put in an amount you could lose without it changing your month.",
     "riskTitle": "What can go wrong here",
-    "inApp": "In this app"
+    "inApp": "In this app",
+    "live": {
+      "title": "Live opportunities",
+      "subtitle": "Real rates from the live yield feed, filtered for safety — not numbers typed into this screen.",
+      "sortLabel": "Order",
+      "sort": {
+        "trust": "Trust first",
+        "rate": "Rate first"
+      },
+      "trust": {
+        "baseYield": "Base yield",
+        "tvl": "Liquidity",
+        "realYield": "Real yield",
+        "stability": "Stability"
+      },
+      "apy": "APY",
+      "tvl": "Liquidity",
+      "spike": "Unusual rate",
+      "stale": "Last known",
+      "updatedNow": "Updated just now",
+      "unavailable": "Live rates are unavailable right now.",
+      "empty": "No opportunity passed the safety filter.",
+      "refresh": "Refresh",
+      "split": "{{real}}% real yield",
+      "splitUnknown": "Real/emission split unknown",
+      "open": "Open",
+      "why": "Why this rank",
+      "unknown": "—",
+      "age": {
+        "minute": "{{n}} min ago",
+        "hour": "{{n}} h ago",
+        "day": "{{n}} d ago"
+      }
+    },
+    "project": {
+      "title": "What would it pay?",
+      "pick": "Pick a row above",
+      "amount": "Amount (USDT)",
+      "horizon": "Horizon",
+      "days": "{{n}} d",
+      "profit": "Estimated profit",
+      "real": "of which real: {{value}}",
+      "total": "Ending balance",
+      "caveat": "An illustration, not a promise: the rate is variable and can fall to zero. Fees, slippage and impermanent loss are not included.",
+      "noRate": "No live rate for this row."
+    }
   },
   "wallet": {
     "guest": "Guest",

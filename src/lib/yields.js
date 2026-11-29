@@ -418,6 +418,37 @@ export function investRoute(pool) {
 }
 
 /**
+ * The in-app URL that acquires one leg of an acquisition route.
+ *
+ * ─── WHY THIS IS HERE AND NOT IN EACH SCREEN ────────────────────────────────
+ * It was written inline in Farm's `getTokens`, and every other surface that
+ * wanted to send somebody to the swap built its own query string. That is how a
+ * Solana leg ends up routed through `/swap?chain=0` (a chain id the registry
+ * cannot fill) or a pair leg loses its `toAddress`, and it is invisible until
+ * somebody taps it. One function, one spelling, and a null when the route
+ * carries nothing a swap screen can prefill.
+ *
+ * Returns a `#/`-relative path (`/solana?…`, `/swap?…`) — never an absolute URL.
+ * Every caller navigates; nothing on these screens opens an external site.
+ */
+export function swapPathForRoute(route) {
+  if (!route || typeof route !== 'object') return null;
+  const query = new URLSearchParams();
+  if (route.kind === 'solana') {
+    if (route.fromMint) query.set('fromMint', route.fromMint);
+    if (route.toMint) query.set('toMint', route.toMint);
+    return `/solana?${query.toString()}`;
+  }
+  if (route.chainId == null || route.chainId === '') return null;
+  query.set('chain', String(route.chainId));
+  if (route.fromAddress) query.set('fromAddress', route.fromAddress);
+  else if (route.from) query.set('from', route.from);
+  if (route.toAddress) query.set('toAddress', route.toAddress);
+  else if (route.to) query.set('to', route.to);
+  return `/swap?${query.toString()}`;
+}
+
+/**
  * What this pool would pay on a given deposit, for one year, at today's rate.
  *
  * ─── WHY A CALCULATOR AND WHY IT IS PHRASED THIS WAY ────────────────────────
