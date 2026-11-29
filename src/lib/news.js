@@ -145,6 +145,27 @@ function categorize(item) {
 
 const RSS_BRIDGE = 'https://api.rss2json.com/v1/api.json?rss_url=';
 
+/*
+ * ─── IS THE THIRD-PARTY RSS BRIDGE ALLOWED TO RUN? ─────────────────────────
+ *
+ * `api.rss2json.com` is a free, rate-limited relay: it takes the feed URL,
+ * fetches it from ITS servers and hands back JSON. Using it in production
+ * means (a) sending every reader's feed reads to a third party, (b) burning a
+ * shared free quota for the whole audience, and (c) getting a partial,
+ * English-only list whenever that service throttles — which is precisely the
+ * moment the app is already degraded.
+ *
+ * Production has a backend that merges all 21 desks server-side and caches the
+ * result for every user (see server/news.js). So the bridge is a DEVELOPMENT
+ * convenience, not a production fallback: in a production build a dead backend
+ * produces the stale cache or the clearly-labelled market digest instead of a
+ * burst of third-party requests. Exported so the rule is testable rather than
+ * implied by `import.meta.env`.
+ */
+export function bridgeAllowed(env) {
+  return !env?.PROD;
+}
+
 async function jget(url, timeout = 12000) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
@@ -169,9 +190,9 @@ function readCache() {
   }
 }
 
-function writeCache(items) {
+function writeCache(items, coverage = null) {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), items }));
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), items, coverage }));
   } catch {
     /* storage full — the in-session copy is still fine */
   }
@@ -201,7 +222,11 @@ function normalize(item, src) {
     source: src.id,
     sourceCat: src.cat,
     lang: src.lang ?? 'en',
-    at: item.pubDate ? new Date(item.pubDate).getTime() : Date.now()
+    /* Same rule as the server: an item whose feed did not say when it ran is
+       `null`, not "now". Stamping it with the read time is how a desk with no
+       dates holds the top of a recency-sorted list and calls itself breaking. */
+    at: item.pubDate && Number.isFinite(Date.parse(item.pubDate)) ? Date.parse(item.pubDate) : null,
+    undated: !(item.pubDate && Number.isFinite(Date.parse(item.pubDate)))
   };
   return { ...base, cats: categorize(base) };
 }
@@ -263,10 +288,19 @@ function pruneOld(items) {
       // An item with no timestamp is kept: a missing date is a feed quirk, and
       // deleting real news over it would be worse than showing it one day too
       // long. Everything with a date must be inside the window.
-      const at = Number(i?.at);
+      //
+      // `Number(null) === 0` is why this checks for null FIRST: the plain
+      // `Number(i.at)` version read an undated item as "1970" and deleted every
+      // one of them below the cutoff. The server started sending `at: null` for
+      // feeds that publish no date (RSS 1.0), and this line silently ate them —
+      // measured by test/news-client-policy.test.js.
+      const at = i?.at == null ? NaN : Number(i.at);
       return !Number.isFinite(at) || at >= cutoff;
     })
-    .sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
+    /* Undated last, never first: `(b.at ?? 0) - (a.at ?? 0)` used to rank them
+       below real timestamps only because 0 < every timestamp — which works by
+       accident and reads as a 1970 date to anyone debugging it. */
+    .sort((a, b) => (b.at ?? -Infinity) - (a.at ?? -Infinity))
     .slice(0, MAX_ITEMS);
 }
 
@@ -276,18 +310,23 @@ export async function getNews({ force = false, coins = [], lang = 'en' } = {}) {
     // Prune on read too. A user who opens the app three days running would
     // otherwise keep seeing the same stale cache until it happens to expire.
     const fresh = pruneOld(cached.items);
-    if (fresh.length) return { items: fresh, at: cached.at, stale: false };
+    if (fresh.length) return { items: fresh, at: cached.at, stale: false, coverage: cached.coverage ?? null };
     // Everything expired — fall through and refetch rather than show nothing.
   }
 
   const collected = [];
+  let coverage = null;
 
   // 1. our backend
   try {
     const data = await jget(`${apiBase()}/news?lang=${encodeURIComponent(lang)}`);
     if (Array.isArray(data?.items)) collected.push(...data.items);
+    /* How much of the wire actually answered. The page shows it when it is
+       short of the full set, so a thin list reads as "four desks were down"
+       instead of "it was a quiet news day". `null` on an old server. */
+    coverage = data?.coverage ?? null;
   } catch {
-    /* no backend deployed */
+    /* no backend deployed, or it answered 502 with the reason */
   }
 
   /*
@@ -313,7 +352,7 @@ export async function getNews({ force = false, coins = [], lang = 'en' } = {}) {
    * per category rather than globally.
    * ────────────────────────────────────────────────────────────────────────
    */
-  if (collected.length < 12) {
+  if (collected.length < 12 && bridgeAllowed(import.meta.env)) {
     const WAVE = 4;
     const PER_CAT = 8; // enough to fill any single tab
 
@@ -374,13 +413,13 @@ export async function getNews({ force = false, coins = [], lang = 'en' } = {}) {
   if (!items.length) {
     const digest = digestFromMarket(coins, lang);
     if (cached?.items?.length) {
-      return { items: cached.items, at: cached.at, stale: true };
+      return { items: cached.items, at: cached.at, stale: true, coverage: cached.coverage ?? null };
     }
-    return { items: digest, at: Date.now(), stale: true, generated: true };
+    return { items: digest, at: Date.now(), stale: true, generated: true, coverage };
   }
 
-  writeCache(items);
-  return { items, at: Date.now(), stale: false };
+  writeCache(items, coverage);
+  return { items, at: Date.now(), stale: false, coverage };
 }
 
 /** True when the cached feed is older than a day and should be refreshed. */

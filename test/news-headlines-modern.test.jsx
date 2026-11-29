@@ -80,3 +80,53 @@ describe('modern News headline desk', () => {
     expect(calmTab.getAttribute('aria-selected')).toBe('true');
   });
 });
+
+/**
+ * ─── THIN LIST, UNDATED ITEM ────────────────────────────────────────────────
+ * Two disclosures the page gained when the sweep became bounded and honest:
+ *
+ *   • the server reports how many of the 21 desks answered in this sweep, and
+ *     the page prints it when the set is short. Four dead desks and a quiet
+ *     news day must not look the same on screen — the whale board was fixed for
+ *     exactly this reason.
+ *   • a feed that publishes no date produces `at: null`. The card shows the
+ *     source and NO clock; `timeAgo(null)` would either throw or print a
+ *     20000-day-old timestamp depending on the helper, and both are worse than
+ *     silence.
+ */
+describe('news coverage disclosure and undated items', () => {
+  const undatedFeed = {
+    at: Date.now(),
+    generated: false,
+    items: [
+      { id: 'dated', title: 'A dated headline', summary: 's', source: 'Desk One', lang: 'en', at: Date.now() - 120_000, url: 'https://example.org/d', cats: ['events'] },
+      { id: 'undated', title: 'A headline with no date', summary: 's', source: 'DW', lang: 'en', at: null, undated: true, url: 'https://example.org/u', cats: ['events'] }
+    ],
+    coverage: { feeds: 21, answered: 18, failed: [{ id: 'theblock', detail: 'HTTP 503' }], truncated: 0, undated: 1 }
+  };
+
+  it('says how many desks answered when the sweep was short', async () => {
+    mocks.getNews.mockResolvedValue(undatedFeed);
+    render(<MemoryRouter initialEntries={['/news']}><News /></MemoryRouter>);
+    const note = await screen.findByTestId('news-coverage');
+    expect(note.textContent).toContain('18');
+    expect(note.textContent).toContain('21');
+    expect(note.getAttribute('role')).toBe('status');
+  });
+
+  it('stays silent when every desk answered', async () => {
+    mocks.getNews.mockResolvedValue({ ...undatedFeed, coverage: { ...undatedFeed.coverage, answered: 21, failed: [] } });
+    render(<MemoryRouter initialEntries={['/news']}><News /></MemoryRouter>);
+    expect(await screen.findByText('A dated headline')).toBeTruthy();
+    expect(screen.queryByTestId('news-coverage')).toBeNull();
+  });
+
+  it('draws no clock for an item whose feed gave no date', async () => {
+    mocks.getNews.mockResolvedValue(undatedFeed);
+    render(<MemoryRouter initialEntries={['/news']}><News /></MemoryRouter>);
+    const card = (await screen.findByText('A headline with no date')).closest('article');
+    expect(card.querySelector('time')).toBeNull();
+    const datedCard = screen.getByText('A dated headline').closest('article');
+    expect(datedCard.querySelector('time')).not.toBeNull();
+  });
+});

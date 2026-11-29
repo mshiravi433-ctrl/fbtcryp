@@ -695,6 +695,7 @@
     },
     "disclaimer": "Les titres proviennent de médias tiers et chaque carte indique sa source. Nous n'approuvons ni ne modifions leur contenu, et rien de tout cela ne constitue un conseil en investissement.",
     "generatedNotice": "Aucune source d'actualités n'était joignable ; ce résumé a donc été généré à partir des données de marché — ce n'est pas du journalisme.",
+    "coverage": "{{answered}} sources sur {{feeds}} ont répondu ; les autres étaient injoignables.",
     "tab": {
       "insights": "Intelligence",
       "calm": "Calme"

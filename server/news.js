@@ -11,7 +11,35 @@
  * anyone's article body.
  */
 
-const TIMEOUT = Number(process.env.UPSTREAM_TIMEOUT_MS || 12000);
+/*
+ * ─── THE THREE NUMBERS THAT DECIDE WHAT A COLD REFRESH COSTS ────────────────
+ *
+ * `/api/news` merges 21 keyless desks. Every number below exists because the
+ * cheap version of this endpoint was unbounded: one 40 MB feed, or one desk
+ * that never answers, used to decide how long the function lived and how much
+ * of the 4 h Fluid Active CPU allowance a single refresh could eat.
+ *
+ *   feedTimeoutMs  how long ONE desk may take (default 6 s)
+ *   sweepBudgetMs  how long the WHOLE sweep may take (default 9 s); each desk
+ *                  gets `min(feedTimeout, budget left)` so 21 slow desks cannot
+ *                  add up to 21 × 6 s
+ *   maxFeedBytes   how much of one feed body is read (default 1.5 MB). Past
+ *                  that the stream is cancelled and the part already read is
+ *                  parsed — a feed that ships a video enclosure is not allowed
+ *                  to decide this endpoint's cost
+ *   cooldownMs     how long a fully failed sweep is remembered, so a burst of
+ *                  visitors does not re-run 21 doomed fetches per request
+ *
+ * All four are overridable for an operator who buys a faster desk later.
+ */
+const FEED_TIMEOUT_MS = Number(process.env.NEWS_FEED_TIMEOUT_MS || 6000);
+const SWEEP_BUDGET_MS = Number(process.env.NEWS_SWEEP_BUDGET_MS || 9000);
+const MAX_FEED_BYTES = Number(process.env.NEWS_MAX_FEED_BYTES || 1_500_000);
+const FAILURE_COOLDOWN_MS = Number(process.env.NEWS_FAILURE_COOLDOWN_MS || 300_000);
+
+/* Remembered in-process: news is refetched every 30 min, so a cooldown that
+ * outlives the instance is more machinery than the saving is worth. */
+let lastFailure = null;
 
 /*
  * ─── WHY THE "OTHER LANGUAGES" TAB WAS ALWAYS EMPTY ─────────────────────────
@@ -71,16 +99,57 @@ const FEEDS = [
   { id: 'btc-echo', url: 'https://www.btc-echo.de/feed/', lang: 'de', class: 'crypto' }
 ];
 
-async function getText(url) {
+/**
+ * Read at most `MAX_FEED_BYTES` of a response body.
+ *
+ * `await res.text()` was unbounded: one feed that inlines base64 images or a
+ * full archive (a real failure mode for the self-hosted desks) meant pulling
+ * tens of megabytes through the function and holding them in memory to run a
+ * regex over. Cancelling the stream at the cap keeps the cost of a bad feed
+ * flat, and what was read is still a well-formed prefix of a `<item>` list —
+ * the parser simply sees fewer items.
+ */
+async function readCapped(res, cap = MAX_FEED_BYTES) {
+  const reader = res.body?.getReader?.();
+  if (!reader) return { text: String(await res.text()).slice(0, cap), truncated: false };
+  const chunks = [];
+  let size = 0;
+  let truncated = false;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value?.length) continue;
+      chunks.push(value);
+      size += value.length;
+      if (size >= cap) { truncated = true; break; }
+    }
+  } finally {
+    if (truncated) { try { await reader.cancel(); } catch { /* already closed */ } }
+  }
+  const bytes = Buffer.concat(chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength))).subarray(0, cap);
+  return { text: bytes.toString('utf8'), truncated };
+}
+
+/* `<pubDate>` (RSS 2.0), `<published>`/`<updated>` (Atom), `<dc:date>` (RDF —
+ * DW, MarketWatch, several others), `<date>` (some custom feeds). */
+const DATE_TAGS = ['pubDate', 'published', 'updated', 'dc:date', 'dc:created', 'date'];
+
+async function getText(url, timeoutMs = FEED_TIMEOUT_MS) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT);
+  const timer = setTimeout(() => ctrl.abort(), Math.max(500, timeoutMs));
   try {
     const res = await fetch(url, {
       signal: ctrl.signal,
       headers: { accept: 'application/rss+xml, application/xml, text/xml, */*', 'user-agent': 'fbt-swap-app/1.0' }
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.text();
+    return await readCapped(res);
+  } catch (err) {
+    /* An aborted read is a timeout, not a mystery: say so, so the coverage
+     * block can distinguish a slow desk from a broken one. */
+    if (err?.name === 'AbortError') throw new Error(`TIMEOUT after ${Math.round(Math.max(500, timeoutMs))} ms`);
+    throw err;
   } finally {
     clearTimeout(timer);
   }
@@ -126,8 +195,23 @@ function parseFeed(xml, sourceId, lang = 'en', feedClass = 'crypto') {
     const hrefMatch = block.match(/<link[^>]*href=["']([^"']+)["']/i);
     const url = linkText || hrefMatch?.[1] || null;
 
-    const dateStr = pick(block, 'pubDate') || pick(block, 'published') || pick(block, 'updated');
-    const at = dateStr ? Date.parse(dateStr) : Date.now();
+    /*
+     * ─── A DATE, OR NO DATE. NEVER "NOW". ─────────────────────────────────────
+     * This used to be `dateStr ? Date.parse(dateStr) : Date.now()`. Two of the
+     * 21 desks publish RSS 1.0 (RDF), where the timestamp lives in `<dc:date>`
+     * and there is no `<pubDate>` at all — so every item from those desks was
+     * stamped with the moment the server happened to fetch it. Measured on
+     * production 2026-11-29: twelve DW world items all carried the same
+     * `at` (the fetch time) and therefore held the top of a recency-sorted
+     * list, each labelled «همین حالا», every 30 minutes. The feed was not
+     * broken; it was lying about being breaking news.
+     *
+     * `at: null` says "this desk did not tell us when". The client shows the
+     * source and no clock, and the sort puts undated items after dated ones.
+     */
+    const dateStr = DATE_TAGS.map((tag) => pick(block, tag)).find(Boolean) || '';
+    const parsed = dateStr ? Date.parse(dateStr) : NaN;
+    const at = Number.isFinite(parsed) ? parsed : null;
 
     const imgMatch =
       block.match(/<media:content[^>]*url=["']([^"']+)["']/i) ||
@@ -146,16 +230,61 @@ function parseFeed(xml, sourceId, lang = 'en', feedClass = 'crypto') {
       // Carried through so the trim can guarantee the macro desks survive
       // (Phase 211.1) and the client can tell coin news from world news.
       class: feedClass,
-      at: Number.isFinite(at) ? at : Date.now()
+      at,
+      /* Explicit, so a client never has to infer "is this a real time?". */
+      undated: at === null
     });
   }
   return items;
 }
 
-/** Fetch and merge every feed. One dead desk must not empty the response. */
-export async function fetchNews() {
+/**
+ * Fetch and merge every feed. One dead desk must not empty the response.
+ *
+ * ─── WHAT A SWEEP IS ALLOWED TO COST ───────────────────────────────────────
+ * Every desk starts at once, but each one's timeout is `min(feedTimeout,
+ * budget left)`, so the whole sweep answers within `SWEEP_BUDGET_MS` no matter
+ * how many desks are slow — the difference between "21 desks × 6 s" and 9 s.
+ * Whatever answered in time is merged; the rest is REPORTED, not silently
+ * dropped: `coverage.failed` names the desk and why, `coverage.answered` says
+ * how many did answer, and `coverage.truncated` says how many bodies hit the
+ * byte cap. A short list therefore reads as "four desks did not answer",
+ * never as "the news day was quiet".
+ *
+ * A sweep that returns NOTHING is remembered for `cooldownMs`: `/api/news` is
+ * called on every app boot, and without that memory a dead upstream turned
+ * every boot into another 21-request attempt against the planets's slowest
+ * responders. The next caller inside the cooldown is told immediately that the
+ * upstream is down instead of paying for it again.
+ */
+export async function fetchNews({ now = Date.now() } = {}) {
+  if (lastFailure && now - lastFailure.at < FAILURE_COOLDOWN_MS) {
+    const err = new Error('NO_FEEDS_REACHABLE');
+    err.cooldown = true;
+    err.detail = `cooling down for ${Math.round((FAILURE_COOLDOWN_MS - (now - lastFailure.at)) / 1000)} s after: ${lastFailure.detail}`;
+    throw err;
+  }
+
+  const deadline = Date.now() + SWEEP_BUDGET_MS;
+  const failed = [];
+  let answered = 0;
+  let truncated = 0;
+
   const results = await Promise.allSettled(
-    FEEDS.map(async (f) => parseFeed(await getText(f.url), f.id, f.lang ?? 'en', f.class ?? 'crypto'))
+    FEEDS.map(async (f) => {
+      const budgetLeft = Math.max(500, deadline - Date.now());
+      try {
+        const body = await getText(f.url, Math.min(FEED_TIMEOUT_MS, budgetLeft));
+        const items = parseFeed(body.text, f.id, f.lang ?? 'en', f.class ?? 'crypto');
+        if (body.truncated) truncated += 1;
+        answered += 1;
+        return items;
+      } catch (err) {
+        /* Keep the first few reasons: enough to diagnose, not a log dump. */
+        if (failed.length < 6) failed.push({ id: f.id, detail: String(err?.message || err).slice(0, 120) });
+        throw err;
+      }
+    })
   );
 
   const all = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
@@ -168,13 +297,38 @@ export async function fetchNews() {
       seen.add(k);
       return true;
     })
-    .sort((a, b) => b.at - a.at);
+    /* Dated, newest first; undated last. `null` cannot be subtracted, and
+     * treating it as 0 would sort every undated item to the bottom of history
+     * in a way that looks like a real date — so it is compared explicitly. */
+    .sort((a, b) => (b.at ?? -Infinity) - (a.at ?? -Infinity));
 
   const items = trimKeepingLanguages(deduped);
+  const coverage = {
+    feeds: FEEDS.length,
+    answered,
+    failed,
+    truncated,
+    undated: items.filter((i) => i.undated).length,
+    budgetMs: SWEEP_BUDGET_MS,
+    feedTimeoutMs: FEED_TIMEOUT_MS,
+    maxFeedBytes: MAX_FEED_BYTES
+  };
+
   // Every desk unreachable is an outage, not an empty news day — surface it so
   // the client falls back to its own RSS path instead of caching nothing.
-  if (!items.length) throw new Error('NO_FEEDS_REACHABLE');
-  return { items, at: Date.now(), sources: FEEDS.map((f) => f.id) };
+  if (!items.length) {
+    lastFailure = { at: Date.now(), detail: failed.map((f) => `${f.id}: ${f.detail}`).join(' · ') || 'no items parsed' };
+    const err = new Error('NO_FEEDS_REACHABLE');
+    err.coverage = coverage;
+    throw err;
+  }
+  lastFailure = null;
+  return { items, at: Date.now(), sources: FEEDS.map((f) => f.id), coverage };
+}
+
+/** Tests only: forget the failure memory between scenarios. */
+export function __resetNewsFailureForTests() {
+  lastFailure = null;
 }
 
 /**
@@ -251,7 +405,9 @@ export function trimKeepingLanguages(deduped, { limit = 90, keepPerLang = 6, kee
   const LIMIT = limit;
   const reservedIds = new Set(reserved.map((i) => i.id));
   const rest = deduped.filter((i) => !reservedIds.has(i.id));
-  return [...reserved, ...rest.slice(0, Math.max(0, LIMIT - reserved.length))].sort(
-    (a, b) => b.at - a.at
-  );
+  /* Undated items (`at: null`, see parseFeed) sort AFTER dated ones instead of
+   * being coerced to 0 — a feed that does not say when a story ran must not be
+   * ranked as if it had said "1970". */
+  const byRecency = (a, b) => (b.at ?? -Infinity) - (a.at ?? -Infinity);
+  return [...reserved, ...rest.slice(0, Math.max(0, LIMIT - reserved.length))].sort(byRecency);
 }

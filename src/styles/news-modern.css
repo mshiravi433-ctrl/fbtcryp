@@ -145,6 +145,10 @@
 .news-page .news-categories .tag { flex: 0 0 auto; min-height: 32px; padding: 6px 11px; border-radius: 10px; font-size: 10px; }
 .news-page .news-categories .tag.active { color: var(--news-cyan); border-color: color-mix(in srgb, var(--news-cyan) 32%, var(--line)); background: color-mix(in srgb, var(--news-cyan) 10%, transparent); }
 .news-generated { margin-top: 10px; }
+/* Same notice shape as the generated-digest line: it is the same kind of
+   disclosure — "this list is not the whole wire" — so it must not look like an
+   error banner. */
+.news-coverage { margin-top: 10px; }
 .news-loading-list, .news-story-list { gap: 10px; margin-top: 12px; }
 .news-story-skel { height: 126px; border-radius: 18px; }
 

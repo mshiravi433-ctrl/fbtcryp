@@ -695,6 +695,7 @@
     },
     "disclaimer": "Başlıklar üçüncü taraf yayınlardan gelir ve her kartta kaynağı yazar. İçeriklerini onaylamaz veya düzenlemeyiz; hiçbiri yatırım tavsiyesi değildir.",
     "generatedNotice": "Hiçbir haber kaynağına erişilemedi, bu nedenle bu özet piyasa verilerinden üretildi — gazetecilik değildir.",
+    "coverage": "{{feeds}} kaynaktan {{answered}} tanesi yanıt verdi; geri kalanına ulaşılamadı.",
     "tab": {
       "insights": "İstihbarat",
       "calm": "Sakinlik"

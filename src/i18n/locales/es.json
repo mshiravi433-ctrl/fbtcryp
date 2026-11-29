@@ -695,6 +695,7 @@
     },
     "disclaimer": "Los titulares provienen de medios de terceros y cada tarjeta indica su fuente. No respaldamos ni editamos su contenido, y nada de esto es asesoramiento de inversión.",
     "generatedNotice": "No se pudo acceder a ninguna fuente de noticias, así que este resumen se generó a partir de datos de mercado: no es periodismo.",
+    "coverage": "Respondieron {{answered}} de {{feeds}} medios; el resto no estaba disponible.",
     "tab": {
       "insights": "Inteligencia",
       "calm": "Calma"

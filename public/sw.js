@@ -363,8 +363,15 @@
  * object from the first-paint file (1 848.13 -> 1 849.56 KB sandbox with the
  * copies gone; the Vercel build was failing the 1 860 KB ratchet at 1 860.99
  * KB). A v39 shell's cached index.html names the old entry hash, so an install
- * that keeps it would run the old bundle — same hazard, same remedy. */
-const SHELL = 'fbt-shell-v40';
+ * that keeps it would run the old bundle — same hazard, same remedy.
+ *
+ * v40 -> v41 (2026-11-29): the entry chunk changed again. `src/lib/news.js` is
+ * imported eagerly by App.jsx (the daily refresh effect), so the news client
+ * work — the bridge gate, `at: null` for undated items, the `Number(null) === 0`
+ * fix in pruneOld — lives in the entry bundle. A v40 shell keeps the cached
+ * index.html, which names the previous entry hash, so a returning reader would
+ * keep the client that silently deletes undated headlines. */
+const SHELL = 'fbt-shell-v41';
 
 /*
  * ─── PHASE 94: cachePolicyFor, PUBLIC PAGES ONLY ────────────────────────────

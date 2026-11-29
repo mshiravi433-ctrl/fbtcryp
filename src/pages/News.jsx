@@ -398,6 +398,25 @@ function NewsPage() {
       </motion.section>
 
       {feed.generated && <p className="notice news-generated">{t('news.generatedNotice')}</p>}
+      {/*
+        A THIN LIST SAYS WHY IT IS THIN.
+        The server now reports how many of the 21 desks answered in this sweep
+        (server/news.js `coverage`). Without printing it, four dead desks and a
+        quiet news day look identical on screen — the same failure the whale
+        board was fixed for: an outage must never render as "nothing happened".
+        Hidden when the whole wire answered, and hidden when there is nothing to
+        show at all (the generated notice owns that case).
+      */}
+      {!feed.generated
+        && feed.coverage
+        && Number.isFinite(feed.coverage.answered)
+        && Number.isFinite(feed.coverage.feeds)
+        && feed.coverage.answered < feed.coverage.feeds
+        && items.length > 0 && (
+          <p className="notice news-coverage" role="status" data-testid="news-coverage">
+            {t('news.coverage', { answered: feed.coverage.answered, feeds: feed.coverage.feeds })}
+          </p>
+        )}
 
       {loading && !items.length ? (
         <div className="stack news-loading-list">
@@ -437,7 +456,12 @@ function NewsPage() {
                   <span className="news-source-mark" aria-hidden="true">{n.digest ? 'AI' : String(n.source || 'N').trim().charAt(0).toUpperCase()}</span>
                   <span className="news-source-name">{n.digest ? t('news.digest') : n.source}</span>
                 </div>
-                <time className="news-story-time mono">{timeAgo(n.at, i18n.language)}</time>
+                {/* No clock for an undated item: `timeAgo(null)` reads
+                    "20000d", which is worse than saying nothing. The source
+                    mark and name still identify where it came from. */}
+                {n.at != null && Number.isFinite(Number(n.at)) && (
+                  <time className="news-story-time mono">{timeAgo(n.at, i18n.language)}</time>
+                )}
               </div>
               <h2 className="news-story-title">{n.title}</h2>
               {n.summary && <p className="news-story-summary">{n.summary}</p>}

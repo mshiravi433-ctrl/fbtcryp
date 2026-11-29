@@ -5679,6 +5679,7 @@
     "readAt": "Read on {{source}}",
     "notifyToggle": "News notifications",
     "generatedNotice": "No news source was reachable, so this digest was generated from market data — it is not editorial reporting.",
+    "coverage": "{{answered}} of {{feeds}} news desks answered; the rest were unreachable.",
     "disclaimer": "Headlines come from third-party outlets and every card names its source. We do not endorse or edit their content, and none of it is investment advice.",
     "cat": {
       "all": "All",
