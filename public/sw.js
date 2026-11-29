@@ -318,7 +318,26 @@
 /* v35 -> v36 (2026-11-22): Farm's ABI hashing now uses Uint8Array hex
  * conversion, not the missing browser Buffer global. Refresh cached shells
  * so installed web clients receive the actual runtime fix. */
-const SHELL = 'fbt-shell-v36';
+/* v36 -> v37 (2026-11-28): «لایو نیست» — the DEX/markets deploy
+ * (pro perp terminal + WebSocket book, Algo ticket, chart TP/SL bars,
+ * Launchpad explorer + atomic LP burn, bidirectional Solana ↔ EVM DLN bridge,
+ * Market Trenches, Strategy Lab → /orders, Perp paper trading) was built and
+ * PROMOTED on fbtswap.ir, and every one of those surfaces lives in the shell
+ * bundle — MoreSheet, /perp, /market, /bridge, /launch, /lab. Which means the
+ * exact mechanism of every entry above applies again: a device pinned to the
+ * v36 shell keeps the cached index.html, that document names the chunk files
+ * of the PREVIOUS deployment, Vercel keeps an old deployment's files for about
+ * a day, and the three cache-busted lazyRetry fetches then 404 into the crash
+ * screen — i.e. the new version is deployed, the old one is what the phone
+ * runs, and it reads as "nothing shipped".
+ *
+ * A stale shell is invisible from the deployment side (the build is green, the
+ * alias is assigned, curl gets the new HTML), so the only durable remedy is the
+ * one this file has used thirteen times: rename the cache. Renaming evicts the
+ * shell on the site and on an in-place APK update alike; the model buckets
+ * (`fbt-kronos-*`) stay untouched, as always, so a 33 MB verified download is
+ * not thrown away by a cache refresh. */
+const SHELL = 'fbt-shell-v37';
 
 /*
  * ─── PHASE 94: cachePolicyFor, PUBLIC PAGES ONLY ────────────────────────────
