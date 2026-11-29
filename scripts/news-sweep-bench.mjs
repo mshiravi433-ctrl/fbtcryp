@@ -2,7 +2,7 @@
 /**
  * WHAT A COLD NEWS SWEEP COSTS IN CPU
  * ---------------------------------------------------------------------------
- * `/api/news` merges 21 keyless desks behind a 30 min cache. The money
+ * `/api/news` merges 16 keyless desks behind a 30 min cache. The money
  * question is not latency (the CDN absorbs that) but Fluid Active CPU: how much
  * processor time one refresh spends parsing and merging ~250 headlines. If
  * that number is small, the cache TTL is doing its job and the endpoint costs
@@ -17,7 +17,7 @@
 import { performance } from 'node:perf_hooks';
 
 const RUNS = Math.max(1, Number(process.argv[2] || 20));
-const FEED_COUNT = 21;
+const FEED_COUNT = 16;
 const ITEMS_PER_FEED = 12;
 
 const feedBody = (desk) => {

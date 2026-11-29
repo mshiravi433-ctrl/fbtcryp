@@ -122,8 +122,8 @@ test('coverage reports who answered and who did not', async () => {
   stubFetch((url) => (url.includes('coindesk') ? Promise.reject(new Error('HTTP 503')) : ok(RSS_DATED)));
   const out = await fetchNews();
   assert.ok(out.coverage, 'a coverage block is always attached');
-  assert.equal(out.coverage.feeds, 21);
-  assert.ok(out.coverage.answered > 0 && out.coverage.answered < 21);
+  assert.equal(out.coverage.feeds, 16);
+  assert.ok(out.coverage.answered > 0 && out.coverage.answered < 16);
   const failedIds = out.coverage.failed.map((f) => f.id);
   assert.ok(failedIds.includes('coindesk'), `failed: ${failedIds.join(',')}`);
   assert.match(out.coverage.failed.find((f) => f.id === 'coindesk').detail, /503/);
@@ -141,7 +141,7 @@ test('a body over the byte cap is truncated, parsed, and counted', async () => {
   assert.ok(out.items.length > 0, 'a truncated body still yields items');
   assert.equal(out.coverage.maxFeedBytes, 4096);
   assert.ok(out.coverage.truncated > 0, 'the cap must be reported, not silent');
-  /* The point: the response never grew with the feed. 21 feeds × 4 KB cap. */
+  /* The point: the response never grew with the feed. 16 feeds × 4 KB cap. */
   assert.ok(out.coverage.truncated <= out.coverage.feeds);
 });
 
@@ -169,7 +169,7 @@ test('a totally failed sweep is remembered instead of re-attempted per boot', as
   const calls = stubFetch(() => Promise.reject(new Error('HTTP 500')));
   await assert.rejects(() => fetchNews(), (err) => err.message === 'NO_FEEDS_REACHABLE' && !err.cooldown);
   const after = calls.length;
-  assert.equal(after, 21, 'one sweep = one attempt per desk');
+  assert.equal(after, 16, 'one sweep = one attempt per desk');
 
   await assert.rejects(() => fetchNews(), (err) => err.cooldown === true && /cooling down/.test(err.detail));
   assert.equal(calls.length, after, 'the cooldown must not touch the network');
@@ -183,8 +183,8 @@ test('desks that answer with no items are an outage, reported with coverage', as
   stubFetch(() => ok('<rss><channel></channel></rss>'));
   await assert.rejects(() => fetchNews(), (err) => {
     assert.equal(err.message, 'NO_FEEDS_REACHABLE');
-    assert.equal(err.coverage.answered, 21, 'answered is not "produced items"');
-    assert.equal(err.coverage.feeds, 21);
+    assert.equal(err.coverage.answered, 16, 'answered is not "produced items"');
+    assert.equal(err.coverage.feeds, 16);
     return true;
   });
 });

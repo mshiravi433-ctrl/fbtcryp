@@ -14,15 +14,15 @@
 /*
  * ─── THE THREE NUMBERS THAT DECIDE WHAT A COLD REFRESH COSTS ────────────────
  *
- * `/api/news` merges 21 keyless desks. Every number below exists because the
+ * `/api/news` merges 16 keyless desks. Every number below exists because the
  * cheap version of this endpoint was unbounded: one 40 MB feed, or one desk
  * that never answers, used to decide how long the function lived and how much
  * of the 4 h Fluid Active CPU allowance a single refresh could eat.
  *
  *   feedTimeoutMs  how long ONE desk may take (default 6 s)
  *   sweepBudgetMs  how long the WHOLE sweep may take (default 9 s); each desk
- *                  gets `min(feedTimeout, budget left)` so 21 slow desks cannot
- *                  add up to 21 × 6 s
+ *                  gets `min(feedTimeout, budget left)` so 16 slow desks cannot
+ *                  add up to 16 × 6 s
  *   maxFeedBytes   how much of one feed body is read (default 1.5 MB). Past
  *                  that the stream is cancelled and the part already read is
  *                  parsed — a feed that ships a video enclosure is not allowed
@@ -70,6 +70,29 @@ let lastFailure = null;
  *            have no keyless RSS) — the same role the header comment above
  *            describes for the option of a paid wire later.
  */
+/*
+ * ─── FIVE DESKS WERE REMOVED BECAUSE THEY HAD BEEN DEAD FOR MONTHS ─────────
+ *
+ * Measured on production 2026-11-29 through the `coverage` block this module
+ * now returns (the block exists exactly so a dead desk cannot hide):
+ *
+ *   yahoo-finance      HTTP 404   Yahoo's RSS index has been retired
+ *   cointelegraph-ar   HTTP 410   Gone — the edition was closed, deliberately
+ *   cointelegraph-tr   HTTP 410
+ *   cointelegraph-es   HTTP 410
+ *   cointelegraph-hi   NXDOMAIN  the subdomain does not resolve at all
+ *
+ * Keeping them was not neutral. Twenty-one desks were attempted on every cold
+ * sweep, five of them could not answer, and — the part that reached the screen —
+ * the "Other languages" tab promised Arabic, Turkish, Spanish and Hindi desks
+ * that had produced nothing for a long time. The list looked healthy (200 OK,
+ * ninety items) and four languages were simply absent.
+ *
+ * They are gone rather than merely marked: a 410 and a dead DNS record are not
+ * transient, and a feed URL that returns them is a permanent 100% failure. If
+ * an edition returns, add it back with the date and the status that was seen —
+ * `coverage` will tell you within one sweep whether it came back to life.
+ */
 const FEEDS = [
   // English crypto desks
   { id: 'cointelegraph', url: 'https://cointelegraph.com/rss', lang: 'en', class: 'crypto' },
@@ -84,7 +107,6 @@ const FEEDS = [
   { id: 'bbc-world', url: 'https://feeds.bbci.co.uk/news/world/rss.xml', lang: 'en', class: 'macro' },
   { id: 'cnbc-top', url: 'https://www.cnbc.com/id/100003114/device/rss/rss.html', lang: 'en', class: 'macro' },
   { id: 'marketwatch-top', url: 'https://feeds.content.dowjones.io/public/rss/mw_topstories', lang: 'en', class: 'macro' },
-  { id: 'yahoo-finance', url: 'https://finance.yahoo.com/news/rssindex', lang: 'en', class: 'macro' },
   { id: 'wsj-markets', url: 'https://feeds.a.dj.com/rss/RSSMarketsMain.xml', lang: 'en', class: 'macro' },
   { id: 'aljazeera-world', url: 'https://www.aljazeera.com/xml/rss/all.xml', lang: 'en', class: 'macro' },
   { id: 'dw-world', url: 'https://rss.dw.com/rdf/rss-en-all', lang: 'en', class: 'macro' },
@@ -92,10 +114,6 @@ const FEEDS = [
   // Local-language desks. Persian first: it is the primary audience.
   { id: 'arzdigital', url: 'https://arzdigital.com/feed/', lang: 'fa', class: 'crypto' },
   { id: 'ramzarz', url: 'https://ramzarz.news/feed/', lang: 'fa', class: 'crypto' },
-  { id: 'cointelegraph-ar', url: 'https://ar.cointelegraph.com/rss', lang: 'ar', class: 'crypto' },
-  { id: 'cointelegraph-tr', url: 'https://tr.cointelegraph.com/rss', lang: 'tr', class: 'crypto' },
-  { id: 'cointelegraph-es', url: 'https://es.cointelegraph.com/rss', lang: 'es', class: 'crypto' },
-  { id: 'cointelegraph-hi', url: 'https://hi.cointelegraph.com/rss', lang: 'hi', class: 'crypto' },
   { id: 'btc-echo', url: 'https://www.btc-echo.de/feed/', lang: 'de', class: 'crypto' }
 ];
 
@@ -244,7 +262,7 @@ function parseFeed(xml, sourceId, lang = 'en', feedClass = 'crypto') {
  * ─── WHAT A SWEEP IS ALLOWED TO COST ───────────────────────────────────────
  * Every desk starts at once, but each one's timeout is `min(feedTimeout,
  * budget left)`, so the whole sweep answers within `SWEEP_BUDGET_MS` no matter
- * how many desks are slow — the difference between "21 desks × 6 s" and 9 s.
+ * how many desks are slow — the difference between "16 desks × 6 s" and 9 s.
  * Whatever answered in time is merged; the rest is REPORTED, not silently
  * dropped: `coverage.failed` names the desk and why, `coverage.answered` says
  * how many did answer, and `coverage.truncated` says how many bodies hit the
