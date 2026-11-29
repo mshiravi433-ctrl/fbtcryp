@@ -265,7 +265,20 @@ const alerts = {
   }]
 };
 
+/*
+ * TWO LEDGERS, ON PURPOSE.
+ *
+ * `calls` is the per-section ledger: the window and flows sections clear it so
+ * an assertion reads only what THEIR interaction asked for. `allCalls` is never
+ * cleared, because some properties are about the whole visit rather than about
+ * the last click — the Solana feed being fetched once is one of them. That pin
+ * used to read `calls`, which the window section resets AFTER the desk mounted
+ * with the whales tab already open; the fetch had happened, the ledger no
+ * longer knew, and the pin failed with `calls: 0` while the two Solana surfaces
+ * on screen were rendering that very payload.
+ */
 const calls = [];
+const allCalls = [];
 function json(body) {
   return Promise.resolve({ ok: true, status: 200, json: async () => body, text: async () => '' });
 }
@@ -274,6 +287,7 @@ function installFetch() {
   global.fetch = (url) => {
     const u = String(url);
     calls.push(u);
+    allCalls.push(u);
     if (u.includes('/overview?')) return json(overview(/window=([^&]+)/.exec(u)?.[1] || '24h'));
     if (u.includes('/solana/track/whales')) return json(solanaWhales);
     if (u.includes('/whales?')) return json(whales);
@@ -429,9 +443,14 @@ export async function run(container) {
     && !!q('.smx-solwal-lean'));
   t('the sample is stated, so the rank reads as "in this window"',
     /321/.test(q('[data-testid="sm-solana-wallets"]')?.textContent || ''));
-  const solCalls = calls.filter((u) => u.includes('/solana/track/whales'));
+  /* The whole-visit ledger, not the section one: the fetch happens when the
+     desk mounts on the whales tab, which is before the window section resets
+     `calls`. One request for two readings — where the SOL went and who moved
+     it — is the property; `test/sol-track-dedupe.test.js` pins the same thing
+     at the transport level, so this one is allowed to count requests. */
+  const solCalls = allCalls.filter((u) => u.includes('/solana/track/whales'));
   t('the Solana feed is fetched ONCE for both readings',
-    solCalls.length === 1, 'calls: ' + solCalls.length);
+    solCalls.length === 1, 'calls: ' + solCalls.length + ' · ' + allCalls.length + ' total');
   t('a Solana wallet row opens that wallet, not the EVM page',
     !!q('.smx-solwal-hit'));
 
