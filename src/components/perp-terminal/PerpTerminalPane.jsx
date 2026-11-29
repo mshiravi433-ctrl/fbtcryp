@@ -57,10 +57,12 @@ import { useSolanaWallet } from '../../hooks/useSolanaWallet';
 import { useTelegram } from '../../context/TelegramContext';
 import { getFuturesAccount, getFuturesMarkets, getFuturesPositions, prepareFutures, verifyFutures } from '../../lib/futuresClient';
 import {
-  ROUTE, ROUTE_META, indexVenueMarkets, pickRoute, leverageCeiling, dydxOrderSize, classifyDydxOrderError
+  ROUTE, ROUTE_META, indexVenueMarkets, pickRoute, rankPerpVenues, leverageCeiling, dydxOrderSize, classifyDydxOrderError
 } from '../../lib/perpRoutes';
+import { AI_TRADE_ENABLED } from '../../lib/features';
+import { subscribePerpOrderbook, subscribePerpTrades } from '../../lib/perpStream';
 import {
-  dydxSessionAddress, getDydxMarkets, getDydxSubaccount, placeDydxOrder,
+  dydxSessionAddress, getDydxMarkets, getDydxSubaccount, placeDydxOrder, placeDydxConditionalOrder,
   getDydxOrderbook, getDydxTrades, getDydx24hRange, getDydxFundingHistory, connectDydx, disconnectDydx, classifyDydxError
 } from '../../lib/dydx';
 
@@ -135,6 +137,9 @@ export default function PerpTerminalPane({ embedded = false, images = null, test
   const [dydxAddress, setDydxAddress] = useState(() => dydxSessionAddress());
   const [dydxStage, setDydxStage] = useState(null);
   const [activating, setActivating] = useState(false);
+  const [routeOverride, setRouteOverride] = useState(null);
+  const [chartTpSl, setChartTpSl] = useState({ takeProfit: null, stopLoss: null });
+  const [oneClickSession, setOneClickSession] = useState(false);
   const alive = useRef(true);
 
   /* ── the selected pair ─────────────────────────────────────────────── */
@@ -158,14 +163,22 @@ export default function PerpTerminalPane({ embedded = false, images = null, test
   const route = useMemo(() => {
     const entry = routeIndex.get(selectedBase) || null;
     const picked = pickRoute(entry, { solana: solReady, evm: evmReady });
+    const chosen = (routeOverride && entry?.[routeOverride] && routeOverride !== ROUTE.HYPERLIQUID)
+      ? routeOverride
+      : (picked.route || null);
     return {
       entry,
-      route: picked.route || null,
-      reason: picked.reason || null,
-      meta: picked.route ? ROUTE_META[picked.route] : null,
+      route: chosen,
+      reason: chosen ? null : (picked.reason || null),
+      meta: chosen ? ROUTE_META[chosen] : null,
       options: picked.options || []
     };
-  }, [routeIndex, selectedBase, solReady, evmReady]);
+  }, [routeIndex, selectedBase, solReady, evmReady, routeOverride]);
+
+  const rankedVenues = useMemo(
+    () => rankPerpVenues(route.entry, { side, notionalUsd: 1000 }),
+    [route.entry, side]
+  );
 
   const venueId = route.meta?.providerId || null;
   const isDydx = route.route === ROUTE.DYDX;
@@ -177,8 +190,8 @@ export default function PerpTerminalPane({ embedded = false, images = null, test
   const executionRow = route.entry?.[route.route]?.row;
   const detailFundingVenue = !isDydx && publicTicker && reportedNumber(executionRow?.fundingAprPct) == null
     ? ROUTE.DYDX : route.route;
-  const bookFeed = useTerminalFeed(tab === 'book' ? publicTicker : null, getDydxOrderbook, BOOK_POLL_MS, feedRevision);
-  const tapeFeed = useTerminalFeed(tab === 'tape' ? publicTicker : null, readTape, TAPE_POLL_MS, feedRevision);
+  const bookFeed = useTerminalFeed(tab === 'book' ? publicTicker : null, getDydxOrderbook, BOOK_POLL_MS, feedRevision, subscribePerpOrderbook);
+  const tapeFeed = useTerminalFeed(tab === 'tape' ? publicTicker : null, readTape, TAPE_POLL_MS, feedRevision, subscribePerpTrades);
   const fundingFeed = useTerminalFeed(tab === 'funding' && detailFundingVenue === ROUTE.DYDX ? publicTicker : null, readFunding, 60_000, feedRevision);
   const rangeFeed = useTerminalFeed(ticker, getDydx24hRange, 60_000, serverNonce);
   const currentRange = rangeFeed?.value?.live ? rangeFeed.value : null;
@@ -470,15 +483,66 @@ export default function PerpTerminalPane({ embedded = false, images = null, test
         }
         const size = dydxOrderSize({ notionalUsd: order.notionalUsd, price: market.oraclePrice, market });
         if (!size) throw new Error('BELOW_MIN');
+        const execSide = order.side === 'long' ? 'buy' : 'sell';
+
+        if (order.execAlgo === 'scale' && order.scaleSteps >= 2) {
+          const steps = Math.min(5, Math.max(2, Number(order.scaleSteps) || 3));
+          const span = Math.max(0.2, Number(order.scaleSpanPct) || 2) / 100;
+          const basePx = Number(order.price) > 0 ? Number(order.price) : Number(market.oraclePrice);
+          const perStepSize = dydxOrderSize({ notionalUsd: order.notionalUsd / steps, price: basePx, market }) || size;
+          let lastRes = null;
+          for (let i = 0; i < steps; i++) {
+            const frac = steps === 1 ? 0 : i / (steps - 1);
+            const rungPx = order.side === 'long' ? basePx * (1 - span * frac) : basePx * (1 + span * frac);
+            lastRes = await placeDydxOrder({
+              market,
+              side: execSide,
+              size: perStepSize,
+              reduceOnly: Boolean(order.reduceOnly),
+              postOnly: Boolean(order.postOnly),
+              orderType: 'limit',
+              limitPrice: Number(rungPx.toPrecision(6)),
+              slippagePct: 0.5
+            });
+          }
+          if (!lastRes) throw new Error('BROADCAST_FAILED');
+          setExecError(null);
+          haptic?.('success');
+          return lastRes;
+        }
+
         const res = await placeDydxOrder({
           market,
-          side: order.side === 'long' ? 'buy' : 'sell',
+          side: execSide,
           size,
+          reduceOnly: Boolean(order.reduceOnly),
+          postOnly: Boolean(order.postOnly && order.orderType === 'limit'),
           orderType: order.orderType === 'limit' ? 'limit' : 'market',
           limitPrice: order.price,
           slippagePct: 0.5
         });
         if (!res) throw new Error('BROADCAST_FAILED');
+
+        /* Attach optional Chart TP / SL or Trailing-Stop protective conditional leg on dYdX */
+        const closeSide = order.side === 'long' ? 'SELL' : 'BUY';
+        if (Number(order.takeProfit) > 0) {
+          await placeDydxConditionalOrder({
+            market,
+            leg: { kind: 'tp', orderType: 'TAKE_PROFIT_MARKET', side: closeSide, size, triggerPrice: Number(order.takeProfit), reduceOnly: true }
+          }).catch(() => null);
+        }
+        const effectiveSl = Number(order.stopLoss) > 0
+          ? Number(order.stopLoss)
+          : (order.execAlgo === 'trailing' && Number(order.trailingPct) > 0 && Number(market.oraclePrice) > 0
+            ? Number((Number(market.oraclePrice) * (order.side === 'long' ? 1 - Number(order.trailingPct) / 100 : 1 + Number(order.trailingPct) / 100)).toPrecision(5))
+            : null);
+        if (effectiveSl && effectiveSl > 0) {
+          await placeDydxConditionalOrder({
+            market,
+            leg: { kind: 'sl', orderType: 'STOP_MARKET', side: closeSide, size, triggerPrice: effectiveSl, reduceOnly: true }
+          }).catch(() => null);
+        }
+
         setExecError(null);
         haptic?.('success');
         return res;
@@ -489,6 +553,8 @@ export default function PerpTerminalPane({ embedded = false, images = null, test
         side: order.side,
         collateralUsd: order.collateralUsd,
         leverage: order.leverage,
+        takeProfit: order.takeProfit || undefined,
+        stopLoss: order.stopLoss || undefined,
         slippageBps: 50,
         wallet: route.route === ROUTE.VELOCITY ? solana?.address : wallet?.address
       });
@@ -600,6 +666,20 @@ export default function PerpTerminalPane({ embedded = false, images = null, test
               <circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8v.1"/>
             </svg>
           </button>
+          {AI_TRADE_ENABLED && (
+            <button
+              type="button"
+              className="ptx-info-icon"
+              onClick={() => { haptic?.('light'); navigate('/ai-trade'); }}
+              data-testid="perp-terminal-ai-desk"
+              title={t('futures.banner.aiTrade', { defaultValue: 'AI Trade Desk' })}
+              aria-label={t('futures.banner.aiTrade', { defaultValue: 'AI Trade Desk' })}
+            >
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z" />
+              </svg>
+            </button>
+          )}
           {venues.stale[route.route] && <span className="ptx-tag ptx-tag-warn" data-testid="perp-terminal-stale">{t('perpTerminal.stale', { defaultValue: 'stale read' })}</span>}
         </div>
 
@@ -659,6 +739,31 @@ export default function PerpTerminalPane({ embedded = false, images = null, test
         </div>
       )}
 
+      {/* ── Smart Perp Router strip (best funding + fee recommendation across venues) ── */}
+      {rankedVenues.length > 1 && (
+        <div className="ptx-router-strip" data-testid="perp-smart-router" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '6px 12px', fontSize: 12 }}>
+          <span className="pt-muted">
+            {t('perpTerminal.router.label', { defaultValue: 'Smart Perp Router:' })}
+          </span>
+          {rankedVenues.map((rv, idx) => (
+            <button
+              key={rv.route}
+              type="button"
+              className={`pt-chip pt-mono ${route.route === rv.route ? 'is-on' : ''}`}
+              data-testid={`perp-router-${rv.route}`}
+              onClick={() => {
+                if (rv.aiDeskOnly) { navigate('/ai-trade'); return; }
+                setRouteOverride(rv.route);
+              }}
+            >
+              {idx === 0 ? '★ ' : ''}
+              {t(`perpTerminal.venue.${rv.route}`, { defaultValue: rv.chain })} · {rv.feeBps}bps
+              {rv.fundingAprPct != null ? ` · ${fmtPct(rv.fundingAprPct)}` : ''}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* ── the desk: chart + ticket ────────────────────────────────────── */}
       <div className="ptx-main">
         <section className="ptx-chart panel" data-testid="perp-terminal-chart">
@@ -675,6 +780,13 @@ export default function PerpTerminalPane({ embedded = false, images = null, test
               spotId={images?.[selectedBase]?.id || null}
               height={embedded ? 380 : 440}
               testId="perp-terminal-candles"
+              chartLevels={{
+                side,
+                entryPrice: bar.mark,
+                takeProfit: chartTpSl.takeProfit,
+                stopLoss: chartTpSl.stopLoss
+              }}
+              onChartLevelsChange={(next) => setChartTpSl({ takeProfit: next.takeProfit ?? null, stopLoss: next.stopLoss ?? null })}
             />
           ) : (
             <div className="pt-chart-skeleton" data-testid="perp-chart-none">
@@ -709,6 +821,10 @@ export default function PerpTerminalPane({ embedded = false, images = null, test
             equityUsd={account.equityUsd}
             availableBalanceUsd={account.availableBalanceUsd}
             errorCode={execError}
+            chartTpSl={chartTpSl}
+            onChartTpSlChange={setChartTpSl}
+            oneClickSession={oneClickSession}
+            onToggleOneClick={setOneClickSession}
           />
           {prepared && (
             <button type="button" className="pt-submit pt-submit-secondary" data-testid="perp-terminal-sign" disabled={placing} onClick={signPrepared}>

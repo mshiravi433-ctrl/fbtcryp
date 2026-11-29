@@ -33,12 +33,21 @@ export default function Ticket({
   venue, market, quote, side = 'long', onSideChange,
   onPlace, placing = false, walletReady = false, onConnect,
   equityUsd = null, availableBalanceUsd = null, errorCode = null, testId = 'perp-ticket',
-  needsActivation = false, onActivate, activating = false, activationStage = null
+  needsActivation = false, onActivate, activating = false, activationStage = null,
+  chartTpSl = null, onChartTpSlChange = null, oneClickSession = false, onToggleOneClick = null
 }) {
   const { t } = useTranslation();
   const [collateral, setCollateral] = useState('50');
   const [leverage, setLeverage] = useState(3);
   const [orderType, setOrderType] = useState('market');
+  const [execAlgo, setExecAlgo] = useState('standard'); // standard | trailing | scale | twap
+  const [trailingPct, setTrailingPct] = useState('1.5');
+  const [scaleSteps, setScaleSteps] = useState(3);
+  const [scaleSpanPct, setScaleSpanPct] = useState('2.0');
+  const [twapClips, setTwapClips] = useState(4);
+  const [twapMinutes, setTwapMinutes] = useState(15);
+  const [reduceOnly, setReduceOnly] = useState(false);
+  const [postOnly, setPostOnly] = useState(false);
   const [price, setPrice] = useState('');
   const [stopPrice, setStopPrice] = useState('');
 
@@ -80,6 +89,16 @@ export default function Ticket({
       collateralUsd: Number(collateral),
       leverage,
       orderType,
+      execAlgo,
+      trailingPct: execAlgo === 'trailing' ? Number(trailingPct) || 1.5 : null,
+      scaleSteps: execAlgo === 'scale' ? Number(scaleSteps) || 3 : null,
+      scaleSpanPct: execAlgo === 'scale' ? Number(scaleSpanPct) || 2 : null,
+      twapClips: execAlgo === 'twap' ? Number(twapClips) || 4 : null,
+      twapMinutes: execAlgo === 'twap' ? Number(twapMinutes) || 15 : null,
+      reduceOnly: Boolean(venueMeta?.reduceOnly && reduceOnly),
+      postOnly: Boolean(venueMeta?.postOnly && orderType === 'limit' && postOnly),
+      takeProfit: chartTpSl?.takeProfit ? Number(chartTpSl.takeProfit) : null,
+      stopLoss: chartTpSl?.stopLoss ? Number(chartTpSl.stopLoss) : null,
       price: needsPrice ? Number(price) : null,
       stopPrice: needsStop ? Number(stopPrice) : null,
       notionalUsd: math.notionalUsd,
@@ -216,6 +235,153 @@ export default function Ticket({
               <span className="pt-input-unit pt-mono">USD</span>
             </div>
           </label>
+        )}
+
+        {/* Pro Execution Mode: Standard · Trailing Stop · Scale/Ladder · TWAP */}
+        <div className="pt-sub-field">
+          <div className="pt-label-row">
+            <span className="pt-label">{t('perpTerminal.ticket.execAlgo', { defaultValue: 'Execution Algo' })}</span>
+            {typeof onToggleOneClick === 'function' && (
+              <button
+                type="button"
+                className={`pt-chip pt-mono ${oneClickSession ? 'is-on' : ''}`}
+                data-testid="perp-ticket-one-click"
+                onClick={() => onToggleOneClick(!oneClickSession)}
+                aria-pressed={Boolean(oneClickSession)}
+              >
+                ⚡ {t('perpTerminal.ticket.oneClick', { defaultValue: '1-Click' })}
+              </button>
+            )}
+          </div>
+          <div className="pt-preset-grid">
+            {[
+              ['standard', t('perpTerminal.ticket.algoStandard', { defaultValue: 'Single' })],
+              ['trailing', t('perpTerminal.ticket.algoTrailing', { defaultValue: 'Trailing' })],
+              ['scale', t('perpTerminal.ticket.algoScale', { defaultValue: 'Ladder' })],
+              ['twap', t('perpTerminal.ticket.algoTwap', { defaultValue: 'TWAP' })]
+            ].map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={`pt-chip ${execAlgo === id ? 'is-on' : ''}`}
+                data-testid={`perp-ticket-algo-${id}`}
+                onClick={() => setExecAlgo(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {execAlgo === 'trailing' && (
+            <div className="pt-input-well" style={{ marginTop: 6 }}>
+              <span className="pt-input-prefix">{t('perpTerminal.ticket.trailCallback', { defaultValue: 'Callback' })}</span>
+              <input
+                className="pt-input pt-mono"
+                inputMode="decimal"
+                value={trailingPct}
+                data-testid="perp-ticket-trailing-pct"
+                onChange={(e) => setTrailingPct(e.target.value.replace(/[^\d.]/g, ''))}
+              />
+              <span className="pt-input-unit pt-mono">%</span>
+            </div>
+          )}
+
+          {execAlgo === 'scale' && (
+            <div className="pt-preset-grid" style={{ marginTop: 6 }}>
+              {[2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  className={`pt-chip pt-mono ${scaleSteps === n ? 'is-on' : ''}`}
+                  onClick={() => setScaleSteps(n)}
+                >
+                  {n} {t('perpTerminal.ticket.rungs', { defaultValue: 'rungs' })}
+                </button>
+              ))}
+              <input
+                className="pt-input pt-mono"
+                style={{ maxWidth: 80 }}
+                inputMode="decimal"
+                value={scaleSpanPct}
+                aria-label="Scale span percent"
+                onChange={(e) => setScaleSpanPct(e.target.value.replace(/[^\d.]/g, ''))}
+              />
+            </div>
+          )}
+
+          {execAlgo === 'twap' && (
+            <div className="pt-preset-grid" style={{ marginTop: 6 }}>
+              {[3, 4, 6].map((clips) => (
+                <button
+                  key={clips}
+                  type="button"
+                  className={`pt-chip pt-mono ${twapClips === clips ? 'is-on' : ''}`}
+                  onClick={() => setTwapClips(clips)}
+                >
+                  {clips}×
+                </button>
+              ))}
+              {[5, 15, 30].map((mins) => (
+                <button
+                  key={mins}
+                  type="button"
+                  className={`pt-chip pt-mono ${twapMinutes === mins ? 'is-on' : ''}`}
+                  onClick={() => setTwapMinutes(mins)}
+                >
+                  {mins}m
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Venue-native execution flags (Reduce-Only / Post-Only) + Chart TP/SL readout */}
+        {(venueMeta?.reduceOnly || (venueMeta?.postOnly && orderType === 'limit')) && (
+          <div className="pt-preset-grid" style={{ marginTop: 6 }}>
+            {venueMeta?.reduceOnly && (
+              <button
+                type="button"
+                className={`pt-chip ${reduceOnly ? 'is-on' : ''}`}
+                data-testid="perp-ticket-reduce-only"
+                onClick={() => setReduceOnly((v) => !v)}
+                aria-pressed={reduceOnly}
+              >
+                {t('perpTerminal.ticket.reduceOnly', { defaultValue: 'Reduce-Only' })}
+              </button>
+            )}
+            {venueMeta?.postOnly && orderType === 'limit' && (
+              <button
+                type="button"
+                className={`pt-chip ${postOnly ? 'is-on' : ''}`}
+                data-testid="perp-ticket-post-only"
+                onClick={() => setPostOnly((v) => !v)}
+                aria-pressed={postOnly}
+              >
+                {t('perpTerminal.ticket.postOnly', { defaultValue: 'Post-Only (ALO)' })}
+              </button>
+            )}
+          </div>
+        )}
+
+        {(chartTpSl?.takeProfit || chartTpSl?.stopLoss) && (
+          <div className="pt-venue-note" data-testid="perp-ticket-tpsl-readout">
+            <span className="pt-venue-note-dot" aria-hidden="true">✓</span>
+            <span className="pt-mono">
+              {chartTpSl.takeProfit ? `TP $${chartTpSl.takeProfit}` : ''}
+              {chartTpSl.takeProfit && chartTpSl.stopLoss ? ' · ' : ''}
+              {chartTpSl.stopLoss ? `SL $${chartTpSl.stopLoss}` : ''}
+            </span>
+            {typeof onChartTpSlChange === 'function' && (
+              <button
+                type="button"
+                className="pt-chip"
+                style={{ marginInlineStart: 'auto', minHeight: 24, padding: '0 8px' }}
+                onClick={() => onChartTpSlChange({ takeProfit: null, stopLoss: null })}
+              >
+                ×
+              </button>
+            )}
+          </div>
         )}
       </div>
 

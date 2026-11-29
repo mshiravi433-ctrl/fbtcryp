@@ -16,6 +16,7 @@
  */
 
 import { apiBase } from './apiBase.js';
+import { TOKENS } from './chains.js';
 
 /*
  * THE API ORIGIN IS NOT A CONSTANT ANY MORE.
@@ -179,6 +180,33 @@ export const BRIDGE_TOKENS = {
 };
 
 export const tokensFor = (chainId) => BRIDGE_TOKENS[Number(chainId)] ?? [];
+
+const ZERO_NATIVE = '0x0000000000000000000000000000000000000000';
+
+/**
+ * Expanded cross-chain token catalogue for a chain (Any-Token Cross-Chain Swap):
+ * keeps the canonical stablecoins first so existing defaults never change, then
+ * appends native gas coins (`0x0000...0000` per LI.FI/deBridge convention) and
+ * verified ERC-20s from `TOKENS[chainId]`.
+ */
+export function allBridgeTokensFor(chainId) {
+  const cid = Number(chainId);
+  const stables = tokensFor(cid);
+  const seen = new Set(stables.map((t) => t.symbol));
+  const extra = [];
+  for (const tk of TOKENS[cid] || []) {
+    if (seen.has(tk.symbol) || tk.rwa) continue;
+    seen.add(tk.symbol);
+    extra.push({
+      symbol: tk.symbol,
+      name: tk.name,
+      address: tk.native ? ZERO_NATIVE : tk.address,
+      decimals: tk.decimals,
+      native: Boolean(tk.native)
+    });
+  }
+  return [...stables, ...extra];
+}
 
 /**
  * Ask our server for a route.

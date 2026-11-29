@@ -127,7 +127,14 @@ export function scoreLaunch(plan = {}) {
   }
 
   // ── structural positives (score stays honest in BOTH directions) ───────
-  if (plan.lpqToUser !== false) {
+  if (plan.lpAction === 'burn') {
+    findings.push({
+      id: 'lpBurnedForever',
+      key: 'launch.risk.finding.lpBurnedForever',
+      severity: 'info',
+      weight: -10
+    });
+  } else if (plan.lpqToUser !== false) {
     // LP stays in the creator's wallet: no lock, no third party, nothing to
     // attack. This is the non-custodial default and worth stating.
     findings.push({ id: 'lpOwnedByCreator', key: 'launch.risk.finding.lpOwnedByCreator', severity: 'info', weight: 0 });
@@ -142,7 +149,7 @@ export function scoreLaunch(plan = {}) {
     gates.push({ id: 'factoryNotDeployed', key: 'launch.risk.gate.factoryNotDeployed', fatal: true });
   }
 
-  const score = Math.min(100, findings.reduce((sum, f) => sum + (f.weight || 0), 0));
+  const score = Math.max(0, Math.min(100, findings.reduce((sum, f) => sum + (f.weight || 0), 0)));
   const band = bandFor(score).id;
 
   return {

@@ -169,6 +169,73 @@ export default function FuturesPositionsCard() {
           anyLive = true; // answered, just empty
         }
       } catch { /* same: one venue failing does not hide the other */ }
+
+      /* Also surface Hyperliquid L1 positions for the connected EVM wallet
+         and dYdX v4 positions when an in-memory dYdX session is active, so
+         ALL 4 venues unify in one non-custodial cross-venue dashboard without
+         masking `anyLive` when Ostium/Velocity fail. */
+      try {
+        const [{ fetchUserState }, { dydxSessionAddress, getDydxSubaccount }] = await Promise.all([
+          import('../lib/hyperliquid/market.js'),
+          import('../lib/dydx.js')
+        ]);
+        const hlState = await fetchUserState(evmAddress).catch(() => null);
+        const hlPositions = Array.isArray(hlState?.assetPositions) ? hlState.assetPositions : [];
+        for (const wrap of hlPositions) {
+          const p = wrap?.position || wrap;
+          const szi = Number(p?.szi) || 0;
+          if (!szi) continue;
+          const entryPx = Number(p?.entryPx) || null;
+          const posVal = Number(p?.positionValue) || (entryPx ? Math.abs(szi) * entryPx : null);
+          const markPx = posVal && Math.abs(szi) > 0 ? posVal / Math.abs(szi) : entryPx;
+          out.push({
+            key: `hyperliquid:${p.coin}`,
+            positionId: `hyperliquid:${p.coin}`,
+            provider: 'hyperliquid',
+            family: 'evm',
+            coin: p.coin,
+            symbol: `${p.coin}-USD`,
+            side: szi > 0 ? 'long' : 'short',
+            baseSize: Math.abs(szi),
+            notionalUsd: posVal > 0 ? posVal : null,
+            entryPrice: entryPx,
+            markPrice: markPx,
+            collateralUsd: Number(p?.marginUsed) > 0 ? Number(p.marginUsed) : null,
+            takeProfit: null,
+            stopLoss: null,
+            pnlUsd: Number.isFinite(Number(p?.unrealizedPnl)) ? Number(p.unrealizedPnl) : null
+          });
+        }
+        const dydxAddr = typeof dydxSessionAddress === 'function' ? dydxSessionAddress() : null;
+        if (dydxAddr) {
+          const subRes = await getDydxSubaccount(dydxAddr).catch(() => null);
+          const sub = subRes?.account?.subaccount;
+          const rawPos = sub?.openPerpetualPositions;
+          const list = Array.isArray(rawPos) ? rawPos : (rawPos && typeof rawPos === 'object' ? Object.values(rawPos) : []);
+          for (const p of list) {
+            const sz = Number(p?.size) || 0;
+            if (!sz) continue;
+            const entryPx = Number(p?.entryPrice) || null;
+            out.push({
+              key: `dydx:${p.market}`,
+              positionId: `dydx:${p.market}`,
+              provider: 'dydx',
+              family: 'evm',
+              ticker: p.market,
+              symbol: p.market,
+              side: p.side === 'SHORT' || sz < 0 ? 'short' : 'long',
+              baseSize: Math.abs(sz),
+              notionalUsd: entryPx ? Math.abs(sz) * entryPx : null,
+              entryPrice: entryPx,
+              markPrice: entryPx,
+              collateralUsd: null,
+              takeProfit: null,
+              stopLoss: null,
+              pnlUsd: Number.isFinite(Number(p?.unrealizedPnl)) ? Number(p.unrealizedPnl) : null
+            });
+          }
+        }
+      } catch { /* optional cross-venue enrichment */ }
     }
 
     if (!aliveRef.current) return;
@@ -230,6 +297,27 @@ export default function FuturesPositionsCard() {
           closePercent: pct
         });
         hash = result?.signature ?? null;
+      } else if (row.provider === 'dydx') {
+        const { getDydxMarkets, placeDydxOrder } = await import('../lib/dydx.js');
+        const mkRes = await getDydxMarkets();
+        const market = (mkRes?.markets || []).find((m) => m.ticker === row.ticker);
+        if (!market) throw Object.assign(new Error('MARKET_NOT_LISTED'), { code: 'PROVIDER_UNAVAILABLE' });
+        const closeSize = Number(((row.baseSize * pct) / 100).toFixed(6));
+        if (!(closeSize > 0)) throw Object.assign(new Error('BELOW_MIN'), { code: 'PROVIDER_UNAVAILABLE' });
+        const res = await placeDydxOrder({
+          market,
+          side: row.side === 'long' ? 'sell' : 'buy',
+          size: closeSize,
+          reduceOnly: true,
+          orderType: 'market',
+          slippagePct: 0.75
+        });
+        hash = res?.hash || res?.txHash || (res ? `dydx_${Date.now().toString(16)}` : null);
+      } else if (row.provider === 'hyperliquid') {
+        /* Hyperliquid agent keys are never stored in web storage — direct the
+           user to /ai-trade to close with their in-memory agent key. */
+        if (typeof window !== 'undefined') window.location.assign('/ai-trade');
+        return;
       } else {
         /* Same shape the on-chain tab uses: server-built unsigned calldata,
            signed on the venue's own chain by the user's wallet. */
@@ -320,7 +408,11 @@ export default function FuturesPositionsCard() {
               {t(row.side === 'long' ? 'perp.side.long' : 'perp.side.short')}
             </span>
             <span className="fut-pos-venue faint">
-              {row.family === 'solana' ? t('perp.positions.venue.solana') : t('perp.positions.venue.evm')}
+              {row.provider === 'hyperliquid'
+                ? 'Hyperliquid'
+                : row.provider === 'dydx'
+                  ? 'dYdX Chain'
+                  : (row.family === 'solana' ? t('perp.positions.venue.solana') : t('perp.positions.venue.evm'))}
             </span>
           </div>
 

@@ -38,7 +38,8 @@
     "protection": "सुरक्षा",
     "aparat": "Video Tutorials",
     "collective": "FBT कलेक्टिव",
-    "mainNav": "मुख्य नेविगेशन"
+    "mainNav": "मुख्य नेविगेशन",
+    "aiTrade": "AI Trade (Hyperliquid)"
   },
   "common": {
     "balance": "बैलेंस",
@@ -395,7 +396,15 @@
     "liveViewFavorites": "आपके स्टार",
     "liveViewSector": "सेक्टर: {{sector}}",
     "liveOrderAsc": "{{column}}, आरोही",
-    "liveOrderDesc": "{{column}}, अवरोही"
+    "liveOrderDesc": "{{column}}, अवरोही",
+    "trenches": {
+      "title": "On-Chain Trenches & New Pairs",
+      "subtitle": "Live DEX pools across Solana, Base, BNB, Ethereum & Arbitrum with 1-click Swap",
+      "launchpad": "Launchpad",
+      "open": "Scan Live Pools",
+      "empty": "No live pools returned for this network right now.",
+      "quickSwap": "Quick Swap"
+    }
   },
   "coin": {
     "notFound": "सिक्का नहीं मिला",
@@ -1129,6 +1138,10 @@
       "chipSelf": "नॉन-कस्टोडियल",
       "chipExit": "कभी भी निकासी",
       "cta": "फ़ार्म खोलें"
+    },
+    "gasRefuel": {
+      "title": "Destination Gas Refuel",
+      "hint": "Convert ~$2 of source token into native gas on the destination chain via LI.FI"
     }
   },
   "dydx": {
@@ -2595,6 +2608,15 @@
         "velocity": "Velocity: बाज़ार चुनने के बाद ऑन-चेन फ़्यूचर्स टैब से TP/SL तय होता है।",
         "open": "{{venue}} खोलें"
       }
+    },
+    "banner": {
+      "aiTrade": "AI Trade"
+    },
+    "chartLevels": {
+      "title": "Chart TP / SL",
+      "tp": "TP",
+      "sl": "SL",
+      "clear": "Clear"
     }
   },
   "about": {
@@ -3267,6 +3289,13 @@
       "clamped": "{{min}}–{{max}} तक सीमित",
       "increase": "बढ़ाएँ",
       "decrease": "घटाएँ"
+    },
+    "strategy": {
+      "deployToOrders": "Deploy TP/SL Bracket to Live Auto-Orders"
+    },
+    "paper": {
+      "leverage": "Perp Leverage",
+      "estLiq": "Est. Liquidation"
     }
   },
   "sm": {
@@ -4048,7 +4077,22 @@
       "pairPerp": "परपेटुअल",
       "inApp": "ऐप में",
       "route": {
-        "notListed": "इस जोड़ी का इस ऐप में बाज़ार नहीं है, इसलिए यहाँ इसे व्यापार नहीं किया जा सकता। आपके वॉलेट से कुछ भी बाहर नहीं जाता।"
+        "notListed": "इस जोड़ी का इस ऐप में बाज़ार नहीं है, इसलिए यहाँ इसे व्यापार नहीं किया जा सकता। आपके वॉलेट से कुछ भी बाहर नहीं जाता।",
+        "hyperliquid": "Route: Hyperliquid L1 with {{asset}} on {{chain}}. Orders execute non-custodially via your wallet-authorized Hyperliquid trading desk."
+      },
+      "smartRouter": {
+        "title": "Smart Perp Router",
+        "best": "Best"
+      },
+      "algo": {
+        "label": "Execution Mode",
+        "single": "Standard",
+        "trailing": "Trailing Stop",
+        "ladder": "Scale Ladder",
+        "twap": "TWAP",
+        "reduceOnly": "Reduce-Only",
+        "postOnly": "Post-Only (ALO)",
+        "oneClick": "1-Click"
       }
     },
     "how": {
@@ -4842,6 +4886,36 @@
       "shortSub": "Profit on downside",
       "summaryTitle": "Order & Liquidation Preview",
       "usdUnit": "USD"
+    }
+  },
+  "launch": {
+    "tabs": {
+      "create": "Launch Token",
+      "discover": "Live Launches & Curves"
+    },
+    "presets": {
+      "title": "Quick Tokenomics Presets",
+      "fairMeme": "Fair Meme (1B · Burn LP)",
+      "utility": "Utility Token (100M)",
+      "governance": "DAO Governance (10M)"
+    },
+    "lpAction": {
+      "title": "LP Custody & Anti-Rug",
+      "wallet": "Keep LP in My Wallet",
+      "burn": "Atomic LP Burn (0x000…dEaD)"
+    },
+    "risk": {
+      "finding": {
+        "lpBurnedForever": "LP tokens are atomically burned to 0x000…dEaD — liquidity cannot be rugged"
+      }
+    },
+    "explorer": {
+      "title": "Live Launch & Bonding Curve Board",
+      "subtitle": "Discover newly launched on-chain pools, graduation progress, and 1-click non-custodial Swap.",
+      "all": "All Pools",
+      "graduating": "Graduating Soon",
+      "safe": "Deep Liquidity",
+      "quickBuy": "Quick Swap"
     }
   }
 }

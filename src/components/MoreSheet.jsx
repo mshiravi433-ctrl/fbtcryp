@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { lockBodyScroll } from '../lib/scrollLock';
 import { useTelegram } from '../context/TelegramContext';
-import { SPECULATION_ENABLED, SPOT_TRADE_ENABLED } from '../lib/features';
+import { AI_TRADE_ENABLED, SPECULATION_ENABLED, SPOT_TRADE_ENABLED } from '../lib/features';
 import { useStill, AnimatedSocial } from './AnimatedIcon';
 import {
   IconActivity,
@@ -23,6 +23,7 @@ import {
   IconSettings,
   IconShield,
   IconSmartMoney,
+  IconSparkle,
   IconSwap,
   IconTrend,
   IconTrophy,
@@ -292,7 +293,11 @@ const GROUPS = [
          destinations because that is the question it answers: "I want my
          own token trading on FBT Swap". Non-custodial: the user's wallet
          signs every step (see src/pages/Launch.jsx). */
-      { to: '/launch', key: 'nav.launch', Icon: IconRocket, hue: 'var(--rgb-1)' }
+      { to: '/launch', key: 'nav.launch', Icon: IconRocket, hue: 'var(--rgb-1)' },
+      { to: '/opportunities', key: 'nav.opportunities', Icon: IconSparkle, hue: 'var(--rgb-2)' },
+      ...(AI_TRADE_ENABLED && SPECULATION_ENABLED
+        ? [{ to: '/ai-trade', key: 'nav.aiTrade', Icon: IconActivity, hue: 'var(--rgb-7)' }]
+        : [])
       /*
        * ─── SOLANA IS NOT LISTED HERE ANY MORE ─────────────────────────────
        * It is a TAB inside /swap now, on the owner's instruction: «سواپ و

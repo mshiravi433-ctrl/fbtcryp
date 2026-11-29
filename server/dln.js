@@ -241,12 +241,11 @@ function baseParams(q) {
   const srcChainId = Number(q?.srcChainId);
   const dstChainId = Number(q?.dstChainId);
   const solOrigin = dlnSolanaOrigin(srcChainId);
+  const solDest = dlnSolanaOrigin(dstChainId);
 
-  /* Solana is accepted as a SOURCE (a real Solana wallet signs the order).
-     Destinations stay EVM — a Solana destination needs a Solana receiver,
-     a different fee/order shape, and its own UI, so offering it half-wired
-     would produce a route the user can select and not complete. */
-  if (!(dlnSupports(srcChainId) || solOrigin) || !dlnSupports(dstChainId)) {
+  /* Bidirectional Solana <-> EVM support: either side may be Solana while the
+     other is a supported EVM chain, or both sides may be EVM. */
+  if (!(dlnSupports(srcChainId) || solOrigin) || !(dlnSupports(dstChainId) || solDest)) {
     return { error: 'UNSUPPORTED_CHAIN' };
   }
   if (srcChainId === dstChainId) return { error: 'SAME_CHAIN' };
@@ -257,7 +256,8 @@ function baseParams(q) {
   const tokenIn = String(q?.srcChainTokenIn ?? '');
   const tokenOut = String(q?.dstChainTokenOut ?? '');
   const okIn = solOrigin ? SOL_ADDRESS.test(tokenIn) : EVM_ADDRESS.test(tokenIn);
-  if (!okIn || !EVM_ADDRESS.test(tokenOut)) {
+  const okOut = solDest ? SOL_ADDRESS.test(tokenOut) : EVM_ADDRESS.test(tokenOut);
+  if (!okIn || !okOut) {
     return { error: 'BAD_TOKEN' };
   }
 
@@ -345,6 +345,7 @@ export async function dlnCreateTx(query) {
   if (built.error) return { ok: false, status: 400, body: { error: built.error } };
 
   const solOrigin = dlnSolanaOrigin(Number(query?.srcChainId));
+  const solDest = dlnSolanaOrigin(Number(query?.dstChainId));
   const sender = String(query?.senderAddress ?? '');
   if (!(solOrigin ? SOL_ADDRESS.test(sender) : EVM_ADDRESS.test(sender))) {
     return { ok: false, status: 400, body: { error: 'BAD_ADDRESS' } };
@@ -356,16 +357,15 @@ export async function dlnCreateTx(query) {
    * address. Anything malformed falls back to the sender rather than being
    * passed upstream, because "funds sent somewhere unparseable" has no remedy.
    *
-   * EXCEPTION: a Solana origin always lands on an EVM chain, so the recipient
-   * lives on a DIFFERENT network and the sender's base58 address is not a
-   * valid fallback. A Solana-origin order therefore requires an explicit EVM
-   * recipient rather than silently burning funds to an address the destination
-   * chain cannot parse.
+   * EXCEPTION: crossing between Solana and EVM requires an explicit recipient
+   * in the destination chain's address format.
    */
   const wanted = String(query?.dstChainTokenOutRecipient ?? '');
-  const recipient = solOrigin
-    ? (EVM_ADDRESS.test(wanted) ? wanted : null)
-    : (EVM_ADDRESS.test(wanted) ? wanted : sender);
+  const recipient = solDest
+    ? (SOL_ADDRESS.test(wanted) ? wanted : null)
+    : solOrigin
+      ? (EVM_ADDRESS.test(wanted) ? wanted : null)
+      : (EVM_ADDRESS.test(wanted) ? wanted : sender);
   if (!recipient) return { ok: false, status: 400, body: { error: 'BAD_ADDRESS' } };
 
   const params = built.params;
