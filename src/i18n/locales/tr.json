@@ -4965,5 +4965,27 @@
       "safe": "Deep Liquidity",
       "quickBuy": "Quick Swap"
     }
+  },
+  "solSmart": {
+    "title": "Solana akıllı para",
+    "subtitle": "24 saatte ana tokenlarda katılım — tarayıcınızda okunur, sunucuda iş yok.",
+    "refresh": "Yenile",
+    "summary": "{{measured}} ana tokendan {{buying}} tanesi net alıcı · 24 saatte {{volume}} işlem hacmi",
+    "pressure": "İşlemlerin %{{pct}} kadarı alım",
+    "participationNote": "Sayımlar, kimlikler değil: bunlar Solana havuzlarındaki alım ve satım sayıları. Bu uygulama Solana cüzdanlarını etiketlemez.",
+    "holdersTitle": "{{symbol}} en büyük sahipleri",
+    "top10": "En büyük 10 hesap arzın %{{pct}} kadarını tutuyor",
+    "top10Unknown": "Arz okunamadı, bu yüzden paylar gösterilmiyor.",
+    "holdersRefused": "Herkese açık Solana düğümleri sahip okumasını reddetti (hız sınırı veya bölge engeli); sıfır yerine hiçbir şey gösterilmiyor.",
+    "holdersEmpty": "Bu token için şu anda sahip verisi yok.",
+    "source": "DexScreener (açık) + herkese açık Solana RPC · tarayıcıda okunur · sunucu CPU yok",
+    "loading": "Solana okunuyor…",
+    "error": {
+      "rateLimited": "DexScreener bu tarayıcıyı hız sınırına aldı; birkaç saniye sonra yenilemek genelde işe yarar.",
+      "timeout": "DexScreener zamanında yanıt vermedi.",
+      "network": "Bu tarayıcıdan DexScreener’a ulaşılamadı — ağ veya uzantı engeli.",
+      "noPairs": "DexScreener yanıt verdi ama bu yedi token için şu anda Solana çifti yok.",
+      "upstream": "DexScreener hata ile yanıt verdi."
+    }
   }
 }

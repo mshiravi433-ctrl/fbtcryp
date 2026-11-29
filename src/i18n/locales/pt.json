@@ -4965,5 +4965,27 @@
       "safe": "Deep Liquidity",
       "quickBuy": "Quick Swap"
     }
+  },
+  "solSmart": {
+    "title": "Smart money da Solana",
+    "subtitle": "Participação nos principais tokens em 24 h — lida no seu navegador, sem trabalho do servidor.",
+    "refresh": "Atualizar",
+    "summary": "{{buying}} de {{measured}} principais são compradores líquidos · {{volume}} negociados em 24 h",
+    "pressure": "{{pct}}% das negociações foram compras",
+    "participationNote": "Contagens, não identidades: são números de compras e vendas nos pools da Solana. Este app não rotula carteiras Solana.",
+    "holdersTitle": "Maiores detentores de {{symbol}}",
+    "top10": "As 10 maiores contas detêm {{pct}}% do suprimento",
+    "top10Unknown": "Não foi possível ler o suprimento, então as fatias não são exibidas.",
+    "holdersRefused": "Os nós públicos da Solana recusaram a leitura de detentores (limite de taxa ou bloqueio regional), então nada é exibido em vez de zero.",
+    "holdersEmpty": "Sem dados de detentores para este token agora.",
+    "source": "DexScreener (público) + RPC público da Solana · lido no navegador · sem CPU do servidor",
+    "loading": "Lendo a Solana…",
+    "error": {
+      "rateLimited": "O DexScreener está limitando este navegador; atualizar em alguns segundos costuma resolver.",
+      "timeout": "O DexScreener não respondeu a tempo.",
+      "network": "Não foi possível alcançar o DexScreener deste navegador — bloqueio de rede ou extensão.",
+      "noPairs": "O DexScreener respondeu, mas não há pares Solana para estes sete tokens agora.",
+      "upstream": "O DexScreener respondeu com erro."
+    }
   }
 }

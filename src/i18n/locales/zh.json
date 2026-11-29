@@ -4957,5 +4957,27 @@
       "safe": "Deep Liquidity",
       "quickBuy": "Quick Swap"
     }
+  },
+  "solSmart": {
+    "title": "Solana 聪明钱",
+    "subtitle": "24 小时内主流代币的交易参与度 —— 在你的浏览器里读取，服务器零工作。",
+    "refresh": "刷新",
+    "summary": "{{measured}} 个主流代币中有 {{buying}} 个为净买入 · 24 小时成交 {{volume}}",
+    "pressure": "{{pct}}% 的成交为买入",
+    "participationNote": "是计数，不是身份：这些是 Solana 资金池的买、卖笔数。本应用不给 Solana 钱包贴标签。",
+    "holdersTitle": "{{symbol}} 的最大持有者",
+    "top10": "前 10 个账户持有 {{pct}}% 的供应量",
+    "top10Unknown": "未能读取供应量，因此不显示占比。",
+    "holdersRefused": "公共 Solana 节点拒绝了持有者读取（限速或地区封锁），因此显示为空而不是 0。",
+    "holdersEmpty": "该代币目前没有持有者数据。",
+    "source": "DexScreener（公共）+ 公共 Solana RPC · 在浏览器读取 · 不消耗服务器 CPU",
+    "loading": "正在读取 Solana…",
+    "error": {
+      "rateLimited": "DexScreener 正在限制该浏览器的频率；几秒后刷新即可。",
+      "timeout": "DexScreener 未及时响应。",
+      "network": "该浏览器无法访问 DexScreener —— 网络或扩展拦截。",
+      "noPairs": "DexScreener 已响应，但这七个代币目前没有 Solana 交易对。",
+      "upstream": "DexScreener 返回了错误。"
+    }
   }
 }

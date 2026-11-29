@@ -4965,5 +4965,27 @@
       "safe": "Deep Liquidity",
       "quickBuy": "Quick Swap"
     }
+  },
+  "solSmart": {
+    "title": "Smart money Solana",
+    "subtitle": "Partisipasi pada token utama dalam 24 jam — dibaca di peramban Anda, tanpa kerja server.",
+    "refresh": "Segarkan",
+    "summary": "{{buying}} dari {{measured}} token utama adalah pembeli bersih · {{volume}} diperdagangkan dalam 24 jam",
+    "pressure": "{{pct}}% transaksi adalah pembelian",
+    "participationNote": "Hitungan, bukan identitas: ini jumlah beli dan jual dari pool Solana. Aplikasi ini tidak memberi label pada dompet Solana.",
+    "holdersTitle": "Pemegang terbesar {{symbol}}",
+    "top10": "10 akun teratas memegang {{pct}}% dari suplai",
+    "top10Unknown": "Suplai tidak dapat dibaca, jadi porsi tidak ditampilkan.",
+    "holdersRefused": "Node publik Solana menolak pembacaan pemegang (batas laju atau blokir wilayah), jadi tidak ada yang ditampilkan alih-alih nol.",
+    "holdersEmpty": "Belum ada data pemegang untuk token ini sekarang.",
+    "source": "DexScreener (publik) + RPC publik Solana · dibaca di peramban · tanpa CPU server",
+    "loading": "Membaca Solana…",
+    "error": {
+      "rateLimited": "DexScreener membatasi laju peramban ini; segarkan beberapa detik lagi.",
+      "timeout": "DexScreener tidak menjawab tepat waktu.",
+      "network": "DexScreener tidak dapat dijangkau dari peramban ini — blokir jaringan atau ekstensi.",
+      "noPairs": "DexScreener menjawab, tetapi belum ada pasangan Solana untuk tujuh token ini.",
+      "upstream": "DexScreener menjawab dengan galat."
+    }
   }
 }

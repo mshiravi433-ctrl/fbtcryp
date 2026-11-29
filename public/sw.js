@@ -347,7 +347,16 @@
  * it was before this deploy and reads it as "nothing shipped". Renaming the
  * cache evicts the shell on the site and on an in-place APK update alike; the
  * model buckets (`fbt-kronos-*`) stay untouched, as always. */
-const SHELL = 'fbt-shell-v38';
+/* v38 -> v39 (2026-11-29): the Solana half of Smart Money stopped depending on
+ * the server. `src/components/smart-money/SolanaSmartMoneyCard.jsx` (with its
+ * own `src/styles/solana-smart-money.css`) reads DexScreener and the public
+ * Solana nodes from the BROWSER, so the deployment's 4 h Fluid Active CPU stops
+ * paying for a horse that never finished. Same hazard as v38 and the same
+ * remedy: a v38 shell's cached index.html names a Smart-Money entry point that
+ * does not contain the new card, so an install carrying it renders the page as
+ * it was before this deploy and reads that as "nothing shipped". The model
+ * buckets (`fbt-kronos-*`) stay untouched. */
+const SHELL = 'fbt-shell-v39';
 
 /*
  * ─── PHASE 94: cachePolicyFor, PUBLIC PAGES ONLY ────────────────────────────

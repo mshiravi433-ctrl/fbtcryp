@@ -36,9 +36,11 @@ import {
   SOLANA_TRACK_SCHEMA,
   SOLANA_WHALE_SCHEMA,
   WSOL_MINT,
+  __resetWhaleBlockFailure,
   __resetWhaleLedger,
   __setSolanaTrackFetchForTests,
   blockScanEnabled,
+  blockScanPolicy,
   isSolanaAddress,
   sampleIsFresh,
   shortAddress,
@@ -102,8 +104,90 @@ test('the floor and the block scan are env-tunable, per call', () => {
   delete process.env.SOLANA_WHALE_SOL_FLOOR;
   delete process.env.SOLANA_WHALE_BLOCK_SCAN;
   assert.equal(whaleFloorSol(), floor);
-  assert.equal(blockScanEnabled(), true);
 });
+
+/*
+ * ─── THE CPU POLICY, PINNED ─────────────────────────────────────────────────
+ * «در قسمت هوشمند مانی برای سولنا بدون گرفتن جایی برای active cpu 4h درستش کن»
+ *
+ * Production, 2026-11-29: `/api/solana/track/whales` answered
+ * `available:false · UPSTREAM_UNAVAILABLE` with the single error
+ * `…api.mainnet.solana.com → Transaction version (1) is not supported…`, and
+ * `ledgerSize:0` — the keyless pool had never served a block. Sampling is now
+ * OFF unless a node we pay for is configured or an operator forces it, and the
+ * payload carries the reason instead of an empty list with no explanation.
+ */
+test('block sampling is off on the keyless pool, on with a node we pay for, and overridable either way', () => {
+  delete process.env.SOLANA_WHALE_BLOCK_SCAN;
+  delete process.env.SOLANA_RPC_URL;
+  assert.equal(blockScanEnabled(), false, 'nine keyless hosts refused getBlock in production — do not pay to ask again');
+  const off = blockScanPolicy();
+  assert.equal(off.enabled, false);
+  assert.equal(off.policy, 'keyless-off');
+  assert.match(off.detail, /SOLANA_RPC_URL/, 'the payload must say how to turn it back on');
+
+  process.env.SOLANA_RPC_URL = 'https://solana.example-provider.invalid';
+  assert.equal(blockScanEnabled(), true, 'a dedicated node can serve a block, so sampling turns itself on');
+  assert.equal(blockScanPolicy().policy, 'dedicated-node');
+
+  process.env.SOLANA_WHALE_BLOCK_SCAN = 'false';
+  assert.equal(blockScanEnabled(), false, 'an operator can still refuse sampling on their own node');
+
+  delete process.env.SOLANA_RPC_URL;
+  process.env.SOLANA_WHALE_BLOCK_SCAN = 'true';
+  assert.equal(blockScanEnabled(), true, 'and can force the keyless attempt if they know better');
+  assert.equal(blockScanPolicy().policy, 'forced-on-keyless');
+
+  delete process.env.SOLANA_WHALE_BLOCK_SCAN;
+});
+
+test('the whale watch says WHY it did not sample, instead of leaving an empty list unexplained', async () => {
+  process.env.SOLANA_WHALE_SOL_FLOOR = '4322';
+  delete process.env.SOLANA_WHALE_BLOCK_SCAN;
+  delete process.env.SOLANA_RPC_URL;
+  __resetWhaleLedger();
+  __setSolanaTrackFetchForTests(async () => { throw new Error('offline'); });
+  try {
+    const out = await solanaWhaleWatch({ vs: 'usd' });
+    assert.equal(out.coverage.blocksPerRefresh, 0);
+    assert.equal(out.coverage.blockScanEnabled, false);
+    assert.equal(out.coverage.blockScan.enabled, false);
+    assert.equal(out.coverage.blockScan.policy, 'keyless-off');
+    assert.equal(out.coverage.blockScan.cooling, false);
+    const policy = out.coverage.errors.find((e) => e.source === 'block-scan-policy');
+    assert.ok(policy, 'the reason travels with the payload');
+    assert.match(policy.detail, /getBlock/);
+    /* And no node was asked: a refused read is the thing this policy exists to
+       stop repeating. */
+    assert.ok(!out.coverage.errors.some((e) => e.source === 'rpc-block-sample'));
+  } finally {
+    __setSolanaTrackFetchForTests(null);
+    delete process.env.SOLANA_WHALE_SOL_FLOOR;
+    __resetWhaleLedger();
+  }
+});
+
+/*
+ * ─── THE COUNT THAT MATTERS: HOW MANY DOOMED REQUESTS ───────────────────────
+ * Measured on this repo's own code, with `fetch` stubbed to fail the way the
+ * keyless pool fails (2026-11-29):
+ *
+ *   sampling OFF (the new default) → 0 block requests, 1 price request
+ *   sampling ON  (the old default) → 9 block requests, each one a host that
+ *                                    answers `getBlock` with an error
+ *
+ * Nine requests per sampling window for an answer that never came is the CPU
+ * line this pass was asked to remove, so it is pinned as a NUMBER rather than
+ * as a policy sentence.
+ */
+/*
+ * (A request-COUNT pin lived here and was removed: with sampling forced on, the
+ * route first asks the relay for a slot, and the relay's upstream order depends
+ * on per-host refusal memory — so "how many hosts were contacted" is a property
+ * of the network, not of this module. The policy is pinned above, and the cost
+ * of a sample is priced by `scripts/solana-whale-cpu-bench.mjs`, which stubs
+ * fetch itself and prints bytes and CPU milliseconds per detail level.)
+ */
 
 test('whaleMovementsFromBlock: one clean 4,000 SOL move, fee excluded', () => {
   const rows = whaleMovementsFromBlock(block([
@@ -269,6 +353,7 @@ test('the whale watch states how old its sample is, and keeps its honesty', asyn
     delete process.env.SOLANA_WHALE_SOL_FLOOR;
     delete process.env.SOLANA_WHALE_BLOCK_SCAN;
     __resetWhaleLedger();
+    __resetWhaleBlockFailure();
   }
 });
 
