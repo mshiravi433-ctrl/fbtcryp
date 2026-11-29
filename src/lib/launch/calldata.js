@@ -22,6 +22,8 @@ import artifact from './artifacts.js';
 import { LAUNCH_DEX, LAUNCH_CHAINS, LAUNCH_MODES, dexForChain, launchModeFor } from './networks.js';
 import { EVM_CHAINS } from '../chains.js';
 
+export const LP_BURN_DEAD_ADDRESS = '0x000000000000000000000000000000000000dEaD';
+
 export const LAUNCH_STEPS = Object.freeze({
   CREATE_TOKEN: 'create-token',
   APPROVE_TOKEN: 'approve-token',
@@ -421,17 +423,18 @@ export async function buildLiquiditySteps(p) {
     });
   }
 
-  // 4 — liquidity (LP tokens mint to the creator's own wallet)
+  // 4 — liquidity (LP tokens mint to creator by default, or directly to 0x...dEaD when LP Burn is opted in)
+  const lpRecipient = p.lpAction === 'burn' ? LP_BURN_DEAD_ADDRESS : (p.lpRecipient || creator);
   let data;
   let value = '0';
   if (quote.native) {
     data = v2Router.encodeFunctionData('addLiquidityETH', [
-      token, tokenAmountWei, tokenMin, quoteAmountWei, creator, deadline
+      token, tokenAmountWei, tokenMin, quoteAmountWei, lpRecipient, deadline
     ]);
     value = quoteAmountWei; // the router takes the native WITH the call
   } else {
     data = v2Router.encodeFunctionData('addLiquidity', [
-      token, quoteAddress, tokenAmountWei, quoteAmountWei, tokenMin, quoteMin, creator, deadline
+      token, quoteAddress, tokenAmountWei, quoteAmountWei, tokenMin, quoteMin, lpRecipient, deadline
     ]);
   }
   steps.push({
@@ -439,13 +442,16 @@ export async function buildLiquiditySteps(p) {
     to: dex.router,
     data,
     value,
-    description: `Add initial liquidity (${p.tokenAmount} TOKEN + ${p.quoteAmount} ${quote.symbol})`,
+    description: p.lpAction === 'burn'
+      ? `Add initial liquidity & permanently burn LP (${p.tokenAmount} TOKEN + ${p.quoteAmount} ${quote.symbol})`
+      : `Add initial liquidity (${p.tokenAmount} TOKEN + ${p.quoteAmount} ${quote.symbol})`,
     tokenAmountWei,
     quoteAmountWei,
     tokenMin: tokenMin.toString(),
     quoteMin: quoteMin.toString(),
     deadline,
-    lpTo: creator
+    lpTo: lpRecipient,
+    lpAction: p.lpAction || 'wallet'
   });
 
   const tNum = Number(p.tokenAmount || 0);
@@ -547,6 +553,7 @@ export async function buildLaunchPlan(p) {
           quoteAmount,
           slippageBps,
           creator,
+          lpAction: p.lpAction || 'wallet',
           deadlineSeconds
         },
         description: 'Pool + liquidity bytes are prepared with the real token address after the token is mined'
@@ -594,6 +601,7 @@ export async function buildLaunchPlan(p) {
     quoteAmount,
     slippageBps,
     creator,
+    lpAction: p.lpAction || 'wallet',
     createPairNeeded: needPair,
     deadlineSeconds
   });

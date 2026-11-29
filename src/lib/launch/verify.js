@@ -192,7 +192,7 @@ export async function verifyDirectToken(provider, receipt, {
  *            problems:string[]}}
  */
 export async function verifyPool(provider, chainId, pairAddress, {
-  tokenAddress, quote, creator, tokenMin, quoteMin, newPair = true, desired = null
+  tokenAddress, quote, creator, lpHolder = null, tokenMin, quoteMin, newPair = true, desired = null
 }) {
   /* dexForChain, not LAUNCH_DEX: the wrapped native and the router live on
      the merged object (a launch DEX may pin its own, see networks.js). */
@@ -201,6 +201,7 @@ export async function verifyPool(provider, chainId, pairAddress, {
   const problems = [];
   if (!pairAddress) return { ok: false, problems: ['NO_PAIR_ADDRESS'] };
   const c = new Contract(pairAddress, PAIR_ABI, provider);
+  const expectedLpOwner = lpHolder || creator;
 
   const [token0, token1, factory, reserves, lpTotal, lpBalance] = await Promise.all([
     c.token0().catch(() => null),
@@ -208,7 +209,7 @@ export async function verifyPool(provider, chainId, pairAddress, {
     c.factory().catch(() => null),
     c.getReserves().catch(() => null),
     c.totalSupply().catch(() => null),
-    c.balanceOf(creator).catch(() => null)
+    c.balanceOf(expectedLpOwner).catch(() => null)
   ]);
 
   if (!token0 || !token1 || !factory) problems.push('PAIR_READONLY_FAILED');
@@ -271,12 +272,12 @@ export async function verifyPool(provider, chainId, pairAddress, {
  * pool read back cleanly — this is the gate in front of the LIVE state.
  */
 export async function verifyLaunch(provider, {
-  chainId, tokenAddress, pairAddress, creator, quote, tokenMin, quoteMin, newPair = true, desired = null, expect = null
+  chainId, tokenAddress, pairAddress, creator, lpHolder = null, quote, tokenMin, quoteMin, newPair = true, desired = null, expect = null
 } = {}) {
   const token = await verifyToken(provider, tokenAddress, { creator, ...expect });
   const pool = pairAddress
     ? await verifyPool(provider, chainId, pairAddress, {
-      tokenAddress, quote, creator, tokenMin, quoteMin, newPair, desired
+      tokenAddress, quote, creator, lpHolder, tokenMin, quoteMin, newPair, desired
     })
     : { ok: false, problems: ['NO_PAIR_ADDRESS'] };
   return { ok: token.ok && pool.ok, token, pool };

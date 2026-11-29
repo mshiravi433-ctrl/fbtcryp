@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import PageTransition from '../components/PageTransition';
+import lazyRetry from '../lib/lazyRetry';
+
+const MarketTrenches = lazyRetry(() => import('../components/market/MarketTrenches.jsx'));
 import {
   IconActivity,
   IconChart,
@@ -1130,6 +1133,10 @@ export default function Market() {
                 the list below it is the answer to «what else is there». Its
                 own render is cheap (eight cards) so it is always painted. */}
             <HotCoins coins={hotCoins} onOpen={openCoin} vs={vs} />
+
+            <Suspense fallback={null}>
+              <MarketTrenches />
+            </Suspense>
 
             {/* Feed tools and list controls are separate glass surfaces. */}
             <section className="mx-lens" id="market-lens" data-testid="market-lens" aria-labelledby="market-lens-title">

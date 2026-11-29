@@ -57,7 +57,7 @@ function ma(values, period) {
  * places deciding whether a zero means "no volume" or "no volume READ" is how a
  * VWAP gets drawn from nothing.
  */
-export default function TradingChart({ data, symbol = '', height = 280, barsWithVolume = 0, forecastBars = null }) {
+export default function TradingChart({ data, symbol = '', height = 280, barsWithVolume = 0, forecastBars = null, priceLines = null }) {
   const { t, i18n } = useTranslation();
   const hostRef = useRef(null);
   const [failed, setFailed] = useState(false);
@@ -323,6 +323,44 @@ export default function TradingChart({ data, symbol = '', height = 280, barsWith
   useEffect(() => {
     try { apiRef.current?.vwap?.applyOptions({ visible: showVwap }); } catch { /* noop */ }
   }, [showVwap]);
+
+  /* Interactive Entry / Take-Profit / Stop-Loss / Liquidation horizontal price lines. */
+  const priceLineHandlesRef = useRef([]);
+  const priceLineSig = useMemo(
+    () => (Array.isArray(priceLines) ? priceLines.map((l) => `${l.title}:${Number(l.price)}:${l.color || ''}`).join('|') : ''),
+    [priceLines]
+  );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!ready) return undefined;
+    const candle = apiRef.current?.candle;
+    if (!candle?.createPriceLine) return undefined;
+    for (const h of priceLineHandlesRef.current) {
+      try { candle.removePriceLine(h); } catch { /* noop */ }
+    }
+    priceLineHandlesRef.current = [];
+    for (const line of Array.isArray(priceLines) ? priceLines : []) {
+      const px = Number(line?.price);
+      if (!Number.isFinite(px) || px <= 0) continue;
+      try {
+        const handle = candle.createPriceLine({
+          price: px,
+          color: line.color || '#38bdf8',
+          lineWidth: line.lineWidth || 1,
+          lineStyle: line.dashed ? 2 : 0,
+          axisLabelVisible: true,
+          title: line.title || ''
+        });
+        priceLineHandlesRef.current.push(handle);
+      } catch { /* noop */ }
+    }
+    return () => {
+      for (const h of priceLineHandlesRef.current) {
+        try { candle.removePriceLine(h); } catch { /* noop */ }
+      }
+      priceLineHandlesRef.current = [];
+    };
+  }, [ready, priceLineSig]);
 
   /* The recharts candle is the safety net: if the library ever fails to load
      (blocked CDN is impossible — it is bundled — but a broken WebGL-less

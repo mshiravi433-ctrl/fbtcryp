@@ -142,6 +142,7 @@ function baseParams(v, { preferTool = null, order = 'RECOMMENDED' } = {}) {
   params.set('fromToken', v.fromToken);
   params.set('toToken', v.toToken);
   params.set('fromAmount', v.fromAmount);
+  if (v.fromAmountForGas) params.set('fromAmountForGas', String(v.fromAmountForGas));
   params.set('fromAddress', v.fromAddress);
   if (v.toAddress) params.set('toAddress', v.toAddress);
   if (v.slippage != null) params.set('slippage', String(v.slippage));

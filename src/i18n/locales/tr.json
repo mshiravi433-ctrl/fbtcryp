@@ -38,7 +38,8 @@
     "protection": "Koruma",
     "aparat": "Video Tutorials",
     "collective": "FBT Kolektifi",
-    "mainNav": "Ana gezinme"
+    "mainNav": "Ana gezinme",
+    "aiTrade": "AI Trade (Hyperliquid)"
   },
   "common": {
     "balance": "Bakiye",
@@ -395,7 +396,15 @@
     "liveViewFavorites": "yıldızlarınız",
     "liveViewSector": "sektör: {{sector}}",
     "liveOrderAsc": "{{column}}, artan",
-    "liveOrderDesc": "{{column}}, azalan"
+    "liveOrderDesc": "{{column}}, azalan",
+    "trenches": {
+      "title": "On-Chain Trenches & New Pairs",
+      "subtitle": "Live DEX pools across Solana, Base, BNB, Ethereum & Arbitrum with 1-click Swap",
+      "launchpad": "Launchpad",
+      "open": "Scan Live Pools",
+      "empty": "No live pools returned for this network right now.",
+      "quickSwap": "Quick Swap"
+    }
   },
   "coin": {
     "notFound": "Coin bulunamadı",
@@ -1129,6 +1138,10 @@
       "chipSelf": "Saklamasız",
       "chipExit": "Dilediğin an çık",
       "cta": "Farm’ı aç"
+    },
+    "gasRefuel": {
+      "title": "Destination Gas Refuel",
+      "hint": "Convert ~$2 of source token into native gas on the destination chain via LI.FI"
     }
   },
   "dydx": {
@@ -2595,6 +2608,15 @@
         "velocity": "Velocity: TP/SL, piyasayı seçtikten sonra zincir üstü vadeli işlemler sekmesinden ayarlanır.",
         "open": "{{venue}} aç"
       }
+    },
+    "banner": {
+      "aiTrade": "AI Trade"
+    },
+    "chartLevels": {
+      "title": "Chart TP / SL",
+      "tp": "TP",
+      "sl": "SL",
+      "clear": "Clear"
     }
   },
   "about": {
@@ -3267,6 +3289,13 @@
       "clamped": "{{min}}–{{max}} aralığına çekildi",
       "increase": "Artır",
       "decrease": "Azalt"
+    },
+    "strategy": {
+      "deployToOrders": "Deploy TP/SL Bracket to Live Auto-Orders"
+    },
+    "paper": {
+      "leverage": "Perp Leverage",
+      "estLiq": "Est. Liquidation"
     }
   },
   "sm": {
@@ -4046,7 +4075,22 @@
       "pairPerp": "Sürekli",
       "inApp": "uygulama içinde",
       "route": {
-        "notListed": "Bu çiftin bu uygulamada piyasası yok, dolayısıyla burada işlem görülemez. Cüzdanınızdan hiçbir şey çıkmaz."
+        "notListed": "Bu çiftin bu uygulamada piyasası yok, dolayısıyla burada işlem görülemez. Cüzdanınızdan hiçbir şey çıkmaz.",
+        "hyperliquid": "Route: Hyperliquid L1 with {{asset}} on {{chain}}. Orders execute non-custodially via your wallet-authorized Hyperliquid trading desk."
+      },
+      "smartRouter": {
+        "title": "Smart Perp Router",
+        "best": "Best"
+      },
+      "algo": {
+        "label": "Execution Mode",
+        "single": "Standard",
+        "trailing": "Trailing Stop",
+        "ladder": "Scale Ladder",
+        "twap": "TWAP",
+        "reduceOnly": "Reduce-Only",
+        "postOnly": "Post-Only (ALO)",
+        "oneClick": "1-Click"
       }
     },
     "how": {
@@ -4840,6 +4884,36 @@
       "shortSub": "Profit on downside",
       "summaryTitle": "Order & Liquidation Preview",
       "usdUnit": "USD"
+    }
+  },
+  "launch": {
+    "tabs": {
+      "create": "Launch Token",
+      "discover": "Live Launches & Curves"
+    },
+    "presets": {
+      "title": "Quick Tokenomics Presets",
+      "fairMeme": "Fair Meme (1B · Burn LP)",
+      "utility": "Utility Token (100M)",
+      "governance": "DAO Governance (10M)"
+    },
+    "lpAction": {
+      "title": "LP Custody & Anti-Rug",
+      "wallet": "Keep LP in My Wallet",
+      "burn": "Atomic LP Burn (0x000…dEaD)"
+    },
+    "risk": {
+      "finding": {
+        "lpBurnedForever": "LP tokens are atomically burned to 0x000…dEaD — liquidity cannot be rugged"
+      }
+    },
+    "explorer": {
+      "title": "Live Launch & Bonding Curve Board",
+      "subtitle": "Discover newly launched on-chain pools, graduation progress, and 1-click non-custodial Swap.",
+      "all": "All Pools",
+      "graduating": "Graduating Soon",
+      "safe": "Deep Liquidity",
+      "quickBuy": "Quick Swap"
     }
   }
 }

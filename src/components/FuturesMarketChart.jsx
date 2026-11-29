@@ -103,7 +103,10 @@ async function readCandles({ provider, market, resolution }) {
   return { rows: r?.ok ? (r.data?.candles || []) : [], symbol: r?.ok ? (r.data?.symbol || null) : null };
 }
 
-export default function FuturesMarketChart({ provider, market, symbol, height = 250, testId = 'futures-market-chart', spotId = null }) {
+export default function FuturesMarketChart({
+  provider, market, symbol, height = 250, testId = 'futures-market-chart', spotId = null,
+  chartLevels = null, onChartLevelsChange = null
+}) {
   const { t } = useTranslation();
   const [resolution, setResolution] = useState('60');
   const [candles, setCandles] = useState([]);
@@ -490,6 +493,12 @@ export default function FuturesMarketChart({ provider, market, symbol, height = 
             height={height}
             barsWithVolume={barsWithVolume}
             forecastBars={aiOn && aiPhase === 'ready' ? aiBars : null}
+            priceLines={chartLevels ? [
+              ...(Number(chartLevels.entryPrice) > 0 ? [{ title: 'ENTRY', price: Number(chartLevels.entryPrice), color: '#38bdf8', dashed: true }] : []),
+              ...(Number(chartLevels.takeProfit) > 0 ? [{ title: 'TP', price: Number(chartLevels.takeProfit), color: '#10b981', lineWidth: 2 }] : []),
+              ...(Number(chartLevels.stopLoss) > 0 ? [{ title: 'SL', price: Number(chartLevels.stopLoss), color: '#f43f5e', lineWidth: 2 }] : []),
+              ...(Number(chartLevels.liquidationPrice) > 0 ? [{ title: 'LIQ', price: Number(chartLevels.liquidationPrice), color: '#f59e0b', dashed: true }] : [])
+            ] : null}
           />
         </Suspense>
       ) : loading ? (
@@ -499,6 +508,52 @@ export default function FuturesMarketChart({ provider, market, symbol, height = 
           <p className="faint" style={{ margin: 0, textAlign: 'center', lineHeight: 1.7 }}>
             {t('futures.chartUnavailable', { defaultValue: 'The venue did not return candles for this market.' })}
           </p>
+        </div>
+      )}
+
+      {has && typeof onChartLevelsChange === 'function' && (
+        <div className="futures-chart-tpsl-bar" data-testid="futures-chart-tpsl-bar">
+          <span className="faint" style={{ fontSize: 11.5 }}>
+            {t('perpTerminal.chart.tpSlTitle', { defaultValue: 'Chart TP/SL:' })}
+          </span>
+          <button
+            type="button"
+            className="futures-ai-btn"
+            data-testid="futures-chart-set-tp"
+            onClick={() => {
+              const lastPx = Number(candles[candles.length - 1]?.close);
+              if (!(lastPx > 0)) return;
+              const isShort = chartLevels?.side === 'short';
+              const nextTp = Number((lastPx * (isShort ? 0.96 : 1.04)).toPrecision(5));
+              onChartLevelsChange({ ...chartLevels, takeProfit: nextTp });
+            }}
+          >
+            {chartLevels?.takeProfit ? `TP $${fmtPrice(chartLevels.takeProfit)}` : '+ TP (4%)'}
+          </button>
+          <button
+            type="button"
+            className="futures-ai-btn"
+            data-testid="futures-chart-set-sl"
+            onClick={() => {
+              const lastPx = Number(candles[candles.length - 1]?.close);
+              if (!(lastPx > 0)) return;
+              const isShort = chartLevels?.side === 'short';
+              const nextSl = Number((lastPx * (isShort ? 1.02 : 0.98)).toPrecision(5));
+              onChartLevelsChange({ ...chartLevels, stopLoss: nextSl });
+            }}
+          >
+            {chartLevels?.stopLoss ? `SL $${fmtPrice(chartLevels.stopLoss)}` : '+ SL (2%)'}
+          </button>
+          {(chartLevels?.takeProfit || chartLevels?.stopLoss) && (
+            <button
+              type="button"
+              className="futures-ai-btn"
+              data-testid="futures-chart-clear-tpsl"
+              onClick={() => onChartLevelsChange({ ...chartLevels, takeProfit: null, stopLoss: null })}
+            >
+              ×
+            </button>
+          )}
         </div>
       )}
 

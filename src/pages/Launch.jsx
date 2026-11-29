@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -42,7 +42,8 @@ import {
   verifyDex,
   getExistingPair,
   parseTokenCreatedLog,
-  FACTORY_ABI
+  FACTORY_ABI,
+  LP_BURN_DEAD_ADDRESS
 } from '../lib/launch/calldata';
 import * as engine from '../lib/launch/engine';
 import { verifyLaunch, verifyDirectToken } from '../lib/launch/verify';
@@ -54,6 +55,13 @@ import { useAppStore } from '../store/useAppStore';
 import '../styles/launch.css';
 
 const STEPS = ['network', 'token', 'rules', 'liquidity', 'review'];
+const LaunchExplorer = lazy(() => import('../components/launch/LaunchExplorer'));
+
+const LAUNCH_PRESETS = [
+  { id: 'fairMeme', labelKey: 'launch.preset.fairMeme', fallback: '🔥 Fair Meme (1B · LP Burn)', supply: '1000000000', decimals: 18, lpAction: 'burn', caps: { mintable: false, burnable: false, pausable: false, maxWallet: false, maxTx: false } },
+  { id: 'aiAgent', labelKey: 'launch.preset.aiAgent', fallback: '🤖 AI Agent Token (100M)', supply: '100000000', decimals: 18, lpAction: 'burn', caps: { mintable: false, burnable: true, pausable: false, maxWallet: false, maxTx: false } },
+  { id: 'governance', labelKey: 'launch.preset.governance', fallback: '🏛 DAO Utility (10M)', supply: '10000000', decimals: 18, lpAction: 'wallet', caps: { mintable: false, burnable: true, pausable: false, maxWallet: false, maxTx: false } }
+];
 
 /*
  * The Solana slot is driven by the status module, not by a hardcoded string:
@@ -149,6 +157,8 @@ export default function Launch() {
 
   const [step, setStep] = useState(0);
   const [solanaMode, setSolanaMode] = useState(false);
+  const [boardTab, setBoardTab] = useState('create'); // create | discover
+  const [lpAction, setLpAction] = useState('wallet'); // wallet | burn
   const [view, setView] = useState('wizard'); // wizard | running | result
   const [launch, setLaunch] = useState(null);
   const [history, setHistory] = useState(() => listHistory());
@@ -346,9 +356,10 @@ export default function Launch() {
        * deployments that pin themselves to factory-only mode.
        */
       factoryReady: true,
-      lpqToUser: true
+      lpqToUser: lpAction !== 'burn',
+      lpAction
     });
-  }, [spec, amountValid, tokenAmount, quoteAmount, quote, dexOk]);
+  }, [spec, amountValid, tokenAmount, quoteAmount, quote, dexOk, lpAction]);
 
   const launchFee = computeLaunchFee(amountValid ? quoteAmount : '0', LAUNCH_FEES.launchFeeBps);
   // Maximum signatures for a full launch (the pair step is skipped at
@@ -632,6 +643,7 @@ export default function Launch() {
             quoteAmount: cur.config.quoteAmount,
             slippageBps: cur.config.slippageBps,
             creator: cur.config.creator,
+            lpAction: cur.config.lpAction || 'wallet',
             createPairNeeded: !livePair,
             pairAddress: livePair
           });
@@ -681,6 +693,7 @@ export default function Launch() {
           tokenAddress,
           pairAddress,
           creator: cur.config.creator,
+          lpHolder: cur.config.lpAction === 'burn' ? LP_BURN_DEAD_ADDRESS : cur.config.creator,
           quote: cur.config.quote,
           tokenMin: liqStep?.tokenMin || null,
           quoteMin: liqStep?.quoteMin || null,
@@ -752,7 +765,8 @@ export default function Launch() {
         tokenAmount,
         quoteAmount,
         slippageBps: Math.round(slippage * 100),
-        creator: wallet.address
+        creator: wallet.address,
+        lpAction
       });
       setPlan(p);
     } catch (e) {
@@ -760,14 +774,14 @@ export default function Launch() {
     } finally {
       setPlanning(false);
     }
-  }, [spec, quote, amountValid, chainId, factoryAddress, deployMode, directDeploy, tokenAmount, quoteAmount, slippage, wallet.address, notify]);
+  }, [spec, quote, amountValid, chainId, factoryAddress, deployMode, directDeploy, tokenAmount, quoteAmount, slippage, wallet.address, lpAction, notify]);
 
   /*
    * A plan is a snapshot of THESE inputs. Going back to edit amounts (or the
    * token, quote, slippage…) and returning must rebuild it — reviewing stale
    * numbers while signing fresh ones is exactly how money gets wasted.
    */
-  const planKey = JSON.stringify([chainId, name, symbol, decimals, supply, caps, quoteSym, tokenAmount, quoteAmount, slippage, wallet.address]);
+  const planKey = JSON.stringify([chainId, name, symbol, decimals, supply, caps, quoteSym, tokenAmount, quoteAmount, slippage, wallet.address, lpAction]);
   useEffect(() => { setPlan(null); }, [planKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -856,6 +870,7 @@ export default function Launch() {
       quoteAmount,
       slippageBps: Math.round(slippage * 100),
       creator: wallet.address,
+      lpAction,
       createPairNeeded: plan?.createPairNeeded ?? null,
       pairAddress: plan?.pairAddress || null,
       steps: plan.steps,
@@ -891,6 +906,7 @@ export default function Launch() {
         quoteAmount: l.config.quoteAmount,
         slippageBps: l.config.slippageBps,
         creator: l.config.creator,
+        lpAction: l.config.lpAction || 'wallet',
         createPairNeeded: !livePair,
         pairAddress: livePair
       });
@@ -940,6 +956,7 @@ export default function Launch() {
           tokenAddress,
           pairAddress,
           creator: l.config.creator,
+          lpHolder: l.config.lpAction === 'burn' ? LP_BURN_DEAD_ADDRESS : l.config.creator,
           quote: l.config.quote,
           tokenMin: liqStep?.tokenMin || null,
           quoteMin: liqStep?.quoteMin || null,
@@ -1057,7 +1074,39 @@ export default function Launch() {
           </div>
         </header>
 
-        {solanaMode ? (
+        {/* Top-level Mode Switch: Create Token Wizard vs Live Launch & Bonding Curve Explorer */}
+        {view === 'wizard' && !solanaMode && (
+          <div style={{ display: 'flex', gap: 8, marginBottom: 14 }} role="tablist" aria-label="Launchpad mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={boardTab === 'create'}
+              className={`launch-pct${boardTab === 'create' ? ' active' : ''}`}
+              data-testid="launch-tab-create"
+              onClick={() => setBoardTab('create')}
+            >
+              <IconRocket width={13} height={13} aria-hidden />{' '}
+              {t('launch.tabs.create', { defaultValue: 'Create & Launch Token' })}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={boardTab === 'discover'}
+              className={`launch-pct${boardTab === 'discover' ? ' active' : ''}`}
+              data-testid="launch-tab-discover"
+              onClick={() => setBoardTab('discover')}
+            >
+              <IconTrophy width={13} height={13} aria-hidden />{' '}
+              {t('launch.tabs.discover', { defaultValue: 'Live Bonding Curve & Pool Explorer' })}
+            </button>
+          </div>
+        )}
+
+        {boardTab === 'discover' && view === 'wizard' && !solanaMode ? (
+          <Suspense fallback={<div className="launch-review-card" style={{ padding: 24, textAlign: 'center' }}><span className="spinner spinner-sm" /></div>}>
+            <LaunchExplorer />
+          </Suspense>
+        ) : solanaMode ? (
           <SolanaLaunchFlow
             onBack={() => setSolanaMode(false)}
             onHistory={() => setHistory(listHistory())}
@@ -1227,6 +1276,25 @@ export default function Launch() {
               {step === 1 && (
                 <section className="launch-section">
                   <h2 className="launch-h2">{t('launch.token.title')}</h2>
+                  {/* 2026-Standard Launch Presets (Fair Meme, AI Agent, DAO Utility) */}
+                  <div className="launch-pct-row" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
+                    {LAUNCH_PRESETS.map((pr) => (
+                      <button
+                        key={pr.id}
+                        type="button"
+                        className={`launch-pct${supply === pr.supply && lpAction === pr.lpAction ? ' active' : ''}`}
+                        data-testid={`launch-preset-${pr.id}`}
+                        onClick={() => {
+                          setSupply(pr.supply);
+                          setDecimals(pr.decimals);
+                          setLpAction(pr.lpAction);
+                          setCaps({ ...pr.caps });
+                        }}
+                      >
+                        {t(pr.labelKey, { defaultValue: pr.fallback })}
+                      </button>
+                    ))}
+                  </div>
                   <div className="launch-token-card">
                     <div className="launch-logo-row">
                       {/* No custom logo → the NETWORK's mark (modern gradient,
@@ -1481,6 +1549,28 @@ export default function Launch() {
                       <span className="mono">{amountValid ? `≈ ${quoteAmount} ${quoteSym}` : '—'}</span>
                     </div>
                   </div>
+                  {/* LP Custody & Rug-Proof Burn Selector */}
+                  <div className="launch-field" style={{ marginTop: 10 }}>
+                    <label className="field-label">{t('launch.liq.lpDisposition', { defaultValue: 'LP Token Security (Anti-Rug)' })}</label>
+                    <div className="launch-pct-row" style={{ flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className={`launch-pct${lpAction === 'wallet' ? ' active' : ''}`}
+                        data-testid="launch-lp-wallet"
+                        onClick={() => setLpAction('wallet')}
+                      >
+                        {t('launch.liq.lpKeepWallet', { defaultValue: 'Keep LP in My Wallet' })}
+                      </button>
+                      <button
+                        type="button"
+                        className={`launch-pct${lpAction === 'burn' ? ' active' : ''}`}
+                        data-testid="launch-lp-burn"
+                        onClick={() => setLpAction('burn')}
+                      >
+                        🔥 {t('launch.liq.lpBurnDead', { defaultValue: 'Burn LP Forever (0x…dEaD · -10 Risk)' })}
+                      </button>
+                    </div>
+                  </div>
                   <InfoBox tone="info" title={t('launch.liq.lpTitle')}>
                     {t('launch.liq.lpBody')}
                   </InfoBox>
@@ -1516,6 +1606,7 @@ export default function Launch() {
                     <ReviewRow k={t('launch.review.liquidity')} v={amountValid ? `${tokenAmount} ${symbol} + ${quoteAmount} ${quoteSym}` : '—'} mono />
                     <ReviewRow k={t('launch.review.fee')} v={`${launchFee} ${quoteSym} (${LAUNCH_FEES.launchFeeBps / 100}%)`} mono />
                     <ReviewRow k={t('launch.review.swapFee')} v={`${LAUNCH_FEES.swapFeeBps / 100}%`} mono />
+                    <ReviewRow k={t('launch.liq.lpDisposition', { defaultValue: 'LP Security' })} v={lpAction === 'burn' ? `🔥 Burned (${shortAddress(LP_BURN_DEAD_ADDRESS, 4)})` : t('launch.liq.lpKeepWallet', { defaultValue: 'Creator Wallet' })} />
                     <ReviewRow k={t('launch.review.deployMode')} v={directDeploy ? t('launch.mode.directFull') : t('launch.mode.factoryFull')} />
                     <ReviewRow k={t('launch.review.signatures')} v={t('launch.review.signaturesCount', { n: sigCount })} />
                   </div>

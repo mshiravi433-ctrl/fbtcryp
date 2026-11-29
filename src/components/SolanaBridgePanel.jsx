@@ -104,6 +104,7 @@ export default function SolanaBridgePanel() {
     return () => window.removeEventListener('solana:wallet-change', onWalletChange);
   }, []);
 
+  const [direction, setDirection] = useState('solToEvm'); // solToEvm | evmToSol
   const [srcToken, setSrcToken] = useState(DLN_SOLANA.tokens[0]);
   const [dstChain, setDstChain] = useState(8453);
   const [dstTokenSymbol, setDstTokenSymbol] = useState('USDC');
@@ -117,6 +118,9 @@ export default function SolanaBridgePanel() {
   const [txErr, setTxErr] = useState(null);
   const [ready, setReady] = useState(false);
   const seq = useRef(0);
+
+  const isEvmToSol = direction === 'evmToSol';
+  const activeSenderReady = isEvmToSol ? Boolean(evmWallet?.address) : Boolean(address);
 
   /*
    * The same escape hatch the EVM tab has: a wallet dismissed with Back (a
@@ -138,22 +142,25 @@ export default function SolanaBridgePanel() {
     [dstTokens, dstTokenSymbol]
   );
 
-  const toAddressValid = /^0x[a-fA-F0-9]{40}$/.test(toAddress.trim());
-  const hasRecipient = toAddressValid || !!evmWallet?.address;
+  const toAddressValid = isEvmToSol
+    ? /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(toAddress.trim())
+    : /^0x[a-fA-F0-9]{40}$/.test(toAddress.trim());
+  const hasRecipient = toAddressValid || (isEvmToSol ? !!address : !!evmWallet?.address);
 
-  /* Default the destination to the user's EVM wallet when one is connected —
-     the safe default without hiding the field, and they can still retype it. */
+  /* Default the destination to the user's opposite-family wallet when connected. */
   useEffect(() => {
-    if (!toAddress && evmWallet?.address) setToAddress(evmWallet.address);
-  }, [evmWallet?.address, toAddress]);
+    if (!isEvmToSol && !toAddress && evmWallet?.address) setToAddress(evmWallet.address);
+    if (isEvmToSol && !toAddress && address) setToAddress(address);
+  }, [isEvmToSol, evmWallet?.address, address, toAddress]);
 
   const fetchQuote = useCallback(async () => {
     const mine = ++seq.current;
     setQuoteErr(null);
-    if (!address) return;
+    if (!activeSenderReady) return;
     if (!srcToken || !dstToken) return;
 
-    const raw = toBaseUnits(amount, srcToken.decimals);
+    const inDec = isEvmToSol ? dstToken.decimals : srcToken.decimals;
+    const raw = toBaseUnits(amount, inDec);
     if (!raw) {
       setQuote(null);
       return;
@@ -161,7 +168,13 @@ export default function SolanaBridgePanel() {
 
     setQuoting(true);
     try {
-      const q = await getDlnQuote({
+      const q = await getDlnQuote(isEvmToSol ? {
+        srcChainId: dstChain,
+        srcChainTokenIn: dstToken.address,
+        srcChainTokenInAmount: raw,
+        dstChainId: DLN_SOLANA.chainId,
+        dstChainTokenOut: srcToken.address
+      } : {
         srcChainId: DLN_SOLANA.chainId,
         srcChainTokenIn: srcToken.address,
         srcChainTokenInAmount: raw,
@@ -173,13 +186,11 @@ export default function SolanaBridgePanel() {
     } catch (e) {
       if (seq.current !== mine) return;
       setQuote(null);
-      /* The reason is kept (network down, provider refused), not the single
-         generic «مسیری یافت نشد» for every failure shape. */
       setQuoteErr(panelErrorCode(e, 'QUOTE_FAILED'));
     } finally {
       if (seq.current === mine) setQuoting(false);
     }
-  }, [address, srcToken, dstToken, dstChain, amount]);
+  }, [activeSenderReady, isEvmToSol, srcToken, dstToken, dstChain, amount]);
 
   useEffect(() => {
     const timer = setTimeout(fetchQuote, 500);
@@ -192,12 +203,17 @@ export default function SolanaBridgePanel() {
      third call. For USDC/USDT sources there is no honest price in the quote
      (the fee is paid in SOL, the input is not), so the SOL amount is shown and
      neither the USD figure nor the warning is invented. */
+  const activeEvmChain = useMemo(
+    () => DLN_DST_CHAINS.find((c) => c.id === dstChain) ?? DLN_DST_CHAINS[0],
+    [dstChain]
+  );
+
   const fixedFeeNative = useMemo(
-    () => fixFeeNative(quote?.fixFee, DLN_SOLANA.nativeDecimals),
-    [quote]
+    () => fixFeeNative(quote?.fixFee, isEvmToSol ? 18 : DLN_SOLANA.nativeDecimals),
+    [quote, isEvmToSol]
   );
   const burdenPct = useMemo(() => {
-    if (!srcToken?.native) return null;
+    if (isEvmToSol || !srcToken?.native) return null;
     const fee = Number(fixedFeeNative);
     const fromUsd = Number(quote?.fromAmountUsd);
     /*
@@ -217,34 +233,66 @@ export default function SolanaBridgePanel() {
     const feeUsd = fee * solUsd;
     const percent = (feeUsd / fromUsd) * 100;
     return { feeUsd, percent, severe: percent > 3 };
-  }, [fixedFeeNative, quote, srcToken, amount]);
+  }, [isEvmToSol, fixedFeeNative, quote, srcToken, amount]);
 
   const execute = async () => {
-    if (!address) return;
+    if (!activeSenderReady) return;
     const token = ++runToken.current;
     const alive = () => runToken.current === token;
     setBusy(true);
     setTxErr(null);
     haptic?.('medium');
     try {
-      const raw = toBaseUnits(amount, srcToken.decimals);
+      const inDec = isEvmToSol ? dstToken.decimals : srcToken.decimals;
+      const raw = toBaseUnits(amount, inDec);
       if (!raw) throw new Error('BAD_AMOUNT');
       if (!toAddressValid) throw new Error('NO_RECIPIENT');
 
-      /*
-       * ─── CAN THIS WALLET FUND THE ORDER AT ALL? ASK BEFORE THE PROMPT ────
-       * DLN collects its fixed fee in SOL ON TOP of the transfer: for a
-       * native SOL source that is amount + fee out of the same coin, and for
-       * USDC/USDT it is the fee alone out of the SOL balance. Either way a
-       * wallet that cannot cover it used to be sent onward, where the wallet's
-       * own simulation failed and the screen reported the one-size-fits-all
-       * «تراکنش ارسال نشد» — which read exactly like a broken connection.
-       *
-       * The balance read failing must NOT block the send: our RPC can be
-       * throttled while the wallet's own provider is fine, and the wallet
-       * simulates the transaction regardless. So only the two definitive
-       * shortfalls throw; anything else falls through to the normal path.
-       */
+      if (isEvmToSol) {
+        if (evmWallet.chainId !== dstChain) {
+          await evmWallet.switchChain?.(dstChain);
+        }
+        const signer = (await evmWallet.ensureSigner?.()) || evmWallet.getSigner?.();
+        if (!signer) throw new Error('NO_SIGNER');
+        const order = await getDlnTx({
+          srcChainId: dstChain,
+          srcChainTokenIn: dstToken.address,
+          srcChainTokenInAmount: raw,
+          dstChainId: DLN_SOLANA.chainId,
+          dstChainTokenOut: srcToken.address,
+          senderAddress: evmWallet.address,
+          dstChainTokenOutRecipient: toAddress.trim()
+        });
+        if (!order?.tx?.data || !order?.tx?.to) throw new Error('NO_ROUTE');
+        const { Contract } = await import('ethers');
+        const { ERC20_ABI } = await import('../lib/chains');
+        const spender = order.tx.allowanceTarget || order.tx.to;
+        const erc20 = new Contract(dstToken.address, ERC20_ABI, signer);
+        const need = BigInt(raw);
+        const cur = await erc20.allowance(evmWallet.address, spender);
+        if (cur < need) {
+          if (cur > 0n) {
+            const reset = await erc20.approve(spender, 0n, { chainId: Number(dstChain) });
+            await reset.wait();
+          }
+          const app = await erc20.approve(spender, need, { chainId: Number(dstChain) });
+          await app.wait();
+        }
+        const sent = await signer.sendTransaction({
+          to: order.tx.to,
+          chainId: Number(dstChain),
+          data: order.tx.data,
+          value: order.tx.value ?? undefined
+        });
+        if (!alive()) return;
+        setTxHash(sent.hash);
+        haptic?.('success');
+        useAppStore.getState().awardPoints('bridge', POINT_VALUES.bridge, {
+          network: 'evm', chainId: dstChain, txHash: sent.hash
+        });
+        return;
+      }
+
       try {
         const feeLamports = /^\d+$/.test(String(quote?.fixFee ?? '')) ? BigInt(String(quote.fixFee)) : 0n;
         const owned = BigInt(Math.round(Number(await getSolanaBalance(address)) * 1e9));
@@ -315,6 +363,27 @@ export default function SolanaBridgePanel() {
         * read as welded together («فاصله باکس را با فاصله پایینی درست کن»).
         */}
       <motion.section className="card" style={{ marginTop: 12 }}>
+        {/* Bidirectional Solana ↔ EVM Switch */}
+        <div style={{ display: 'flex', gap: 8, marginBottom: 12 }} role="group" aria-label="Solana bridge direction">
+          <button
+            type="button"
+            className={`btn btn-sm ${!isEvmToSol ? 'btn-primary' : 'btn-ghost'}`}
+            style={{ flex: 1 }}
+            data-testid="solana-dir-sol-to-evm"
+            onClick={() => { setDirection('solToEvm'); setToAddress(evmWallet?.address || ''); setQuote(null); }}
+          >
+            Solana → EVM
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${isEvmToSol ? 'btn-primary' : 'btn-ghost'}`}
+            style={{ flex: 1 }}
+            data-testid="solana-dir-evm-to-sol"
+            onClick={() => { setDirection('evmToSol'); setToAddress(address || ''); setQuote(null); }}
+          >
+            EVM → Solana
+          </button>
+        </div>
         {/*
           ─── SAME TICKET GRAMMAR AS THE EVM TAB ─────────────────────────────
           Two legs, ModernSelect pickers with real artwork, the amount on its
@@ -326,33 +395,68 @@ export default function SolanaBridgePanel() {
         <div className="brg-leg">
           <span className="field-label">{t('bridge.solana.origin')}</span>
           <div className="brg-pick-row">
-            <ModernSelect
-              value={srcToken.symbol}
-              onChange={(v) => { setSrcToken(DLN_SOLANA.tokens.find((x) => x.symbol === v) ?? DLN_SOLANA.tokens[0]); setQuote(null); }}
-              options={DLN_SOLANA.tokens.map((tk) => ({
-                value: tk.symbol,
-                label: tk.symbol,
-                sublabel: tk.name,
-                /* offline artwork for SOL / USDC / USDT + the Solana badge */
-                symbol: tk.symbol,
-                chain: 'solana',
-              }))}
-              title={t('bridge.solana.origin')}
-              placeholder={srcToken.symbol}
-              compact
-              testId="solana-from-token"
-            />
-            <div className="modern-select modern-select--compact">
-              <div className="modern-select-trigger" style={{ pointerEvents: 'none', opacity: 0.92 }}>
-                <span className="modern-select-icon" aria-hidden="true">
-                  <AssetIcon chain="solana" size={34} />
-                </span>
-                <span className="modern-select-text">
-                  <span className="modern-select-label">Solana</span>
-                  <span className="modern-select-sublabel">{t('bridge.solana.network')}</span>
-                </span>
-              </div>
-            </div>
+            {isEvmToSol ? (
+              <>
+                <ModernSelect
+                  value={dstChain}
+                  onChange={(v) => { setDstChain(Number(v)); setQuote(null); }}
+                  options={DLN_DST_CHAINS.map((c) => ({
+                    value: c.id,
+                    label: c.name,
+                    sublabel: c.symbol,
+                    chain: c.id,
+                  }))}
+                  title={t('bridge.solana.origin')}
+                  placeholder={t('bridge.solana.origin')}
+                  compact
+                  testId="solana-evm-from-chain"
+                />
+                <ModernSelect
+                  value={dstToken?.symbol ?? ''}
+                  onChange={(v) => { setDstTokenSymbol(v); setQuote(null); }}
+                  options={dstTokens.map((tk) => ({
+                    value: tk.symbol,
+                    label: tk.symbol,
+                    sublabel: activeEvmChain?.name || '',
+                    symbol: tk.symbol,
+                    chain: dstChain,
+                  }))}
+                  title={t('bridge.solana.origin')}
+                  placeholder={dstToken?.symbol || 'USDC'}
+                  compact
+                  testId="solana-evm-from-token"
+                />
+              </>
+            ) : (
+              <>
+                <ModernSelect
+                  value={srcToken.symbol}
+                  onChange={(v) => { setSrcToken(DLN_SOLANA.tokens.find((x) => x.symbol === v) ?? DLN_SOLANA.tokens[0]); setQuote(null); }}
+                  options={DLN_SOLANA.tokens.map((tk) => ({
+                    value: tk.symbol,
+                    label: tk.symbol,
+                    sublabel: tk.name,
+                    symbol: tk.symbol,
+                    chain: 'solana',
+                  }))}
+                  title={t('bridge.solana.origin')}
+                  placeholder={srcToken.symbol}
+                  compact
+                  testId="solana-from-token"
+                />
+                <div className="modern-select modern-select--compact">
+                  <div className="modern-select-trigger" style={{ pointerEvents: 'none', opacity: 0.92 }}>
+                    <span className="modern-select-icon" aria-hidden="true">
+                      <AssetIcon chain="solana" size={34} />
+                    </span>
+                    <span className="modern-select-text">
+                      <span className="modern-select-label">Solana</span>
+                      <span className="modern-select-sublabel">{t('bridge.solana.network')}</span>
+                    </span>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
 
           <input
@@ -370,35 +474,68 @@ export default function SolanaBridgePanel() {
         <div className="brg-leg" style={{ marginTop: 12 }}>
           <span className="field-label">{t('bridge.solana.destination')}</span>
           <div className="brg-pick-row">
-            <ModernSelect
-              value={dstChain}
-              onChange={(v) => { setDstChain(Number(v)); setQuote(null); }}
-              options={DLN_DST_CHAINS.map((c) => ({
-                value: c.id,
-                label: c.name,
-                sublabel: c.symbol,
-                chain: c.id,
-              }))}
-              title={t('bridge.solana.destination')}
-              placeholder={t('bridge.solana.destination')}
-              compact
-              testId="solana-to-chain"
-            />
-            <ModernSelect
-              value={dstToken?.symbol ?? ''}
-              onChange={(v) => { setDstTokenSymbol(v); setQuote(null); }}
-              options={dstTokens.map((tk) => ({
-                value: tk.symbol,
-                label: tk.symbol,
-                sublabel: DLN_DST_CHAINS.find((c) => c.id === dstChain)?.name || '',
-                symbol: tk.symbol,
-                chain: dstChain,
-              }))}
-              title={t('bridge.solana.destination')}
-              placeholder={dstToken?.symbol || 'USDC'}
-              compact
-              testId="solana-to-token"
-            />
+            {isEvmToSol ? (
+              <>
+                <div className="modern-select modern-select--compact">
+                  <div className="modern-select-trigger" style={{ pointerEvents: 'none', opacity: 0.92 }}>
+                    <span className="modern-select-icon" aria-hidden="true">
+                      <AssetIcon chain="solana" size={34} />
+                    </span>
+                    <span className="modern-select-text">
+                      <span className="modern-select-label">Solana</span>
+                      <span className="modern-select-sublabel">{t('bridge.solana.network')}</span>
+                    </span>
+                  </div>
+                </div>
+                <ModernSelect
+                  value={srcToken.symbol}
+                  onChange={(v) => { setSrcToken(DLN_SOLANA.tokens.find((x) => x.symbol === v) ?? DLN_SOLANA.tokens[0]); setQuote(null); }}
+                  options={DLN_SOLANA.tokens.map((tk) => ({
+                    value: tk.symbol,
+                    label: tk.symbol,
+                    sublabel: tk.name,
+                    symbol: tk.symbol,
+                    chain: 'solana',
+                  }))}
+                  title={t('bridge.solana.destination')}
+                  placeholder={srcToken.symbol}
+                  compact
+                  testId="solana-evm-to-token"
+                />
+              </>
+            ) : (
+              <>
+                <ModernSelect
+                  value={dstChain}
+                  onChange={(v) => { setDstChain(Number(v)); setQuote(null); }}
+                  options={DLN_DST_CHAINS.map((c) => ({
+                    value: c.id,
+                    label: c.name,
+                    sublabel: c.symbol,
+                    chain: c.id,
+                  }))}
+                  title={t('bridge.solana.destination')}
+                  placeholder={t('bridge.solana.destination')}
+                  compact
+                  testId="solana-to-chain"
+                />
+                <ModernSelect
+                  value={dstToken?.symbol ?? ''}
+                  onChange={(v) => { setDstTokenSymbol(v); setQuote(null); }}
+                  options={dstTokens.map((tk) => ({
+                    value: tk.symbol,
+                    label: tk.symbol,
+                    sublabel: activeEvmChain?.name || '',
+                    symbol: tk.symbol,
+                    chain: dstChain,
+                  }))}
+                  title={t('bridge.solana.destination')}
+                  placeholder={dstToken?.symbol || 'USDC'}
+                  compact
+                  testId="solana-to-token"
+                />
+              </>
+            )}
           </div>
         </div>
 
@@ -411,7 +548,7 @@ export default function SolanaBridgePanel() {
             spellCheck={false}
             autoCapitalize="none"
             autoCorrect="off"
-            placeholder="0x…"
+            placeholder={isEvmToSol ? 'Solana base58 address…' : '0x…'}
             value={toAddress}
             onChange={(e) => setToAddress(e.target.value.trim())}
             style={{ direction: 'ltr', textAlign: 'left', fontFamily: 'var(--font-mono)', fontSize: 12 }}
@@ -419,29 +556,23 @@ export default function SolanaBridgePanel() {
           {toAddress !== '' && !toAddressValid && (
             <p className="notice notice-danger" style={{ marginTop: 8 }}>{t('bridge.solana.badDestination')}</p>
           )}
-          {!!address && (
+          {!!activeSenderReady && (
             <div className="row" style={{ gap: 7, marginTop: 7 }}>
               <span className="dot" style={{ background: 'var(--up)' }} />
               <span className="faint" style={{ fontSize: 11.5 }}>
-                {t('bridge.solana.sender', { address: `${address.slice(0, 4)}…${address.slice(-4)}` })}
+                {t('bridge.solana.sender', {
+                  address: isEvmToSol
+                    ? `${evmWallet.address.slice(0, 6)}…${evmWallet.address.slice(-4)}`
+                    : `${address.slice(0, 4)}…${address.slice(-4)}`
+                })}
               </span>
             </div>
           )}
         </div>
 
-        {!address ? (
-          /* ─── NO PHONE ICON ON THIS BUTTON ───────────────────────────────
-             «در بخش پل سولانا دکمه اتصال کیف پول سولانا یک ایکون تلفن داره
-             اون را ببر». The glyph was mobile-era shorthand for "it continues
-             on your phone" — which is exactly backwards here: this call to
-             action does NOT leave the page. It routes to the wallet tab
-             (`/wallet?tab=solana`) and the connect sheet opens in place, on
-             every screen size, desktop included. A handset next to «اتصال کیف
-             پول سولانا» promised a hand-off to another device that never
-             happens, which reads as a broken button rather than a next step.
-             The label alone is the honest instruction. */
-          <button className="btn btn-primary" style={{ marginTop: 12, width: '100%' }} onClick={() => navigate('/wallet?tab=solana')}>
-            {t('bridge.solana.connectSolana')}
+        {!activeSenderReady ? (
+          <button className="btn btn-primary" style={{ marginTop: 12, width: '100%' }} onClick={() => navigate(isEvmToSol ? '/wallet' : '/wallet?tab=solana')}>
+            {isEvmToSol ? t('perpTerminal.ticket.connect', { defaultValue: 'Connect EVM Wallet' }) : t('bridge.solana.connectSolana')}
           </button>
         ) : (
           <button
@@ -465,7 +596,7 @@ export default function SolanaBridgePanel() {
           </div>
         )}
 
-        {address && !toAddressValid && (
+        {activeSenderReady && !toAddressValid && (
           <p className="notice" style={{ margin: '8px 0 0' }}>{t('bridge.solana.recipientRequired')}</p>
         )}
 
@@ -476,7 +607,7 @@ export default function SolanaBridgePanel() {
             <div className="row-between">
               <span className="faint">{t('bridge.youReceive')}</span>
               <span className="mono" style={{ fontWeight: 800 }}>
-                {Number(quote.toAmount) / 10 ** (dstToken?.decimals ?? 6)} {dstToken?.symbol}
+                {Number(quote.toAmount) / 10 ** ((isEvmToSol ? srcToken?.decimals : dstToken?.decimals) ?? 6)} {isEvmToSol ? srcToken?.symbol : dstToken?.symbol}
               </span>
             </div>
             {quote.toAmountUsd != null && (
@@ -489,7 +620,8 @@ export default function SolanaBridgePanel() {
               <div className="row-between">
                 <span className="faint">{t('bridge.solana.fixedFee')}</span>
                 <span className="mono">
-                  {fixedFeeNative} SOL{burdenPct?.feeUsd != null ? ` · ${fmtUsd(burdenPct.feeUsd)}` : ''}
+                  {fixedFeeNative} {isEvmToSol ? (activeEvmChain?.symbol || 'ETH') : 'SOL'}
+                  {burdenPct?.feeUsd != null ? ` · ${fmtUsd(burdenPct.feeUsd)}` : ''}
                 </span>
               </div>
             )}
@@ -513,7 +645,7 @@ export default function SolanaBridgePanel() {
           </div>
         )}
 
-        {!quoting && !quote?.toAmount && !quoteErr && address && amount && (
+        {!quoting && !quote?.toAmount && !quoteErr && activeSenderReady && amount && (
           <p className="faint" style={{ marginTop: 10, fontSize: 11.5 }}>{t('bridge.solana.noRoute')}</p>
         )}
         {quoteErr && (
@@ -532,7 +664,7 @@ export default function SolanaBridgePanel() {
           <a
             className="faint"
             style={{ display: 'block', marginTop: 10, fontSize: 11.5, overflowWrap: 'anywhere' }}
-            href={`https://solscan.io/tx/${txHash}`}
+            href={isEvmToSol ? `https://app.debridge.finance/orders?s=${txHash}` : `https://solscan.io/tx/${txHash}`}
             target="_blank"
             rel="noopener noreferrer"
             dir="ltr"

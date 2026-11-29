@@ -38,12 +38,13 @@ for (const file of files) {
 
 for (const mode of ['', 'development', 'preview', 'production']) {
   test(`web rollout is fail-closed in ${mode || 'unset'} environment`, () => {
-    const out = execFileSync('sh', ['-c', '. ./ci/web-season.env.sh; printf "%s %s %s" "$VITE_ENABLE_DYDX_TPSL" "$VITE_ENABLE_FUTURES_HISTORY" "$VITE_ENABLE_SPOT_DEPTH"'], {
+    const out = execFileSync('sh', ['-c', '. ./ci/web-season.env.sh; printf "%s %s %s %s" "$VITE_ENABLE_DYDX_TPSL" "$VITE_ENABLE_FUTURES_HISTORY" "$VITE_ENABLE_SPOT_DEPTH" "$VITE_ENABLE_SPOT_TRADE"'], {
       cwd: new URL('..', import.meta.url),
-      env: { ...process.env, VERCEL_ENV: mode, VITE_ENABLE_DYDX_TPSL: 'true', VITE_ENABLE_SPOT_DEPTH: 'true', VITE_ENABLE_FUTURES_HISTORY: 'true' },
+      env: { ...process.env, VERCEL_ENV: mode, VITE_ENABLE_DYDX_TPSL: 'true', VITE_ENABLE_SPOT_DEPTH: 'true', VITE_ENABLE_FUTURES_HISTORY: 'true', VITE_ENABLE_SPOT_TRADE: 'true' },
       encoding: 'utf8'
     });
-    assert.equal(out, `false ${mode === 'production' ? 'true' : 'false'} false`);
+    const want = mode === 'production' ? 'true' : 'false';
+    assert.equal(out, `${want} ${want} ${want} ${want}`);
   });
 }
 

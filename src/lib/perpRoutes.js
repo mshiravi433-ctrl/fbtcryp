@@ -26,11 +26,16 @@
  */
 import { velocityPerpIndex } from './velocityMarkets.js';
 
-export const ROUTE = Object.freeze({ VELOCITY: 'velocity', OSTIUM: 'ostium', DYDX: 'dydx' });
+export const ROUTE = Object.freeze({
+  VELOCITY: 'velocity',
+  OSTIUM: 'ostium',
+  DYDX: 'dydx',
+  HYPERLIQUID: 'hyperliquid'
+});
 
 /** Priority when the user has nothing connected (or both families): the order
  *  a trader would expect — the deepest, cheapest-to-enter venue first. */
-export const ROUTE_ORDER = Object.freeze([ROUTE.VELOCITY, ROUTE.OSTIUM, ROUTE.DYDX]);
+export const ROUTE_ORDER = Object.freeze([ROUTE.VELOCITY, ROUTE.OSTIUM, ROUTE.DYDX, ROUTE.HYPERLIQUID]);
 
 /**
  * Static facts about each route. `family` decides which wallet can sign it;
@@ -40,15 +45,19 @@ export const ROUTE_ORDER = Object.freeze([ROUTE.VELOCITY, ROUTE.OSTIUM, ROUTE.DY
 export const ROUTE_META = Object.freeze({
   velocity: Object.freeze({
     id: 'velocity', providerId: 'drift', family: 'solana', collateral: 'USDT',
-    chain: 'Solana', chainId: null, minCollateralUsd: 5, builtBy: 'server'
+    chain: 'Solana', chainId: null, minCollateralUsd: 5, builtBy: 'server', takerFeeBps: 10
   }),
   ostium: Object.freeze({
     id: 'ostium', providerId: 'ostium', family: 'evm', collateral: 'USDC',
-    chain: 'Arbitrum', chainId: 42161, minCollateralUsd: 5, builtBy: 'server'
+    chain: 'Arbitrum', chainId: 42161, minCollateralUsd: 5, builtBy: 'server', takerFeeBps: 10
   }),
   dydx: Object.freeze({
     id: 'dydx', providerId: 'dydx', family: 'evm', collateral: 'USDC',
-    chain: 'dYdX Chain', chainId: null, minCollateralUsd: 5, builtBy: 'client'
+    chain: 'dYdX Chain', chainId: null, minCollateralUsd: 5, builtBy: 'client', takerFeeBps: 5
+  }),
+  hyperliquid: Object.freeze({
+    id: 'hyperliquid', providerId: 'hyperliquid', family: 'hyperliquid', collateral: 'USDC',
+    chain: 'Hyperliquid', chainId: null, minCollateralUsd: 10, builtBy: 'ai-desk', takerFeeBps: 4.5
   })
 });
 
@@ -82,7 +91,7 @@ export const isOstiumCrypto = (m) => /crypto/i.test(String(m?.category ?? ''));
  * committed table, no price) so the four majors stay routable when the live
  * feed is down — exactly the old behaviour, now one route among three.
  */
-export function indexVenueMarkets({ velocity = [], ostium = [], dydx = [] } = {}) {
+export function indexVenueMarkets({ velocity = [], ostium = [], dydx = [], hyperliquid = [] } = {}) {
   const out = new Map();
   const put = (sym, route, entry) => {
     if (!sym) return;
@@ -117,6 +126,20 @@ export function indexVenueMarkets({ velocity = [], ostium = [], dydx = [] } = {}
       maxLeverage: dydxMaxLeverage(m), row: m
     });
   }
+  const hlRows = Array.isArray(hyperliquid) ? hyperliquid : Object.values(hyperliquid ?? {});
+  for (const m of hlRows) {
+    if (!m || m.isDelisted) continue;
+    const base = up(m.coin ?? m.base ?? String(m.symbol ?? '').split('/')[0]);
+    if (!base) continue;
+    put(base, ROUTE.HYPERLIQUID, {
+      route: ROUTE.HYPERLIQUID,
+      base,
+      marketId: String(m.coin ?? base),
+      mid: positive(m.midPx ?? m.markPx ?? m.mid),
+      maxLeverage: positive(m.maxLeverage),
+      row: m
+    });
+  }
 
   /* the committed Velocity table — a fallback, never an override */
   for (const base of ['SOL', 'BTC', 'ETH', 'HYPE']) {
@@ -126,6 +149,59 @@ export function indexVenueMarkets({ velocity = [], ostium = [], dydx = [] } = {}
     }
   }
   return out;
+}
+
+/**
+ * Rank available venue routes for a pair by estimated 8h all-in cost (taker open
+ * fee + directional funding carry) so the terminal can show a Smart Perp Router
+ * comparison and let the user pick any supported venue.
+ */
+export function rankPerpVenues(entry, { side = 'long', notionalUsd = 1000, hours = 8 } = {}) {
+  if (!entry) return [];
+  const sign = side === 'short' ? -1 : 1;
+  const rows = [];
+  for (const r of ROUTE_ORDER) {
+    const item = entry[r];
+    if (!item) continue;
+    const meta = ROUTE_META[r];
+    const row = item.row || {};
+    const feeBps = Number.isFinite(Number(row.openFeeBps ?? row.takerFeeBps))
+      ? Number(row.openFeeBps ?? row.takerFeeBps)
+      : (meta?.takerFeeBps ?? 10);
+    const rawApr = row.fundingAprPct != null && Number.isFinite(Number(row.fundingAprPct))
+      ? Number(row.fundingAprPct)
+      : (row.nextFundingRate != null && Number.isFinite(Number(row.nextFundingRate))
+        ? Number(row.nextFundingRate) * 100 * 24 * 365
+        : (row.funding != null && Number.isFinite(Number(row.funding))
+          ? Number(row.funding) * 100 * 24 * 365
+          : null));
+    const carryPct = rawApr != null ? sign * rawApr * (hours / (24 * 365)) : 0;
+    const feePct = feeBps / 100;
+    const estCostPct = feePct + carryPct;
+    rows.push({
+      route: r,
+      providerId: meta.providerId,
+      chain: meta.chain,
+      collateral: meta.collateral,
+      family: meta.family,
+      mid: item.mid,
+      maxLeverage: leverageCeiling(item),
+      feeBps,
+      fundingAprPct: rawApr,
+      estCostUsd: Number.isFinite(Number(notionalUsd)) && Number(notionalUsd) > 0
+        ? (Number(notionalUsd) * estCostPct) / 100
+        : null,
+      estCostPct,
+      aiDeskOnly: r === ROUTE.HYPERLIQUID
+    });
+  }
+  return rows.sort((a, b) => a.estCostPct - b.estCostPct);
+}
+
+/** Return the single lowest-cost venue recommendation for a pair, or null. */
+export function recommendBestVenue(entry, opts = {}) {
+  const ranked = rankPerpVenues(entry, opts);
+  return ranked[0] || null;
 }
 
 /**

@@ -8,6 +8,7 @@
  */
 
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -27,6 +28,8 @@ import { runBacktest, generatePriceSeries } from '../../lib/lab/engine';
 import { useLabStore } from '../../store/useLabStore';
 import { useTelegram } from '../../context/TelegramContext';
 import { useStill } from '../AnimatedIcon';
+import { TOKENS } from '../../lib/chains';
+import { addOrder, createOrder } from '../../lib/orders';
 
 const PRESETS = [
   {
@@ -48,6 +51,7 @@ const PRESETS = [
 
 export default function StrategyLab({ onBack }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { haptic } = useTelegram();
   const still = useStill();
   const saveStrategy = useLabStore((s) => s.saveStrategy);
@@ -89,6 +93,31 @@ export default function StrategyLab({ onBack }) {
     setTakeProfit(p.rules.takeProfit);
     setName(t(`lab2.strategy.${p.name}`));
     haptic?.('select');
+  };
+
+  const deployToAutoOrders = () => {
+    haptic?.('medium');
+    const bscList = TOKENS[56] || [];
+    const usdt = bscList.find((tk) => tk.symbol === 'USDT') || bscList[1];
+    const bnb = bscList.find((tk) => tk.symbol === 'BNB') || bscList[0];
+    if (usdt && bnb) {
+      const refRate = 600;
+      const tpRate = +(refRate * (1 + takeProfit / 100)).toFixed(2);
+      const slRate = +(refRate * Math.max(0.05, 1 - stopLoss / 100)).toFixed(2);
+      const built = createOrder({
+        type: 'bracket',
+        chainId: 56,
+        fromToken: bnb,
+        toToken: usdt,
+        amountIn: String(Math.max(0.05, +(sizePct / 100).toFixed(2))),
+        takeProfitRate: tpRate,
+        stopLossRate: slRate,
+        priceOf: 'from',
+        expiryDays: 7
+      });
+      if (built.order) addOrder(built.order);
+    }
+    navigate('/orders');
   };
 
   const coachMsg = result
@@ -272,6 +301,16 @@ export default function StrategyLab({ onBack }) {
                 <Sparkline data={series} tag={`${result.returnPct >= 0 ? '+' : ''}${result.returnPct}%`} />
               </Panel>
             )}
+
+            <button
+              type="button"
+              className="lab2-btn ghost full"
+              data-testid="strategy-deploy-orders"
+              onClick={deployToAutoOrders}
+            >
+              <LabIcon name="target" width={15} height={15} />
+              {t('lab2.strategy.deployToOrders', { defaultValue: 'Deploy TP/SL Bracket to Live Auto-Orders' })}
+            </button>
           </motion.div>
         )}
       </AnimatePresence>

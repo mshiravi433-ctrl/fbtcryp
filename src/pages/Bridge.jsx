@@ -11,6 +11,7 @@ import { fmtUsd } from '../lib/format';
 import { bridgeErrorFromException, bridgeErrorText, bridgeExecutionCode } from '../lib/bridgeErrors';
 import {
   BRIDGE_CHAINS,
+  allBridgeTokensFor,
   fromBaseUnits,
   toBaseUnits,
   tokensFor
@@ -44,7 +45,6 @@ import SegIndicator from '../components/SegIndicator';
 import FarmPromoBanner from '../components/FarmPromoBanner';
 import '../styles/bridge-modern.css';
 import ModernSelect from '../components/ModernSelect';
-import AssetIcon from '../components/AssetIcon';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useAppStore } from '../store/useAppStore';
 import { POINT_VALUES } from '../lib/ranks';
@@ -148,6 +148,8 @@ export default function Bridge() {
   const [fromChain, setFromChain] = useState(56);
   const [toChain, setToChain] = useState(42161);
   const [tokenSymbol, setTokenSymbol] = useState('USDT');
+  const [toTokenSymbol, setToTokenSymbol] = useState('');
+  const [gasRefuel, setGasRefuel] = useState(false);
   const [amount, setAmount] = useState('');
 
   /*
@@ -168,10 +170,12 @@ export default function Bridge() {
     const fc = Number(searchParams.get('fromChain'));
     const tc = Number(searchParams.get('toChain'));
     const tk = (searchParams.get('token') || '').toUpperCase();
+    const toTk = (searchParams.get('toToken') || '').toUpperCase();
     const am = searchParams.get('amount');
     if (BRIDGE_CHAINS.some((c) => c.id === fc)) setFromChain(fc);
     if (BRIDGE_CHAINS.some((c) => c.id === tc) && tc !== fc) setToChain(tc);
-    if (tk && tokensFor(fc).some((t) => t.symbol === tk)) setTokenSymbol(tk);
+    if (tk && allBridgeTokensFor(fc || 56).some((t) => t.symbol === tk)) setTokenSymbol(tk);
+    if (toTk && allBridgeTokensFor(tc || 42161).some((t) => t.symbol === toTk)) setToTokenSymbol(toTk);
     if (am && Number(am) > 0) setAmount(String(am));
     if (searchParams.toString()) setSearchParams(new URLSearchParams(), { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -258,23 +262,22 @@ export default function Bridge() {
   const [dln, setDln] = useState(null);
   const [provider, setProvider] = useState('lifi');
 
-  const fromTokens = useMemo(() => tokensFor(fromChain), [fromChain]);
-  const toTokens = useMemo(() => tokensFor(toChain), [toChain]);
+  const fromTokens = useMemo(() => allBridgeTokensFor(fromChain), [fromChain]);
+  const toTokens = useMemo(() => allBridgeTokensFor(toChain), [toChain]);
 
   const fromToken = useMemo(
     () => fromTokens.find((x) => x.symbol === tokenSymbol) ?? fromTokens[0],
     [fromTokens, tokenSymbol]
   );
   /*
-   * The destination token is matched by SYMBOL, and falls back to whatever the
-   * chain does have. Base, for instance, lists USDC but not USDT — sending
-   * someone there expecting USDT would produce an unroutable quote and a
-   * confusing error, so the UI quietly lands them on USDC and shows it.
+   * When `toTokenSymbol` is explicitly selected, honour it (Cross-Chain
+   * Any-Token Swap, e.g. USDT on BSC → ETH on Arbitrum). Otherwise match
+   * `tokenSymbol` and fall back to the chain's primary stablecoin.
    */
-  const toToken = useMemo(
-    () => toTokens.find((x) => x.symbol === tokenSymbol) ?? toTokens[0],
-    [toTokens, tokenSymbol]
-  );
+  const toToken = useMemo(() => {
+    const desired = toTokenSymbol || tokenSymbol;
+    return toTokens.find((x) => x.symbol === desired) ?? toTokens[0];
+  }, [toTokens, toTokenSymbol, tokenSymbol]);
 
   /*
    * ─── ONE SHAPE FOR THE SCREEN, WHATEVER THE PROVIDER ────────────────────
@@ -375,7 +378,22 @@ export default function Bridge() {
   const [toAddress, setToAddress] = useState('');
   const toAddressValid = toAddress === '' || /^0x[a-fA-F0-9]{40}$/.test(toAddress.trim());
 
-  const formKey = JSON.stringify([fromChain, toChain, tokenSymbol, amount, wallet.address, toAddress, slippage]);
+  const gasRefuelAmount = useMemo(() => {
+    if (!gasRefuel || !fromToken) return null;
+    const raw = toBaseUnits(amount, fromToken.decimals);
+    if (!raw) return null;
+    const isStable = ['USDT', 'USDC', 'DAI'].includes(fromToken.symbol);
+    const refuelHuman = isStable ? '2' : fromToken.symbol === 'WBTC' ? '0.00003' : '0.0008';
+    const refuelRaw = toBaseUnits(refuelHuman, fromToken.decimals);
+    if (!refuelRaw) return null;
+    try {
+      return BigInt(raw) > BigInt(refuelRaw) * 2n ? refuelRaw : null;
+    } catch {
+      return null;
+    }
+  }, [gasRefuel, fromToken, amount]);
+
+  const formKey = JSON.stringify([fromChain, toChain, tokenSymbol, toTokenSymbol, gasRefuel, amount, wallet.address, toAddress, slippage]);
 
   const fetchQuote = useCallback(async () => {
     const mine = ++seq.current;
@@ -416,6 +434,7 @@ export default function Bridge() {
          * than assumed to match.
          */
         slippage: Number(slippage) / 100,
+        ...(gasRefuelAmount ? { fromAmountForGas: gasRefuelAmount } : {}),
         /* Omitted entirely when blank — an empty string would be forwarded
            as a literal and rejected. */
         ...(toAddress.trim() && toAddressValid ? { toAddress: toAddress.trim() } : {})
@@ -494,7 +513,7 @@ export default function Bridge() {
       if (seq.current === mine) setDln(null);
     }
   }, [wallet.isConnected, wallet.address, fromChain, toChain, fromToken, toToken, amount,
-      slippage, toAddress, toAddressValid, formKey]);
+      slippage, toAddress, toAddressValid, gasRefuelAmount, formKey]);
 
   useEffect(() => {
     clearTimeout(timerRef.current);
@@ -562,7 +581,7 @@ export default function Bridge() {
        */
       const { Contract } = await import('ethers');
       const { ERC20_ABI } = await import('../lib/chains');
-      const erc20 = new Contract(fromToken.address, ERC20_ABI, signer);
+      const isNativeIn = Boolean(fromToken.native) || fromToken.address === '0x0000000000000000000000000000000000000000';
       // Only the freshly built order can choose the spender, never a stale price quote.
       const spender = order.tx.allowanceTarget || order.tx.to;
       const recipient = toAddress.trim() && toAddressValid ? toAddress.trim() : wallet.address;
@@ -574,19 +593,22 @@ export default function Bridge() {
         recipient, chainId: fromChain, provider: 'deBridge', amount: raw,
         decimals: fromToken.decimals, symbol: fromToken.symbol })) throw new Error('USER_REJECTED');
       await assertBridgeSigner(signer, fromChain, wallet.address);
-      const need = BigInt(raw);
-      const current = await erc20.allowance(wallet.address, spender);
+      if (!isNativeIn) {
+        const erc20 = new Contract(fromToken.address, ERC20_ABI, signer);
+        const need = BigInt(raw);
+        const current = await erc20.allowance(wallet.address, spender);
 
-      if (current < need) {
-        /* Some ERC-20s reject a non-zero to non-zero change; zero it first. */
-        if (current > 0n) {
+        if (current < need) {
+          /* Some ERC-20s reject a non-zero to non-zero change; zero it first. */
+          if (current > 0n) {
+            await assertBridgeSigner(signer, fromChain, wallet.address);
+            const reset = await erc20.approve(spender, 0n, { chainId: Number(fromChain) });
+            await reset.wait();
+          }
           await assertBridgeSigner(signer, fromChain, wallet.address);
-          const reset = await erc20.approve(spender, 0n, { chainId: Number(fromChain) });
-          await reset.wait();
+          const approval = await erc20.approve(spender, need, { chainId: Number(fromChain) });
+          await approval.wait();
         }
-        await assertBridgeSigner(signer, fromChain, wallet.address);
-        const approval = await erc20.approve(spender, need, { chainId: Number(fromChain) });
-        await approval.wait();
       }
 
       await assertBridgeSigner(signer, fromChain, wallet.address);
@@ -752,8 +774,14 @@ export default function Bridge() {
   };
 
   const flip = () => {
+    const prevFromSym = fromToken?.symbol || tokenSymbol;
+    const prevToSym = toToken?.symbol || '';
     setFromChain(toChain);
     setToChain(fromChain);
+    if (prevToSym) {
+      setTokenSymbol(prevToSym);
+      setToTokenSymbol(toTokenSymbol ? prevFromSym : '');
+    }
     setAmount('');
     setQuote(null);
     haptic?.('select');
@@ -1004,25 +1032,29 @@ export default function Bridge() {
             <span className={`brg-amount brg-amount--out${receiveAmount ? '' : ' is-empty'}`} aria-live="polite">
               {quoting && !receiveAmount ? <span className="brg-amount-shimmer" aria-hidden="true" /> : (receiveAmount ?? '—')}
             </span>
-            <span className="brg-token-static">
-              {toToken
-                ? <AssetIcon symbol={toToken.symbol} chain={toChain} size={28} />
-                : <span className="brg-token-fallback" aria-hidden="true">—</span>}
-              <span className="brg-token-static-text">
-                <b>{toToken?.symbol ?? '—'}</b>
-                {/* only named when it DIFFERS from what was sent — Base, for
-                    instance, has no USDT and lands the user on USDC. Print
-                    "USDT" twice and say nothing would be the quiet version of
-                    a surprise; this is the sentence that prevents it. */}
-                {toToken && toToken.symbol !== tokenSymbol && (
-                  <em>{t('bridge.arrivesAs', { symbol: toToken.symbol })}</em>
-                )}
-              </span>
-            </span>
+            <div className="brg-token-pick">
+              <ModernSelect
+                value={toToken?.symbol ?? tokenSymbol}
+                onChange={(v) => { setToTokenSymbol(v); setQuote(null); }}
+                options={toTokens.map((tk) => ({
+                  value: tk.symbol,
+                  label: tk.symbol,
+                  symbol: tk.symbol,
+                  chain: toChain,
+                }))}
+                title={t('bridge.to')}
+                placeholder={toToken?.symbol || tokenSymbol || 'USDC'}
+                compact
+                testId="bridge-to-token"
+              />
+            </div>
           </div>
 
           <div className="brg-receive-note">
             <span>{receiveAmount ? t('bridge.youReceive') : (quoting ? t('bridge.quoting') : t('bridge.emptyHint'))}</span>
+            {toToken && toToken.symbol !== (fromToken?.symbol ?? tokenSymbol) && (
+              <span className="faint" style={{ fontSize: 11 }}>{t('bridge.arrivesAs', { symbol: toToken.symbol })}</span>
+            )}
             {summaryFresh?.durationSec != null && <span className="brg-receive-eta">~{summaryFresh.durationSec}s</span>}
           </div>
         </div>
@@ -1041,6 +1073,26 @@ export default function Bridge() {
         <div className="brg-options">
           <InfoBox title={t('bridge.optionsTitle')} tone="info" id="bridge-options">
             <p>{t('bridge.slippageNote', { pct: slippage })}</p>
+
+            <label
+              className="row-between"
+              data-testid="bridge-gas-refuel"
+              style={{ marginTop: 8, padding: '6px 0', cursor: 'pointer', gap: 10 }}
+            >
+              <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <span style={{ fontWeight: 700, fontSize: 12.5 }}>
+                  {t('bridge.gasRefuel.title', { defaultValue: 'Destination Gas Refuel' })}
+                </span>
+                <span className="faint" style={{ fontSize: 11.5 }}>
+                  {t('bridge.gasRefuel.hint', { defaultValue: 'Convert ~$2 of source token into native gas on the destination chain via LI.FI' })}
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                checked={gasRefuel}
+                onChange={(e) => { setGasRefuel(e.target.checked); setQuote(null); }}
+              />
+            </label>
 
             <label className="ord-field" style={{ marginTop: 4 }}>
               <span className="faint">{t('bridge.toAddressLabel')}</span>

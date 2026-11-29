@@ -62,7 +62,8 @@
     "collective": "Collective",
     "social": "Social",
     "whatsNew": "What's New",
-    "mainNav": "Main navigation"
+    "mainNav": "Main navigation",
+    "aiTrade": "AI Trade (Hyperliquid)"
   },
   "common": {
     "balance": "Balance",
@@ -286,7 +287,15 @@
     "liveViewFavorites": "your stars",
     "liveViewSector": "sector: {{sector}}",
     "liveOrderAsc": "{{column}}, ascending",
-    "liveOrderDesc": "{{column}}, descending"
+    "liveOrderDesc": "{{column}}, descending",
+    "trenches": {
+      "title": "On-Chain Trenches & New Pairs",
+      "subtitle": "Live DEX pools across Solana, Base, BNB, Ethereum & Arbitrum with 1-click Swap",
+      "launchpad": "Launchpad",
+      "open": "Scan Live Pools",
+      "empty": "No live pools returned for this network right now.",
+      "quickSwap": "Quick Swap"
+    }
   },
   "coin": {
     "notFound": "Coin not found",
@@ -2241,7 +2250,8 @@
         "notListed": "This pair has no market in this app, so it cannot be traded here. Nothing leaves your wallet.",
         "velocity": "Route: this page, on {{chain}} with {{asset}}. The order is built and risk-checked with these exact numbers and signed only in your own wallet; the builder fee goes to FBT.",
         "ostium": "Route: this page, on {{chain}} with {{asset}}. The order is built and risk-checked with these exact numbers and signed only in your own wallet; the builder fee goes to FBT.",
-        "dydx": "Route: this page, on {{chain}} with {{asset}}. The order is signed and placed directly by the dYdX account derived from your wallet; the builder fee (0.1%) goes to FBT."
+        "dydx": "Route: this page, on {{chain}} with {{asset}}. The order is signed and placed directly by the dYdX account derived from your wallet; the builder fee (0.1%) goes to FBT.",
+        "hyperliquid": "Route: Hyperliquid L1 with {{asset}} on {{chain}}. Orders execute non-custodially via your wallet-authorized Hyperliquid trading desk."
       },
       "fee": {
         "title": "Transparent fee breakdown",
@@ -2301,7 +2311,21 @@
       "dydxEquity": "dYdX account balance",
       "dydxUnfunded": "Your dYdX account ({{address}}) holds less than this order's collateral. dYdX has no in-app deposit; fund the account with USDC first or the order will be rejected.",
       "confirmDydx": "Confirm, sign and place order",
-      "tpSlUnsupported": "Take-profit and stop-loss are written into the order only on the Ostium route. On this route they are not placed — don't count on them."
+      "tpSlUnsupported": "Take-profit and stop-loss are written into the order only on the Ostium route. On this route they are not placed — don't count on them.",
+      "smartRouter": {
+        "title": "Smart Perp Router",
+        "best": "Best"
+      },
+      "algo": {
+        "label": "Execution Mode",
+        "single": "Standard",
+        "trailing": "Trailing Stop",
+        "ladder": "Scale Ladder",
+        "twap": "TWAP",
+        "reduceOnly": "Reduce-Only",
+        "postOnly": "Post-Only (ALO)",
+        "oneClick": "1-Click"
+      }
     },
     "terminalLink": "Open the trading terminal",
     "subtabs": {
@@ -7880,6 +7904,10 @@
       "chipSelf": "Non-custodial",
       "chipExit": "Exit any time",
       "cta": "Open Farm"
+    },
+    "gasRefuel": {
+      "title": "Destination Gas Refuel",
+      "hint": "Convert ~$2 of source token into native gas on the destination chain via LI.FI"
     }
   },
   "autopilot": {
@@ -10909,7 +10937,8 @@
         "badDecimals": "Decimals above 18 are non-standard",
         "largeSupply": "Very large total supply",
         "lpOwnedByCreator": "LP tokens stay in your wallet — no lock, no third party",
-        "noTaxNoBlacklist": "No tax, no blacklist, no honeypot logic — by contract design"
+        "noTaxNoBlacklist": "No tax, no blacklist, no honeypot logic — by contract design",
+        "lpBurnedForever": "LP tokens are atomically burned to 0x000…dEaD — liquidity cannot be rugged"
       },
       "gate": {
         "dexUnverified": "DEX factory could not be verified on-chain — launch blocked",
@@ -11250,6 +11279,29 @@
       "beat1": "Create token",
       "beat2": "Launch pool",
       "beat3": "Go live"
+    },
+    "tabs": {
+      "create": "Launch Token",
+      "discover": "Live Launches & Curves"
+    },
+    "presets": {
+      "title": "Quick Tokenomics Presets",
+      "fairMeme": "Fair Meme (1B · Burn LP)",
+      "utility": "Utility Token (100M)",
+      "governance": "DAO Governance (10M)"
+    },
+    "lpAction": {
+      "title": "LP Custody & Anti-Rug",
+      "wallet": "Keep LP in My Wallet",
+      "burn": "Atomic LP Burn (0x000…dEaD)"
+    },
+    "explorer": {
+      "title": "Live Launch & Bonding Curve Board",
+      "subtitle": "Discover newly launched on-chain pools, graduation progress, and 1-click non-custodial Swap.",
+      "all": "All Pools",
+      "graduating": "Graduating Soon",
+      "safe": "Deep Liquidity",
+      "quickBuy": "Quick Swap"
     }
   },
   "wealth": {
@@ -14876,7 +14928,9 @@
       "coachGood": "Setup looks disciplined. Execute.",
       "coachTip1": "The 1% rule: never risk more than 1–2% of balance on one trade. Survival beats winning.",
       "coachTip2": "Before entering, write down where the idea is wrong (the stop) and where it is enough (the target). Then execute.",
-      "coachTip3": "The best trade is often the one you skip. Sitting in cash is also a position."
+      "coachTip3": "The best trade is often the one you skip. Sitting in cash is also a position.",
+      "leverage": "Perp Leverage",
+      "estLiq": "Est. Liquidation"
     },
     "assets": {
       "BTC": "Bitcoin",
@@ -15180,7 +15234,8 @@
       "coachDrawdown": "Drawdown above 30% is hard to stomach live. Either cut the position size or tighten the stop.",
       "coachWinRate": "Win rate below 40% means R:R is doing the heavy lifting. Make sure the reward justifies the misses.",
       "coachBalanced": "Setup looks balanced. Try changing one rule at a time to see which matters most.",
-      "coachNoRules": "A strategy without an entry AND exit rule is a hope, not a plan. Define both before backtesting."
+      "coachNoRules": "A strategy without an entry AND exit rule is a hope, not a plan. Define both before backtesting.",
+      "deployToOrders": "Deploy TP/SL Bracket to Live Auto-Orders"
     },
     "defi": {
       "choosePrimitive": "Choose primitive",
@@ -16964,7 +17019,8 @@
       "statMaxLev": "Max leverage",
       "statMaxLevVal": "Up to 50×",
       "statCustody": "Settlement",
-      "statCustodyVal": "Your wallet"
+      "statCustodyVal": "Your wallet",
+      "aiTrade": "AI Trade"
     },
     "quick": {
       "tp": "Quick take-profit",
@@ -17023,6 +17079,12 @@
           "d": "Gap between the buy and sell price"
         }
       }
+    },
+    "chartLevels": {
+      "title": "Chart TP / SL",
+      "tp": "TP",
+      "sl": "SL",
+      "clear": "Clear"
     }
   },
   "profileBadge": {

@@ -41,6 +41,7 @@ export default function PaperTrade({ onBack }) {
 
   const [coinId, setCoinId] = useState('bitcoin');
   const [side, setSide] = useState('buy');
+  const [leverage, setLeverage] = useState(1);
   const [entry, setEntry] = useState(null);
   const [qty, setQty] = useState(0.05);
   const [stop, setStop] = useState('');
@@ -81,10 +82,14 @@ export default function PaperTrade({ onBack }) {
   const open = trades.filter((x) => !x.closed)[0];
   const closed = trades.filter((x) => x.closed).slice(0, 5);
 
-  // Auto-close when SL/TP hit (paper-trade simulator)
+  // Auto-close when SL/TP/Liquidation hit (paper-trade simulator)
   useEffect(() => {
     if (!open || !livePrice) return;
-    if (open.stop && ((open.side === 'buy' && livePrice <= open.stop) || (open.side === 'sell' && livePrice >= open.stop))) {
+    if (open.liqPrice && ((open.side === 'buy' && livePrice <= open.liqPrice) || (open.side === 'sell' && livePrice >= open.liqPrice))) {
+      closeTrade(open.id, open.liqPrice);
+      setResult({ reason: 'stop' });
+      haptic?.('warning');
+    } else if (open.stop && ((open.side === 'buy' && livePrice <= open.stop) || (open.side === 'sell' && livePrice >= open.stop))) {
       closeTrade(open.id, open.stop);
       setResult({ reason: 'stop' });
       haptic?.('warning');
@@ -106,11 +111,18 @@ export default function PaperTrade({ onBack }) {
     }
     const stopN = Number(stop) || 0;
     const tpN = Number(tp) || 0;
+    const lev = Math.max(1, Math.min(50, Number(leverage) || 1));
+    const entryN = Number(entry);
+    const liqN = lev > 1
+      ? +(side === 'buy' ? entryN * (1 - 0.9 / lev) : entryN * (1 + 0.9 / lev)).toFixed(entryN < 1 ? 5 : 2)
+      : null;
     openTrade({
       symbol: coinId,
       side,
-      qty: Number(qty) || 0,
-      entry: Number(entry),
+      qty: (Number(qty) || 0) * lev,
+      leverage: lev,
+      liqPrice: liqN,
+      entry: entryN,
       stop: stopN || null,
       tp: tpN || null
     });
@@ -128,8 +140,13 @@ export default function PaperTrade({ onBack }) {
   }, [entry, tp]);
 
   const rr = riskPctEntry > 0 ? rewardPctEntry / riskPctEntry : 0;
-  const positionValue = (Number(qty) || 0) * (entry || 0);
-  const sizePct = balance > 0 ? (positionValue / balance) * 100 : 0;
+  const levNum = Math.max(1, Math.min(50, Number(leverage) || 1));
+  const marginValue = (Number(qty) || 0) * (entry || 0);
+  const positionValue = marginValue * levNum;
+  const estLiqPrice = entry && levNum > 1
+    ? (side === 'buy' ? entry * (1 - 0.9 / levNum) : entry * (1 + 0.9 / levNum))
+    : null;
+  const sizePct = balance > 0 ? (marginValue / balance) * 100 : 0;
   const potentialLoss = positionValue * (riskPctEntry / 100);
   const potentialProfit = positionValue * (rewardPctEntry / 100);
 
@@ -245,6 +262,27 @@ export default function PaperTrade({ onBack }) {
           <Panel title={t('lab2.paper.order')} icon="wallet" accent="violet">
             <div className="lab2-stack">
               <div>
+                <div className="lab2-row" style={{ marginBottom: 6 }}>
+                  <span className="lab2-input-label" style={{ margin: 0 }}>
+                    {t('lab2.paper.leverage', { defaultValue: 'Perp Leverage' })}
+                  </span>
+                  <strong className="lab2-num">{levNum}x</strong>
+                </div>
+                <div className="lab2-chips" data-testid="paper-leverage-chips">
+                  {[1, 5, 10, 20, 50].map((lv) => (
+                    <button
+                      key={lv}
+                      type="button"
+                      className={`lab2-chip ${levNum === lv ? 'active' : ''}`}
+                      aria-pressed={levNum === lv}
+                      onClick={() => setLeverage(lv)}
+                    >
+                      <span className="lab2-num">{lv}x</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
                 <label className="lab2-input-label" htmlFor="paper-qty">{t('lab2.paper.quantity')}</label>
                 <input
                   id="paper-qty"
@@ -283,7 +321,14 @@ export default function PaperTrade({ onBack }) {
           </Panel>
 
           <Panel title={t('lab2.paper.tradeMath')} icon="gauge" accent="magenta">
-            <Row label={t('lab2.paper.positionValue')} value={<span className="lab2-num">${positionValue.toFixed(2)}</span>} />
+            <Row label={t('lab2.paper.positionValue')} value={<span className="lab2-num">${positionValue.toFixed(2)}{levNum > 1 ? ` (${levNum}x)` : ''}</span>} />
+            {estLiqPrice != null && (
+              <Row
+                label={t('lab2.paper.estLiq', { defaultValue: 'Est. Liquidation' })}
+                value={<span className="lab2-num">${estLiqPrice.toFixed(estLiqPrice < 1 ? 5 : 2)}</span>}
+                valueClass="neg"
+              />
+            )}
             <Row
               label={t('lab2.paper.size')}
               value={t('lab2.paper.ofBalance', { pct: sizePct.toFixed(1) })}
@@ -383,7 +428,10 @@ function OpenPosition({ open, livePrice, onClose }) {
         }
       />
       <Row label={t('lab2.paper.entry')} value={<span className="lab2-num">${open.entry.toFixed(2)}</span>} />
-      <Row label={t('lab2.paper.quantity')} value={<span className="lab2-num">{open.qty}</span>} />
+      <Row label={t('lab2.paper.quantity')} value={<span className="lab2-num">{open.qty}{open.leverage > 1 ? ` (${open.leverage}x)` : ''}</span>} />
+      {open.liqPrice != null && (
+        <Row label={t('lab2.paper.estLiq', { defaultValue: 'Est. Liquidation' })} value={<span className="lab2-num">${open.liqPrice.toFixed(2)}</span>} valueClass="neg" />
+      )}
       <Row label={t('lab2.paper.current')} value={<span className="lab2-num">${livePrice?.toFixed(2) ?? '—'}</span>} />
       <Row label={t('lab2.paper.stopLoss')} value={open.stop ? <span className="lab2-num">${open.stop.toFixed(2)}</span> : '—'} valueClass={open.stop ? 'neg' : ''} />
       <Row label={t('lab2.paper.takeProfit')} value={open.tp ? <span className="lab2-num">${open.tp.toFixed(2)}</span> : '—'} valueClass={open.tp ? 'pos' : ''} />

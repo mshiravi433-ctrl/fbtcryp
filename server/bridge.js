@@ -44,6 +44,7 @@ const ALLOWED = [
   'fromAddress',
   'toAddress',
   'fromAmount',
+  'fromAmountForGas',
   'slippage'
 ];
 

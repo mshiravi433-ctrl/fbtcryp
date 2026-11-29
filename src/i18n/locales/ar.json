@@ -51,7 +51,8 @@
     "aparat": "ویدیوهای آموزشی",
     "collective": "مجموعة FBT",
     "social": "الشبكة الاجتماعية",
-    "mainNav": "التنقل الرئيسي"
+    "mainNav": "التنقل الرئيسي",
+    "aiTrade": "تداول الذكاء الاصطناعي (Hyperliquid)"
   },
   "common": {
     "balance": "الرصيد",
@@ -225,7 +226,15 @@
     "liveViewFavorites": "مفضلاتك",
     "liveViewSector": "القطاع: {{sector}}",
     "liveOrderAsc": "{{column}}، تصاعدي",
-    "liveOrderDesc": "{{column}}، تنازلي"
+    "liveOrderDesc": "{{column}}، تنازلي",
+    "trenches": {
+      "title": "أزواج البلوكتشين الجديدة والسيولة الحية",
+      "subtitle": "Live DEX pools across Solana, Base, BNB, Ethereum & Arbitrum with 1-click Swap",
+      "launchpad": "Launchpad",
+      "open": "Scan Live Pools",
+      "empty": "No live pools returned for this network right now.",
+      "quickSwap": "Quick Swap"
+    }
   },
   "coin": {
     "notFound": "العملة غير موجودة",
@@ -1461,7 +1470,8 @@
       "pairPerp": "دائم",
       "inApp": "داخل التطبيق",
       "route": {
-        "notListed": "لا يوجد سوق لهذه الزوج في هذا التطبيق، لذا لا يمكن تداولها هنا. لا يخرج شيء من محفظتك."
+        "notListed": "لا يوجد سوق لهذه الزوج في هذا التطبيق، لذا لا يمكن تداولها هنا. لا يخرج شيء من محفظتك.",
+        "hyperliquid": "المسار: Hyperliquid L1 باستخدام {{asset}} على {{chain}}. يتم التنفيذ بشكل غير وصائي عبر محفظتك."
       },
       "goSub": "مراجعة نهائية ثم التوقيع بمحفظة {{wallet}}",
       "routeNote": "يُنفَّذ داخل التطبيق على شبكة {{chain}} بضمان {{asset}} — التوقيع بمحفظتك {{wallet}}.",
@@ -1474,7 +1484,21 @@
       "activateDydx": "تفعيل حساب dYdX",
       "dydxEquity": "رصيد حساب dYdX",
       "confirmDydx": "تأكيد وتوقيع وإرسال الأمر",
-      "tpSlUnsupported": "جني الأرباح ووقف الخسارة يُكتبان في الأمر على مسار Ostium فقط."
+      "tpSlUnsupported": "جني الأرباح ووقف الخسارة يُكتبان في الأمر على مسار Ostium فقط.",
+      "smartRouter": {
+        "title": "Smart Perp Router",
+        "best": "Best"
+      },
+      "algo": {
+        "label": "Execution Mode",
+        "single": "Standard",
+        "trailing": "Trailing Stop",
+        "ladder": "Scale Ladder",
+        "twap": "TWAP",
+        "reduceOnly": "Reduce-Only",
+        "postOnly": "Post-Only (ALO)",
+        "oneClick": "1-Click"
+      }
     },
     "subtabs": {
       "pairsHint": "مسح سريع وتذكرة فورية",
@@ -4948,6 +4972,10 @@
       "chipSelf": "غير وصائية",
       "chipExit": "اسحب في أي وقت",
       "cta": "افتح المزرعة"
+    },
+    "gasRefuel": {
+      "title": "تزويد غاز الوجهة تلقائياً",
+      "hint": "Convert ~$2 of source token into native gas on the destination chain via LI.FI"
     }
   },
   "hardware": {
@@ -6267,6 +6295,34 @@
       "beat1": "أنشئ التوكن",
       "beat2": "أطلق المجمّع",
       "beat3": "انطلق"
+    },
+    "tabs": {
+      "create": "Launch Token",
+      "discover": "Live Launches & Curves"
+    },
+    "presets": {
+      "title": "Quick Tokenomics Presets",
+      "fairMeme": "Fair Meme (1B · Burn LP)",
+      "utility": "Utility Token (100M)",
+      "governance": "DAO Governance (10M)"
+    },
+    "lpAction": {
+      "title": "LP Custody & Anti-Rug",
+      "wallet": "Keep LP in My Wallet",
+      "burn": "Atomic LP Burn (0x000…dEaD)"
+    },
+    "risk": {
+      "finding": {
+        "lpBurnedForever": "يتم حرق رموز LP ذرياً إلى 0x000…dEaD — لا يمكن سحب السيولة"
+      }
+    },
+    "explorer": {
+      "title": "Live Launch & Bonding Curve Board",
+      "subtitle": "Discover newly launched on-chain pools, graduation progress, and 1-click non-custodial Swap.",
+      "all": "All Pools",
+      "graduating": "Graduating Soon",
+      "safe": "Deep Liquidity",
+      "quickBuy": "Quick Swap"
     }
   },
   "intentAI": {
@@ -8581,6 +8637,15 @@
         "velocity": "Velocity: يُضبط جني الأرباح/وقف الخسارة من تبويب العقود الآجلة على السلسلة بعد اختيار السوق.",
         "open": "فتح {{venue}}"
       }
+    },
+    "banner": {
+      "aiTrade": "تداول ذكي"
+    },
+    "chartLevels": {
+      "title": "Chart TP / SL",
+      "tp": "TP",
+      "sl": "SL",
+      "clear": "Clear"
     }
   },
   "lab2": {
@@ -9226,6 +9291,13 @@
           }
         }
       }
+    },
+    "strategy": {
+      "deployToOrders": "نشر جني الأرباح/وقف الخسارة إلى الأوامر التلقائية"
+    },
+    "paper": {
+      "leverage": "الرافعة المالية",
+      "estLiq": "سعر التصفية التقديري"
     }
   },
   "sm": {

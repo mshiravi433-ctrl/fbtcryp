@@ -4,6 +4,8 @@
 .futures-ticker-mode { font-size:11px; color:var(--futures-accent); border-inline-start:1px solid var(--line); padding-inline-start:7px; white-space:nowrap; }
 .futures-ticker-slide { margin-inline-start:auto; min-width:0; background:none; border:0; color:var(--text-2); cursor:pointer; min-height:36px; padding:0; font-size:11px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .futures-ticker-slide > span { display:inline-block; animation:futures-ticker-in .25s ease-out both; }
+.futures-ticker-ai { display:inline-flex; align-items:center; gap:4px; min-height:26px; padding:0 8px; border-radius:999px; border:1px solid color-mix(in srgb,var(--futures-accent, var(--accent)) 42%,var(--line)); background:color-mix(in srgb,var(--futures-accent, var(--accent)) 12%,transparent); color:var(--text-1); font-size:10.5px; font-weight:700; cursor:pointer; flex:none; white-space:nowrap; }
+.futures-ticker-ai > svg { color:var(--futures-accent, var(--accent)); flex:none; }
 .futures-ticker-status { width:6px; height:6px; flex:none; border-radius:50%; background:var(--text-3); }
 .futures-ticker-status.is-live { background:var(--up); }
 @keyframes futures-ticker-in { from { opacity:0; transform:translateY(7px); } }

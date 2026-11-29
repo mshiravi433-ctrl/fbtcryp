@@ -764,6 +764,10 @@ export function validateQuoteParams(params = {}, { requireAddress = true } = {})
     return { ok: false, code: 'BAD_SLIPPAGE' };
   }
 
+  const fromAmountForGas = params.fromAmountForGas != null && AMOUNT_RE.test(String(params.fromAmountForGas))
+    ? String(params.fromAmountForGas)
+    : null;
+
   return {
     ok: true,
     value: {
@@ -772,6 +776,7 @@ export function validateQuoteParams(params = {}, { requireAddress = true } = {})
       fromToken: String(params.fromToken),
       toToken: String(params.toToken),
       fromAmount: String(params.fromAmount),
+      ...(fromAmountForGas ? { fromAmountForGas } : {}),
       fromAddress: from.ok ? String(params.fromAddress) : null,
       toAddress: params.toAddress ? String(params.toAddress) : null,
       slippage
