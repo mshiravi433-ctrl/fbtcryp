@@ -33,8 +33,25 @@ import { fileURLToPath } from 'node:url';
 const AS_JSON = process.argv.includes('--json');
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
-/** Modules that make something REASONING rather than merely computed. */
+/**
+ * Modules that make something REASONING rather than merely computed.
+ *
+ * ─── `server/ai.js` WAS MISSING, AND IT MADE THE NUMBER WRONG ──────────────
+ * The marker set used to start at the transport (`aiGateway.js`): a route that
+ * built its own prompt and called the model through `server/ai.js` was counted
+ * as having "no reasoning module", because the module that does the reasoning
+ * was not on the list. `POST /api/ai/brief` was reported dark while it was in
+ * fact calling `generateMarketBrief()` → provider on every uncached request.
+ *
+ * A measurement that under-reports is as damaging as one that flatters: it
+ * sends the upgrade work at routes that are already wired and hides the ones
+ * that are not. `server/ai.js` is the prompt layer — it decides what the model
+ * is told — so it belongs here. Numbers measured before this correction are
+ * not comparable to numbers measured after it, and the snapshot records the
+ * difference rather than quietly restating history.
+ */
 const REASONING_MARKERS = [
+  'server/ai.js',
   'server/aiGateway.js',
   'server/aiCollaboration.js',
   'server/aiInternalReasoner.js',
@@ -128,11 +145,46 @@ for (let i = 0; i < routeLines.length; i += 1) {
 }
 const aiRoutes = routes.filter((r) => AI_ROUTE_MARKERS.some((marker) => r.path.includes(marker)));
 
+/*
+ * WHICH EXPORTED NAMES A REASONING MODULE ACTUALLY OFFERS.
+ *
+ * The route check below used to search the handler window for the module's
+ * BASENAME. That works for `aiGateway` and `aiOrchestrator`, which are words
+ * that only appear when the module is used — and it breaks completely for
+ * `server/ai.js`, whose basename is `ai`: the two letters "ai" are inside
+ * `aiConfigured`, `AI_NOT_CONFIGURED`, `main`, `detail`, `available`… every
+ * handler matched, and the corrected marker set reported 20 of 20 AI routes
+ * "connected" — the flattering direction, from a bug.
+ *
+ * So a route counts as reaching a module only when its handler window CALLS
+ * one of the names that module exports. `generateMarketBrief(` is evidence;
+ * `ai` is not.
+ */
+const EXPORT_NAMES = new Map();
+function markerExports(marker) {
+  if (EXPORT_NAMES.has(marker)) return EXPORT_NAMES.get(marker);
+  let text = '';
+  try { text = readFileSync(join(ROOT, marker), 'utf8'); } catch { /* directory marker */ }
+  const names = new Set();
+  const re = /export\s+(?:async\s+)?(?:function|const|let)\s+([A-Za-z_$][\w$]*)/g;
+  let m;
+  while ((m = re.exec(text))) names.add(m[1]);
+  /*
+   * A directory marker (`src/lib/neuromorphic`) has no single file to parse;
+   * its members are imported by path, so the basename is the evidence and the
+   * basename there is not a common word.
+   */
+  if (!names.size) names.add(marker.split('/').pop().replace(/\.js$/, ''));
+  EXPORT_NAMES.set(marker, [...names].filter((n) => n.length > 3));
+  return EXPORT_NAMES.get(marker);
+}
+
 /* Which AI route handler bodies reach a reasoning module? A route whose
-   handler never names the gateway is not connected to the AI. */
+   handler never calls into one is not connected to the AI. */
 function routeTouchesReasoning(route) {
   const window = routeLines.slice(route.line - 1, route.line + 40).join('\n');
-  return REASONING_MARKERS.filter((marker) => window.includes(marker.split('/').pop().replace(/\.js$/, '')));
+  return REASONING_MARKERS.filter((marker) =>
+    markerExports(marker).some((name) => new RegExp(`\\b${name}\\b`).test(window)));
 }
 
 /* ── the report ───────────────────────────────────────────────────────── */

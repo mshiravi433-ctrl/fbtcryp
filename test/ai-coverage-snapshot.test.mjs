@@ -1,0 +1,113 @@
+#!/usr/bin/env node
+/**
+ * AI COVERAGE — the snapshot must stay a measurement, not a memory.
+ *
+ * `/api/ai/status` now answers two different questions:
+ *
+ *   · `fleet`    — can a model answer right now? (live health memory)
+ *   · `coverage` — how much of the platform is on a path to that model?
+ *
+ * The second one is a COMMITTED snapshot taken by
+ * `scripts/measure-phase-wiring.mjs --json`, because walking 1411 modules
+ * inside a request would cost seconds of Active CPU per poll. A snapshot is
+ * only honest while three things hold, and this probe pins all three:
+ *
+ *   1. it is well-formed and internally consistent — a phase cannot "reach
+ *      reasoning" without being imported, a route cannot reach a reasoning
+ *      module more often than there are routes;
+ *   2. it carries a real measurement date and is not older than 30 days, so a
+ *      stale number fails loudly instead of quietly describing a past build;
+ *   3. the numbers on the wire are the numbers in the file — `/api/ai/status`
+ *      must import `AI_COVERAGE` and put it in the payload, and the declared
+ *      external fleet in the snapshot must be the fleet the server would
+ *      actually call today.
+ *
+ * It deliberately does NOT re-run the import walk: this test is a rot alarm,
+ * not a second implementation of the measurement. `npm run measure:wiring`
+ * produces a fresh snapshot when coverage genuinely changes.
+ *
+ * Run: node test/ai-coverage-snapshot.test.mjs
+ */
+import { readFileSync } from 'node:fs';
+
+import { AI_COVERAGE, AI_COVERAGE_SCHEMA } from '../server/ai/coverageSnapshot.js';
+import { DEFAULT_PROVIDER_FLEET } from '../server/aiProviderFleet.js';
+
+const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const strip = (src) => src
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/^\s*\/\/.*$/gm, '');
+
+let failures = 0;
+const fail = (m) => { failures += 1; console.error(`✗ ${m}`); };
+const ok = (m) => console.log(`✓ ${m}`);
+const t = (name, cond) => (cond ? ok(name) : fail(name));
+
+const c = AI_COVERAGE.counts || {};
+
+t('the snapshot declares its schema', AI_COVERAGE.schema === AI_COVERAGE_SCHEMA && AI_COVERAGE_SCHEMA === 'fbt.ai-coverage.v1');
+t('the snapshot names how it was measured',
+  typeof AI_COVERAGE.measuredBy === 'string' && AI_COVERAGE.measuredBy.includes('measure-phase-wiring'));
+
+/* ── 1. internal consistency ─────────────────────────────────────────────── */
+const ascending = c.reachingReasoning <= c.onBackendPath
+  && c.onBackendPath <= c.live
+  && c.live <= c.importedBySomething
+  && c.importedBySomething <= c.phases;
+
+t('coverage numbers nest (reasoning ⊆ backend ⊆ live ⊆ imported ⊆ phases)', ascending);
+t('every phase is either imported or counted as dark',
+  c.importedBySomething + c.importedByNothing === c.phases);
+t('no phase is claimed reachable that was never imported', c.reachingReasoning > 0 && c.reachingReasoning <= c.importedBySomething);
+t('every count is a non-negative integer',
+  Object.values(c).every((v) => Number.isInteger(v) && v >= 0));
+
+const r = AI_COVERAGE.aiRoutes || {};
+t('AI-route coverage is bounded by the route count',
+  Number.isInteger(r.total) && r.total > 0
+  && Number.isInteger(r.reachingReasoning)
+  && r.reachingReasoning >= 0 && r.reachingReasoning <= r.total);
+t('the published coverage is not a vanity figure',
+  /* If this ever becomes all-green by inflating the numbers rather than by
+     wiring modules, this pin is the place it gets caught: the snapshot must
+     still record the routes that reach NO reasoning module. */
+  r.reachingReasoning < r.total);
+
+/* ── 2. the date is real and current ─────────────────────────────────────── */
+const measured = Date.parse(AI_COVERAGE.measuredAt);
+const ageDays = (Date.now() - measured) / 86_400_000;
+t('measuredAt is a real ISO timestamp', Number.isFinite(measured));
+t(`snapshot is fresher than 30 days (age ${Number.isFinite(ageDays) ? ageDays.toFixed(1) : '—'} d)`,
+  Number.isFinite(ageDays) && ageDays > -1 && ageDays < 30);
+
+/* ── 3. what the server publishes is what the file says ──────────────────── */
+const app = strip(read('../server/app.js'));
+const statusStart = app.indexOf("app.get('/api/ai/status'");
+const statusEnd = app.indexOf('app.get(', statusStart + 10);
+const statusRoute = statusStart >= 0 && statusEnd > statusStart ? app.slice(statusStart, statusEnd) : '';
+
+t('the status route imports the committed snapshot', /import\s*\{\s*AI_COVERAGE\s*\}\s*from\s*'\.\/ai\/coverageSnapshot\.js'/.test(app));
+t('the status payload carries coverage', statusRoute.includes('coverage: AI_COVERAGE'));
+t('the status route does not compute coverage per request',
+  !/measure-phase-wiring|readdirSync|globSync/.test(statusRoute));
+
+/* ── 4. the backlog is a list, not a feeling ─────────────────────────────── */
+const unwired = AI_COVERAGE.unwiredAiRoutes;
+t('unwiredAiRoutes is a list of method+path strings',
+  Array.isArray(unwired) && unwired.length > 0
+  && unwired.every((x) => typeof x === 'string' && /^(GET|POST|PUT|PATCH|DELETE|ALL) \//.test(x)));
+t('wired + unwired accounts for every AI route',
+  Array.isArray(unwired) && unwired.length + r.reachingReasoning === r.total);
+t('the backlog names no duplicates', Array.isArray(unwired) && new Set(unwired).size === unwired.length);
+t('the diagnose route publishes the same backlog',
+  /unwiredAiRoutes:\s*AI_COVERAGE\.unwiredAiRoutes/.test(app));
+
+const declared = [...AI_COVERAGE.externalFleet].sort().join(',');
+const live = [...DEFAULT_PROVIDER_FLEET].sort().join(',');
+t(`the snapshot names the fleet the server would call (${declared || '—'})`, declared === live);
+
+if (failures) {
+  console.error(`\n${failures} check(s) failed`);
+  process.exit(1);
+}
+console.log('\nall checks pass');
