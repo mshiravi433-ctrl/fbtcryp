@@ -328,6 +328,7 @@ import {
 } from './store.js';
 import { aiConfigured, aiProvider, aiSelfTest, answerSupportQuestion, generateMarketBrief, generateOutlook, ignoredAiEnvVarsPresent, newsConfigured } from './ai.js';
 import { getAvailableProviders, getFleetSummary, getProviderHealth, normalizeSecretValue } from './aiGateway.js';
+import { AI_COVERAGE } from './ai/coverageSnapshot.js';
 /*
  * ─── LAZY ROUTE MODULES: WHAT A COLD START MUST NOT PAY FOR ────────────────
  * The sixteen imports that used to sit here (AI command center, the Intent OS
@@ -5190,7 +5191,25 @@ app.get('/api/ai/status', (_req, res) => {
      * free to poll.
      */
     provider: aiProvider(),
-    fleet
+    fleet,
+    /*
+     * ─── HOW MUCH OF THE PLATFORM THE ASSISTANT CAN SEE ───────────────────────
+     * `fleet` above answers "can a model answer at all"; this answers the next
+     * question, which nothing in the product could answer before: of the
+     * platform's registered phases, how many are actually ON A PATH to a
+     * reasoning module? The number is low (52 of 206) and it is published
+     * anyway — a status endpoint that only reports the flattering half is how
+     * the fleet stayed "green" while one seat worked.
+     *
+     * `AI_COVERAGE` is a committed snapshot taken by
+     * scripts/measure-phase-wiring.mjs against the real import graph, with its
+     * measurement date included. It is read here, never computed: walking 1411
+     * modules inside a request would cost seconds of Active CPU per call, and
+     * this route is meant to be polled. The date is the honesty mechanism — a
+     * snapshot that stops matching reality is stale on its face, and
+     * test/ai-coverage-snapshot.test.mjs fails when it is older than 30 days.
+     */
+    coverage: AI_COVERAGE
   });
 });
 
@@ -5275,6 +5294,19 @@ app.get('/api/ai/diagnose', async (req, res) => {
          who set one of these is otherwise left staring at a dashboard that
          shows it as saved while nothing ever picks it up. */
       ignoredEnvVarsPresent: ignoredAiEnvVarsPresent(),
+      /*
+       * ─── THE OTHER HALF OF "WHY CAN'T YOU ANSWER?" ─────────────────────────
+       * Everything above is about the MODEL side: keys, models, circuit state.
+       * It cannot see the failure that looks identical from a screen — a route
+       * that serves the AI and never reaches a reasoning module at all, so it
+       * answers with static copy no matter how healthy the fleet is.
+       *
+       * `coverage` is the committed measurement (see server/ai/coverageSnapshot.js)
+       * and `unwiredAiRoutes` is the backlog by name. Published here, behind the
+       * secret, because it is an operator's list, not a user's.
+       */
+      coverage: AI_COVERAGE,
+      unwiredAiRoutes: AI_COVERAGE.unwiredAiRoutes,
       note: 'Append ?key=<CRON_SECRET> to run a live provider test.'
     });
   }
