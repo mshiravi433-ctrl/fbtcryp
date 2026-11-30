@@ -329,7 +329,7 @@ import {
 import { aiConfigured, aiProvider, aiSelfTest, answerSupportQuestion, generateMarketBrief, generateOutlook, ignoredAiEnvVarsPresent, newsConfigured } from './ai.js';
 import { getAvailableProviders, getFleetSummary, getProviderHealth, normalizeSecretValue } from './aiGateway.js';
 import { AI_COVERAGE } from './ai/coverageSnapshot.js';
-import { readArchiveFreshness, readForecastCone, readForecastReadiness, readNotificationChannels, readScenarioCoverage } from './ai/dataRead.js';
+import { readArchiveFreshness, readCloseSeries, readForecastCone, readForecastReadiness, readNotificationChannels, readScenarioCoverage } from './ai/dataRead.js';
 /*
  * ─── LAZY ROUTE MODULES: WHAT A COLD START MUST NOT PAY FOR ────────────────
  * The sixteen imports that used to sit here (AI command center, the Intent OS
@@ -4450,11 +4450,39 @@ app.get('/api/scenario/history', async (req, res) => {
   res.set('cache-control', history.status === 'OK' ? 'public, max-age=60, s-maxage=300' : 'no-store');
   return res.json(history);
 });
-/* Daily close-only series, not synthetic OHLC. No offline price fallback. */
-app.get('/api/scenario/daily/:id', (req, res) => {
+/*
+ * Daily close-only series, not synthetic OHLC. No offline price fallback.
+ *
+ * ─── THE ONE ROUTE WHOSE SHAPE COULD NOT SIMPLY GAIN A FIELD ────────────────
+ * This endpoint answers with an ARRAY — `[{t, c}, …]` — and the listed chart
+ * code destructures it. Adding `reading` to an array is not possible without
+ * either dropping it or breaking every caller, so the reading is OPT-IN:
+ *
+ *   · `/api/scenario/daily/bitcoin`             → the array, byte-identical
+ *   · `/api/scenario/daily/bitcoin?reading=1`   → `{ series, reading }`
+ *
+ * A caller that wants the reading asks for it and adapts; a caller that does
+ * not cannot be surprised by a shape change on a route it already ships.
+ */
+app.get('/api/scenario/daily/:id', async (req, res) => {
   const id = String(req.params.id || '');
   if (!/^[a-z0-9-]{2,80}$/.test(id)) return res.status(400).json({ error: 'BAD_ASSET_ID' });
-  return serve(res, 120000)(() => fetchScenarioDailyCloses(id), `scenario:daily:${id}`);
+  try {
+    const { value, cached, stale } = await withCache(`scenario:daily:${id}`, 120000, () => fetchScenarioDailyCloses(id));
+    res.set('cache-control', 'public, max-age=120, s-maxage=120, stale-while-revalidate=480');
+    if (stale) res.set('x-data-stale', '1');
+    if (cached) res.set('x-cache', 'HIT');
+    if (String(req.query.reading || '') !== '1') return res.json(value);
+    /*
+     * A close series is HISTORY. `readCloseSeries` reads it as history — trend,
+     * window range, age of the last point — and says so in its caveat, rather
+     * than borrowing the forecast's vocabulary and implying a projection.
+     */
+    const reading = readCloseSeries({ rows: value, locale: readLocale(req) });
+    return res.json({ series: value, reading });
+  } catch (err) {
+    return res.status(502).json({ error: 'UPSTREAM_FAILED', detail: String(err.message).slice(0, 200) });
+  }
 });
 
 /*
