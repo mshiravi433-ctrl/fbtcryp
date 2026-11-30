@@ -94,9 +94,86 @@ const num = (name, fallback) => {
 export const whaleFloorSol = () => num('SOLANA_WHALE_SOL_FLOOR', 1_000);
 /** How many sampled movements the rolling ledger keeps. */
 const ledgerSize = () => num('SOLANA_WHALE_LEDGER_SIZE', 40);
-/** Block sampling is on unless it is explicitly switched off. */
-export const blockScanEnabled = () =>
-  String(process.env.SOLANA_WHALE_BLOCK_SCAN ?? 'true').toLowerCase() !== 'false';
+/**
+ * IS THE KEYLESS BLOCK SAMPLE ALLOWED TO RUN — and why the default flipped.
+ *
+ * Measured on production 2026-11-29 (12:24Z, `main` @ 0486fc8):
+ *
+ *   GET /api/solana/track/whales →
+ *     available:false · reason:UPSTREAM_UNAVAILABLE · ledgerSize:0
+ *     errors:[{ source:'rpc-block-sample',
+ *               detail:'…api.mainnet.solana.com → Transaction version (1) is not
+ *                       supported by the requesting client…' }]
+ *
+ * i.e. the feed had NEVER produced a movement: every one of the nine keyless
+ * upstreams refused or mangled `getBlock`, and the module kept trying — one
+ * attempt per sampling window, nine hosts deep, each up to the 14 s block
+ * timeout — to produce a list it could not produce.
+ *
+ * The owner's instruction for this pass is explicit: «بدون گرفتن جایی برای
+ * active cpu 4h درستش کن» — fix it without taking any of the four hours. A read
+ * that is refused costs little CPU but a read that SUCCEEDS costs a great deal
+ * (5–24 MB of JSON parsed and walked per sample), so the rule cannot be "try
+ * harder". It is now:
+ *
+ *   · a node WE pay for (`SOLANA_RPC_URL` — already used by the drift adapter)
+ *     is the one endpoint that can be expected to serve a block, so sampling
+ *     turns on by itself when one is configured;
+ *   · `SOLANA_WHALE_BLOCK_SCAN` still overrides both ways, because an operator
+ *     may know better than this heuristic — `true` re-enables the keyless
+ *     attempt, `false` switches sampling off even on a dedicated node;
+ *   · with nothing but the keyless public pool, sampling is OFF, and the
+ *     payload says so (`coverage.blockScan.enabled:false` + the reason) instead
+ *     of leaving the screen to guess why the list is empty.
+ *
+ * The rolling ledger, the durable sample and Solscan are untouched: if a sample
+ * was ever produced (or an operator turns sampling back on), the feed fills
+ * exactly as before.
+ */
+const dedicatedNodeUrl = () => String(process.env.SOLANA_RPC_URL || '').trim();
+
+export const blockScanEnabled = () => {
+  const raw = String(process.env.SOLANA_WHALE_BLOCK_SCAN ?? '').trim();
+  if (raw) return raw.toLowerCase() === 'true';
+  return dedicatedNodeUrl().length > 0;
+};
+
+/**
+ * WHY SAMPLING IS OFF, in words the payload can print.
+ *
+ * A boolean tells a reader nothing; the honest answer to "why is the whale list
+ * empty" is either "the node refused" (an outage) or "we do not try on the free
+ * pool" (a policy). This is the second one, stated once so the client, the
+ * probe and the operator all read the same sentence.
+ */
+export function blockScanPolicy() {
+  const enabled = blockScanEnabled();
+  if (enabled) {
+    const own = dedicatedNodeUrl().length > 0;
+    return { enabled, policy: own ? 'dedicated-node' : 'forced-on-keyless', detail: null };
+  }
+  return {
+    enabled,
+    policy: 'keyless-off',
+    detail: 'keyless upstreams refuse or mangle getBlock; set SOLANA_RPC_URL (a node we pay for) or SOLANA_WHALE_BLOCK_SCAN=true to sample'
+  };
+}
+
+/**
+ * HOW LONG TO WAIT AFTER A FAILED SAMPLE BEFORE PAYING FOR ANOTHER.
+ *
+ * Nine hosts × 14 s of wall clock is not CPU, but it is bandwidth, upstream
+ * patience and — when one of them finally answers — a multi-megabyte parse.
+ * After a failure the module waits this long before trying again, and the
+ * duration is persisted with the durable sample so the whole deployment shares
+ * the decision (a cold instance does not immediately retry what the warm one
+ * just failed). Default 30 minutes.
+ */
+const blockCooldownMs = () => num('SOLANA_WHALE_BLOCK_COOLDOWN_MS', 30 * 60_000);
+/** The most wall clock one block sweep may take, across ALL upstreams. */
+const blockBudgetMs = () => num('SOLANA_WHALE_BLOCK_BUDGET_MS', 20_000);
+/** Where the last failure lives, so a retry storm cannot form across instances. */
+const WHALE_FAILURE_KEY = 'solana:whale-block-failure:v1';
 /** Per-upstream ceiling for the (large) block read. */
 const blockTimeoutMs = () => num('SOLANA_TRACK_BLOCK_TIMEOUT_MS', 14_000);
 /** Refuse to hold a block bigger than this in memory. */
@@ -175,6 +252,17 @@ export function __setSolanaTrackFetchForTests(fn) {
   fetchImpl = fn || ((url, opts) => globalThis.fetch(url, opts));
 }
 /** Test seam: empty the rolling ledger. */
+/**
+ * Forget the remembered failure. Tests need it (a cooldown written by one case
+ * would silence the next), and an operator who has just fixed their node needs
+ * it: without it, turning `SOLANA_RPC_URL` on would still wait out the old
+ * cooldown before the first good sample.
+ */
+export function __resetWhaleBlockFailure() {
+  blockFailureCache = { at: Date.now(), value: null };
+  try { Promise.resolve(storeSet(WHALE_FAILURE_KEY, null, 1)).catch(() => {}); } catch { /* ignore */ }
+}
+
 export function __resetWhaleLedger() {
   ledger.length = 0;
   lastSample = null;
@@ -221,6 +309,22 @@ async function rpc(method, params, budgetKey = 'server:solana-track') {
  */
 async function readBlock(slot) {
   const upstreams = relayUpstreams('mainnet-beta');
+  /*
+   * ─── `accounts`, NOT `full` ───────────────────────────────────────────────
+   * The parquet this module needs is four fields per transaction: the account
+   * keys, the pre/post lamport balances, the signature and the error flag. All
+   * four are present at `transactionDetails: 'accounts'`, which is what makes
+   * the read affordable: a full block on mainnet is routinely 5–24 MB of JSON
+   * (instructions, logs, inner instructions, token balances of every program
+   * invoked), while the same block at `accounts` detail is roughly an order of
+   * magnitude smaller because it carries no instruction data at all.
+   *
+   * That difference is the Fluid Active CPU argument in one line: the parse is
+   * the cost, and `accounts` is the smallest parse that answers the question.
+   * `SOLANA_WHALE_BLOCK_DETAIL=full` restores the old shape for an operator who
+   * wants token-level detail (nothing here reads it today, so it is opt-in).
+   */
+  const detail = String(process.env.SOLANA_WHALE_BLOCK_DETAIL || 'accounts').toLowerCase() === 'full' ? 'full' : 'accounts';
   const payload = {
     jsonrpc: '2.0',
     id: 1,
@@ -229,7 +333,7 @@ async function readBlock(slot) {
       slot,
       {
         encoding: 'json',
-        transactionDetails: 'full',
+        transactionDetails: detail,
         rewards: false,
         maxSupportedTransactionVersion: 0,
         commitment: 'confirmed'
@@ -237,7 +341,29 @@ async function readBlock(slot) {
     ]
   };
   let lastError = null;
+  /* Every refusal, not only the last one. The live failure above reported a
+     single host's message and nothing about the other eight, which is why the
+     cause had to be inferred instead of read. Capped so a nine-host sweep can
+     never turn into a nine-line error payload. */
+  const failures = [];
+  /*
+   * AND A WALL-CLOCK BUDGET FOR THE WHOLE SWEEP.
+   *
+   * Nine hosts × the 14 s block timeout is 126 seconds of waiting on a
+   * deployment whose function limit is 60. A sweep that outlives its invocation
+   * is worse than a sweep that gives up: the last thing the platform bills is a
+   * request that never returned an answer. The budget is checked before each
+   * attempt, and whatever is left is reported as skipped rather than silently
+   * dropped.
+   */
+  const deadline = Date.now() + blockBudgetMs();
   for (const url of upstreams) {
+    if (Date.now() > deadline) {
+      const skipped = upstreams.length - upstreams.indexOf(url);
+      lastError = `budget exhausted after ${blockBudgetMs()} ms · ${skipped} host(s) not attempted`;
+      if (failures.length < 4) failures.push(lastError);
+      break;
+    }
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), blockTimeoutMs());
     try {
@@ -249,26 +375,36 @@ async function readBlock(slot) {
       });
       if (!res.ok) {
         lastError = `${redactUpstream(url)} → HTTP ${res.status}`;
+        if (failures.length < 4) failures.push(lastError);
         continue;
       }
       const text = await res.text();
       if (text.length > blockMaxBytes()) {
         lastError = `${redactUpstream(url)} → ${text.length} bytes over the ${blockMaxBytes()} cap`;
+        if (failures.length < 4) failures.push(lastError);
         continue;
       }
       const json = JSON.parse(text);
       if (json?.error) {
         lastError = `${redactUpstream(url)} → ${json.error.message || json.error.code}`;
+        if (failures.length < 4) failures.push(lastError);
         continue;
       }
-      return { block: json.result, upstream: redactUpstream(url) };
+      return { block: json.result, upstream: redactUpstream(url), detail, bytes: text.length, failures };
     } catch (err) {
+      /* A thrown fetch (TLS, DNS, a blocked host) used to be the one failure
+         that did NOT reach the list — which is exactly the failure production
+         was having, and why its payload named one host and explained nothing. */
       lastError = `${redactUpstream(url)} → ${err?.message || err}`;
+      if (failures.length < 4) failures.push(lastError);
     } finally {
       clearTimeout(timer);
     }
   }
-  throw trackError('BLOCK_UNAVAILABLE', lastError || 'no upstream served getBlock');
+  const err = trackError('BLOCK_UNAVAILABLE', lastError || 'no upstream served getBlock');
+  err.failures = failures;
+  err.detail = failures.length > 1 ? `${failures.length} of ${upstreams.length} hosts refused · ${lastError}` : (lastError || 'no upstream served getBlock');
+  throw err;
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -440,7 +576,21 @@ export function whaleMovementsFromBlock(block, { floorSol = whaleFloorSol(), slo
     const post = Array.isArray(meta.postBalances) ? meta.postBalances : null;
     if (!pre || !post || pre.length !== post.length) continue;
 
-    const keys = Array.isArray(tx?.transaction?.message?.accountKeys) ? tx.transaction.message.accountKeys : [];
+    /*
+     * TWO SHAPES, ONE MEANING.
+     *
+     * `transactionDetails: 'full'` nests the keys under
+     * `transaction.message.accountKeys` (a list of `{ pubkey, … }`), while
+     * `'accounts'` — the default, because it is an order of magnitude smaller
+     * and therefore the affordable read — flattens them to
+     * `transaction.accountKeys` (a list of strings). The balance arrays are
+     * aligned with the same list either way, so the ONLY thing the cheaper
+     * shape changes here is where the addresses live. Reading just one shape
+     * is how the cheaper read would silently produce an empty whale list.
+     */
+    const keys = (Array.isArray(tx?.transaction?.message?.accountKeys) && tx.transaction.message.accountKeys)
+      || (Array.isArray(tx?.transaction?.accountKeys) && tx.transaction.accountKeys)
+      || [];
     if (!keys.length) continue;
 
     const senders = [];
@@ -457,7 +607,7 @@ export function whaleMovementsFromBlock(block, { floorSol = whaleFloorSol(), slo
 
     senders.sort((a, b) => b.lamports - a.lamports);
     receivers.sort((a, b) => b.lamports - a.lamports);
-    const signature = String(tx?.transaction?.signatures?.[0] || '');
+    const signature = String(tx?.transaction?.signatures?.[0]?.signature || tx?.transaction?.signatures?.[0] || '');
     /* Pair them in size order: the biggest out with the biggest in. Where the
        counts differ, the extra side is reported against the largest counterparty
        rather than dropped — the movement happened, and hiding it because the
@@ -552,6 +702,40 @@ function writeDurableSample(sample) {
       coverage: sample.coverage
     }, whaleLedgerMaxAgeMs())).catch(() => { /* the ledger in memory still serves */ });
   } catch { /* a store that throws on call is not an outage */ }
+}
+
+/*
+ * ─── WHY A FAILED SAMPLE IS REMEMBERED ──────────────────────────────────────
+ * «بدون گرفتن جایی برای active cpu 4h» — the failure itself is cheap, but the
+ * retry is not: nine upstreams, up to 14 s each, and the one that finally
+ * answers hands back megabytes to parse. Without memory, every instance and
+ * every window pays that again for an answer the chain is not giving. So the
+ * last failure (time + why) is stored next to the sample, and `blockCooldownMs`
+ * waits before paying again. The cooldown is REPORTED in `coverage`, so a short
+ * list is explainable from the payload alone.
+ */
+let blockFailureCache = null; // { at, value }
+
+async function readBlockFailure() {
+  const now = Date.now();
+  if (blockFailureCache && now - blockFailureCache.at < DURABLE_READ_TTL_MS) return blockFailureCache.value;
+  let value = null;
+  try {
+    const raw = await storeGet(WHALE_FAILURE_KEY, null);
+    if (raw && Number.isFinite(Number(raw.at))) {
+      value = { at: Number(raw.at), detail: String(raw.detail || '').slice(0, 240), failures: Array.isArray(raw.failures) ? raw.failures.slice(0, 4) : [] };
+    }
+  } catch { value = null; }
+  blockFailureCache = { at: now, value };
+  return value;
+}
+
+function writeBlockFailure(detail, failures = []) {
+  const value = { at: Date.now(), detail: String(detail || '').slice(0, 240), failures: failures.slice(0, 4) };
+  blockFailureCache = { at: Date.now(), value };
+  try {
+    Promise.resolve(storeSet(WHALE_FAILURE_KEY, value, whaleLedgerMaxAgeMs())).catch(() => {});
+  } catch { /* a store that throws is not an outage */ }
 }
 
 /** Fold a durable sample's dated rows into the in-memory ledger. */
@@ -664,11 +848,29 @@ export async function solanaWhaleWatch({ vs = 'usd', force = false } = {}) {
     }
 
     const fresh = !force && sampleIsFresh(durable, { now });
-    if (blockScanEnabled() && guard.skip) {
+    const scan = blockScanPolicy();
+    /* A recent failure is honoured even by `force`: a manual refresh is not a
+       reason to spend nine hosts and a megabyte parse on a read that just
+       failed. The cooldown is the only thing that turns retries into a budget. */
+    const failure = scan.enabled ? await readBlockFailure() : null;
+    const cooling = Boolean(failure && now - failure.at < blockCooldownMs());
+    if (scan.enabled && guard.skip) {
       /* Served from the rolling ledger / durable sample / Solscan only. Say so
          in coverage instead of quietly looking like a quiet chain. */
       errors.push({ source: 'cpu-guard', detail: `${Math.round(guard.cpuMs)}ms of ${guard.limitMs}ms CPU budget spent on this route` });
-    } else if (blockScanEnabled() && fresh) {
+    } else if (!scan.enabled) {
+      /* Nothing is sampled on the keyless pool (see blockScanEnabled). Say it
+         once: a reader must be able to tell "we do not try" from "the node
+         went quiet", and only one of those is worth waiting out. */
+      if (!errors.some((e) => e.source === 'block-scan-policy')) {
+        errors.push({ source: 'block-scan-policy', detail: scan.detail || scan.policy });
+      }
+    } else if (cooling) {
+      errors.push({
+        source: 'block-scan-cooldown',
+        detail: `last attempt failed ${Math.round((now - failure.at) / 60_000)} min ago (${failure.detail}); retrying after ${Math.round(blockCooldownMs() / 60_000)} min`
+      });
+    } else if (fresh) {
       /* Someone (this instance a minute ago, or another one any time inside
          the window) already paid for a block. Reuse it. */
       sampled = durable.coverage;
@@ -678,7 +880,7 @@ export async function solanaWhaleWatch({ vs = 'usd', force = false } = {}) {
       try {
         const head = await rpc('getSlot', []);
         const slot = Math.max(0, Number(head) - blockSampleLag());
-        const { block, upstream } = await readBlock(slot);
+        const { block, upstream, bytes, detail: readDetail } = await readBlock(slot);
         const rows = whaleMovementsFromBlock(block, { slot });
         foldIntoLedger(rows);
         const found = ledger.filter((r) => r.slot === slot);
@@ -688,6 +890,11 @@ export async function solanaWhaleWatch({ vs = 'usd', force = false } = {}) {
           transactions: Array.isArray(block?.transactions) ? block.transactions.length : null,
           found: found.length,
           upstream,
+          /* What the read actually cost, so a later "why is this slow / why is
+             this expensive" question is answered by the payload and not by a
+             guess: the detail level and the bytes parsed. */
+          detail: readDetail,
+          bytes: bytes ?? null,
           at: new Date().toISOString()
         };
         lastSample = sampled;
@@ -702,7 +909,9 @@ export async function solanaWhaleWatch({ vs = 'usd', force = false } = {}) {
           coverage: sampled
         });
       } catch (err) {
-        errors.push({ source: 'rpc-block-sample', detail: String(err?.detail || err?.message || err).slice(0, 160) });
+        const why = String(err?.detail || err?.message || err).slice(0, 240);
+        errors.push({ source: 'rpc-block-sample', detail: why.slice(0, 160) });
+        writeBlockFailure(why, Array.isArray(err?.failures) ? err.failures : []);
       }
     }
 
@@ -743,8 +952,9 @@ export async function solanaWhaleWatch({ vs = 'usd', force = false } = {}) {
       coverage: {
         /* How much chain this list represents, said out loud. `sampleMs` and
            `reused` are what tell a reader that a quiet list is not an outage. */
-        blocksPerRefresh: blockScanEnabled() && !guard.skip ? 1 : 0,
+        blocksPerRefresh: scan.enabled && !guard.skip && !cooling ? 1 : 0,
         cpuGuard: guard,
+        blockScan: { ...scan, cooling, lastFailure: failure ? { at: new Date(failure.at).toISOString(), detail: failure.detail } : null },
         sampleMs: whaleSampleMs(),
         sampleReused,
         durable: storeDurable(),
@@ -754,7 +964,7 @@ export async function solanaWhaleWatch({ vs = 'usd', force = false } = {}) {
         newestAt: transfers.length ? Math.max(...transfers.map((t) => t.at ?? 0)) : null,
         sources,
         solscanConfigured: solscanConfigured(),
-        blockScanEnabled: blockScanEnabled(),
+        blockScanEnabled: scan.enabled,
         errors
       },
       /* An unavailable feed still reports WHY, so the screen can say "no key

@@ -684,6 +684,7 @@
     "notifyToggle": "Notifications d'actualités",
     "cat": {
       "all": "Tout",
+      "world": "Monde et macro",
       "bitcoin": "Bitcoin",
       "ethereum": "Ethereum",
       "defi": "DeFi",
@@ -695,6 +696,13 @@
     },
     "disclaimer": "Les titres proviennent de médias tiers et chaque carte indique sa source. Nous n'approuvons ni ne modifions leur contenu, et rien de tout cela ne constitue un conseil en investissement.",
     "generatedNotice": "Aucune source d'actualités n'était joignable ; ce résumé a donc été généré à partir des données de marché — ce n'est pas du journalisme.",
+    "coverage": "{{answered}} sources sur {{feeds}} ont répondu ; les autres étaient injoignables.",
+    "time": {
+      "now": "à l'instant",
+      "minutes": "il y a {{n}} min",
+      "hours": "il y a {{n}} h",
+      "days": "il y a {{n}} j"
+    },
     "tab": {
       "insights": "Intelligence",
       "calm": "Calme"
@@ -4966,6 +4974,28 @@
       "graduating": "Graduating Soon",
       "safe": "Deep Liquidity",
       "quickBuy": "Quick Swap"
+    }
+  },
+  "solSmart": {
+    "title": "Smart money Solana",
+    "subtitle": "Participation sur les principales paires en 24 h — lue dans votre navigateur, sans travail serveur.",
+    "refresh": "Actualiser",
+    "summary": "{{buying}} des {{measured}} principales sont acheteurs nets · {{volume}} échangés en 24 h",
+    "pressure": "{{pct}} % des transactions étaient des achats",
+    "participationNote": "Des comptages, pas des identités : ce sont les nombres d’achats et de ventes dans les pools Solana. Cette app n’étiquette pas les portefeuilles Solana.",
+    "holdersTitle": "Principaux détenteurs de {{symbol}}",
+    "top10": "Les 10 plus grands comptes détiennent {{pct}} % de l’offre",
+    "top10Unknown": "L’offre n’a pas pu être lue, donc les parts ne sont pas affichées.",
+    "holdersRefused": "Les nœuds publics Solana ont refusé la lecture des détenteurs (limite de débit ou blocage régional), donc rien ne s’affiche au lieu d’un zéro.",
+    "holdersEmpty": "Aucune donnée de détenteurs pour ce jeton pour le moment.",
+    "source": "DexScreener (public) + RPC public Solana · lu dans le navigateur · sans CPU serveur",
+    "loading": "Lecture de Solana…",
+    "error": {
+      "rateLimited": "DexScreener limite ce navigateur ; actualiser dans quelques secondes suffit en général.",
+      "timeout": "DexScreener n’a pas répondu à temps.",
+      "network": "DexScreener est injoignable depuis ce navigateur — blocage réseau ou d’extension.",
+      "noPairs": "DexScreener a répondu, mais aucune paire Solana n’existe pour ces sept jetons pour l’instant.",
+      "upstream": "DexScreener a répondu par une erreur."
     }
   }
 }

@@ -1,0 +1,192 @@
+/* ── Solana smart money (browser-read) ───────────────────────────────────────
+   Lives in its own file because the card owns its own layout: it is a dense
+   five-row strip plus a five-row list, and folding it into smart-money.css
+   would make that stylesheet carry a component only one tab mounts. Imported by
+   SolanaSmartMoneyCard.jsx, which is imported by the lazy SmartMoney page — so
+   these rules load with the page, never on first paint. */
+
+.smm-sol {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 14px 12px;
+  border: 1px solid var(--sm-line, rgba(255, 255, 255, 0.09));
+  border-radius: 16px;
+  background: var(--sm-surface, rgba(255, 255, 255, 0.03));
+}
+
+.smm-sol__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.smm-sol__title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 650;
+  color: var(--sm-ink, #e8ecf4);
+}
+
+.smm-sol__sub {
+  margin: 2px 0 0;
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: var(--sm-ink-dim, rgba(232, 236, 244, 0.62));
+}
+
+.smm-sol__refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  border: 1px solid var(--sm-line, rgba(255, 255, 255, 0.09));
+  border-radius: 9px;
+  background: transparent;
+  color: var(--sm-ink-dim, rgba(232, 236, 244, 0.62));
+  cursor: pointer;
+}
+
+.smm-sol__refresh:disabled { opacity: 0.45; cursor: progress; }
+.smm-sol__refresh:hover:not(:disabled) { color: var(--sm-ink, #e8ecf4); }
+
+.smm-sol__line {
+  margin: 0;
+  font-size: 0.74rem;
+  color: var(--sm-ink-dim, rgba(232, 236, 244, 0.62));
+}
+
+.smm-sol__flow,
+.smm-sol__hlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.smm-sol__flowrow {
+  display: grid;
+  grid-template-columns: 3.2rem 2.6rem minmax(40px, 1fr) 4.2rem 3.4rem;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 2px;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--sm-line, rgba(255, 255, 255, 0.06));
+}
+
+.smm-sol__flowrow:last-child { border-bottom: 0; }
+
+.smm-sol__sym {
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--sm-ink, #e8ecf4);
+}
+
+.smm-sol__net { font-weight: 600; }
+.smm-sol__net.is-up,
+.smm-sol__chg.is-up { color: #35d07f; }
+.smm-sol__net.is-down,
+.smm-sol__chg.is-down { color: #ff6b6b; }
+.smm-sol__net.is-flat { color: var(--sm-ink-dim, rgba(232, 236, 244, 0.62)); }
+
+.smm-sol__bar {
+  position: relative;
+  height: 5px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 107, 107, 0.28);
+}
+
+.smm-sol__bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #35d07f;
+}
+
+.smm-sol__vol,
+.smm-sol__chg {
+  text-align: right;
+  color: var(--sm-ink-dim, rgba(232, 236, 244, 0.62));
+}
+
+.smm-sol__note {
+  margin: 0;
+  font-size: 0.68rem;
+  line-height: 1.5;
+  color: var(--sm-ink-dim, rgba(232, 236, 244, 0.5));
+}
+
+.smm-sol__empty {
+  margin: 0;
+  padding: 10px 0 6px;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--sm-ink-dim, rgba(232, 236, 244, 0.62));
+}
+
+.smm-sol__holders {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--sm-line, rgba(255, 255, 255, 0.08));
+}
+
+.smm-sol__h4 {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--sm-ink, #e8ecf4);
+}
+
+.smm-sol__hrow {
+  display: grid;
+  grid-template-columns: minmax(70px, 1fr) 5rem 4rem auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+}
+
+.smm-sol__hrow:hover { background: rgba(255, 255, 255, 0.04); }
+
+.smm-sol__owner {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  color: var(--sm-ink, #e8ecf4);
+}
+
+.smm-sol__amount,
+.smm-sol__share {
+  text-align: right;
+  color: var(--sm-ink-dim, rgba(232, 236, 244, 0.62));
+}
+
+.smm-sol__share { color: var(--sm-ink, #e8ecf4); }
+
+.smm-sol__foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.66rem;
+  color: var(--sm-ink-dim, rgba(232, 236, 244, 0.45));
+}
+
+@media (max-width: 420px) {
+  .smm-sol__flowrow { grid-template-columns: 2.8rem 2.2rem minmax(30px, 1fr) 3.4rem 3rem; gap: 6px; }
+  .smm-sol__hrow { grid-template-columns: minmax(60px, 1fr) 4rem 3.2rem auto; }
+}

@@ -684,6 +684,7 @@
     "notifyToggle": "Haber bildirimleri",
     "cat": {
       "all": "Tümü",
+      "world": "Dünya ve makro",
       "bitcoin": "Bitcoin",
       "ethereum": "Ethereum",
       "defi": "DeFi",
@@ -695,6 +696,13 @@
     },
     "disclaimer": "Başlıklar üçüncü taraf yayınlardan gelir ve her kartta kaynağı yazar. İçeriklerini onaylamaz veya düzenlemeyiz; hiçbiri yatırım tavsiyesi değildir.",
     "generatedNotice": "Hiçbir haber kaynağına erişilemedi, bu nedenle bu özet piyasa verilerinden üretildi — gazetecilik değildir.",
+    "coverage": "{{feeds}} kaynaktan {{answered}} tanesi yanıt verdi; geri kalanına ulaşılamadı.",
+    "time": {
+      "now": "az önce",
+      "minutes": "{{n}} dk önce",
+      "hours": "{{n}} sa önce",
+      "days": "{{n}} gün önce"
+    },
     "tab": {
       "insights": "İstihbarat",
       "calm": "Sakinlik"
@@ -4964,6 +4972,28 @@
       "graduating": "Graduating Soon",
       "safe": "Deep Liquidity",
       "quickBuy": "Quick Swap"
+    }
+  },
+  "solSmart": {
+    "title": "Solana akıllı para",
+    "subtitle": "24 saatte ana tokenlarda katılım — tarayıcınızda okunur, sunucuda iş yok.",
+    "refresh": "Yenile",
+    "summary": "{{measured}} ana tokendan {{buying}} tanesi net alıcı · 24 saatte {{volume}} işlem hacmi",
+    "pressure": "İşlemlerin %{{pct}} kadarı alım",
+    "participationNote": "Sayımlar, kimlikler değil: bunlar Solana havuzlarındaki alım ve satım sayıları. Bu uygulama Solana cüzdanlarını etiketlemez.",
+    "holdersTitle": "{{symbol}} en büyük sahipleri",
+    "top10": "En büyük 10 hesap arzın %{{pct}} kadarını tutuyor",
+    "top10Unknown": "Arz okunamadı, bu yüzden paylar gösterilmiyor.",
+    "holdersRefused": "Herkese açık Solana düğümleri sahip okumasını reddetti (hız sınırı veya bölge engeli); sıfır yerine hiçbir şey gösterilmiyor.",
+    "holdersEmpty": "Bu token için şu anda sahip verisi yok.",
+    "source": "DexScreener (açık) + herkese açık Solana RPC · tarayıcıda okunur · sunucu CPU yok",
+    "loading": "Solana okunuyor…",
+    "error": {
+      "rateLimited": "DexScreener bu tarayıcıyı hız sınırına aldı; birkaç saniye sonra yenilemek genelde işe yarar.",
+      "timeout": "DexScreener zamanında yanıt vermedi.",
+      "network": "Bu tarayıcıdan DexScreener’a ulaşılamadı — ağ veya uzantı engeli.",
+      "noPairs": "DexScreener yanıt verdi ama bu yedi token için şu anda Solana çifti yok.",
+      "upstream": "DexScreener hata ile yanıt verdi."
     }
   }
 }

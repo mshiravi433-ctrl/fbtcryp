@@ -12,6 +12,7 @@
  * A leaf module with no imports of its own cannot participate in a cycle.
  */
 
+import { buildEnv as readBuildEnv } from './buildEnv.js';
 /**
  * THE ARCADE IS GONE — NOT FLAGGED OFF, DELETED.
  * ---------------------------------------------------------------------------
@@ -176,7 +177,9 @@ export const PERP_TERMINAL_ENABLED =
  * trap on their funds.
  */
 
-const envFlag = (name) => (typeof import.meta !== 'undefined' ? import.meta.env?.[name] : undefined);
+/* Every flag name is listed literally in src/lib/buildEnv.js so Vite inlines
+ * the value instead of the whole env object — see that file's header. */
+const envFlag = (name) => readBuildEnv(name);
 const buildEnv =
   typeof __AAVE_BASE_BUILD_ENV__ !== 'undefined' ? __AAVE_BASE_BUILD_ENV__ : null;
 /*

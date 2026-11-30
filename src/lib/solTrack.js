@@ -108,18 +108,52 @@ async function getJson(path, { timeout = REQUEST_TIMEOUT_MS } = {}) {
  * screen must never do.
  */
 const cache = new Map();
+/*
+ * ─── ONE READ PER KEY, EVEN WHEN TWO SURFACES ASK AT ONCE ───────────────────
+ * «بدون گرفتن جایی برای active cpu 4h» — this is a Fluid Active CPU line, not
+ * only a latency one.
+ *
+ * The TTL above only helps a SECOND read that starts AFTER the first one has
+ * finished. Two components that mount in the same tick (the Smart Money
+ * overview's Solana card and the whales tab's feed table, or the two Whale tab
+ * mounts the wallets segment makes) both miss the cache, both call the server,
+ * and the deployment pays for the whale feed twice for one screen — twice the
+ * durable read, twice the ledger fold, twice the invocation.
+ *
+ * Measured by `test/smart-money-desk-probe.jsx` ("the Solana feed is fetched
+ * ONCE for both readings"), which was reporting 2. Sharing the in-flight
+ * promise makes the second caller wait on the first request instead of issuing
+ * its own: one read, two surfaces, zero duplicated CPU.
+ */
+const inflight = new Map();
 async function cached(key, ttlMs, load) {
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < ttlMs) return hit.value;
-  const value = await load();
-  /* Only a successful read is cached. A failed one is retried on the next tap
-     rather than served back for a minute as if it were an answer. */
-  if (value?.ok) cache.set(key, { at: Date.now(), value });
-  return value;
+  const running = inflight.get(key);
+  if (running) return running;
+  const promise = (async () => {
+    try {
+      const value = await load();
+      /* Only a successful read is cached. A failed one is retried on the next
+         tap rather than served back for a minute as if it were an answer. */
+      if (value?.ok) cache.set(key, { at: Date.now(), value });
+      return value;
+    } finally {
+      /* Cleared however it ended: a rejected load must not wedged the key, and
+         a concurrent caller already holds the promise, not the slot. */
+      inflight.delete(key);
+    }
+  })();
+  inflight.set(key, promise);
+  return promise;
 }
 
 export function invalidateSolTrack() {
   cache.clear();
+  /* The in-flight map is NOT cleared: a read already under way is still the
+     freshest answer anyone can get, and dropping the slot would let the next
+     caller start a second identical request — the exact duplicate this cache
+     exists to prevent. */
 }
 
 /** One wallet: balance, tokens, its last 25 signatures, and the arithmetic. */

@@ -47,6 +47,11 @@ console.error = (...a) => {
 const { run } = await import(probePath);
 const results = await run(dom.window.document.getElementById('r'));
 const fails = results.filter((r) => !r[1]);
-for (const [name, ok] of results) console.log(`  ${ok ? '✓' : '✗'} ${name}`);
+/* The third element is the probe's own diagnosis — printing it only on failure
+   keeps a green run readable and a red one debuggable (a bare ✗ that says
+   nothing cost an hour on the Solana-once pin). */
+for (const [name, ok, detail] of results) {
+  console.log(`  ${ok ? '✓' : '✗'} ${name}${!ok && detail ? `\n      ${detail}` : ''}`);
+}
 console.log(`\npassed ${results.length - fails.length}/${results.length}`);
 process.exit(fails.length ? 1 : 0);

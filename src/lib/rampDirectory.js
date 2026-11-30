@@ -42,13 +42,14 @@
  * bitcoin-only, so it is presented as a fallback, never as the same thing.
  */
 
+import { buildEnv } from './buildEnv.js';
 import { GUIDED_FIAT, buildGuidedCheckoutUrl } from './guidedCheckout.js';
 
 export const RAMP_DIRECTORY_SCHEMA = 'fbt.ramp-directory.v1';
 
 /* Env access. `VITE_*` values are PUBLIC by construction — they end up in the
    bundle and in URLs. Nothing secret may ever be read through this. */
-const env = (key) => (typeof import.meta !== 'undefined' ? import.meta.env?.[key] : undefined) || '';
+const env = (k) => buildEnv(k) || '';
 
 /* ─────────────────────────────────────────────────────────────────────────────
  * RAMP NETWORK — the provider's own published list of unsupported countries.

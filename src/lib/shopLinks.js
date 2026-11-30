@@ -8,7 +8,8 @@
  * logic spread across pages.
  */
 
-const env = (k) => (typeof import.meta !== 'undefined' ? import.meta.env?.[k] : undefined) || '';
+import { buildEnv } from './buildEnv.js';
+const env = (k) => buildEnv(k) || '';
 
 /**
  * Our Cryptorefills partner id.

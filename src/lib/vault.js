@@ -52,7 +52,8 @@
  * deploys. See docs/MORPHO-VAULT-FA.md for exactly what that costs.
  */
 
-const env = (k) => (typeof import.meta !== 'undefined' ? import.meta.env?.[k] : undefined) || '';
+import { buildEnv } from './buildEnv.js';
+const env = (k) => buildEnv(k) || '';
 
 /**
  * The deployed vault address.

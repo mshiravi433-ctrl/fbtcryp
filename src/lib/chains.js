@@ -16,6 +16,7 @@
  * the plain-Node server, and Node ESM refuses to resolve `./payout`. Vite
  * treats the explicit form identically.
  */
+import { buildEnv } from './buildEnv.js';
 import { FAMILY, PAYOUT_ADDRESSES, payoutAddress } from './payout.js';
 
 /**
@@ -429,7 +430,7 @@ const isAddr = (a) => Boolean(a) && /^0x[a-fA-F0-9]{40}$/.test(a);
  * map without a Vite build. In the browser bundle only the Vite path exists.
  */
 const feeEnv = (key) =>
-  (typeof import.meta !== 'undefined' && import.meta.env?.[key]) ||
+  buildEnv(key) ||
   (typeof process !== 'undefined' && process.env?.[key]) ||
   '';
 

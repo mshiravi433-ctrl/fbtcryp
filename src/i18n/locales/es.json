@@ -684,6 +684,7 @@
     "notifyToggle": "Notificaciones de noticias",
     "cat": {
       "all": "Todo",
+      "world": "Mundo y macro",
       "bitcoin": "Bitcoin",
       "ethereum": "Ethereum",
       "defi": "DeFi",
@@ -695,6 +696,13 @@
     },
     "disclaimer": "Los titulares provienen de medios de terceros y cada tarjeta indica su fuente. No respaldamos ni editamos su contenido, y nada de esto es asesoramiento de inversión.",
     "generatedNotice": "No se pudo acceder a ninguna fuente de noticias, así que este resumen se generó a partir de datos de mercado: no es periodismo.",
+    "coverage": "Respondieron {{answered}} de {{feeds}} medios; el resto no estaba disponible.",
+    "time": {
+      "now": "ahora mismo",
+      "minutes": "hace {{n}} min",
+      "hours": "hace {{n}} h",
+      "days": "hace {{n}} d"
+    },
     "tab": {
       "insights": "Inteligencia",
       "calm": "Calma"
@@ -4966,6 +4974,28 @@
       "graduating": "Graduating Soon",
       "safe": "Deep Liquidity",
       "quickBuy": "Quick Swap"
+    }
+  },
+  "solSmart": {
+    "title": "Dinero inteligente de Solana",
+    "subtitle": "Participación en los principales tokens en 24 h — leída en tu navegador, sin trabajo del servidor.",
+    "refresh": "Actualizar",
+    "summary": "{{buying}} de {{measured}} principales son compradores netos · {{volume}} negociados en 24 h",
+    "pressure": "{{pct}}% de las operaciones fueron compras",
+    "participationNote": "Cifras, no identidades: son recuentos de compras y ventas en los pools de Solana. Esta app no etiqueta carteras de Solana.",
+    "holdersTitle": "Mayores tenedores de {{symbol}}",
+    "top10": "Las 10 mayores cuentas tienen el {{pct}}% del suministro",
+    "top10Unknown": "No se pudo leer el suministro, así que no se muestran porcentajes.",
+    "holdersRefused": "Los nodos públicos de Solana rechazaron la lectura de tenedores (límite de tasa o bloqueo regional), así que no se muestra nada en lugar de un cero.",
+    "holdersEmpty": "No hay datos de tenedores para este token ahora mismo.",
+    "source": "DexScreener (público) + RPC público de Solana · leído en el navegador · sin CPU del servidor",
+    "loading": "Leyendo Solana…",
+    "error": {
+      "rateLimited": "DexScreener está limitando este navegador; actualizar en unos segundos suele funcionar.",
+      "timeout": "DexScreener no respondió a tiempo.",
+      "network": "No se pudo alcanzar DexScreener desde este navegador — bloqueo de red o de extensión.",
+      "noPairs": "DexScreener respondió, pero ahora mismo no hay pares de Solana para estos siete tokens.",
+      "upstream": "DexScreener respondió con un error."
     }
   }
 }

@@ -55,7 +55,8 @@
  * than keep claiming something that stopped being true.
  */
 
-const env = (k) => (typeof import.meta !== 'undefined' ? import.meta.env?.[k] : undefined) || '';
+import { buildEnv } from './buildEnv.js';
+const env = (k) => buildEnv(k) || '';
 
 /**
  * Our GMX affiliate code, once registered.

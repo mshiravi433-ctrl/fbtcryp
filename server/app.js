@@ -4322,7 +4322,44 @@ app.get('/api/search', (req, res) => {
  * TTL is 30 minutes rather than the 24h the client caches for: the client
  * decides how long to keep it, the server only decides how often to refetch.
  */
-app.get('/api/news', (_req, res) => serve(res, 1_800_000)(fetchNews, 'news'));
+/*
+ * NEWS — 30 minute cache, and an outage that says what happened.
+ *
+ * `serve()` answers a failed producer with a 200-shaped `UPSTREAM_FAILED` and
+ * nothing else, which is exactly the case the client cannot diagnose: it could
+ * not tell "the desks are down" from "the route is not wired" from "parsing
+ * broke". The route is written out here instead so a failure carries the
+ * coverage block (which desks answered, which did not and why) and the
+ * cooldown flag, and so the success path keeps the same HTTP caching it had.
+ *
+ * The producer itself is bounded (see server/news.js): 6 s per desk, 9 s for
+ * the sweep, 1.5 MB per body, and a remembered failure so a burst of boots
+ * does not multiply into 21 doomed fetches each.
+ */
+app.get('/api/news', async (_req, res) => {
+  const ttlMs = 1_800_000;
+  const secs = Math.floor(ttlMs / 1000);
+  try {
+    const { value, cached, stale } = await withCache('news', ttlMs, () => fetchNews());
+    res.set('cache-control', `public, max-age=${secs}, s-maxage=${secs}, stale-while-revalidate=${secs * 4}`);
+    if (stale) res.set('x-data-stale', '1');
+    if (cached) res.set('x-cache', 'HIT');
+    if (value?.coverage) res.set('x-news-answered', `${value.coverage.answered}/${value.coverage.feeds}`);
+    return res.json(value);
+  } catch (err) {
+    /* No cache-control on a failure: a CDN copy of "upstream failed" would
+       outlive the outage by up to two hours. */
+    res.set('cache-control', 'no-store');
+    return res.status(502).json({
+      error: 'UPSTREAM_FAILED',
+      code: 'NO_FEEDS_REACHABLE',
+      detail: String(err?.detail || err?.message || err).slice(0, 200),
+      cooldown: Boolean(err?.cooldown),
+      coverage: err?.coverage ?? null,
+      at: Date.now()
+    });
+  }
+});
 
 /* One shared, read-only point-in-time evidence read for Scenario Lab. Never
    carries wallet holdings or converts these factors into probabilities. */

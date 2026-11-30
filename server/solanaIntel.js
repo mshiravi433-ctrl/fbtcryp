@@ -29,6 +29,7 @@
  *
  * @see server/whales.js for the fail-closed + label discipline this mirrors.
  */
+import { SOLANA_MAJOR_MINTS } from '../src/lib/solanaMajors.js';
 import { withCache } from './cache.js';
 
 const SOLSCAN_BASE = String(process.env.SOLSCAN_BASE || 'https://pro-api.solscan.io/v2.0');
@@ -52,16 +53,16 @@ function solscanKey() {
    but not second-to-second, and Solscan credits are metered. */
 const TTL_MS = 300_000;
 
-/** The curated Solana assets the Signals page offers in its Solana tab. */
-export const SOLANA_SIGNAL_MINTS = [
-  { symbol: 'SOL', mint: 'So11111111111111111111111111111111111111112', coingeckoId: 'solana' },
-  { symbol: 'JUP', mint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbHedAuSjReC', coingeckoId: 'jupiter-exchange-solana' },
-  { symbol: 'BONK', mint: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263', coingeckoId: 'bonk' },
-  { symbol: 'JTO', mint: 'jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL', coingeckoId: 'jito-governance-token' },
-  { symbol: 'PYTH', mint: 'HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3', coingeckoId: 'pyth-network' },
-  { symbol: 'WIF', mint: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm', coingeckoId: 'dogwifcoin' },
-  { symbol: 'RAY', mint: '4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R', coingeckoId: 'raydium' }
-];
+/**
+ * The curated Solana assets the Signals page offers in its Solana tab.
+ *
+ * The addresses live in `src/lib/solanaMajors.js` now, because the Smart Money
+ * Solana board reads the same seven mints from the BROWSER. Two copies of a
+ * 44-character base58 address is the kind of duplicate that never diverges
+ * loudly — it diverges into "this token has no pairs" on one screen and a live
+ * board on the other. This name is kept as the server-side spelling of it.
+ */
+export const SOLANA_SIGNAL_MINTS = SOLANA_MAJOR_MINTS;
 
 /**
  * A fetch seam the test suite overrides (see `__setSolscanFetchForTests`).

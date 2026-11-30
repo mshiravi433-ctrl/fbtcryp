@@ -17,7 +17,7 @@ import { useTelegram } from '../context/TelegramContext';
 import { useMarkets } from '../hooks/useMarket';
 import { getNews } from '../lib/news';
 import { onSoftRefresh } from '../lib/refresh';
-import { timeAgo } from '../lib/format';
+import { DESK_CATEGORIES, categorize, localizeDigits, matchesQuery, normalizeSearch, sourceName } from '../lib/newsCats';
 import { IconChevronLeft, IconExternal, IconNews } from '../components/Icons';
 import { AnimatedBell, AnimatedSearch, useStill } from '../components/AnimatedIcon';
 import {
@@ -51,7 +51,6 @@ import {
  * Keeping both matters: 'policy' answers "what are governments doing", while
  * 'bitcoin' answers "what about this asset". They are different questions.
  */
-const DESK_CATEGORIES = ['all', 'regional', 'policy', 'events', 'future', 'lang'];
 const TOPIC_CATEGORIES = ['bitcoin', 'ethereum', 'defi'];
 const CATEGORIES = [...DESK_CATEGORIES, ...TOPIC_CATEGORIES];
 
@@ -87,6 +86,52 @@ const CATEGORY_TERMS = {
   ethereum: ['ethereum', 'eth', 'vitalik', 'layer 2', 'l2'],
   defi: ['defi', 'dex', 'liquidity', 'yield', 'swap', 'staking', 'uniswap', 'pancake']
 };
+
+/**
+ * Relative age, in the reader's own words and numerals.
+ *
+ * `timeAgo` (lib/format) is the app-wide helper and answers `3h` in every
+ * language — right in a dense price table, wrong on a Persian news card. Here
+ * the unit is a translated word and the digits follow the locale, so the card
+ * says «۳ ساعت پیش» rather than `3h`. Exported for the probe in
+ * test/news-headlines-modern.test.jsx.
+ */
+function newsAge(ts, t, lang) {
+  const mins = Math.max(0, Math.round((Date.now() - Number(ts)) / 60000));
+  if (!Number.isFinite(mins) || mins < 1) return t('news.time.now');
+  if (mins < 60) return t('news.time.minutes', { n: localizeDigits(mins, lang) });
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return t('news.time.hours', { n: localizeDigits(hours, lang) });
+  return t('news.time.days', { n: localizeDigits(Math.round(hours / 24), lang) });
+}
+
+/**
+ * A thumbnail only when the desk actually published one, and only until it
+ * fails to load.
+ *
+ * Seven of the sixteen desks ship `<media:content>`/`<enclosure>` images and
+ * the card had no slot for them — the data was in the payload and the design
+ * dropped it. The failure path matters more than the happy one: several of
+ * these CDNs are slow or blocked from Iran, and a broken-image glyph in a news
+ * card looks like the app is broken. On error the slot disappears, layout
+ * intact.
+ */
+function NewsThumb({ src }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) return null;
+  return (
+    <div className="news-story-media">
+      <img
+        src={src}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+      />
+    </div>
+  );
+}
 
 /**
  * The route component. It only decides whether this page should render at all:
@@ -231,25 +276,28 @@ function NewsPage() {
     let out = feed.items ?? [];
     if (cat !== 'all') {
       if (DESK_CATEGORIES.includes(cat)) {
-        // Pre-tagged by lib/news.js from the source desk plus keyword scoring.
-        // Older cached items predate `cats`, so fall back to the raw text
-        // rather than showing an empty tab after an upgrade.
-        out = out.filter((i) =>
-          Array.isArray(i.cats)
-            ? i.cats.includes(cat)
-            : `${i.title} ${i.summary}`.toLowerCase().includes(cat)
-        );
+        /*
+         * Tags come from the server now (`server/news.js` runs the same
+         * `categorize` once per cached sweep), so a "Policy" story is one the
+         * regulation desk or the headline actually earns — not one that happens
+         * to contain the word. An item written to the local cache by an older
+         * client has no `cats`; those are tagged on the spot rather than
+         * excluded, so an upgrade never empties a tab for 24 h.
+         */
+        out = out.filter((i) => (Array.isArray(i.cats) ? i.cats : categorize(i)).includes(cat));
       } else {
         const terms = CATEGORY_TERMS[cat] ?? [];
         out = out.filter((i) => {
-          const hay = `${i.title} ${i.summary}`.toLowerCase();
+          const hay = normalizeSearch(`${i.title} ${i.summary}`);
           return terms.some((term) => hay.includes(term));
         });
       }
     }
     if (query.trim()) {
-      const q = query.trim().toLowerCase();
-      out = out.filter((i) => `${i.title} ${i.summary}`.toLowerCase().includes(q));
+      /* Folded on both sides: «بیتکوین» must find «بیت‌کوین», «40%» must find
+       * «۴۰٪», and a space or a ZWNJ must not decide whether a headline is
+       * found. A raw `includes` treats all of those as different strings. */
+      out = out.filter((i) => matchesQuery(`${i.title} ${i.summary}`, query));
     }
     return out;
   }, [feed, cat, query]);
@@ -366,7 +414,7 @@ function NewsPage() {
         <div className="news-desk-status">
           <span className="news-desk-updated" role="status">
             <i aria-hidden="true" />
-            {feed.at ? t('news.updated', { ago: timeAgo(feed.at, i18n.language) }) : t('news.loading')}
+            {feed.at ? t('news.updated', { ago: newsAge(feed.at, t, i18n.language) }) : t('news.loading')}
           </span>
           <button className={`news-refresh${loading ? ' is-loading' : ''}`} onClick={() => load(true)} disabled={loading} aria-label={t('news.refresh')}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 5.5" /><path d="M20 4v7h-7" /></svg>
@@ -398,6 +446,25 @@ function NewsPage() {
       </motion.section>
 
       {feed.generated && <p className="notice news-generated">{t('news.generatedNotice')}</p>}
+      {/*
+        A THIN LIST SAYS WHY IT IS THIN.
+        The server now reports how many of the 21 desks answered in this sweep
+        (server/news.js `coverage`). Without printing it, four dead desks and a
+        quiet news day look identical on screen — the same failure the whale
+        board was fixed for: an outage must never render as "nothing happened".
+        Hidden when the whole wire answered, and hidden when there is nothing to
+        show at all (the generated notice owns that case).
+      */}
+      {!feed.generated
+        && feed.coverage
+        && Number.isFinite(feed.coverage.answered)
+        && Number.isFinite(feed.coverage.feeds)
+        && feed.coverage.answered < feed.coverage.feeds
+        && items.length > 0 && (
+          <p className="notice news-coverage" role="status" data-testid="news-coverage">
+            {t('news.coverage', { answered: feed.coverage.answered, feeds: feed.coverage.feeds })}
+          </p>
+        )}
 
       {loading && !items.length ? (
         <div className="stack news-loading-list">
@@ -434,11 +501,24 @@ function NewsPage() {
               {index === 0 && <span className="news-lead-label"><i aria-hidden="true" />{t('news.topStory', { defaultValue: 'تیتر نخست' })}</span>}
               <div className="news-story-top">
                 <div className="news-source">
-                  <span className="news-source-mark" aria-hidden="true">{n.digest ? 'AI' : String(n.source || 'N').trim().charAt(0).toUpperCase()}</span>
-                  <span className="news-source-name">{n.digest ? t('news.digest') : n.source}</span>
+                  <span className="news-source-mark" aria-hidden="true">{n.digest ? 'AI' : String(sourceName(n.source) || 'N').trim().charAt(0).toUpperCase()}</span>
+                  {/* The desk id is a slug (`bbc-world`, `marketwatch-top`). It
+                      was printed as-is next to the headline; a reader should
+                      see the outlet's name, not our internal key. */}
+                  <span className="news-source-name">{n.digest ? t('news.digest') : sourceName(n.source)}</span>
                 </div>
-                <time className="news-story-time mono">{timeAgo(n.at, i18n.language)}</time>
+                {/* No clock for an undated item: `timeAgo(null)` reads
+                    "20000d", which is worse than saying nothing. The source
+                    mark and name still identify where it came from.
+                    `dateTime` is the machine-readable twin — without it the
+                    element is decoration to a screen reader and to search. */}
+                {n.at != null && Number.isFinite(Number(n.at)) && (
+                  <time className="news-story-time mono" dateTime={new Date(Number(n.at)).toISOString()}>
+                    {newsAge(n.at, t, i18n.language)}
+                  </time>
+                )}
               </div>
+              <NewsThumb src={n.image} />
               <h2 className="news-story-title">{n.title}</h2>
               {n.summary && <p className="news-story-summary">{n.summary}</p>}
               <div className="news-story-foot">
@@ -447,7 +527,7 @@ function NewsPage() {
                 </span>
                 {n.url && (
                   <span className="news-read-link">
-                    <span>{t('news.readAt', { source: n.source })}</span>
+                    <span>{t('news.readAt', { source: sourceName(n.source) })}</span>
                     <IconExternal width={13} height={13} />
                   </span>
                 )}

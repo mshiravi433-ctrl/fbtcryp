@@ -26,6 +26,7 @@ import { readFreshWallets } from '../lib/freshWallets';
 import { readWatchlist, nextToRead } from '../lib/walletTracking';
 import { getSolanaWhales, invalidateSolTrack, isSolanaAddress, saveWatchedAddress } from '../lib/solTrack';
 import CopyTradeButton from '../components/smart-money/CopyTradeButton';
+import SolanaSmartMoneyCard from '../components/smart-money/SolanaSmartMoneyCard';
 import TokenIcon from '../lib/tokenIcon';
 
 /* import styles via side-effect */
@@ -1121,9 +1122,20 @@ export default function SmartMoney() {
                   </section>
                 )}
 
-                {/* Solana is not a footnote on an EVM board. The SAME cached
-                    whale payload the whales tab reads is shown here too, so a
-                    reader landing on Smart Money sees it without hunting. */}
+                {/* Solana is not a footnote on an EVM board — and on this page
+                    it is also not a call on the deployment's four hours.
+                    `SolanaSmartMoneyCard` reads DexScreener and the PUBLIC
+                    Solana nodes from the browser, so the Solana section of
+                    Smart Money renders with zero function invocations and zero
+                    Active CPU. It leads, because it answers "what is moving and
+                    who holds it" without a server at all. */}
+                <SolanaSmartMoneyCard />
+                {/* The block-sample whale card is kept BELOW it, and it now
+                    draws nothing when it has nothing: the production feed
+                    returns `available:false · UPSTREAM_UNAVAILABLE` (the
+                    keyless pool will not serve `getBlock`), and an outage card
+                    above a working board is worse than no card. The Whales tab
+                    still carries the full ledger + the explicit reason. */}
                 <SolanaOverviewCard t={t} navigate={navigate} />
 
                 <p className="smx-disclaimer smx-disclaimer--foot">{t('sm.disclaimer')}</p>
@@ -1232,6 +1244,14 @@ function SolanaOverviewCard({ t, navigate }) {
 
   const read = useMemo(() => (watch ? readSolanaWhales({ watch }) : null), [watch]);
   const top = read?.measured && watch?.transfers?.length ? watch.transfers[0] : null;
+
+  /* Nothing measured → nothing rendered. See the mount site: the browser-read
+     Solana board above this one is the primary surface, and this card's job is
+     to add the chain-sample ledger when there IS one. A `state !== 'loading'`
+     outage message here would push a dead card under a live one on every load
+     of the app's most-used Solana screen. The Whales tab keeps the reason. */
+  if (read && !read.measured) return null;
+  if (!read && state !== 'loading' && state !== 'idle') return null;
 
   return (
     <div className="smx-solover" data-testid="sm-solana-overview">

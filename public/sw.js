@@ -347,7 +347,37 @@
  * it was before this deploy and reads it as "nothing shipped". Renaming the
  * cache evicts the shell on the site and on an in-place APK update alike; the
  * model buckets (`fbt-kronos-*`) stay untouched, as always. */
-const SHELL = 'fbt-shell-v38';
+/* v38 -> v39 (2026-11-29): the Solana half of Smart Money stopped depending on
+ * the server. `src/components/smart-money/SolanaSmartMoneyCard.jsx` (with its
+ * own `src/styles/solana-smart-money.css`) reads DexScreener and the public
+ * Solana nodes from the BROWSER, so the deployment's 4 h Fluid Active CPU stops
+ * paying for a horse that never finished. Same hazard as v38 and the same
+ * remedy: a v38 shell's cached index.html names a Smart-Money entry point that
+ * does not contain the new card, so an install carrying it renders the page as
+ * it was before this deploy and reads that as "nothing shipped". The model
+ * buckets (`fbt-kronos-*`) stay untouched.
+ *
+ * v39 -> v40 (2026-11-29): the ENTRY chunk changed. Every eager env read moved
+ * from `import.meta.env?.[key]` to the literal-key table in
+ * `src/lib/buildEnv.js`, which removes three inlined copies of the whole env
+ * object from the first-paint file (1 848.13 -> 1 849.56 KB sandbox with the
+ * copies gone; the Vercel build was failing the 1 860 KB ratchet at 1 860.99
+ * KB). A v39 shell's cached index.html names the old entry hash, so an install
+ * that keeps it would run the old bundle — same hazard, same remedy.
+ *
+ * v40 -> v41 (2026-11-29): the entry chunk changed again. `src/lib/news.js` is
+ * imported eagerly by App.jsx (the daily refresh effect), so the news client
+ * work — the bridge gate, `at: null` for undated items, the `Number(null) === 0`
+ * fix in pruneOld — lives in the entry bundle. A v40 shell keeps the cached
+ * index.html, which names the previous entry hash, so a returning reader would
+ * keep the client that silently deletes undated headlines.
+ *
+ * v41 -> v42 (2026-11-30): the entry chunk changed again — the news tag rules
+ * moved into `src/lib/newsCats.js`, which `src/lib/news.js` imports eagerly.
+ * Same hazard: a v41 shell's cached index.html names the previous entry hash,
+ * and that bundle renders the news list without the «جهان و اقتصاد» tab, the
+ * outlet names and the thumbnails, i.e. it looks as if none of this shipped. */
+const SHELL = 'fbt-shell-v42';
 
 /*
  * ─── PHASE 94: cachePolicyFor, PUBLIC PAGES ONLY ────────────────────────────

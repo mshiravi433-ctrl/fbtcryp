@@ -5679,9 +5679,17 @@
     "readAt": "Read on {{source}}",
     "notifyToggle": "News notifications",
     "generatedNotice": "No news source was reachable, so this digest was generated from market data — it is not editorial reporting.",
+    "coverage": "{{answered}} of {{feeds}} news desks answered; the rest were unreachable.",
+    "time": {
+      "now": "just now",
+      "minutes": "{{n}} min ago",
+      "hours": "{{n}} h ago",
+      "days": "{{n}} d ago"
+    },
     "disclaimer": "Headlines come from third-party outlets and every card names its source. We do not endorse or edit their content, and none of it is investment advice.",
     "cat": {
       "all": "All",
+      "world": "World & macro",
       "regional": "Iran & Middle East",
       "policy": "Policy",
       "events": "Events",
@@ -19495,6 +19503,28 @@
         "title": "Balanced mix",
         "body": "No extreme concentration or gas shortage was found in the data read."
       }
+    }
+  },
+  "solSmart": {
+    "title": "Solana smart money",
+    "subtitle": "Participation across the majors over 24 h — read in your browser, no server work.",
+    "refresh": "Refresh",
+    "summary": "{{buying}} of {{measured}} majors are net buyers · {{volume}} traded in 24 h",
+    "pressure": "{{pct}}% of trades were buys",
+    "participationNote": "Counts, not identities: these are buy and sell counts from Solana pools. This app does not label Solana wallets.",
+    "holdersTitle": "Largest holders of {{symbol}}",
+    "top10": "The top 10 accounts hold {{pct}}% of supply",
+    "top10Unknown": "Supply could not be read, so shares are not shown.",
+    "holdersRefused": "The public Solana nodes refused the holder read (rate limit or region block), so nothing is shown rather than a zero.",
+    "holdersEmpty": "No holder data for this token right now.",
+    "source": "DexScreener (public) + public Solana RPC · read in the browser · no server CPU",
+    "loading": "Reading Solana…",
+    "error": {
+      "rateLimited": "DexScreener is rate limiting this browser; a refresh in a few seconds usually works.",
+      "timeout": "DexScreener did not answer in time.",
+      "network": "DexScreener could not be reached from this browser — a network or extension block.",
+      "noPairs": "DexScreener answered, but no Solana pairs exist for these seven tokens right now.",
+      "upstream": "DexScreener answered with an error."
     }
   }
 }
