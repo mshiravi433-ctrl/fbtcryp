@@ -329,6 +329,7 @@ import {
 import { aiConfigured, aiProvider, aiSelfTest, answerSupportQuestion, generateMarketBrief, generateOutlook, ignoredAiEnvVarsPresent, newsConfigured } from './ai.js';
 import { getAvailableProviders, getFleetSummary, getProviderHealth, normalizeSecretValue } from './aiGateway.js';
 import { AI_COVERAGE } from './ai/coverageSnapshot.js';
+import { readArchiveFreshness, readForecastCone, readForecastReadiness, readNotificationChannels, readScenarioCoverage } from './ai/dataRead.js';
 /*
  * ─── LAZY ROUTE MODULES: WHAT A COLD START MUST NOT PAY FOR ────────────────
  * The sixteen imports that used to sit here (AI command center, the Intent OS
@@ -4235,6 +4236,23 @@ setInterval(() => {
   for (const [key, value] of forecastHits) if (value.reset < Date.now()) forecastHits.delete(key);
 }, WINDOW_MS).unref?.();
 
+/*
+ * ─── WHICH LANGUAGE A READING IS WRITTEN IN ─────────────────────────────────
+ * `?lang=` only, never `Accept-Language`. A shared CDN cache keys on the query
+ * string, so `?lang=ar` and `?lang=fa` are separate entries with no `Vary`
+ * header to get wrong; a header-driven reading on a `public, max-age` route is
+ * one cache bug away from serving Persian prose to an Arabic reader. Anything
+ * unrecognised is `fa`, the product's first language, and an unrecognised
+ * value cannot create a new cache entry because it collapses to one of three.
+ */
+function readLocale(req) {
+  const raw = String(req.query?.lang || '').toLowerCase();
+  if (raw.startsWith('fa')) return 'fa';
+  if (raw.startsWith('ar')) return 'ar';
+  if (raw.startsWith('en')) return 'en';
+  return 'fa';
+}
+
 app.post('/api/forecast', async (req, res) => {
   try {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
@@ -4245,17 +4263,40 @@ app.post('/api/forecast', async (req, res) => {
     }
     const predLen = inferPredLen(norm.candles, body.predLen);
     const out = await forecastService.forecast({ candles: norm.candles, predLen, refresh: body.refresh === true });
+    /*
+     * THE CONE NOW SAYS WHAT IT MEANS. The response used to be 48 predicted
+     * candles and nothing else; deciding "is this model calling up or noise?"
+     * was left to whoever opened the chart. `readForecastCone` answers that
+     * from the cone itself — bias, a confidence in [0,1], and the price at
+     * which the reading is wrong — for microseconds and no network.
+     *
+     * `lastClose` is the anchor the proportions are measured against: without
+     * a real close price the reading refuses (`ok:false`, `summary:null`) and
+     * the client shows «—» rather than a percentage of nothing.
+     */
+    const reading = out?.ok === false ? null : readForecastCone({
+      predicted: out?.candles,
+      lastClose: norm.candles[norm.candles.length - 1].c,
+      symbol: body.symbol || body.id || '',
+      provider: out?.provider,
+      model: out?.model,
+      locale: readLocale(req)
+    });
     res.set('cache-control', 'no-store');
     res.set('x-forecast-provider', out.provider);
-    return res.json(out);
+    return res.json({ ...out, reading });
   } catch (err) {
     return res.status(500).json({ ok: false, error: 'FORECAST_FAILED' });
   }
 });
 
-app.get('/api/forecast/status', (_req, res) => {
+app.get('/api/forecast/status', (req, res) => {
+  const status = forecastService.status();
   res.set('cache-control', 'no-store');
-  return res.json({ ok: true, ...forecastService.status() });
+  /* `configured:true` is not readiness — the forecaster only sets `verified`
+     after a real inference succeeded. The reading states that difference in
+     words instead of leaving a client to infer it from two booleans. */
+  return res.json({ ok: true, ...status, reading: readForecastReadiness({ status, locale: readLocale(req) }) });
 });
 
 app.get('/api/forecast/:id', async (req, res) => {
@@ -4276,7 +4317,15 @@ app.get('/api/forecast/:id', async (req, res) => {
     const out = await forecastService.forecast({ candles: norm.candles, predLen, refresh: req.query.refresh === 'true' });
     res.set('cache-control', 'no-store');
     res.set('x-forecast-provider', out.provider);
-    return res.json({ ...out, source: `coingecko-ohlc:${days}d` });
+    const reading = out?.ok === false ? null : readForecastCone({
+      predicted: out?.candles,
+      lastClose: norm.candles[norm.candles.length - 1].c,
+      symbol: req.params.id,
+      provider: out?.provider,
+      model: out?.model,
+      locale: readLocale(req)
+    });
+    return res.json({ ...out, source: `coingecko-ohlc:${days}d`, reading });
   } catch (err) {
     return res.status(502).json({ ok: false, error: 'UPSTREAM_FAILED' });
   }
@@ -4371,6 +4420,14 @@ app.get('/api/scenario/context', async (_req, res) => {
   const available = Object.values(context.quotes || {}).some((q) => q.status === 'OK')
     || context.stablecoin?.status === 'OK' || context.exchange?.status === 'OK'
     || context.headlines?.status === 'OK';
+  /*
+   * HOW MUCH OF THE CONTEXT WAS ACTUALLY OBSERVED. Every source in this
+   * payload carries its own `status`, and nothing said how many were `OK`;
+   * a reader had to count. The reading counts, names what is missing, and —
+   * importantly — refuses to read an empty context rather than reporting
+   * "0 of 0 sources healthy".
+   */
+  context.reading = readScenarioCoverage({ context, locale: readLocale(req) });
   res.set('cache-control', available ? 'public, max-age=30, s-maxage=60' : 'no-store');
   return res.json(context);
 });
@@ -4383,8 +4440,13 @@ app.get('/api/cron/scenario-evidence', async (req, res) => {
   res.set('cache-control', 'no-store');
   return res.json({ schema: 'fbt.scenario-evidence-cron.v1', ...archive });
 });
-app.get('/api/scenario/history', async (_req, res) => {
+app.get('/api/scenario/history', async (req, res) => {
   const history = await readScenarioEvidence();
+  /* The archive interpolates nothing, so its gaps are facts. The reading says
+     how many days were observed out of how many were asked for, and how old
+     the newest one is — the two numbers that decide whether the series can be
+     analysed at all. */
+  history.reading = readArchiveFreshness({ history, locale: readLocale(req) });
   res.set('cache-control', history.status === 'OK' ? 'public, max-age=60, s-maxage=300' : 'no-store');
   return res.json(history);
 });
@@ -8858,11 +8920,21 @@ app.post('/api/push/fcm/remove', async (req, res) => {
  * subscribers, no cron secret. Reporting which one it is turns a
  * half-hour of guessing into a glance. Never returns key VALUES.
  */
-app.get('/api/cron/status', async (_req, res) => {
+/*
+ * Built by a function rather than inline in the handler.
+ *
+ * The reading that now travels with this payload is what makes the endpoint
+ * answer «چرا نوتیفیکیشن نمی‌آید؟» instead of listing booleans — and it has to
+ * see the finished payload. Keeping the ~70-line literal inside the handler
+ * would put the reading dozens of lines away from the route that serves it,
+ * which is exactly how a wiring decays unnoticed. Here the route is four lines
+ * and the reading sits in the middle of them.
+ */
+async function buildCronStatusPayload() {
   const [subs, fcm] = await Promise.all([readSubscriptionsSafe(), readFcmTokensSafe()]);
   const webReady = pushConfigured();
   const fcmReady = fcmConfigured();
-  res.json({
+  const body = {
     web: {
       configured: webReady,
       subscribers: subs,
@@ -8926,7 +8998,17 @@ app.get('/api/cron/status', async (_req, res) => {
       })()
     },
     canSend: (webReady && subs > 0) || (fcmReady && fcm > 0)
-  });
+  };
+  return body;
+}
+
+app.get('/api/cron/status', async (req, res) => {
+  const body = await buildCronStatusPayload();
+  /* «چرا نوتیفیکیشن نمی‌آید؟» — the payload lists booleans and env-var names;
+     the reading says whether anything would leave the building at all, and
+     which channel is the reason it would not. */
+  body.reading = readNotificationChannels({ status: body, locale: readLocale(req) });
+  res.json(body);
 });
 
 /*

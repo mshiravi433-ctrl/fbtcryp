@@ -36,6 +36,7 @@ const copy = {
     bars: "روز کامل",
     origin: "آخرین روز کامل",
     coverage: "پوشش ارزش قیمت‌گذاری‌شده",
+    reading: "خوانش سیستم",
     model: "عملکرد مدل در آزمون پیش‌رونده",
     samples: "نمونه حل‌شده",
     score: "امتیاز مدل",
@@ -116,6 +117,7 @@ const copy = {
     bars: "complete days",
     origin: "Last complete day",
     coverage: "Priced value covered",
+    reading: "System reading",
     model: "Walk-forward model performance",
     samples: "Resolved samples",
     score: "Model score",
@@ -229,7 +231,7 @@ export default function ScenarioTab({
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12_000);
     setContextLoading(true);
-    fetch(`${apiBase()}/scenario/context`, {
+    fetch(`${apiBase()}/scenario/context?lang=${locale === "fa" ? "fa" : "en"}`, {
       signal: controller.signal,
       headers: { accept: "application/json" },
     })
@@ -251,10 +253,13 @@ export default function ScenarioTab({
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [epoch]);
+    /* `locale` is a dependency because it is now part of the URL: the server
+       writes the reading in the caller's language, so switching language has
+       to re-read rather than re-label someone else's sentence. */
+  }, [epoch, locale]);
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`${apiBase()}/scenario/history`, {
+    fetch(`${apiBase()}/scenario/history?lang=${locale === "fa" ? "fa" : "en"}`, {
       signal: controller.signal,
       headers: { accept: "application/json" },
     })
@@ -275,7 +280,7 @@ export default function ScenarioTab({
           setHistory({ status: "UNAVAILABLE", rows: [] });
       });
     return () => controller.abort();
-  }, [epoch]);
+  }, [epoch, locale]);
   const candidates = useMemo(() => {
     // Only priced rows; same-symbol holdings across chains are combined. Four
     // largest quotes bound the number of daily-close calls. Coverage remains visible.
@@ -461,6 +466,25 @@ export default function ScenarioTab({
           </select>
         </label>
       </div>
+      {/*
+        WHAT THE NUMBERS MEAN, IN THE READER'S LANGUAGE.
+        The server already answered this — `context.reading` and
+        `history.reading` are computed from the same payload rendered below.
+        Rendering it here is the difference between "twelve sources, count them
+        yourself" and "three of five were read, US10Y and headlines were not".
+        When the server refuses to read (`ok:false`) nothing is shown: a dash
+        is honest, an invented sentence is not.
+      */}
+      {context?.reading?.ok ? (
+        <p className="sci-reading" data-testid="scn-reading">
+          <b>{L.reading}:</b> {context.reading.summary}
+        </p>
+      ) : null}
+      {history?.reading?.ok ? (
+        <p className="sci-reading sci-reading-archive" data-testid="scn-reading-archive">
+          <b>{L.reading}:</b> {history.reading.summary}
+        </p>
+      ) : null}
       {mode === "portfolio" && !connected ? (
         <div className="sci-empty">{L.connect}</div>
       ) : (

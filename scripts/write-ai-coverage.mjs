@@ -49,6 +49,19 @@ const unwired = routes
   .map((r) => `${r.method || 'GET'} ${r.path}`)
   .sort();
 
+/*
+ * ACTUATORS ARE NOT DEBT.
+ *
+ * The cron endpoints serve the AI in the scheduling sense — they run a job,
+ * they do not answer a question — so "reaches no reasoning module" describes
+ * them correctly and is not a defect to fix by bolting a model call onto a job
+ * that already costs money to run. They stay in the report, in their own list
+ * with a reason, so the number of routes that genuinely answer without
+ * reasoning cannot hide behind them.
+ */
+const ACTUATOR_PATHS = /^\/api\/cron\/(watch|monitors|train|daily|smart-money|scenario-evidence)(\/|$)/;
+const actuators = unwired.filter((route) => ACTUATOR_PATHS.test(route.replace(/^(GET|POST|PUT|PATCH|DELETE|ALL)\s+/, '')));
+
 const { DEFAULT_PROVIDER_FLEET } = await import('../server/aiProviderFleet.js');
 
 const body = `/**
@@ -99,6 +112,11 @@ export const AI_COVERAGE = Object.freeze({
    * "connect every part to the AI" still has left to do.
    */
   unwiredAiRoutes: Object.freeze(${JSON.stringify(unwired)}),
+  /*
+   * Schedulers among the unwired routes. Not wired on purpose: a cron job that
+   * calls a model so the metric looks better is a cost with no reader.
+   */
+  actuatorAiRoutes: Object.freeze(${JSON.stringify(actuators)}),
   server: Object.freeze({ modulesScanned: ${measured.server?.modulesScanned}, routesFound: ${measured.server?.routesFound} }),
   /*
    * The external seats this deployment may call. Declared, not discovered —
