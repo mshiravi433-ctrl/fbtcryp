@@ -4,7 +4,7 @@
  * The question behind this file: «how much of this platform can the assistant
  * actually see?» Nothing in the product could answer it, and the honest answer
  * is a fraction: of 206 registered phases, 56 reach a reasoning
- * module; of 20 AI-serving routes, 12 reach one directly.
+ * module; of 20 AI-serving routes, 13 reach one directly.
  *
  * MEASURED, NOT ASSERTED. Every number below came out of
  * `node scripts/measure-phase-wiring.mjs --json` against the real import graph —
@@ -29,7 +29,7 @@ export const AI_COVERAGE_SCHEMA = 'fbt.ai-coverage.v1';
 
 export const AI_COVERAGE = Object.freeze({
   schema: AI_COVERAGE_SCHEMA,
-  measuredAt: '2026-11-30T21:36:09Z',
+  measuredAt: '2026-11-30T22:00:15Z',
   measuredBy: 'scripts/measure-phase-wiring.mjs',
   counts: Object.freeze({
     phases: 206,
@@ -39,13 +39,13 @@ export const AI_COVERAGE = Object.freeze({
     reachingReasoning: 56,
     importedByNothing: 6
   }),
-  aiRoutes: Object.freeze({ total: 20, reachingReasoning: 12 }),
+  aiRoutes: Object.freeze({ total: 20, reachingReasoning: 13 }),
   /*
    * Every AI-serving route that answers without a reasoning module behind it,
    * as of the measurement above. This is the backlog, published: it is what
    * "connect every part to the AI" still has left to do.
    */
-  unwiredAiRoutes: Object.freeze(["GET /api/cron/daily","GET /api/cron/daily/:job","GET /api/cron/monitors","GET /api/cron/scenario-evidence","GET /api/cron/smart-money","GET /api/cron/train","GET /api/cron/watch","GET /api/scenario/daily/:id"]),
+  unwiredAiRoutes: Object.freeze(["GET /api/cron/daily","GET /api/cron/daily/:job","GET /api/cron/monitors","GET /api/cron/scenario-evidence","GET /api/cron/smart-money","GET /api/cron/train","GET /api/cron/watch"]),
   /*
    * Schedulers among the unwired routes. Not wired on purpose: a cron job that
    * calls a model so the metric looks better is a cost with no reader.

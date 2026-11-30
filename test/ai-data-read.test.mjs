@@ -22,6 +22,7 @@ import { readFileSync } from 'node:fs';
 
 import {
   DATA_READ_SCHEMA,
+  readCloseSeries,
   readForecastCone,
   readForecastReadiness,
   readScenarioCoverage,
@@ -143,6 +144,22 @@ t('one ready channel is partial, not all', chPartial.verdict === 'partial' && ch
 t('two blocked channels read as no delivery', chNone.verdict === 'none' && chNone.blocked.length === 2);
 t('the blocked channel is named in the sentence', /fcm/.test(chPartial.summary));
 
+/* ── a close series is read as HISTORY, not as a forecast ────────────────── */
+const nowMs = Date.parse('2026-11-30T12:00:00Z');
+const day = 86_400_000;
+const seriesUp = readCloseSeries({ rows: [3, 2, 1, 0].map((d) => ({ t: nowMs - d * day, c: 100 - d * 2 })), locale: 'en', now: nowMs });
+const seriesDown = readCloseSeries({ rows: [3, 2, 1, 0].map((d) => ({ t: nowMs - d * day, c: 100 + d * 2 })), locale: 'en', now: nowMs });
+const seriesFlat = readCloseSeries({ rows: [3, 2, 1, 0].map((d) => ({ t: nowMs - d * day, c: 100 })), locale: 'en', now: nowMs });
+t('a rising close series reads up', seriesUp.ok && seriesUp.trend === 'up');
+t('a falling close series reads down', seriesDown.trend === 'down');
+t('a flat close series reads range', seriesFlat.trend === 'range');
+t('a series is read in chronological order, not input order', seriesUp.points === 4 && seriesUp.lastClose === 100);
+t('the age of the last point is reported', seriesUp.ageDays === 0);
+t('a series says out loud that it is history, not a forecast', /past, not the future/.test(seriesUp.caveats[0]));
+t('a series refuses with fewer than two closes', readCloseSeries({ rows: [{ t: nowMs, c: 100 }], locale: 'en', now: nowMs }).ok === false);
+t('a series survives junk rows instead of reading them', readCloseSeries({ rows: [{ t: nowMs - day, c: 100 }, null, { c: 'x' }, { t: nowMs, c: 104 }], locale: 'en', now: nowMs }).points === 2);
+t('the series reading is localized', /[؀-ۿ]/.test(readCloseSeries({ rows: [{ t: nowMs - day, c: 100 }, { t: nowMs, c: 104 }], locale: 'fa', now: nowMs }).summary));
+
 /* ── the routes are actually wired, and stay wired ───────────────────────── */
 /*
  * A reading nobody calls is dead code with good prose. These pins repeat the
@@ -170,7 +187,8 @@ const wired = [
   ["app.get('/api/forecast/:id'", 'readForecastCone'],
   ["app.get('/api/scenario/context'", 'readScenarioCoverage'],
   ["app.get('/api/scenario/history'", 'readArchiveFreshness'],
-  ["app.get('/api/cron/status'", 'readNotificationChannels']
+  ["app.get('/api/cron/status'", 'readNotificationChannels'],
+  ["app.get('/api/scenario/daily/:id'", 'readCloseSeries']
 ];
 for (const [anchor, fn] of wired) {
   const win = handlerWindow(anchor);
@@ -191,6 +209,15 @@ t('the Scenario tab renders the context reading', scenarioTab.includes('context.
 t('the Scenario tab renders the archive reading', scenarioTab.includes('history.reading.summary'));
 t('the Scenario tab asks the server in the user\'s language', /scenario\/context\?lang=\$\{locale/.test(scenarioTab));
 t('nothing is rendered when the server refused to read', /context\?\.reading\?\.ok \?/.test(scenarioTab));
+/*
+ * The array route must stay byte-identical for callers that did not ask for a
+ * reading. This pin is the whole compatibility contract in one line.
+ */
+const dailyWindow = handlerWindow("app.get('/api/scenario/daily/:id'");
+t('the array route returns the raw series unless reading=1 is requested',
+  dailyWindow.includes("!== '1'") && dailyWindow.includes('return res.json(value)'));
+t('the opt-in response is {series, reading}, not a mutated array',
+  /res\.json\(\{ series: value, reading \}\)/.test(dailyWindow));
 
 if (failures) {
   console.error(`\n${failures} check(s) failed`);

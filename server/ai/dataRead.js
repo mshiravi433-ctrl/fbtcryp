@@ -107,7 +107,12 @@ const T = {
     channelsReady: 'کانال‌های اعلانِ آماده: {list}.',
     channelsBlocked: 'کانال‌های مسدود: {list}.',
     noChannel: 'هیچ کانال اعلانی آماده نیست؛ اعلان‌ها ارسال نمی‌شوند.',
-    none: 'هیچ'
+    none: 'هیچ',
+    observedDaysWord: 'روزِ مشاهده‌شده',
+    rangeLabel: 'پهنای بازه',
+    lastPoint: 'آخرین نقطه',
+    historyNotForecast: 'این خوانش از گذشته است، نه پیش‌بینی آینده.',
+    seriesFalsifier: 'اگر قیمت زیر {v} بسته شود، این روند در همین بازه دیگر برقرار نیست.'
   },
   ar: {
     up: 'صاعد',
@@ -141,7 +146,12 @@ const T = {
     channelsReady: 'قنوات الإشعار الجاهزة: {list}.',
     channelsBlocked: 'قنوات محجوبة: {list}.',
     noChannel: 'لا توجد قناة إشعار جاهزة؛ لن تُرسل الإشعارات.',
-    none: 'لا شيء'
+    none: 'لا شيء',
+    observedDaysWord: 'يوماً مرصوداً',
+    rangeLabel: 'عرض المجال',
+    lastPoint: 'آخر نقطة',
+    historyNotForecast: 'هذه قراءة للماضي، لا تنبؤ بالمستقبل.',
+    seriesFalsifier: 'إغلاق السعر تحت {v} يعني أن هذا الاتجاه لم يعد قائماً في هذه النافذة.'
   },
   en: {
     up: 'up',
@@ -175,7 +185,12 @@ const T = {
     channelsReady: 'Notification channels ready: {list}.',
     channelsBlocked: 'Blocked channels: {list}.',
     noChannel: 'No notification channel is ready; notifications cannot be sent.',
-    none: 'none'
+    none: 'none',
+    observedDaysWord: 'observed days',
+    rangeLabel: 'range width',
+    lastPoint: 'last point',
+    historyNotForecast: 'This reads the past, not the future.',
+    seriesFalsifier: 'A close below {v} ends this trend within the window.'
   }
 };
 
@@ -288,6 +303,67 @@ export function readForecastCone({
     summary: `${summary} ${t.notATarget}`,
     falsifiers,
     caveats: [t.notATarget]
+  };
+}
+
+/**
+ * Read a series of DAILY CLOSES — what the scenario lab charts.
+ *
+ * This is deliberately NOT `readForecastCone` with a different name. A forecast
+ * cone carries a model's claim about the future and earns a "confidence"; a
+ * close series carries what already happened and earns a trend, a range, and
+ * the age of its last point. Reusing the forecast vocabulary here would let a
+ * historical chart be read as a projection, which is exactly the kind of
+ * borrowed authority this module exists to avoid.
+ *
+ * `rows` are `{ t, c }` — the shape `/api/scenario/daily/:id` returns.
+ */
+export function readCloseSeries({ rows = [], locale = 'fa', now = Date.now() } = {}) {
+  const t = T[lang(locale)];
+  const tag = localeTag(locale);
+  const points = (Array.isArray(rows) ? rows : [])
+    .map((r) => ({ t: Number(r?.t), c: Number(r?.c) }))
+    .filter((r) => Number.isFinite(r.c) && r.c > 0 && Number.isFinite(r.t) && r.t > 0)
+    .sort((a, b) => a.t - b.t);
+
+  if (points.length < 2) return insufficient('TOO_FEW_CLOSES', locale);
+
+  const first = points[0];
+  const last = points[points.length - 1];
+  const closes = points.map((p) => p.c);
+  const hi = Math.max(...closes);
+  const lo = Math.min(...closes);
+  const changePct = ((last.c - first.c) / first.c) * 100;
+  const rangePct = ((hi - lo) / first.c) * 100;
+  const ageDays = Math.max(0, Math.floor((now - last.t) / 86_400_000));
+
+  /* Trend needs a direction big enough to be visible against the window's own
+     range; otherwise "flat" is the honest word. */
+  const flat = Math.abs(changePct) < Math.max(0.5, rangePct * 0.2);
+  const trend = flat ? 'range' : (changePct > 0 ? 'up' : 'down');
+
+  const summary = [
+    `${t[trend]} — ${t.move} ${changePct >= 0 ? '+' : ''}${fmt(round(changePct, 2), tag, 2)}%`,
+    `${fmt(points.length, tag, 0)} ${t.observedDaysWord}`,
+    `${t.rangeLabel} ${fmt(round(rangePct, 2), tag, 2)}%`,
+    `${t.lastPoint}: ${fmt(last.c, tag, priceDigits(last.c))} (${ageDays === 0 ? t.today : fill(t.daysAgo, { n: fmt(ageDays, tag, 0) })})`
+  ].join(' · ') + '.';
+
+  return {
+    schema: DATA_READ_SCHEMA,
+    ok: true,
+    locale: lang(locale),
+    trend,
+    changePct: round(changePct, 3),
+    rangePct: round(rangePct, 3),
+    points: points.length,
+    lastClose: last.c,
+    lastAt: last.t,
+    ageDays,
+    summary,
+    /* The reading is about HISTORY. Saying so is the caveat. */
+    caveats: [t.historyNotForecast],
+    falsifiers: [fill(t.seriesFalsifier, { v: fmt(lo, tag, priceDigits(lo)) })]
   };
 }
 
