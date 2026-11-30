@@ -1,20 +1,20 @@
 {
   "schema": "fbt.collective.activation.snapshot.v1",
-  "generatedAt": "2026-11-23T13:13:13.086Z",
+  "generatedAt": "2026-11-30T14:00:37.819Z",
   "source": "github-actions",
   "repo": "mshiravi433-ctrl/fbtcryp",
-  "commit": "2196cf25ce7d96d8f59d10f72ee9374566a45f40",
+  "commit": "0486fc871755d58678ee04d27e70c11e3adcf567",
   "workflow": "collective-activation.yml",
   "run": {
-    "id": 45181218921,
-    "number": 22,
-    "url": "https://github.com/mshiravi433-ctrl/fbtcryp/actions/runs/45181218921",
+    "id": 46433786325,
+    "number": 23,
+    "url": "https://github.com/mshiravi433-ctrl/fbtcryp/actions/runs/46433786325",
     "event": "schedule",
     "conclusion": "success",
-    "headSha": "2196cf25ce7d96d8f59d10f72ee9374566a45f40",
-    "createdAt": "2026-11-23T13:11:18.000Z",
-    "updatedAt": "2026-11-23T13:13:13.086Z",
-    "durationSeconds": 115
+    "headSha": "0486fc871755d58678ee04d27e70c11e3adcf567",
+    "createdAt": "2026-11-30T13:58:59.000Z",
+    "updatedAt": "2026-11-30T14:00:37.819Z",
+    "durationSeconds": 99
   },
   "checks": [
     {
@@ -39,7 +39,7 @@
       "id": "rehearsal",
       "label": "Full local rehearsal (deploy → timelock → activate → deposit)",
       "ok": true,
-      "detail": "23 transactions · vault created · gas 23658941 units"
+      "detail": "23 transactions · vault created · gas 23658977 units"
     }
   ],
   "artifacts": [
