@@ -16,7 +16,7 @@ import {
 import {
   fetchOverview, fetchWhales, fetchFlows, fetchLiquidity,
   fetchEarlyTokens, fetchFreshWallets, fetchExchanges, fetchWallet,
-  fmtUsd, fmtPct, timeAgo, classifyQuery, chainIdForSlug, shortAddr
+  fmtUsd, fmtPct, classifyQuery, chainIdForSlug, shortAddr
 } from '../lib/smartMoneyClient';
 import { openUrl } from '../lib/browser';
 import { useTelegram } from '../context/TelegramContext';
@@ -26,6 +26,7 @@ import { readFreshWallets } from '../lib/freshWallets';
 import { readWatchlist, nextToRead } from '../lib/walletTracking';
 import { getSolanaWhales, invalidateSolTrack, isSolanaAddress, saveWatchedAddress } from '../lib/solTrack';
 import CopyTradeButton from '../components/smart-money/CopyTradeButton';
+import SmWhen from '../components/smart-money/SmWhen';
 import SolanaSmartMoneyCard from '../components/smart-money/SolanaSmartMoneyCard';
 import TokenIcon from '../lib/tokenIcon';
 
@@ -2123,7 +2124,7 @@ function AlertsTab({ navigate, t }) {
                   <span className="smx-alert-title">{a.title}</span>
                   <span className="smx-alert-msg">{a.message}</span>
                 </span>
-                <span className="smx-alert-ago">{timeAgo(a.at)}</span>
+                <SmWhen at={a.at} className="smx-alert-ago" />
               </button>
             );
           })}

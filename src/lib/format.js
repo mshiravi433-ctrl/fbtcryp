@@ -214,19 +214,65 @@ export function fmtDateTime(ts) {
   });
 }
 
+/*
+ * ─── ONE FORMATTER PER LANGUAGE, BUILT ONCE ─────────────────────────────────
+ * `new Intl.RelativeTimeFormat(...)` is the expensive half — it loads and
+ * configures ICU locale data. This function runs inside render (and inside a
+ * 90-second poll on the smart-money screen), so the formatter is cached per
+ * language and never rebuilt per call. A language the runtime does not know
+ * falls back to the compact form below, not to an exception.
+ */
+const RTF_CACHE = new Map();
+function relativeFormatter(lang) {
+  if (typeof Intl === 'undefined' || typeof Intl.RelativeTimeFormat !== 'function') return null;
+  const key = String(lang);
+  if (!RTF_CACHE.has(key)) {
+    try {
+      RTF_CACHE.set(key, new Intl.RelativeTimeFormat(key, { numeric: 'auto', style: 'long' }));
+    } catch {
+      RTF_CACHE.set(key, null);
+    }
+  }
+  return RTF_CACHE.get(key);
+}
+
+/**
+ * Age of `ts`, in the reader's words.
+ *
+ * `timeAgo(ts)` — the app-wide compact form (`3h`, `2d`, `now`) — is unchanged,
+ * byte for byte, because forty-odd call sites and their probes depend on it.
+ * Pass a language and the same fact is said the way that language says it:
+ * «۳ ساعت پیش» on a Persian card, «قبل 3 ساعات» in Arabic, «3小时前» in Chinese,
+ * with the digits of that script and the direction that script reads in. That
+ * is the whole point: a Persian reader was being shown `3h`, which is compact
+ * English, not a shorter Persian.
+ *
+ * An absent timestamp returns «—» instead of `NaNd`: `Number(null) === 0` and
+ * `Number(undefined) === NaN`, so an unread field used to PRINT as a number.
+ */
 export function timeAgo(ts, lang = 'en') {
-  const s = Math.floor((Date.now() - ts) / 1000);
-  const units = [
-    [60, 's'],
-    [3600, 'm'],
-    [86400, 'h'],
-    [Infinity, 'd']
-  ];
-  if (s < 60) return lang === 'fa' ? 'همین حالا' : 'now';
+  /* An ISO string is a timestamp too: some feeds hand the UI a `dc:date`-style
+     string, and `Number('2026-11-01T…')` is NaN — which used to print `NaNd`
+     and would now print «—» for a date we actually know. */
+  const at = typeof ts === 'string' ? Date.parse(ts) : Number(ts);
+  if (!Number.isFinite(at) || at <= 0) return '—';
+  const s = Math.floor((Date.now() - at) / 1000);
+  if (lang && lang !== 'en') {
+    const fmt = relativeFormatter(lang);
+    if (fmt) {
+      const abs = Math.abs(s);
+      if (abs < 60) return fmt.format(0, 'second');
+      if (abs < 3600) return fmt.format(-Math.round(s / 60), 'minute');
+      if (abs < 86400) return fmt.format(-Math.round(s / 3600), 'hour');
+      if (abs < 30 * 86400) return fmt.format(-Math.round(s / 86400), 'day');
+      return fmt.format(-Math.round(s / (30 * 86400)), 'month');
+    }
+    if (s < 60) return lang === 'fa' ? 'همین حالا' : 'now';
+  }
+  if (s < 60) return 'now';
   if (s < 3600) return `${Math.floor(s / 60)}m`;
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
   return `${Math.floor(s / 86400)}d`;
-  void units;
 }
 
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));

@@ -376,8 +376,13 @@
  * moved into `src/lib/newsCats.js`, which `src/lib/news.js` imports eagerly.
  * Same hazard: a v41 shell's cached index.html names the previous entry hash,
  * and that bundle renders the news list without the «جهان و اقتصاد» tab, the
- * outlet names and the thumbnails, i.e. it looks as if none of this shipped. */
-const SHELL = 'fbt-shell-v42';
+ * outlet names and the thumbnails, i.e. it looks as if none of this shipped.
+ *
+ * v42 -> v43 (2026-11-30): `src/lib/format.js` is imported by the shell, so the
+ * localized `timeAgo` (and its `Intl.RelativeTimeFormat` cache) is entry-chunk
+ * code. A v42 shell keeps the old entry hash and every smart-money age keeps
+ * reading `3h` on a Persian screen — the exact bug this deploy removes. */
+const SHELL = 'fbt-shell-v43';
 
 /*
  * ─── PHASE 94: cachePolicyFor, PUBLIC PAGES ONLY ────────────────────────────

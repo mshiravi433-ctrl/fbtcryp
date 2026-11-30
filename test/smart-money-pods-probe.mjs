@@ -58,10 +58,16 @@ t('it gets its own floor budget and a last-good fallback instead of blanking to 
   && /VERIFIED_SUMMARY_STALE_OK/.test(server)
   && /available: false/.test(server));
 
+/* `counts.qualified` moved on from `coverage.classifiedWallets`: a profile that
+   is qualified but outside the voting window is not a voter, so the count now
+   follows the list the consensus actually votes with, and falls back to the
+   coverage figure. The invariant this check exists for is unchanged — an
+   engine that was NOT read yields `null`, never `0` — so the pin follows the
+   expression instead of the expression chasing the pin. */
 t('the payload separates "not read" from "measured zero"',
   /available: verified\.available !== false/.test(server)
   && /counts: verified\.counts/.test(server)
-  && /qualified: v\?\.coverage\?\.classifiedWallets \?\? null/.test(server)
+  && /qualified: Array\.isArray\(v\?\.leaderboard\) \? votingProfiles\.length : \(v\?\.coverage\?\.classifiedWallets \?\? null\)/.test(server)
   && /consensusActive: consensus\.filter\(\(r\) => r\.confidence != null\)\.length/.test(server));
 
 /* ── 2 · the pods render that distinction ───────────────────────────────── */
