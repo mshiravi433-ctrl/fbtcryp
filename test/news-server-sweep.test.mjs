@@ -188,3 +188,36 @@ test('desks that answer with no items are an outage, reported with coverage', as
     return true;
   });
 });
+
+test('every item leaves the server already tagged for the tab row', async () => {
+  /* DW is a macro desk publishing RDF in English; the two Persian desks are
+     crypto desks. The tabs must be able to tell them apart WITHOUT matching
+     words in the headline — that was the whole defect: the backend payload
+     carried no `cats`, so "Policy" and "World" only ever matched a literal
+     word, and "Other languages" matched the string "fa". */
+  const RDF = `<?xml version="1.0"?><rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <item><title>Parliament passes a new tax law</title><link>https://example.org/w1</link>
+      <description>d</description><dc:date>${ISO}</dc:date></item>
+  </rdf:RDF>`;
+  /* Unique titles AND unique links per desk. The trim tracks items by `id`
+     (guid, or the link) while reserving slots, so sixteen feeds serving the
+     same fixture link would make every English item look like a reserved
+     minority-language item and drop the lot. Real desks never share a URL;
+     the fixture has to not share one either. */
+  const dated = (tag) =>
+    RSS_DATED.replace(/Dated story/g, `Dated ${tag} story`).replace(/example\.org/g, `example.org/${tag}`);
+  stubFetch((url) => ok(url.includes('dw.com') ? RDF : dated(new URL(url).hostname)));
+  const out = await fetchNews();
+
+  const dw = out.items.find((i) => i.source === 'dw-world');
+  assert.ok(dw, 'the macro desk survived the trim');
+  assert.ok(Array.isArray(dw.cats), 'cats is an array, never absent');
+  assert.ok(dw.cats.includes('all') && dw.cats.includes('world'), `dw cats: ${dw.cats}`);
+  assert.ok(dw.cats.includes('policy'), 'a tax law headline is policy');
+  if (dw.lang !== 'en') assert.ok(dw.cats.includes('lang'));
+
+  const crypto = out.items.find((i) => i.source === 'coindesk');
+  assert.ok(crypto.cats.includes('all'));
+  assert.ok(!crypto.cats.includes('world'), 'a coin desk is not world news');
+  assert.ok(!crypto.cats.includes('lang'), 'English is not "other languages"');
+});

@@ -684,6 +684,7 @@
     "notifyToggle": "新闻通知",
     "cat": {
       "all": "全部",
+      "world": "世界与宏观",
       "bitcoin": "比特币",
       "ethereum": "以太坊",
       "defi": "DeFi",
@@ -696,6 +697,12 @@
     "disclaimer": "标题来自第三方媒体，每张卡片都注明来源。我们不认可也不编辑其内容，其中任何内容都不构成投资建议。",
     "generatedNotice": "未能连接任何新闻源，因此本摘要由市场数据自动生成——它不是新闻报道。",
     "coverage": "{{feeds}} 个来源中有 {{answered}} 个有响应，其余无法访问。",
+    "time": {
+      "now": "刚刚",
+      "minutes": "{{n}} 分钟前",
+      "hours": "{{n}} 小时前",
+      "days": "{{n}} 天前"
+    },
     "tab": {
       "insights": "情报",
       "calm": "静心"

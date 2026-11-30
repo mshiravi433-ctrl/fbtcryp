@@ -370,8 +370,14 @@
  * work — the bridge gate, `at: null` for undated items, the `Number(null) === 0`
  * fix in pruneOld — lives in the entry bundle. A v40 shell keeps the cached
  * index.html, which names the previous entry hash, so a returning reader would
- * keep the client that silently deletes undated headlines. */
-const SHELL = 'fbt-shell-v41';
+ * keep the client that silently deletes undated headlines.
+ *
+ * v41 -> v42 (2026-11-30): the entry chunk changed again — the news tag rules
+ * moved into `src/lib/newsCats.js`, which `src/lib/news.js` imports eagerly.
+ * Same hazard: a v41 shell's cached index.html names the previous entry hash,
+ * and that bundle renders the news list without the «جهان و اقتصاد» tab, the
+ * outlet names and the thumbnails, i.e. it looks as if none of this shipped. */
+const SHELL = 'fbt-shell-v42';
 
 /*
  * ─── PHASE 94: cachePolicyFor, PUBLIC PAGES ONLY ────────────────────────────

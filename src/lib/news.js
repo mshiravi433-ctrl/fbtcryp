@@ -99,49 +99,14 @@ export const NEWS_CATEGORIES = ['all', 'regional', 'policy', 'events', 'future',
  * it genuinely mentions one of these. A tab with three honest stories is
  * better than one padded with unrelated global headlines.
  */
-const REGION_TERMS = [
-  'iran', 'iranian', 'tehran', 'rial', 'toman',
-  'middle east', 'mena', 'gulf', 'persian gulf',
-  'uae', 'dubai', 'abu dhabi', 'emirates', 'saudi', 'riyadh',
-  'qatar', 'bahrain', 'kuwait', 'oman', 'turkey', 'turkish', 'lira',
-  'israel', 'egypt', 'iraq', 'jordan', 'lebanon', 'pakistan'
-];
-
-const POLICY_TERMS = [
-  'regulat', 'sanction', 'ban ', 'banned', 'legal', 'law', 'court', 'sec ',
-  'cbdc', 'central bank', 'tax', 'licence', 'license', 'compliance', 'aml',
-  'government', 'parliament', 'policy', 'ruling', 'lawsuit'
-];
-
-const FUTURE_TERMS = [
-  'roadmap', 'upgrade', 'testnet', 'mainnet', 'research', 'proposal', 'eip',
-  'scaling', 'zk', 'rollup', 'layer 2', 'l2', 'quantum', 'ai ', 'future',
-  'forecast', 'outlook', 'prediction', '2027', '2028', '2030'
-];
-
-const EVENT_TERMS = [
-  'conference', 'summit', 'hackathon', 'expo', 'meetup', 'event',
-  'halving', 'launch', 'listing', 'airdrop', 'fork'
-];
-
-const hasAny = (text, terms) => terms.some((w) => text.includes(w));
-
-/**
- * Tag an item with every category it genuinely belongs to.
- * An item can be in several; 'all' always applies.
+/*
+ * The category rules live in `newsCats.js` because the server tags items with
+ * the same function (`server/news.js` imports it). One copy means the "Policy"
+ * tab cannot mean one thing on the bridge path and another on the backend path.
+ * Re-exported here so existing imports from `lib/news` keep working.
  */
-function categorize(item) {
-  const text = `${item.title} ${item.summary}`.toLowerCase();
-  const cats = ['all'];
-  if (item.sourceCat && item.sourceCat !== 'all' && !cats.includes(item.sourceCat)) {
-    cats.push(item.sourceCat);
-  }
-  if (hasAny(text, REGION_TERMS) && !cats.includes('regional')) cats.push('regional');
-  if (hasAny(text, POLICY_TERMS) && !cats.includes('policy')) cats.push('policy');
-  if (hasAny(text, FUTURE_TERMS) && !cats.includes('future')) cats.push('future');
-  if (hasAny(text, EVENT_TERMS) && !cats.includes('events')) cats.push('events');
-  return cats;
-}
+import { categorize } from './newsCats.js';
+export { categorize, normalizeSearch, sourceName } from './newsCats.js';
 
 const RSS_BRIDGE = 'https://api.rss2json.com/v1/api.json?rss_url=';
 

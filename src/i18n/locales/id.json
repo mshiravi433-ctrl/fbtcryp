@@ -684,6 +684,7 @@
     "notifyToggle": "Notifikasi berita",
     "cat": {
       "all": "Semua",
+      "world": "Dunia & makro",
       "bitcoin": "Bitcoin",
       "ethereum": "Ethereum",
       "defi": "DeFi",
@@ -696,6 +697,12 @@
     "disclaimer": "Berita berasal dari media pihak ketiga dan setiap kartu mencantumkan sumbernya. Kami tidak mendukung atau menyunting isinya, dan tidak ada yang merupakan nasihat investasi.",
     "generatedNotice": "Tidak ada sumber berita yang dapat dijangkau, jadi ringkasan ini dibuat dari data pasar — ini bukan jurnalisme.",
     "coverage": "{{answered}} dari {{feeds}} sumber menjawab; sisanya tidak dapat dihubungi.",
+    "time": {
+      "now": "baru saja",
+      "minutes": "{{n}} menit lalu",
+      "hours": "{{n}} jam lalu",
+      "days": "{{n}} hari lalu"
+    },
     "tab": {
       "insights": "Intelijen",
       "calm": "Tenang"

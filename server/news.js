@@ -9,7 +9,15 @@
  * Sources are all keyless RSS/JSON from the major desks. Every item keeps its
  * `source` and its original `url` — we aggregate headlines, we do not republish
  * anyone's article body.
+ *
+ * Since 2026-11-30 the payload also carries `cats` on every item: the same
+ * category function the client uses (`src/lib/newsCats.js`), applied HERE so it
+ * runs once per 30-minute sweep instead of once per reader. That is the whole
+ * CPU argument — 90 items × a handful of `includes` on one cached refresh is
+ * nothing, while the client previously had no tags at all on this path and its
+ * "Policy" tab matched the literal word "policy" in a headline.
  */
+import { categorize } from '../src/lib/newsCats.js';
 
 /*
  * ─── THE THREE NUMBERS THAT DECIDE WHAT A COLD REFRESH COSTS ────────────────
@@ -235,10 +243,13 @@ function parseFeed(xml, sourceId, lang = 'en', feedClass = 'crypto') {
       block.match(/<media:content[^>]*url=["']([^"']+)["']/i) ||
       block.match(/<enclosure[^>]*url=["']([^"']+)["']/i);
 
+    const cleanTitle = title.slice(0, 180);
+    const cleanSummary = (pick(block, 'description') || pick(block, 'summary')).slice(0, 320);
+
     items.push({
       id: pick(block, 'guid') || url || `${sourceId}-${title}`,
-      title: title.slice(0, 180),
-      summary: (pick(block, 'description') || pick(block, 'summary')).slice(0, 320),
+      title: cleanTitle,
+      summary: cleanSummary,
       url,
       image: imgMatch?.[1] ?? null,
       source: sourceId,
@@ -320,7 +331,17 @@ export async function fetchNews({ now = Date.now() } = {}) {
      * in a way that looks like a real date — so it is compared explicitly. */
     .sort((a, b) => (b.at ?? -Infinity) - (a.at ?? -Infinity));
 
-  const items = trimKeepingLanguages(deduped);
+  /*
+   * ─── TAGS ARE COMPUTED ON WHAT SURVIVES, NOT ON WHAT ARRIVED ────────────
+   * Sixteen desks × 12 items is ~190 stories parsed and 90 kept. Tagging
+   * before the trim would run the term lists twice per surviving item for no
+   * benefit; here it runs once, inside the cached producer, and the result is
+   * served from cache for 30 minutes. Measured with scripts/news-sweep-bench.mjs.
+   */
+  const items = trimKeepingLanguages(deduped).map((item) => ({
+    ...item,
+    cats: categorize({ title: item.title, summary: item.summary, desk: item.class, lang: item.lang })
+  }));
   const coverage = {
     feeds: FEEDS.length,
     answered,

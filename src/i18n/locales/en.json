@@ -5680,9 +5680,16 @@
     "notifyToggle": "News notifications",
     "generatedNotice": "No news source was reachable, so this digest was generated from market data — it is not editorial reporting.",
     "coverage": "{{answered}} of {{feeds}} news desks answered; the rest were unreachable.",
+    "time": {
+      "now": "just now",
+      "minutes": "{{n}} min ago",
+      "hours": "{{n}} h ago",
+      "days": "{{n}} d ago"
+    },
     "disclaimer": "Headlines come from third-party outlets and every card names its source. We do not endorse or edit their content, and none of it is investment advice.",
     "cat": {
       "all": "All",
+      "world": "World & macro",
       "regional": "Iran & Middle East",
       "policy": "Policy",
       "events": "Events",
