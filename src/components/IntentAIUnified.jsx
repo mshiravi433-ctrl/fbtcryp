@@ -6517,6 +6517,29 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
     if (avail.reason === 'WALLET_REQUIRED' && !walletConnected) {
       openWalletSheet(null, card.title); return;
     }
+    /*
+     * THE PANEL CLOSES WHEN SOMETHING HAPPENS, NOT WHEN THE CLICK ARRIVES.
+     * This used to be the first statement in the handler, before the action was
+     * even resolved. So any card activation that could not run — a wallet it
+     * does not have, a capability the catalog marks unavailable — blanked the
+     * whole Operations panel and then did nothing: the user watched the panel
+     * disappear and had to re-open it to learn nothing had happened. Worse, a
+     * stray activation (a recycled DOM node, an Enter key) closes the panel
+     * *while the user is reading it*. An action that cannot start now leaves
+     * the panel exactly where it was and says why.
+     */
+    if (action.kind === 'unavailable') {
+      pushTurn({
+        id: makeId(),
+        role: 'ai',
+        content: locale.startsWith('fa')
+          ? `«${card.title}» در این نسخه اجرا نمی‌شود؛ پنل باز ماند تا کارت دیگری انتخاب کنی.`
+          : `"${card.title}" is not available in this build; the panel stayed open so you can pick another card.`,
+        kind: 'error',
+        ui: { type: 'TEXT' }
+      });
+      return;
+    }
     setPanel(null);
     if (action.kind === 'intake') {
       startForm({ formId: action.formId, conversationId, locale, restart: true });
