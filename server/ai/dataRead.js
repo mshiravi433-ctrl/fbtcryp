@@ -1,0 +1,449 @@
+/**
+ * THE READING LAYER — what a data surface understands about its own numbers.
+ * ---------------------------------------------------------------------------
+ * The platform had plenty of endpoints that return numbers and almost none
+ * that say what the numbers MEAN. `POST /api/forecast` answered with a cone of
+ * predicted candles and nothing else; a user had to eyeball 48 bars to decide
+ * whether the model was calling up, down, or noise. `/api/scenario/context`
+ * answered with a dozen `status` fields and left the reader to count them.
+ *
+ * This module is the missing judgment — computed, not generated:
+ *
+ *   · it never calls a model, opens a socket, or reads the clock beyond the
+ *     `now` it is handed, so it costs microseconds and can sit on a polled
+ *     route;
+ *   · it refuses to answer when the input cannot support an answer. Every
+ *     function returns `ok:false` + `reason` + `summary:null` rather than a
+ *     hedge dressed as a reading. A caller renders «—» for that, not a guess;
+ *   · every number in the prose is derived from the payload the caller just
+ *     produced, so nothing here can drift away from the data it describes.
+ *
+ * WHY THIS IS A REASONING MODULE AND NOT A FORMATTER. A formatter restates its
+ * input. `readForecastCone` turns a predicted path plus the last close into a
+ * bias, a confidence in [0,1] built from two independent measurements
+ * (how much of the cone the net move is, and how consistently the steps agree
+ * with it), and the price level at which the reading would be WRONG. The last
+ * of those is the part a formatter cannot produce, and it is the part that
+ * makes the reading falsifiable instead of decorative.
+ *
+ * Locales mirror the rest of the product: fa / ar / en. Anything else falls
+ * back to English text with the caller's digits, because a reading in the wrong
+ * language is worse than one in a second language.
+ */
+
+export const DATA_READ_SCHEMA = 'fbt.ai.data-read.v1';
+
+const FALLBACK_LOCALE = 'en';
+
+/** Formatters are built once per locale: Intl construction is the expensive part. */
+const NUMBER_FMT = new Map();
+function fmt(value, locale, maxDigits = 2) {
+  if (!Number.isFinite(value)) return '—';
+  const key = `${locale}:${maxDigits}`;
+  let nf = NUMBER_FMT.get(key);
+  if (!nf) {
+    nf = new Intl.NumberFormat(localeTag(locale), {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: maxDigits
+    });
+    NUMBER_FMT.set(key, nf);
+  }
+  return nf.format(value);
+}
+
+function localeTag(locale) {
+  const raw = String(locale || FALLBACK_LOCALE).toLowerCase();
+  if (raw.startsWith('fa')) return 'fa-IR';
+  if (raw.startsWith('ar')) return 'ar-EG';
+  return 'en-US';
+}
+
+function lang(locale) {
+  const raw = String(locale || FALLBACK_LOCALE).toLowerCase();
+  if (raw.startsWith('fa')) return 'fa';
+  if (raw.startsWith('ar')) return 'ar';
+  return 'en';
+}
+
+/** Digits appropriate for the price magnitude: 0.5 needs more than 65 000. */
+function priceDigits(value) {
+  const abs = Math.abs(Number(value) || 0);
+  if (abs >= 1000) return 0;
+  if (abs >= 1) return 2;
+  if (abs >= 0.01) return 4;
+  return 6;
+}
+
+const T = {
+  fa: {
+    up: 'صعودی',
+    down: 'نزولی',
+    range: 'بدون‌روند',
+    from: 'از',
+    to: 'به',
+    move: 'حرکت',
+    band: 'پهنای مخروط',
+    confidence: 'اطمینان',
+    falsifierLow: 'اگر قیمت زیر {v} ببندد، این خوانشِ صعودی باطل است.',
+    falsifierHigh: 'اگر قیمت بالای {v} ببندد، این خوانشِ نزولی باطل است.',
+    falsifierRange: 'اگر قیمت از {lo} یا {hi} بیرون بزند، «بدون‌روند» دیگر برقرار نیست.',
+    notATarget: 'این یک پیش‌بینیِ مدل است، نه هدف قیمتی و نه توصیهٔ مالی.',
+    provider: 'مدل',
+    insufficient: 'داده برای خوانش کافی نیست',
+    ready: 'آماده — آخرین استنتاج با موفقیت انجام شد.',
+    unverified: 'پیکربندی شده ولی هنوز استنتاجِ موفق ندیده؛ آمادهبودن اثبات نشده است.',
+    degraded: 'مدارِ محافظ باز است؛ خروجی از مدلِ پایه می‌آید نه مدلِ اصلی.',
+    baseline: 'مدلِ اصلی پیکربندی نشده؛ خروجی از مدلِ پایه (drift-volatility) است.',
+    allOk: 'همهٔ منابع خوانده شد',
+    partial: 'بخشی از منابع خوانده نشد',
+    dark: 'هیچ منبعی خوانده نشد',
+    sources: 'منابع',
+    missing: 'خوانده نشد',
+    archiveOk: 'آرشیو: {n} روزِ مشاهده‌شده از {req} روز درخواستی.',
+    archiveStale: 'آخرین روزِ آرشیو {d} است؛ {gap} روز فاصله یعنی داده کهنه است.',
+    archiveEmpty: 'آرشیو خالی است (یا ذخیره‌سازی تنظیم نشده) — چیزی برای خواندن نیست.',
+    today: 'امروز',
+    daysAgo: '{n} روز پیش',
+    channelsReady: 'کانال‌های اعلانِ آماده: {list}.',
+    channelsBlocked: 'کانال‌های مسدود: {list}.',
+    noChannel: 'هیچ کانال اعلانی آماده نیست؛ اعلان‌ها ارسال نمی‌شوند.',
+    none: 'هیچ'
+  },
+  ar: {
+    up: 'صاعد',
+    down: 'هابط',
+    range: 'بلا اتجاه',
+    from: 'من',
+    to: 'إلى',
+    move: 'الحركة',
+    band: 'عرض المخروط',
+    confidence: 'الثقة',
+    falsifierLow: 'إغلاق السعر تحت {v} يُبطل هذه القراءة الصاعدة.',
+    falsifierHigh: 'إغلاق السعر فوق {v} يُبطل هذه القراءة الهابطة.',
+    falsifierRange: 'خروج السعر من {lo} أو {hi} يعني أن «بلا اتجاه» لم يعد صحيحاً.',
+    notATarget: 'هذا تنبؤ من النموذج، وليس هدفاً سعرياً ولا نصيحة مالية.',
+    provider: 'النموذج',
+    insufficient: 'البيانات لا تكفي لقراءة',
+    ready: 'جاهز — آخر استنتاج نجح.',
+    unverified: 'مُهيّأ لكن دون استنتاج ناجح بعد؛ الجاهزية غير مُثبتة.',
+    degraded: 'قاطع الحماية مفتوح؛ الناتج من النموذج الأساسي لا من النموذج الرئيسي.',
+    baseline: 'النموذج الرئيسي غير مُهيّأ؛ الناتج من النموذج الأساسي (drift-volatility).',
+    allOk: 'تمت قراءة كل المصادر',
+    partial: 'لم تُقرأ بعض المصادر',
+    dark: 'لم يُقرأ أي مصدر',
+    sources: 'المصادر',
+    missing: 'لم يُقرأ',
+    archiveOk: 'الأرشيف: {n} يوماً مرصوداً من {req} يوماً مطلوباً.',
+    archiveStale: 'آخر يوم في الأرشيف هو {d}؛ فجوة {gap} يوماً تعني بيانات قديمة.',
+    archiveEmpty: 'الأرشيف فارغ (أو التخزين غير مُهيّأ) — لا شيء لتقرأه.',
+    today: 'اليوم',
+    daysAgo: 'قبل {n} يوماً',
+    channelsReady: 'قنوات الإشعار الجاهزة: {list}.',
+    channelsBlocked: 'قنوات محجوبة: {list}.',
+    noChannel: 'لا توجد قناة إشعار جاهزة؛ لن تُرسل الإشعارات.',
+    none: 'لا شيء'
+  },
+  en: {
+    up: 'up',
+    down: 'down',
+    range: 'range-bound',
+    from: 'from',
+    to: 'to',
+    move: 'move',
+    band: 'cone width',
+    confidence: 'confidence',
+    falsifierLow: 'A close below {v} invalidates this up-reading.',
+    falsifierHigh: 'A close above {v} invalidates this down-reading.',
+    falsifierRange: 'A break outside {lo}…{hi} ends the range read.',
+    notATarget: 'This is the model projection, not a price target and not financial advice.',
+    provider: 'model',
+    insufficient: 'not enough data for a reading',
+    ready: 'Ready — the last inference succeeded.',
+    unverified: 'Configured but no successful inference yet; readiness is unproven.',
+    degraded: 'Breaker is open; output comes from the baseline, not the main model.',
+    baseline: 'Main model is not configured; output is the drift-volatility baseline.',
+    allOk: 'All sources read',
+    partial: 'Some sources were not read',
+    dark: 'No source was read',
+    sources: 'sources',
+    missing: 'not read',
+    archiveOk: 'Archive: {n} observed days of {req} requested.',
+    archiveStale: 'Latest archived day is {d}; a {gap}-day gap means the data is stale.',
+    archiveEmpty: 'Archive is empty (or storage is not configured) — nothing to read.',
+    today: 'today',
+    daysAgo: '{n} days ago',
+    channelsReady: 'Notification channels ready: {list}.',
+    channelsBlocked: 'Blocked channels: {list}.',
+    noChannel: 'No notification channel is ready; notifications cannot be sent.',
+    none: 'none'
+  }
+};
+
+const fill = (template, vars) => String(template).replace(/\{(\w+)\}/g, (_, k) => (vars[k] == null ? '—' : String(vars[k])));
+
+const clamp01 = (n) => Math.min(1, Math.max(0, n));
+const round = (n, digits = 3) => Number(Number(n).toFixed(digits));
+
+function insufficient(reason, locale) {
+  return {
+    schema: DATA_READ_SCHEMA,
+    ok: false,
+    reason,
+    locale: lang(locale),
+    summary: null,
+    bias: null,
+    confidence: null,
+    falsifiers: []
+  };
+}
+
+/**
+ * Read a forecast cone against the last real close.
+ *
+ * `predicted` is the candle array the forecaster returned (it may be the
+ * kronos output or the drift-volatility baseline — the reading says which,
+ * because a baseline cone and a model cone do not deserve the same trust).
+ */
+export function readForecastCone({
+  predicted = [],
+  lastClose = null,
+  symbol = '',
+  provider = null,
+  model = null,
+  locale = 'fa'
+} = {}) {
+  const t = T[lang(locale)];
+  const tag = localeTag(locale);
+  /* A bar (`{c}`) or a bare close are both accepted: the forecast routes send
+     candles, while a chart series is often just numbers, and forcing every
+     caller to wrap them would be a reason for a caller to skip the reading. */
+  const closes = (Array.isArray(predicted) ? predicted : [])
+    .map((bar) => Number(bar && typeof bar === 'object' ? bar.c : bar))
+    .filter((c) => Number.isFinite(c) && c > 0);
+
+  /* Two things must be true before a reading exists: a real anchor price, and
+     enough steps for "consistent" to mean anything. Otherwise say so. */
+  if (!Number.isFinite(Number(lastClose)) || Number(lastClose) <= 0) return insufficient('NO_ANCHOR_PRICE', locale);
+  if (closes.length < 3) return insufficient('TOO_FEW_STEPS', locale);
+
+  const anchor = Number(lastClose);
+  const first = closes[0];
+  const last = closes[closes.length - 1];
+  const hi = Math.max(...closes);
+  const lo = Math.min(...closes);
+  const netPct = ((last - anchor) / anchor) * 100;
+  const bandPct = ((hi - lo) / anchor) * 100;
+
+  /* Consistency: the share of individual steps that move the same way as the
+     net result. A straight line scores 1; a cone that ends up by wandering
+     scores near 0 even when the endpoints look decisive. */
+  let agree = 0;
+  let steps = 0;
+  for (let i = 1; i < closes.length; i += 1) {
+    const d = closes[i] - closes[i - 1];
+    if (d === 0) continue;
+    steps += 1;
+    if (Math.sign(d) === Math.sign(netPct)) agree += 1;
+  }
+  const consistency = steps ? agree / steps : 0;
+
+  /* Directionality: how much of the cone's own width the net move accounts for.
+     A 10% drift inside a 2% band is a strong read; 10% inside a 40% band is
+     noise with a slope. */
+  const directionality = bandPct > 0
+    ? clamp01((Math.abs(netPct) / bandPct) ** 0.5)
+    : (Math.abs(netPct) > 0 ? 1 : 0);
+
+  const confidence = steps >= 2 ? round(clamp01(0.5 * consistency + 0.5 * directionality), 2) : null;
+
+  const flat = Math.abs(netPct) < Math.max(0.15, bandPct * 0.15);
+  const bias = flat ? 'range' : (netPct > 0 ? 'up' : 'down');
+
+  const falsifiers = [];
+  if (bias === 'up') falsifiers.push(fill(t.falsifierLow, { v: fmt(lo, tag, priceDigits(lo)) }));
+  else if (bias === 'down') falsifiers.push(fill(t.falsifierHigh, { v: fmt(hi, tag, priceDigits(hi)) }));
+  else falsifiers.push(fill(t.falsifierRange, { lo: fmt(lo, tag, priceDigits(lo)), hi: fmt(hi, tag, priceDigits(hi)) }));
+
+  const label = symbol ? `${String(symbol).toUpperCase()}: ` : '';
+  const summary = [
+    `${label}${t[bias]} — ${t.move} ${netPct >= 0 ? '+' : ''}${fmt(round(netPct, 2), tag, 2)}% ${t.from} ${fmt(anchor, tag, priceDigits(anchor))} ${t.to} ${fmt(last, tag, priceDigits(last))}`,
+    `${t.band} ${fmt(round(bandPct, 2), tag, 2)}%`,
+    confidence == null ? null : `${t.confidence} ${fmt(round(confidence * 100, 0), tag, 0)}%`
+  ].filter(Boolean).join(' · ') + '.';
+
+  return {
+    schema: DATA_READ_SCHEMA,
+    ok: true,
+    locale: lang(locale),
+    bias,
+    confidence,
+    netPct: round(netPct, 3),
+    bandPct: round(bandPct, 3),
+    consistency: round(consistency, 3),
+    directionality: round(directionality, 3),
+    levels: { anchor, first, last, lo, hi },
+    steps: closes.length,
+    model: model || provider || null,
+    provider: provider || null,
+    summary: `${summary} ${t.notATarget}`,
+    falsifiers,
+    caveats: [t.notATarget]
+  };
+}
+
+/** Read the forecaster's own status. No numbers beyond what it reports. */
+export function readForecastReadiness({ status = {}, locale = 'fa' } = {}) {
+  const t = T[lang(locale)];
+  const s = status && typeof status === 'object' ? status : {};
+  const verdict = s.breakerOpen
+    ? 'degraded'
+    : (s.verified ? 'ready' : (s.configured ? 'unverified' : 'baseline'));
+  return {
+    schema: DATA_READ_SCHEMA,
+    ok: true,
+    locale: lang(locale),
+    verdict,
+    provider: s.provider || null,
+    verified: Boolean(s.verified),
+    summary: t[verdict === 'ready' ? 'ready' : verdict === 'degraded' ? 'degraded' : verdict === 'unverified' ? 'unverified' : 'baseline'],
+    falsifiers: verdict === 'ready' ? [] : [t.unverified]
+  };
+}
+
+/**
+ * Read how much of the scenario context was actually observed.
+ *
+ * `context` is the payload `/api/scenario/context` returns: quote rows, a
+ * stablecoin reading, an exchange reading and headlines, each with `status`.
+ * The reading counts them instead of leaving the client to scan for `OK`.
+ */
+export function readScenarioCoverage({ context = {}, locale = 'fa' } = {}) {
+  const t = T[lang(locale)];
+  const ctx = context && typeof context === 'object' ? context : {};
+  const named = [];
+  for (const [key, row] of Object.entries(ctx.quotes || {})) named.push([key, row]);
+  if (ctx.stablecoin) named.push(['stablecoin', ctx.stablecoin]);
+  if (ctx.exchange) named.push(['exchange', ctx.exchange]);
+  if (ctx.headlines) named.push(['headlines', ctx.headlines]);
+
+  if (!named.length) return insufficient('NO_SOURCES', locale);
+
+  const ok = named.filter(([, row]) => row && row.status === 'OK').map(([key]) => key);
+  const missing = named.filter(([, row]) => !row || row.status !== 'OK').map(([key]) => key);
+  const verdict = missing.length === 0 ? 'complete' : (ok.length ? 'partial' : 'dark');
+  const summary = verdict === 'complete'
+    ? `${t.allOk} (${ok.length}/${named.length}) — ${t.sources}: ${ok.join(', ')}.`
+    : verdict === 'partial'
+      ? `${t.partial} (${ok.length}/${named.length}) — ${t.missing}: ${missing.join(', ')}.`
+      : `${t.dark} — ${t.missing}: ${missing.join(', ')}.`;
+
+  return {
+    schema: DATA_READ_SCHEMA,
+    ok: true,
+    locale: lang(locale),
+    verdict,
+    total: named.length,
+    observed: ok.length,
+    observedKeys: ok,
+    missing,
+    summary
+  };
+}
+
+/**
+ * Read the scenario archive: how many days were actually observed, and how old
+ * the newest one is. The archive interpolates nothing, so a gap is a fact about
+ * coverage and the reading states it rather than smoothing it away.
+ */
+export function readArchiveFreshness({ history = {}, locale = 'fa', now = Date.now() } = {}) {
+  const t = T[lang(locale)];
+  const h = history && typeof history === 'object' ? history : {};
+  const rows = Array.isArray(h.rows) ? h.rows : [];
+
+  if (h.status === 'NOT_CONFIGURED') {
+    return {
+      schema: DATA_READ_SCHEMA,
+      ok: false,
+      reason: 'ARCHIVE_NOT_CONFIGURED',
+      locale: lang(locale),
+      summary: t.archiveEmpty,
+      verdict: 'unavailable',
+      falsifiers: []
+    };
+  }
+  if (!rows.length) {
+    return {
+      schema: DATA_READ_SCHEMA,
+      ok: false,
+      reason: 'ARCHIVE_EMPTY',
+      locale: lang(locale),
+      summary: t.archiveEmpty,
+      verdict: 'empty',
+      falsifiers: []
+    };
+  }
+
+  const days = rows
+    .map((row) => String(row?.day || ''))
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    .sort();
+  const requested = Number(h.requestedDays) || days.length;
+  if (!days.length) return insufficient('NO_DATED_ROWS', locale);
+
+  const newest = days[days.length - 1];
+  const newestMs = Date.parse(`${newest}T00:00:00Z`);
+  const ageDays = Number.isFinite(newestMs) ? Math.floor((now - newestMs) / 86_400_000) : null;
+  const gap = ageDays != null ? Math.max(0, ageDays) : null;
+
+  const summary = gap != null && gap >= 2
+    ? fill(t.archiveStale, { d: newest, gap: fmt(gap, localeTag(locale), 0) })
+    : fill(t.archiveOk, { n: fmt(days.length, localeTag(locale), 0), req: fmt(requested, localeTag(locale), 0) });
+
+  return {
+    schema: DATA_READ_SCHEMA,
+    ok: true,
+    locale: lang(locale),
+    verdict: gap != null && gap >= 2 ? 'stale' : 'current',
+    observedDays: days.length,
+    requestedDays: requested,
+    newestDay: newest,
+    ageDays: gap,
+    summary,
+    falsifiers: []
+  };
+}
+
+/**
+ * Read the notification channels. The route already lists which env vars are
+ * missing; the reading is the part a user needs — whether a notification would
+ * leave the building at all, and which channel is the reason it would not.
+ */
+export function readNotificationChannels({ status = {}, locale = 'fa' } = {}) {
+  const t = T[lang(locale)];
+  const s = status && typeof status === 'object' ? status : {};
+  const channels = [
+    ['web', s.web],
+    ['fcm', s.fcm]
+  ].filter(([, row]) => row && typeof row === 'object');
+
+  if (!channels.length) return insufficient('NO_CHANNELS', locale);
+
+  const ready = channels.filter(([, row]) => row.configured).map(([name]) => name);
+  const blocked = channels.filter(([, row]) => !row.configured).map(([name]) => name);
+  const list = (names) => (names.length ? names.join(', ') : t.none);
+
+  const summary = ready.length
+    ? `${fill(t.channelsReady, { list: list(ready) })}${blocked.length ? ` ${fill(t.channelsBlocked, { list: list(blocked) })}` : ''}`
+    : t.noChannel;
+
+  return {
+    schema: DATA_READ_SCHEMA,
+    ok: true,
+    locale: lang(locale),
+    verdict: ready.length === channels.length ? 'all' : (ready.length ? 'partial' : 'none'),
+    ready,
+    blocked,
+    summary,
+    falsifiers: []
+  };
+}

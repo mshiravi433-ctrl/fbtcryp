@@ -102,6 +102,12 @@ t('the backlog names no duplicates', Array.isArray(unwired) && new Set(unwired).
 t('the diagnose route publishes the same backlog',
   /unwiredAiRoutes:\s*AI_COVERAGE\.unwiredAiRoutes/.test(app));
 
+t('actuatorAiRoutes is a subset of the backlog',
+  Array.isArray(AI_COVERAGE.actuatorAiRoutes)
+  && AI_COVERAGE.actuatorAiRoutes.every((x) => unwired.includes(x)));
+t('the backend is excluded from the actuator list',
+  Array.isArray(AI_COVERAGE.actuatorAiRoutes) && !AI_COVERAGE.actuatorAiRoutes.some((x) => x.includes('/api/ai/')));
+
 const declared = [...AI_COVERAGE.externalFleet].sort().join(',');
 const live = [...DEFAULT_PROVIDER_FLEET].sort().join(',');
 t(`the snapshot names the fleet the server would call (${declared || '—'})`, declared === live);

@@ -37,6 +37,28 @@
   font-size: 13px;
   line-height: 1.7;
 }
+/*
+ * The server-computed reading (see server/ai/dataRead.js). It is prose, not a
+ * metric tile: slightly quieter than the numbers it explains, bounded to a
+ * readable measure, and never hidden behind a tooltip — the whole point is that
+ * a reader who does not count `status` fields can see it.
+ */
+.sci-reading {
+  color: #cfe0ee;
+  background: rgba(23, 45, 61, 0.55);
+  border-inline-start: 3px solid #4ea1d3;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.8;
+  margin: 10px 0;
+  padding: 8px 12px;
+}
+
+.sci-reading-archive {
+  border-inline-start-color: #8d7bd8;
+  opacity: 0.92;
+}
+
 .sci-refresh,
 .sci-toggle button,
 .sci select,

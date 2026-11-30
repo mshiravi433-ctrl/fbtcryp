@@ -424,7 +424,8 @@
     "kronos:check": "node scripts/check-kronos-model-host.mjs",
     "test:hyperliquid": "node test/hyperliquid-readonly-units.mjs && node test/hyperliquid-caps-units.mjs",
     "test:ai-coverage": "node test/ai-coverage-snapshot.test.mjs",
-    "measure:coverage": "node scripts/write-ai-coverage.mjs"
+    "measure:coverage": "node scripts/write-ai-coverage.mjs",
+    "test:ai-data-read": "node test/ai-data-read.test.mjs"
   },
   "dependencies": {
     "@capacitor/browser": "^6.0.6",

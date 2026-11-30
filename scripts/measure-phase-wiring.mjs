@@ -50,8 +50,17 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
  * not comparable to numbers measured after it, and the snapshot records the
  * difference rather than quietly restating history.
  */
+/*
+ * `server/ai/dataRead.js` joined this list in the pass that WIRED six routes to
+ * it (forecast ×3, scenario ×2, notification status). That is the one direction
+ * a coverage metric must never move by itself, so the addition is pinned by
+ * test/ai-data-read.test.mjs: the layer is only a reasoning module while its
+ * output changes with its input. If it ever degrades into fixed prose, that
+ * probe fails and this marker becomes a lie on the same day.
+ */
 const REASONING_MARKERS = [
   'server/ai.js',
+  'server/ai/dataRead.js',
   'server/aiGateway.js',
   'server/aiCollaboration.js',
   'server/aiInternalReasoner.js',
@@ -145,6 +154,10 @@ for (let i = 0; i < routeLines.length; i += 1) {
 }
 const aiRoutes = routes.filter((r) => AI_ROUTE_MARKERS.some((marker) => r.path.includes(marker)));
 
+/* Where every registered route begins, so a handler window can end at the next
+   one instead of running through it. */
+const ROUTE_STARTS = [...new Set(routes.map((r) => r.line))].sort((a, b) => a - b);
+
 /*
  * WHICH EXPORTED NAMES A REASONING MODULE ACTUALLY OFFERS.
  *
@@ -182,7 +195,18 @@ function markerExports(marker) {
 /* Which AI route handler bodies reach a reasoning module? A route whose
    handler never calls into one is not connected to the AI. */
 function routeTouchesReasoning(route) {
-  const window = routeLines.slice(route.line - 1, route.line + 40).join('\n');
+  /*
+   * The window ENDS at the next route registration, not at a fixed 40 lines.
+   *
+   * A fixed window bled across handler boundaries: `/api/cron/scenario-evidence`
+   * is followed a few lines later by `/api/scenario/history`, so the evidence
+   * job inherited the history route's reasoning call and was reported "wired"
+   * without having a single line of reasoning in its own body. The 40-line cap
+   * stays as an upper bound; the next route is the real one.
+   */
+  const nextStart = ROUTE_STARTS.find((line) => line > route.line) || route.line + 41;
+  const end = Math.min(route.line + 40, nextStart - 1);
+  const window = routeLines.slice(route.line - 1, Math.max(route.line, end)).join('\n');
   return REASONING_MARKERS.filter((marker) =>
     markerExports(marker).some((name) => new RegExp(`\\b${name}\\b`).test(window)));
 }

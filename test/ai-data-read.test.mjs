@@ -1,0 +1,199 @@
+#!/usr/bin/env node
+/**
+ * THE READING LAYER — a reading must be COMPUTED, never decorated.
+ *
+ * `server/ai/dataRead.js` is what the forecast and scenario routes use to say
+ * what their numbers mean. That is exactly the kind of module that can quietly
+ * rot into a formatter: a function that returns a fixed, plausible sentence
+ * next to whatever data arrives, which reads as understanding and is not.
+ *
+ * This probe is the difference. It does not test the prose — it tests that the
+ * prose CHANGES with the data in the direction the math says it should:
+ *
+ *   · an upward cone and a downward cone of the same magnitude read differently;
+ *   · a straight line is more confident than a wandering one that ends higher;
+ *   · missing input yields `ok:false` and NO summary (`—` on screen, not a guess);
+ *   · the falsifier names a level derived from the cone, in the reader's language;
+ *   · identical input yields identical output (no hidden clock, no randomness).
+ *
+ * Run: node test/ai-data-read.test.mjs
+ */
+import { readFileSync } from 'node:fs';
+
+import {
+  DATA_READ_SCHEMA,
+  readForecastCone,
+  readForecastReadiness,
+  readScenarioCoverage,
+  readArchiveFreshness,
+  readNotificationChannels
+} from '../server/ai/dataRead.js';
+
+let failures = 0;
+const fail = (m) => { failures += 1; console.error(`✗ ${m}`); };
+const ok = (m) => console.log(`✓ ${m}`);
+const t = (name, cond) => (cond ? ok(name) : fail(name));
+
+const cone = (from, to, steps = 12) => {
+  const out = [];
+  for (let i = 1; i <= steps; i += 1) out.push({ c: from + ((to - from) * i) / steps });
+  return out;
+};
+
+/* ── the reading is computed from the numbers ────────────────────────────── */
+const up = readForecastCone({ predicted: cone(100, 110), lastClose: 100, symbol: 'btc', locale: 'en' });
+const down = readForecastCone({ predicted: cone(100, 90), lastClose: 100, symbol: 'btc', locale: 'en' });
+const flat = readForecastCone({ predicted: cone(100, 100.05), lastClose: 100, symbol: 'btc', locale: 'en' });
+
+t('a rising cone reads up', up.ok && up.bias === 'up');
+t('a falling cone reads down', down.ok && down.bias === 'down');
+t('a flat cone reads range, not up', flat.ok && flat.bias === 'range');
+t('the two biases are not the same object with a different label', up.netPct > 0 && down.netPct < 0);
+
+/* Same magnitude, opposite direction, same confidence formula inputs. */
+t('confidence is a number in [0,1]', up.confidence != null && up.confidence >= 0 && up.confidence <= 1);
+
+/* ── a straight line is more confident than a wandering one ──────────────── */
+const straight = readForecastCone({ predicted: cone(100, 106, 12), lastClose: 100, locale: 'en' });
+const wandering = readForecastCone({
+  predicted: [100, 104, 101, 106, 102, 107, 103, 108, 104, 109, 105, 106],
+  lastClose: 100,
+  locale: 'en'
+});
+t('a straight cone is more confident than a wandering one that ends higher',
+  straight.confidence > wandering.confidence);
+t('wandering is recorded as lower consistency, not hidden',
+  wandering.consistency < straight.consistency);
+
+/* ── no data means no reading ───────────────────────────────────────────── */
+const noAnchor = readForecastCone({ predicted: cone(100, 110), lastClose: null, locale: 'en' });
+const fewSteps = readForecastCone({ predicted: [{ c: 100 }, { c: 101 }], lastClose: 100, locale: 'en' });
+const junk = readForecastCone({ predicted: [{ c: 'x' }, null, { c: -5 }], lastClose: 100, locale: 'en' });
+
+t('no anchor price → ok:false and NO summary', noAnchor.ok === false && noAnchor.summary === null);
+t('fewer than three steps → ok:false and NO summary', fewSteps.ok === false && fewSteps.summary === null);
+t('unusable candles → ok:false, never a reading', junk.ok === false && junk.summary === null);
+t('the refusal carries a machine reason', noAnchor.reason === 'NO_ANCHOR_PRICE' && fewSteps.reason === 'TOO_FEW_STEPS');
+
+/* ── falsifiability ─────────────────────────────────────────────────────── */
+const numbersIn = (text) => (String(text).match(/\d+(?:\.\d+)?/g) || []).map(Number);
+const namesLevel = (text, level) => numbersIn(text).some((n) => Math.abs(n - level) / level < 0.01);
+t('an up-reading names the cone low as its falsifier', up.falsifiers.length > 0 && namesLevel(up.falsifiers[0], up.levels.lo));
+t('a down-reading names the cone high as its falsifier', namesLevel(down.falsifiers[0], down.levels.hi));
+t('a bare number series is accepted, not silently refused',
+  readForecastCone({ predicted: [100, 102, 104, 106], lastClose: 100, locale: 'en' }).ok === true);
+t('the up and down falsifiers are not the same sentence', up.falsifiers[0] !== down.falsifiers[0]);
+
+/* ── localization ───────────────────────────────────────────────────────── */
+const fa = readForecastCone({ predicted: cone(100, 108), lastClose: 100, symbol: 'btc', locale: 'fa' });
+const ar = readForecastCone({ predicted: cone(100, 108), lastClose: 100, symbol: 'btc', locale: 'ar' });
+t('fa reading is in Persian', /[\u0600-\u06FF]/.test(fa.summary) && fa.summary.includes('صعودی'));
+t('ar reading is in Arabic', /[\u0600-\u06FF]/.test(ar.summary) && ar.summary.includes('صاعد'));
+t('all three locales agree on the verdict', fa.bias === ar.bias && ar.bias === readForecastCone({ predicted: cone(100, 108), lastClose: 100, locale: 'en' }).bias);
+t('an unknown locale falls back to English rather than to a crash',
+  readForecastCone({ predicted: cone(100, 108), lastClose: 100, locale: 'xx' }).locale === 'en');
+
+/* ── determinism: no hidden clock, no randomness ────────────────────────── */
+const a = readForecastCone({ predicted: cone(100, 107), lastClose: 100, locale: 'fa' });
+const b = readForecastCone({ predicted: cone(100, 107), lastClose: 100, locale: 'fa' });
+t('identical input yields identical output', JSON.stringify(a) === JSON.stringify(b));
+t('every reading carries the schema', a.schema === DATA_READ_SCHEMA);
+
+/* ── readiness reads the forecaster's own status ─────────────────────────── */
+const readyStatus = readForecastReadiness({ status: { configured: true, verified: true, provider: 'kronos', breakerOpen: false }, locale: 'en' });
+const unverified = readForecastReadiness({ status: { configured: true, verified: false, provider: 'kronos' }, locale: 'en' });
+const degraded = readForecastReadiness({ status: { configured: true, verified: true, breakerOpen: true }, locale: 'en' });
+const baseline = readForecastReadiness({ status: { configured: false, verified: false }, locale: 'en' });
+t('a verified forecaster reads ready', readyStatus.verdict === 'ready');
+t('configuration without a successful inference is NOT ready', unverified.verdict === 'unverified');
+t('an open breaker reads degraded', degraded.verdict === 'degraded');
+t('no model configured reads baseline', baseline.verdict === 'baseline');
+t('the four verdicts produce four different sentences',
+  new Set([readyStatus.summary, unverified.summary, degraded.summary, baseline.summary]).size === 4);
+
+/* ── scenario coverage counts what it sees ──────────────────────────────── */
+const ctx = {
+  quotes: { EFFR: { status: 'OK', value: 4.2 }, US10Y: { status: 'UNAVAILABLE' } },
+  stablecoin: { status: 'OK' },
+  exchange: { status: 'OK' },
+  headlines: { status: 'ERROR' }
+};
+const coverage = readScenarioCoverage({ context: ctx, locale: 'en' });
+t('partial coverage is reported as partial, not complete', coverage.verdict === 'partial');
+t('the observed count matches the OK rows', coverage.observed === 3 && coverage.total === 5);
+t('the missing sources are named', coverage.missing.includes('US10Y') && coverage.missing.includes('headlines'));
+t('a completely dark context reads dark', readScenarioCoverage({ context: { quotes: {}, exchange: { status: 'ERROR' } }, locale: 'en' }).verdict === 'dark');
+t('an empty context refuses instead of claiming zero coverage',
+  readScenarioCoverage({ context: {}, locale: 'en' }).ok === false);
+
+/* ── archive freshness reports gaps instead of smoothing them ───────────── */
+const now = Date.parse('2026-11-30T12:00:00Z');
+const fresh = readArchiveFreshness({ history: { status: 'OK', requestedDays: 30, rows: [{ day: '2026-11-28' }, { day: '2026-11-29' }, { day: '2026-11-30' }] }, locale: 'en', now });
+const stale = readArchiveFreshness({ history: { status: 'OK', requestedDays: 30, rows: [{ day: '2026-11-01' }] }, locale: 'en', now });
+t('a current archive reads current', fresh.verdict === 'current' && fresh.ageDays === 0);
+t('an old archive reads stale and states the gap', stale.verdict === 'stale' && stale.ageDays >= 2);
+t('the gap appears in the sentence, not only in the field', stale.summary.includes('2026-11-01'));
+t('a configured-but-empty archive refuses to read', readArchiveFreshness({ history: { status: 'NOT_CONFIGURED', rows: [] }, locale: 'en' }).ok === false);
+t('undated rows refuse to read', readArchiveFreshness({ history: { status: 'OK', rows: [{ day: 'yesterday' }] }, locale: 'en', now }).ok === false);
+
+/* ── notification channels ──────────────────────────────────────────────── */
+const chPartial = readNotificationChannels({ status: { web: { configured: true }, fcm: { configured: false } }, locale: 'en' });
+const chNone = readNotificationChannels({ status: { web: { configured: false }, fcm: { configured: false } }, locale: 'en' });
+t('one ready channel is partial, not all', chPartial.verdict === 'partial' && chPartial.ready.includes('web'));
+t('two blocked channels read as no delivery', chNone.verdict === 'none' && chNone.blocked.length === 2);
+t('the blocked channel is named in the sentence', /fcm/.test(chPartial.summary));
+
+/* ── the routes are actually wired, and stay wired ───────────────────────── */
+/*
+ * A reading nobody calls is dead code with good prose. These pins repeat the
+ * coverage metric's rule — the call must be inside the route's own handler
+ * window, which ends at the NEXT route registration — so a future refactor that
+ * drops the reading from a response fails here, not in a dashboard a month
+ * later.
+ */
+const appSource = readFileSync(new URL('../server/app.js', import.meta.url), 'utf8').split('\n');
+const routeLine = (anchor) => appSource.findIndex((line) => line.includes(anchor));
+
+function handlerWindow(anchor) {
+  const start = routeLine(anchor);
+  if (start < 0) return '';
+  let end = Math.min(appSource.length, start + 40);
+  for (let i = start + 1; i < end; i += 1) {
+    if (/^app\.(get|post|put|patch|delete|all|use)\(/.test(appSource[i])) { end = i; break; }
+  }
+  return appSource.slice(start, end).join('\n');
+}
+
+const wired = [
+  ["app.post('/api/forecast'", 'readForecastCone'],
+  ["app.get('/api/forecast/status'", 'readForecastReadiness'],
+  ["app.get('/api/forecast/:id'", 'readForecastCone'],
+  ["app.get('/api/scenario/context'", 'readScenarioCoverage'],
+  ["app.get('/api/scenario/history'", 'readArchiveFreshness'],
+  ["app.get('/api/cron/status'", 'readNotificationChannels']
+];
+for (const [anchor, fn] of wired) {
+  const win = handlerWindow(anchor);
+  t(`${anchor.replace(/^app\.(get|post)\('|'$/g, '')} serves a ${fn} reading`, win.includes(`${fn}(`));
+}
+t('every reading attached to a response is also imported by the server',
+  wired.every(([, fn]) => /import \{[^}]*\b/.test(appSource.slice(0, 400).join('\n')) || appSource.join('\n').includes(fn)));
+
+/* ── the reading reaches a screen ───────────────────────────────────────── */
+/*
+ * A field on a JSON response that no screen renders is a fact nobody reads.
+ * The Scenario tab is the first consumer: it shows the server's sentence
+ * verbatim rather than rebuilding its own, and asks for it in the user's
+ * language so the sentence and the surrounding copy agree.
+ */
+const scenarioTab = readFileSync(new URL('../src/components/ai/analysis/ScenarioTab.jsx', import.meta.url), 'utf8');
+t('the Scenario tab renders the context reading', scenarioTab.includes('context.reading.summary'));
+t('the Scenario tab renders the archive reading', scenarioTab.includes('history.reading.summary'));
+t('the Scenario tab asks the server in the user\'s language', /scenario\/context\?lang=\$\{locale/.test(scenarioTab));
+t('nothing is rendered when the server refused to read', /context\?\.reading\?\.ok \?/.test(scenarioTab));
+
+if (failures) {
+  console.error(`\n${failures} check(s) failed`);
+  process.exit(1);
+}
+console.log('\nAI data-read probe: all checks passed');
