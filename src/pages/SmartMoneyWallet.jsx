@@ -8,6 +8,7 @@ import { SmWalletGlyph } from '../components/smart-money/SmGlyphs';
 import {
   fetchWallet, fmtUsd, shortAddr, timeAgo, CHAIN_OPTIONS
 } from '../lib/smartMoneyClient';
+import SmWhen from '../components/smart-money/SmWhen';
 import { isTracked, trackWallet, untrackWallet } from '../lib/smartMoneyWatch';
 import { snapshotWallet } from '../lib/walletTracking';
 import { explorerTx } from '../lib/chains';
@@ -308,7 +309,7 @@ export default function SmartMoneyWallet({ embedded = false, onBack, chainProp, 
               <div className="faint" style={{ fontSize: 11, textAlign: 'center', marginTop: risk?.coverage > 0 ? -4 : 2, marginBottom: 10 }}>
                 {t('sm.evidenceLine', {
                   txs: data.txCount != null ? data.txCount : t('sm.unknown'),
-                  age: data.ageMs != null ? timeAgo(Date.now() - data.ageMs) : t('sm.unknown')
+                  age: data.ageMs != null ? timeAgo(Date.now() - data.ageMs, i18n.language) : t('sm.unknown')
                 })}
               </div>
 
@@ -502,7 +503,7 @@ export default function SmartMoneyWallet({ embedded = false, onBack, chainProp, 
                             <small>
                               {t('sm.phase3.quote')}: {fmtAmount(s.quoteAmount)} {s.quoteSymbol || ''}
                               {s.valueUsd != null ? ` · ${fmtUsd(s.valueUsd)}` : ` · ${t('sm.unknown')}`}
-                              {s.timestamp ? ` · ${timeAgo(s.timestamp)}` : ''}
+                              {s.timestamp ? <SmWhen at={s.timestamp} prefix=" · " /> : ''}
                             </small>
                             <small>
                               {s.dex
@@ -557,7 +558,7 @@ export default function SmartMoneyWallet({ embedded = false, onBack, chainProp, 
                       <div className={`usd ${a.type?.includes('SELL') || a.type?.includes('DEPOSIT') ? 'sm-down' : a.type?.includes('BUY') || a.type?.includes('WITHDRAWAL') ? 'sm-up' : ''}`}>
                         {fmtUsd(a.valueUsd)}
                       </div>
-                      <div className="sub faint">{timeAgo(a.timestamp)}</div>
+                      <SmWhen at={a.timestamp} className="sub faint" />
                     </div>
                   </div>
                 ))}

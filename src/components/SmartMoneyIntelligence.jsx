@@ -8,6 +8,7 @@ import TokenIcon from '../lib/tokenIcon';
 import ModernSelect from './ModernSelect';
 import CopyTradeButton from './smart-money/CopyTradeButton';
 import { pollWhileVisible } from '../lib/visibilityPoll';
+import SmWhen from './smart-money/SmWhen';
 import { readBoardQuality, readQualificationGaps, EVIDENCE_MIN_DAYS, EVIDENCE_MIN_CLOSES } from '../lib/verifiedEvidence';
 import {
   SmSignalGlyph, SmWavesGlyph, SmCoinGlyph, SmPulseGlyph, SmSparkGlyph,
@@ -55,11 +56,14 @@ function fmtPrice(val) {
 }
 
 /** «در حال به‌روزرسانی از زنجیره» / last-attempt honesty for the index stamp. */
-function refreshNote(t, data) {
+function refreshNote(t, data, lang) {
   const st = data?.refresh?.status;
   if (st === 'refreshing' || st === 'refreshed') return t('sm.engine.refreshing');
   const last = data?.lastCycle;
-  if (last && last.status && last.status !== 'sampled') return t('sm.engine.lastAttemptFailed', { ago: timeAgo(last.at) });
+  /* `lang` is threaded through instead of defaulting inside: the age inside
+     this sentence belongs to the reader's language, and on a Persian screen
+     `3h` in the middle of a Persian clause reads as a bug. */
+  if (last && last.status && last.status !== 'sampled') return t('sm.engine.lastAttemptFailed', { ago: timeAgo(last.at, lang) });
   return null;
 }
 
@@ -98,7 +102,7 @@ export function IntelligenceTeaser({ verified, onOpen }) {
 }
 
 export function VerifiedWallets() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [error, setError] = useState(false);
@@ -268,7 +272,7 @@ export function VerifiedWallets() {
             </div>
           </div>
           <small>
-            {refreshNote(t, data) || (data.indexedAt ? t('sm.engine.emptyBody') : t('sm.engine.notIndexed'))}
+            {refreshNote(t, data, i18n.language) || (data.indexedAt ? t('sm.engine.emptyBody') : t('sm.engine.notIndexed'))}
           </small>
         </div>
       )}
@@ -372,7 +376,7 @@ export function VerifiedWallets() {
                 </span>
                 <span>
                   {t('sm.engine.lastMeasured')}
-                  <b>{w.updatedAt ? timeAgo(w.updatedAt) : '—'}</b>
+                  <b>{w.updatedAt ? <SmWhen at={w.updatedAt} /> : '—'}</b>
                 </span>
               </div>
 
@@ -528,7 +532,7 @@ function ReceiptFeed({ rows }) {
               </span>
               <span className="smi-feed-meta">
                 <small>
-                  {chainName(r.chain)} · {timeAgo(r.at)}
+                  {chainName(r.chain)} · <SmWhen at={r.at} />
                   {r.qualified ? ` · ${t('sm.engine.qualifiedShort')}` : ''}
                 </small>
                 {/* A realised ROI is the reason this row is interesting — it
@@ -791,7 +795,7 @@ function PipelineVisualizer() {
 }
 
 export default function SmartMoneyIntelligence() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [win, setWin] = useState('24h');
   const [chain, setChain] = useState('all');
@@ -857,9 +861,9 @@ export default function SmartMoneyIntelligence() {
   const receipts = useMemo(() => (Array.isArray(data?.observed?.windowSwaps) ? data.observed.windowSwaps : (data?.observed?.recentSwaps || [])).filter((r) => chain === 'all' || String(r.chain) === chain).slice(0, 15), [data, chain]);
   const candidates = useMemo(() => (data?.observed?.candidates || []).filter((r) => chain === 'all' || String(r.chain) === chain).slice(0, 10), [data, chain]);
   const earlyEntries = useMemo(() => (data?.earlyEntries || []).filter((e) => chain === 'all' || String(e.chain) === chain), [data, chain]);
-  const note = refreshNote(t, data);
+  const note = refreshNote(t, data, i18n.language);
   const chosen = rows.find((r) => `${r.chain}:${r.token}` === selected) || rows[0] || null;
-  const status = data?.indexedAt ? timeAgo(data.indexedAt) : t('sm.engine.notIndexed');
+  const status = data?.indexedAt ? timeAgo(data.indexedAt, i18n.language) : t('sm.engine.notIndexed');
   const active = chainRows.filter((r) => r.confidence != null).length;
   /* Server breadth tallies ALL chains; next to a single-chain filtered list
      those totals would describe tokens the reader cannot see. It renders
@@ -1080,7 +1084,7 @@ export default function SmartMoneyIntelligence() {
                     <span className="smi-votes smi-votes--wide">
                       {r.wallets ?? (r.buyers || 0) + (r.sellers || 0)} {t('sm.engine.wallets')}
                       {` · ${r.swaps ?? 0} ${t('sm.engine.receiptsShort')}`}
-                      {r.lastAt ? ` · ${timeAgo(r.lastAt)}` : ''}
+                      {r.lastAt ? ` · ${timeAgo(r.lastAt, i18n.language)}` : ''}
                     </span>
                     <span className="smi-row-meta">
                       <FlowSpark buckets={r.flowBuckets} />
@@ -1193,7 +1197,7 @@ export default function SmartMoneyIntelligence() {
                 </div>
                 <div>
                   <small>{t('sm.engine.lastTrade')}</small>
-                  <b>{chosen.lastAt ? timeAgo(chosen.lastAt) : '—'}</b>
+                  <b>{chosen.lastAt ? <SmWhen at={chosen.lastAt} /> : '—'}</b>
                 </div>
                 <div>
                   <small>{t('sm.engine.groups')}</small>
