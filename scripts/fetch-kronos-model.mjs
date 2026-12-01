@@ -38,7 +38,8 @@
  *   KRONOS_MODEL_REF=... KRONOS_MODEL_REPO=... node scripts/fetch-kronos-model.mjs
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -116,8 +117,64 @@ const failOrSkip = (message) => {
 };
 const say = (msg) => console.log(`[kronos-model] ${msg}`);
 
+/**
+ * ─── WHY THE MANIFEST IS ALSO FETCHED AS A TARBALL ──────────────────────────
+ * The contents API (`api.github.com/repos/…/contents/…`) is rate limited to 60
+ * requests an hour PER IP when unauthenticated. Vercel's build machines share
+ * egress IPs, so a perfectly healthy deploy can be answered `403` by GitHub
+ * simply because other builds spent the hour's budget — and with `--required`
+ * that 403 freezes production at the previous deployment. It happened on
+ * dpl_4ancDRUcLHmAxhbiRmMYVRxoXA7n: three attempts, all `403`, no code change.
+ *
+ * `codeload.github.com` serves the whole branch as one tarball with no API
+ * budget at all. So: ONE request for all 33 MB, extracted to a temp dir, and
+ * every byte is still verified against the manifest's size and SHA-256 exactly
+ * as before — this changes where the bytes come from, never what is accepted.
+ *
+ * If the tarball cannot be fetched either, the contents API remains the
+ * fallback, so nothing that worked before stops working.
+ */
+const bundle = (() => {
+  const dir = mkdtempSync(join(tmpdir(), 'kronos-model-'));
+  const archive = join(dir, 'model.tar.gz');
+  const url = `https://codeload.github.com/${REPO}/tar.gz/refs/heads/${encodeURIComponent(REF)}`;
+  const res = curl(['-fsSL', '--max-time', '300', '-o', archive, url]);
+  if (res.status !== 0) {
+    say(`tarball not fetched from codeload (${(res.stderr || '').toString().trim().split('\n').pop() || `curl exit ${res.status}`}) — falling back to the contents API`);
+    rmSync(dir, { recursive: true, force: true });
+    return null;
+  }
+  const untar = spawnSync('tar', ['-xzf', archive, '-C', dir], { encoding: 'utf8' });
+  if (untar.status !== 0) {
+    say(`tarball not extracted (${String(untar.stderr || '').trim().split('\n').pop() || `tar exit ${untar.status}`}) — falling back to the contents API`);
+    rmSync(dir, { recursive: true, force: true });
+    return null;
+  }
+  /* codeload names the tree `<repo>-<ref>` (or `<repo>-<sha>`); take whatever
+     single directory it created rather than assuming the name. */
+  const top = readdirSync(dir).filter((name) => name !== 'model.tar.gz');
+  const root = top.length === 1 ? join(dir, top[0]) : null;
+  if (!root || !existsSync(join(root, 'model-manifest.json'))) {
+    say('tarball has no model-manifest.json at its root — falling back to the contents API');
+    rmSync(dir, { recursive: true, force: true });
+    return null;
+  }
+  say(`tarball fetched from codeload (one request, no API budget spent)`);
+  return { root, dir };
+})();
+
+const dropBundle = () => { if (bundle) rmSync(bundle.dir, { recursive: true, force: true }); };
+const finish = (code) => { dropBundle(); process.exit(code); };
+
 /** Read the manifest from the published branch. Returns null if unreachable. */
 function readPublishedManifest() {
+  if (bundle) {
+    try {
+      return JSON.parse(readFileSync(join(bundle.root, 'model-manifest.json'), 'utf8'));
+    } catch (error) {
+      say(`manifest in the tarball is not JSON: ${error.message}`);
+    }
+  }
   const api = `https://api.github.com/repos/${REPO}/contents/model-manifest.json?ref=${encodeURIComponent(REF)}`;
   const res = curl(['-fsSL', '--max-time', '60', '-H', 'Accept: application/vnd.github.raw', api], {
     encoding: 'utf8', maxBuffer: 8 << 20
@@ -136,6 +193,13 @@ function readPublishedManifest() {
 
 /** Read one published file as bytes. Returns null on any failure. */
 function readPublishedFile(name) {
+  if (bundle && existsSync(join(bundle.root, name))) {
+    try {
+      return readFileSync(join(bundle.root, name));
+    } catch {
+      /* fall through to the API */
+    }
+  }
   const api = `https://api.github.com/repos/${REPO}/contents/${encodeURIComponent(name)}?ref=${encodeURIComponent(REF)}`;
   const res = curl(['-fsSL', '--max-time', '300', '-H', 'Accept: application/vnd.github.raw', api], {
     maxBuffer: 64 << 20
@@ -175,11 +239,11 @@ if (manifest.schema !== 'fbt.kronos.browser.v1' || !Array.isArray(manifest.files
 const state = localState(manifest);
 if (state.complete) {
   say(`already vendored and verified: ${manifest.files.length} files, ${(manifest.totalBytes / 1e6).toFixed(2)} MB`);
-  process.exit(0);
+  finish(0);
 }
 if (checkOnly) {
   say(`check: not vendored (${state.missing || state.wrongSize || 'incomplete'})`);
-  process.exit(1);
+  finish(1);
 }
 
 say(`vendoring ${manifest.files.length} files (${(manifest.totalBytes / 1e6).toFixed(2)} MB) from ${REPO}@${REF}`);
@@ -206,3 +270,4 @@ for (const file of manifest.files) {
 }
 writeFileSync(join(OUT, 'model-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 say(`done: ${(manifest.totalBytes / 1e6).toFixed(2)} MB verified and written to public/kronos-local/`);
+finish(0);
