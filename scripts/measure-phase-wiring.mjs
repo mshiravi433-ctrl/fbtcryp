@@ -71,6 +71,26 @@ const REASONING_MARKERS = [
   'src/lib/neuromorphic'
 ];
 
+/*
+ * ─── `includes('ai')` COUNTED EVERY FILE WITH "ai" IN ITS PATH ─────────────
+ * The reasoning check used to be `importer.includes(basename)`, so the marker
+ * `server/ai.js` matched `server/aiIntentOS.js`, `server/intentMonitoring.js`,
+ * `server/brain/index.js` and `server/futures/intentAdapter.js` — the two letters
+ * "ai" are in most of this codebase. Two phases ("upgrade6-stateful-os",
+ * "upgrade7-deep-intelligence") were reported as reaching a reasoning module on
+ * that basis alone, and four phases were inflated in total.
+ *
+ * A marker now matches its FILE, or a directory it names. Nothing looser, in
+ * either direction: a phase is connected to the AI when a reasoning module
+ * imports it, not when a path happens to contain the same letters.
+ */
+const isReasoningModule = (file) => REASONING_MARKERS.some((marker) => {
+  const clean = marker.replace(/\.js$/, '');
+  return file === marker || file === clean || file.startsWith(`${clean}/`);
+});
+
+
+
 /** The routes that serve the AI. A phase that only these reach is dark. */
 const AI_ROUTE_MARKERS = [
   '/api/ai/', '/api/brain/', '/api/ask', '/api/brief', '/api/outlook',
@@ -78,6 +98,22 @@ const AI_ROUTE_MARKERS = [
 ];
 
 const { SPEC_PHASES } = await import('../server/intentSpecPhases.js');
+
+/*
+ * ─── WHAT COUNTS AS A MODULE, AND WHY JSX IS IN THE LIST ────────────────────
+ * The walker used to collect `.js` and `.mjs` ONLY. Six phases therefore
+ * measured as "imported by nothing at all", including five whose only source is
+ * `src/pages/IntentOS.jsx` — a page the router mounts, with the phase's code
+ * inside it. `src/lib/intent-ai/taughtMemory.js` is imported by
+ * `src/components/IntentAIPanel.jsx`, also invisible.
+ *
+ * A coverage number that cannot see `.jsx` reports the app's own pages as dead
+ * code, which is the worse direction: it sends the upgrade work at phases that
+ * are already wired and calls real debt invisible. CSS is included because a
+ * phase whose evidence is a stylesheet (`layout-spacing-system`) is used when a
+ * module imports that stylesheet.
+ */
+const SCANNED_EXTENSIONS = /\.(m?js|jsx|ts|tsx|css)$/;
 
 /* ── the server module graph ──────────────────────────────────────────── */
 function walk(dir, out = []) {
@@ -88,7 +124,7 @@ function walk(dir, out = []) {
     if (entry.isDirectory()) {
       if (['node_modules', '.git', 'dist', 'coverage', '.next'].includes(entry.name)) continue;
       walk(full, out);
-    } else if (entry.name.endsWith('.js') || entry.name.endsWith('.mjs')) {
+    } else if (SCANNED_EXTENSIONS.test(entry.name)) {
       out.push(full);
     }
   }
@@ -100,31 +136,167 @@ const serverFiles = [
   ...walk(join(ROOT, 'src'))
 ];
 
-/** Which files IMPORT a given module path (any of its basenames). */
+/*
+ * ─── IMPORTED BY WHOM? — RESOLVED, NOT GUESSED ─────────────────────────────
+ * Three generations of this function each got the same question wrong in a
+ * different direction:
+ *
+ *   1. "basename appears anywhere in the file" — matched comments and strings;
+ *      six phases were called connected that no route had ever touched.
+ *   2. "from '…/base.js'" — blind to `.jsx`. Six phases measured as dead code
+ *      while their only source was `src/pages/IntentOS.jsx`, a page the router
+ *      mounts; `taughtMemory.js` looked dead while `IntentAIPanel.jsx` imported
+ *      it on every render.
+ *   3. "from '…/base.(js|jsx|…)'" — the separator was optional, so the string
+ *      `'./aiIntentOS.js'` matched the phase whose source is
+ *      `src/pages/IntentOS.jsx`, and nine client-only phases were reported "on
+ *      the backend path" the moment `.jsx` joined the list.
+ *
+ * Each fix traded one false claim for another because all three were matching
+ * TEXT. This one resolves: every import specifier is parsed once, and a file
+ * counts as an importer only when the specifier it actually wrote resolves to
+ * the target file — extensionless (`import('./pages/IntentOS')`), extensioned,
+ * directory-relative, with or without a trailing `.js`.
+ *
+ * It is also the faster shape: one pass over the graph instead of one regex per
+ * phase per file.
+ */
+const IMPORT_SPEC = /(?:\bfrom\s*['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]\s*\)|^\s*import\s*['"]([^'"]+)['"])/gm;
+const RESOLVE_EXTENSIONS = ['.js', '.jsx', '.mjs', '.ts', '.tsx', '.css'];
+
+/** Repo-relative POSIX path for a scanned file. */
+const relOf = (file) => relative(ROOT, file).split('\\').join('/');
+
+/** Specifiers written by one file (deduped). */
+function specifiersOf(text) {
+  const out = new Set();
+  IMPORT_SPEC.lastIndex = 0;
+  let m;
+  while ((m = IMPORT_SPEC.exec(text))) {
+    const spec = m[1] || m[2] || m[3];
+    if (spec && spec.startsWith('.')) out.add(spec);
+  }
+  return [...out];
+}
+
+/** Resolve a relative specifier written by `fromRel` to a repo-relative file. */
+function resolveSpecifier(fromRel, spec) {
+  const baseDir = fromRel.includes('/') ? fromRel.slice(0, fromRel.lastIndexOf('/')) : '.';
+  const joined = `${baseDir}/${spec}`;
+  const parts = [];
+  for (const seg of joined.split('/')) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') parts.pop();
+    else parts.push(seg);
+  }
+  const resolved = parts.join('/');
+  const candidates = [resolved];
+  for (const ext of RESOLVE_EXTENSIONS) candidates.push(`${resolved}${ext}`);
+  for (const ext of RESOLVE_EXTENSIONS) candidates.push(`${resolved}/index${ext}`);
+  /* The repo imports with and without a trailing `.js` for the same file. */
+  const stripJs = resolved.replace(/\.js$/, '');
+  if (stripJs !== resolved) {
+    candidates.push(stripJs);
+    for (const ext of RESOLVE_EXTENSIONS) candidates.push(`${stripJs}${ext}`);
+  }
+  return candidates;
+}
+
+/** Every scanned file, repo-relative. */
+const REACHED_FILES = new Set(serverFiles.map(relOf));
+
+/** target repo-relative path → the set of files that import it. */
+const IMPORTERS = new Map();
+/** source repo-relative path → every repo-relative file it imports. */
+const EDGES = new Map();
+for (const file of serverFiles) {
+  const fromRel = relOf(file);
+  let text = '';
+  try { text = readFileSync(file, 'utf8'); } catch { continue; }
+  const targets = new Set();
+  for (const spec of specifiersOf(text)) {
+    for (const candidate of resolveSpecifier(fromRel, spec)) {
+      if (!IMPORTERS.has(candidate)) IMPORTERS.set(candidate, new Set());
+      IMPORTERS.get(candidate).add(fromRel);
+      targets.add(candidate);
+    }
+  }
+  EDGES.set(fromRel, targets);
+}
+
+/*
+ * ─── WHAT THE BROWSER ACTUALLY LOADS ───────────────────────────────────────
+ * `src/lib/intent-ai/index.js` re-exports 89 phase modules. For the BACKEND
+ * claim that is nothing — a barrel proves a module can load, not that a request
+ * touches it. But for the CLIENT it is different: `src/App.jsx` mounts
+ * `src/pages/IntentOS.jsx`, which imports that barrel, so the browser does pull
+ * every one of those modules into the page's graph.
+ *
+ * Both statements are true and they are not the same statement. So the report
+ * carries both:
+ *
+ *   · onClientPath    — imported by a module the app entry actually reaches;
+ *   · barrelReachable — only the barrel imports it, and the barrel is on that
+ *                       client path: LOADABLE, nothing proves it is CALLED.
+ *
+ * Calling the second group "connected to the AI" would be the flattering lie;
+ * calling it "dead code" would be the other one. It gets its own name.
+ */
+/*
+ * ─── REACHING THE AI IS A PATH, NOT A WORD ─────────────────────────────────
+ * Two generations of the "does this phase reach the AI" test were name tests:
+ *
+ *   · `f.includes(markerBasename)` — the marker `src/lib/central/intent.js` has
+ *     the basename `intent`, so EVERY `server/intent*.js` file counted as a
+ *     reasoning module: `intentMonitor`, `intentBridgeQuote`,
+ *     `intentOperationalEvidence`… 50 of the 77 phases reported as "connected to
+ *     the AI" were connected to a *name*.
+ *   · exact file matching — correct but too narrow at the other end: a phase
+ *     imported by `server/aiIntentOS.js` is on a path that reaches the model
+ *     through `aiOrchestrator`, and a file-equality test cannot see that.
+ *
+ * The truth is the import graph, so the measure is now the graph: walk the
+ * reverse edges from every reasoning module upwards, and a phase is connected
+ * when an importer of it is on that walk. `server/intentMonitor.js` no longer
+ * counts unless something it imports literally reaches a reasoning module.
+ */
+const REACHES_REASONING = (() => {
+  const reached = new Set();
+  const queue = [...REACHED_FILES].filter(isReasoningModule);
+  for (const file of queue) reached.add(file);
+  while (queue.length) {
+    const file = queue.pop();
+    for (const importer of IMPORTERS.get(file) || []) {
+      if (reached.has(importer)) continue;
+      reached.add(importer);
+      queue.push(importer);
+    }
+  }
+  return reached;
+})();
+
+const ENTRY = 'src/App.jsx';
+const CLIENT_REACH = new Set();
+(() => {
+  const queue = [ENTRY];
+  while (queue.length) {
+    const file = queue.pop();
+    if (CLIENT_REACH.has(file)) continue;
+    CLIENT_REACH.add(file);
+    for (const target of EDGES.get(file) || []) {
+      if (target.startsWith('src/') && !CLIENT_REACH.has(target)) queue.push(target);
+    }
+  }
+})();
+
+/** Which files IMPORT a given module path. Exact resolution, no basenames. */
 function importedBy(target) {
-  const base = target.split('/').pop().replace(/\.(m?js)$/, '');
+  const rel = target.split('\\').join('/').replace(/^\.\//, '');
   const hits = new Set();
-  for (const file of serverFiles) {
-    if (file.endsWith(target)) continue;
-    let text = '';
-    try { text = readFileSync(file, 'utf8'); } catch { continue; }
-    /*
-     * A REAL import, and only a real import.
-     *
-     * The first version of this harness matched the file's BASENAME anywhere
-     * in the file's text, and it reported six "connected" phases. Every one
-     * of them was a false positive: the basename appeared inside a comment
-     * or a string, never in an import statement. The measurement said
-     * "connected" about six phases that no route had ever touched.
-     *
-     * So the pattern now demands the ESM form — `from '<path>'` or a dynamic
-     * `import('<path>')` — and the path must END with the basename, so a
-     * directory import does not match a file that happens to share a word.
-     */
-    const re = new RegExp(
-      `(?:from\\s*['"][^'"]*[/\\\\]?${base}\\.(?:m?js)['"]|import\\(\\s*['"][^'"]*[/\\\\]?${base}\\.(?:m?js)['"]\\s*\\))`
-    );
-    if (re.test(text)) hits.add(relative(ROOT, file));
+  for (const candidate of [rel, ...RESOLVE_EXTENSIONS.map((ext) => `${rel}${ext}`), rel.replace(/\.js$/, '')]) {
+    for (const importer of IMPORTERS.get(candidate) || []) {
+      if (importer !== rel) hits.add(importer);
+    }
   }
   return [...hits];
 }
@@ -246,13 +418,28 @@ const rows = SPEC_PHASES.map((phase) => {
     'src/lib/central/index.js'
   ]);
   const liveImporters = [...importers].filter((f) => !BARREL_FILES.has(f));
-  const barrelOnly = liveImporters.length === 0 && importers.length > 0;
+  /*
+   * `importers` is a Set. `importers.length` is `undefined`, so this line was
+   * `undefined > 0` — false for every phase ever measured. The bucket that says
+   * "this module LOADS but is on no request path" reported ZERO while 89 phases
+   * were sitting in it. A phase that is only re-exported by the barrel is not
+   * wired, and the report has to be able to say so.
+   */
+  const barrelOnly = liveImporters.length === 0 && importers.size > 0;
 
   /* Is the phase on a path that reaches the AI? The importer must be a
      server module that is itself imported by a route file. */
   const routeImporters = liveImporters.filter((f) => f.startsWith('server/'));
-  const reasoningImports = routeImporters.filter((f) =>
-    REASONING_MARKERS.some((m) => f.endsWith(m) || f.includes(m.split('/').pop().replace('.js', ''))));
+  /* A client importer only counts when the browser really loads it. */
+  const clientImporters = liveImporters.filter((f) => f.startsWith('src/') && CLIENT_REACH.has(f));
+  /* The same exact-marker test, on the client path: a page that imports a phase
+     from `src/lib/central/intent.js` is reasoning in the browser, which is a
+     weaker claim than the backend one but not the same as "connected". */
+  const clientReasoning = clientImporters.some((f) => isReasoningModule(f) || REACHES_REASONING.has(f));
+  const onClientPath = clientImporters.length > 0;
+  /* Barrel-only, but the barrel itself is in the page's graph: loadable. */
+  const barrelReachable = barrelOnly && [...importers].some((f) => CLIENT_REACH.has(f));
+  const reasoningImports = routeImporters.filter((f) => isReasoningModule(f) || REACHES_REASONING.has(f));
 
   return {
     phase: phase.phase,
@@ -264,6 +451,11 @@ const rows = SPEC_PHASES.map((phase) => {
     importerCount: importers.size,
     liveImporters: liveImporters.slice(0, 6),
     liveImporterCount: liveImporters.length,
+    clientImporterCount: clientImporters.length,
+    clientImporters: clientImporters.slice(0, 4),
+    onClientPath,
+    clientReasoning,
+    barrelReachable,
     routeImporters: routeImporters.slice(0, 4),
     routeFiles: [...routeFiles].slice(0, 4),
     reasoningImports: reasoningImports.slice(0, 4),
@@ -297,7 +489,14 @@ const summary = {
     /* AND that server module reaches a reasoning module — the AI */
     connectedToAI: rows.filter((r) => r.connectedToAI).length,
     /* imported by nothing at all */
-    dark: rows.filter((r) => !r.connected).length
+    dark: rows.filter((r) => !r.connected).length,
+    /* imported by a module the app entry reaches — wired in the BROWSER */
+    onClient: rows.filter((r) => r.onClientPath).length,
+    /* only the barrel imports it, and the barrel IS on the client path:
+       loadable, with nothing proving it is called */
+    barrelReachable: rows.filter((r) => r.barrelReachable).length,
+    /* reach a reasoning module on the CLIENT path (the browser reasons) */
+    connectedToAIOnClient: rows.filter((r) => r.clientReasoning).length
   },
   rows
 };

@@ -62,6 +62,11 @@ t('every fleet state has copy in the panel', ['serving', 'degraded', 'keys-accep
 t('the server\'s own sentence is rendered beside the counts', panel.includes('fleetReading') && panel.includes('air-why'));
 t('actuators are separated from real debt in the coverage card',
   panel.includes('actuatorAiRoutes') && panel.includes('unwiredAiRoutes'));
+/* Four ways to be "wired" — a single fraction turned them into one scary number. */
+t('the coverage card names all four paths, not one fraction',
+  panel.includes('ai-readings-coverage-buckets') && panel.includes('counts.onClientPath') && panel.includes('counts.barrelReachable'));
+t('every bucket has copy in three languages', ['backend', 'client', 'barrel', 'dead']
+  .every((k) => (panel.match(new RegExp(`\\n    ${k}:`, 'g')) || []).length === 3));
 
 /* ── 4. three languages ──────────────────────────────────────────────────── */
 for (const lang of ['fa', 'ar', 'en']) {
