@@ -96,7 +96,9 @@ const T = {
     ready: 'آماده — آخرین استنتاج با موفقیت انجام شد.',
     unverified: 'پیکربندی شده ولی هنوز استنتاجِ موفق ندیده؛ آمادهبودن اثبات نشده است.',
     degraded: 'مدارِ محافظ باز است؛ خروجی از مدلِ پایه می‌آید نه مدلِ اصلی.',
-    baseline: 'مدلِ اصلی پیکربندی نشده؛ خروجی از مدلِ پایه (drift-volatility) است.',
+    baseline: 'هیچ مسیرِ مدلی پاسخ نداد؛ خروجی از مدلِ پایه (drift-volatility) است — نه از کرونوس.',
+    localModel: 'مدلِ کرونوس روی همین سرور اجرا می‌شود (گراف‌های ONNX منتشرشده)؛ کارگرِ پایتون پیکربندی نشده، ولی خروجی از مدلِ واقعی است.',
+    localFalsifier: 'اگر گراف‌های ONNX در استقرار نباشند یا بودجهٔ استنتاج تمام شود، همین مسیر هم به مدلِ پایه سقوط می‌کند.',
     allOk: 'همهٔ منابع خوانده شد',
     partial: 'بخشی از منابع خوانده نشد',
     dark: 'هیچ منبعی خوانده نشد',
@@ -148,7 +150,9 @@ const T = {
     ready: 'جاهز — آخر استنتاج نجح.',
     unverified: 'مُهيّأ لكن دون استنتاج ناجح بعد؛ الجاهزية غير مُثبتة.',
     degraded: 'قاطع الحماية مفتوح؛ الناتج من النموذج الأساسي لا من النموذج الرئيسي.',
-    baseline: 'النموذج الرئيسي غير مُهيّأ؛ الناتج من النموذج الأساسي (drift-volatility).',
+    baseline: 'لم يُجب أي مسار للنموذج؛ الناتج من النموذج الأساسي (drift-volatility) لا من كرونوس.',
+    localModel: 'يعمل نموذج كرونوس على هذا الخادم نفسه (رسوم ONNX المنشورة)؛ العامل بلغة بايثون غير مُهيّأ، لكن الناتج من النموذج الحقيقي.',
+    localFalsifier: 'إذا غابت رسوم ONNX من النشر أو نفدت ميزانية الاستنتاج، يسقط هذا المسار أيضاً إلى النموذج الأساسي.',
     allOk: 'تمت قراءة كل المصادر',
     partial: 'لم تُقرأ بعض المصادر',
     dark: 'لم يُقرأ أي مصدر',
@@ -200,7 +204,9 @@ const T = {
     ready: 'Ready — the last inference succeeded.',
     unverified: 'Configured but no successful inference yet; readiness is unproven.',
     degraded: 'Breaker is open; output comes from the baseline, not the main model.',
-    baseline: 'Main model is not configured; output is the drift-volatility baseline.',
+    baseline: 'No model path answered; the output is the drift-volatility baseline, not Kronos.',
+    localModel: 'Kronos runs on this server from the published ONNX graphs; the Python worker is unconfigured, but the output comes from the real model.',
+    localFalsifier: 'If the ONNX graphs are missing from the deployment or the inference budget runs out, this path falls back to the baseline too.',
     allOk: 'All sources read',
     partial: 'Some sources were not read',
     dark: 'No source was read',
@@ -413,18 +419,39 @@ export function readCloseSeries({ rows = [], locale = 'fa', now = Date.now() } =
 export function readForecastReadiness({ status = {}, locale = 'fa' } = {}) {
   const t = T[lang(locale)];
   const s = status && typeof status === 'object' ? status : {};
-  const verdict = s.breakerOpen
-    ? 'degraded'
-    : (s.verified ? 'ready' : (s.configured ? 'unverified' : 'baseline'));
+  const source = typeof s.modelSource === 'string' ? s.modelSource : '';
+  /*
+   * ─── A MODEL THAT RUNS IN-PROCESS IS NOT A DEGRADED MODEL ─────────────────
+   * `breakerOpen` describes the WORKER. On a deployment with no worker URL the
+   * breaker used to open on the very first forecast, so this reading called a
+   * server that answers from real Kronos weights "degraded" — the same sentence
+   * it used for a dead worker. The verdict therefore follows the SOURCE:
+   *   · onnx-local + verified → `local`: the model answered, here, in-process;
+   *   · verified + breaker open → `degraded`: the model answered before and
+   *     the worker has since failed;
+   *   · nothing verified → `unverified` (configured) or `baseline` (absent).
+   */
+  const verdict = s.verified
+    ? (source === 'onnx-local' ? 'local' : (s.breakerOpen ? 'degraded' : 'ready'))
+    : (s.breakerOpen ? 'degraded' : (s.configured ? 'unverified' : 'baseline'));
+  const summaryKey = verdict === 'local' ? 'localModel' : verdict;
+  const local = s.local && typeof s.local === 'object' ? s.local : null;
   return {
     schema: DATA_READ_SCHEMA,
     ok: true,
     locale: lang(locale),
     verdict,
     provider: s.provider || null,
+    source: source || null,
     verified: Boolean(s.verified),
-    summary: t[verdict === 'ready' ? 'ready' : verdict === 'degraded' ? 'degraded' : verdict === 'unverified' ? 'unverified' : 'baseline'],
-    falsifiers: verdict === 'ready' ? [] : [t.unverified]
+    model: local && local.modelId ? String(local.modelId) : null,
+    graphs: local && Number.isFinite(local.graphs) ? local.graphs : null,
+    summary: t[summaryKey],
+    /* A ready verdict has nothing left to falsify; `local` carries the one
+       dependency that could still take it down (the graphs themselves). */
+    falsifiers: verdict === 'ready'
+      ? []
+      : (verdict === 'local' ? [t.localFalsifier] : [t.unverified])
   };
 }
 
