@@ -29,7 +29,7 @@ export const AI_COVERAGE_SCHEMA = 'fbt.ai-coverage.v1';
 
 export const AI_COVERAGE = Object.freeze({
   schema: AI_COVERAGE_SCHEMA,
-  measuredAt: '2026-12-01T20:38:28Z',
+  measuredAt: '2026-12-01T21:41:21Z',
   measuredBy: 'scripts/measure-phase-wiring.mjs',
   counts: Object.freeze({
     phases: 206,

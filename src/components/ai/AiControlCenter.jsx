@@ -14,6 +14,7 @@ import { useCentralBrain } from '../../context/CentralBrainContext.jsx';
 import { ThinkingOrb } from './ThinkingOrb.jsx';
 import NeuromorphicCortexPanel from './NeuromorphicCortexPanel.jsx';
 import AiReadingsPanel from './AiReadingsPanel.jsx';
+import CronRunsPanel from './CronRunsPanel.jsx';
 import {
   BRAIN_VERSION,
   generateDailyBrief,
@@ -81,7 +82,8 @@ const TABS = [
   { id: 'guardian', label: 'Guardian', icon: '🛡️' },
   { id: 'opportunities', label: 'Opportunities', icon: '💡' },
   { id: 'predictions', label: 'Predictions', icon: '📈' },
-  { id: 'modules', label: 'Modules', icon: '🔗' }
+  { id: 'modules', label: 'Modules', icon: '🔗' },
+  { id: 'runs', label: 'Nightly runs', icon: '🌙' }
 ];
 
 function AiControlCenterInner() {
@@ -186,13 +188,16 @@ function AiControlCenterInner() {
       {activeTab === 'opportunities' && <OpportunitiesTab brainData={brainData} isRTL={isRTL} />}
       {activeTab === 'predictions' && <PredictionsTab brainData={brainData} isRTL={isRTL} />}
       {activeTab === 'modules' && <ModulesTab brain={brain} brainData={brainData} isRTL={isRTL} />}
+      {/* The page itself only knows fa/en; the readings do have an Arabic voice,
+          so the pane is handed the real language rather than the page's guess. */}
+      {activeTab === 'runs' && <CronRunsPanel lang={i18n.language?.startsWith('ar') ? 'ar' : isRTL ? 'fa' : 'en'} />}
     </div>
   );
 }
 
 const TAB_LABELS_FA = {
   overview: 'نمای کلی', cortex2050: 'کورتکس ۲۰۵۰ + مغزمحور', guardian: 'محافظ', opportunities: 'فرصت‌ها',
-  predictions: 'پیش‌بینی', modules: 'ماژول‌ها'
+  predictions: 'پیش‌بینی', modules: 'ماژول‌ها', runs: 'اجراهای شبانه'
 };
 
 /* ── Overview Tab ─────────────────────────────────────────────────────── */
