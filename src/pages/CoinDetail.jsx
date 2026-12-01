@@ -22,6 +22,7 @@ import SegIndicator from '../components/SegIndicator';
 import HistoryPanel from '../components/HistoryPanel';
 import { coinKey, invalidate, lastFetchFailed } from '../lib/api';
 import TokenRiskCard from '../components/TokenRiskCard';
+import ForecastReadingCard from '../components/ForecastReadingCard';
 import '../styles/smart-money.css';
 import '../styles/coin-detail-tabs.css';
 import lazyRetry from '../lib/lazyRetry';
@@ -605,6 +606,14 @@ export default function CoinDetail() {
         <Metric label={t('coin.supply')} value={fmtNum(coin?.supply ?? 0)} />
         <Metric label={t('coin.fromAth')} value={fmtPct(coin?.athChange ?? 0)} tone="down" />
       </motion.div>
+
+      {/*
+        THE PROJECTION, READ. Nothing here fires on mount: a forecast is a real
+        inference on a worker and this deployment's Active CPU is billed, so the
+        card waits for a tap. `key` resets the card when the coin changes — a
+        reading about Bitcoin must never sit under the Ethereum header.
+      */}
+      <ForecastReadingCard key={`forecast-${id}`} coinId={id} symbol={coin?.symbol} />
 
       </>
         )}
