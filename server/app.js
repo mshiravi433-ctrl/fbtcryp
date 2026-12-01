@@ -329,7 +329,8 @@ import {
 import { aiConfigured, aiProvider, aiSelfTest, answerSupportQuestion, generateMarketBrief, generateOutlook, ignoredAiEnvVarsPresent, newsConfigured } from './ai.js';
 import { getAvailableProviders, getFleetSummary, getProviderHealth, normalizeSecretValue } from './aiGateway.js';
 import { AI_COVERAGE } from './ai/coverageSnapshot.js';
-import { readArchiveFreshness, readCloseSeries, readForecastCone, readForecastReadiness, readLocaleCoverage, readNotificationChannels, readProfitPlan, readScenarioCoverage } from './ai/dataRead.js';
+import { readArchiveFreshness, readCloseSeries, readCronRun, readForecastCone, readForecastReadiness, readLocaleCoverage, readNotificationChannels, readProfitPlan, readScenarioCoverage } from './ai/dataRead.js';
+import { recentCronReadings, recordCronReading } from './ai/cronRunLog.js';
 /*
  * ─── LAZY ROUTE MODULES: WHAT A COLD START MUST NOT PAY FOR ────────────────
  * The sixteen imports that used to sit here (AI command center, the Intent OS
@@ -4447,12 +4448,62 @@ app.get('/api/scenario/context', async (_req, res) => {
 });
 /* Dedicated once-daily prospective capture; Vercel Hobby supports daily cron.
    Authenticated and independent of whether anyone opens the Scenario tab. */
+/*
+ * ─── WHAT A SCHEDULED RUN REPORTS ABOUT ITSELF ──────────────────────────────
+ * Every cron below answers with counts, and counts alone cannot tell a quiet
+ * night from a blind one: `{checked:0, triggered:0, sent:0}` is the same JSON
+ * when nothing was true and when nothing could be read. So each route states
+ * its steps — `ok`, `error`, `skipped` — and `readCronRun` (server/ai/dataRead.js)
+ * turns them into a verdict in the reader's language. The verdict is returned
+ * AND appended to the run log, because a verdict only in a cron's response body
+ * is a verdict nobody ever reads.
+ */
+const cronStepStatus = (value) => {
+  const status = String(value || '').toUpperCase();
+  if (!status) return null;                       // unreported ≠ healthy
+  if (['OK', 'CACHED', 'FRESH', 'INDEXED', 'SKIPPED-RECENT-INDEX'].includes(status)) return 'ok';
+  if (['SKIPPED', 'THROTTLED', 'NO_WATCHES', 'NO_MONITORS'].includes(status)) return 'skipped';
+  return 'error';
+};
+const cronStepsOf = (pairs) => {
+  const out = {};
+  for (const [name, status] of pairs) {
+    const mapped = status === 'ok' || status === 'error' || status === 'skipped' ? status : cronStepStatus(status);
+    if (mapped) out[name] = mapped;
+  }
+  return out;
+};
+/** One block of the scenario context: reconciled if ANY of its rows answered. */
+const cronBlockStatus = (block) => {
+  if (!block || typeof block !== 'object') return null;
+  const rows = Array.isArray(block) ? block : [block];
+  const statuses = rows.map((r) => String(r?.status || '').toUpperCase()).filter(Boolean);
+  if (!statuses.length) return null;
+  return statuses.some((x) => x === 'OK') ? 'ok' : 'error';
+};
+const cronCount = (value) => (Number.isFinite(Number(value)) ? Number(value) : null);
+
 app.get('/api/cron/scenario-evidence', async (req, res) => {
   if (!cronAuthorized(req)) return res.status(401).json({ error: 'UNAUTHORIZED' });
   const context = await readScenarioContext();
   const archive = await recordScenarioEvidence(context);
+  /* The four sources the evidence is built from, read as four steps: an
+     archive written from three of them is a real archive and a half-read one,
+     and the reading says which. */
+  const steps = cronStepsOf([
+    ['quotes', cronBlockStatus(context?.quotes)],
+    ['stablecoin', cronBlockStatus(context?.stablecoin)],
+    ['exchange', cronBlockStatus(context?.exchange)],
+    ['headlines', cronBlockStatus(context?.headlines)]
+  ]);
+  const reading = readCronRun({
+    job: 'scenario-evidence',
+    facts: { steps, observed: cronCount(archive?.days) ?? cronCount(archive?.observed) },
+    locale: readLocale(req)
+  });
+  await recordCronReading(reading);
   res.set('cache-control', 'no-store');
-  return res.json({ schema: 'fbt.scenario-evidence-cron.v1', ...archive });
+  return res.json({ schema: 'fbt.scenario-evidence-cron.v1', ...archive, coverage: readScenarioCoverage({ context, locale: readLocale(req) }), reading });
 });
 app.get('/api/scenario/history', async (req, res) => {
   const history = await readScenarioEvidence();
@@ -5078,8 +5129,28 @@ async function smartMoneyCadence(send) {
 }
 app.get('/api/cron/smart-money', async (req, res) => {
   if (!cronAuthorized(req)) return res.status(401).json({ error: 'UNAUTHORIZED' });
-  return res.json(await smartMoneyCadence((endpoint, lang, payload) =>
-    deliverStagePush(endpoint, { title: payload.title, body: payload.body, url: payload.url, tag: payload.tag, lang })));
+  const out = await smartMoneyCadence((endpoint, lang, payload) =>
+    deliverStagePush(endpoint, { title: payload.title, body: payload.body, url: payload.url, tag: payload.tag, lang }));
+  /* Two steps with their own vocabularies: the alert cycle (a push somebody
+     subscribed to) and the index pass (which may legitimately be SKIPPED as too
+     recent — that is a skip, not a failure, and the reading says so). */
+  const reading = readCronRun({
+    job: 'smart-money',
+    facts: {
+      steps: cronStepsOf([
+        /* On success the alert cycle reports counts rather than a status; a
+           numeric `checked` is the evidence it actually ran, and an absent
+           one is left UNREPORTED rather than counted as a clean step. */
+        ['alerts', cronStepStatus(out?.status) || (cronCount(out?.checked) !== null ? 'ok' : null)],
+        ['intelligence', out?.intelligence?.status]
+      ]),
+      observed: cronCount(out?.checked),
+      delivered: cronCount(out?.delivered)
+    },
+    locale: readLocale(req)
+  });
+  await recordCronReading(reading);
+  return res.json({ ...out, reading });
 });
 
 /*
@@ -8310,7 +8381,21 @@ app.get('/api/cron/watch', async (req, res) => {
      has, and it shares that with the two cycles above. */
   const plugin = await maybePluginWatchTick({ send: deliverStagePush })
     .catch((e) => ({ error: String(e?.message || e).slice(0, 120) }));
-  return res.json({ ...out, price, plugin });
+  /* Three cycles ride this route. Each one that threw is a step that BROKE —
+     and a cycle that broke is the difference between "no alert was due" and
+     "no alert could be decided". */
+  const stepState = (value) => (value?.error ? 'error' : (value?.skipped ? 'skipped' : 'ok'));
+  const reading = readCronRun({
+    job: 'watch',
+    facts: {
+      steps: { watch: stepState(out), price: stepState(price), plugin: stepState(plugin) },
+      observed: cronCount(out?.checked),
+      delivered: cronCount(out?.sent)
+    },
+    locale: readLocale(req)
+  });
+  await recordCronReading(reading);
+  return res.json({ ...out, price, plugin, reading });
 });
 
 /**
@@ -8376,7 +8461,27 @@ async function deliverMonitorPush({ endpoint, lang, title, body }) {
 app.get('/api/cron/monitors', async (req, res) => {
   if (!cronAuthorized(req)) return res.status(401).json({ error: 'UNAUTHORIZED' });
   const out = await evaluateAllMonitors({ send: deliverMonitorPush });
-  return res.json({ ok: !out.error, ...out });
+  /* `PRICES_UNAVAILABLE` is the case this reading exists for: every monitor
+     answered "not triggered" because no price was read, and without a verdict
+     that is indistinguishable from a quiet market. */
+  const reading = readCronRun({
+    job: 'monitors',
+    facts: {
+      steps: cronStepsOf([
+        /* Nothing registered ⇒ no price was needed. That is a SKIP, not a
+           successful read: claiming "prices: ok" for a run that never asked
+           for one is the same flaw as reporting a missing count as zero. */
+        ['prices', cronCount(out?.checked) === 0 ? 'skipped' : (out?.error === 'PRICES_UNAVAILABLE' ? 'error' : 'ok')],
+        ['monitors', out?.errored && out.errored === out.checked ? 'error' : (cronCount(out?.checked) === 0 ? 'skipped' : 'ok')]
+      ]),
+      observed: cronCount(out?.checked),
+      delivered: cronCount(out?.sent),
+      errors: out?.error ? [String(out.error)] : []
+    },
+    locale: readLocale(req)
+  });
+  await recordCronReading(reading);
+  return res.json({ ok: !out.error, ...out, reading });
 });
 
 /** How many user monitors exist, for debugging a silent cron. */
@@ -9054,6 +9159,11 @@ app.get('/api/cron/status', async (req, res) => {
      the reading says whether anything would leave the building at all, and
      which channel is the reason it would not. */
   body.reading = readNotificationChannels({ status: body, locale: readLocale(req) });
+  /* The history the channel booleans cannot show: did last night's jobs get
+     QUIETER, or did they stop SEEING? `recent` is the ring from
+     server/ai/cronRunLog.js — newest last, bounded at 30, durable only when a
+     backend is configured (and it says which). */
+  body.runs = await recentCronReadings({ limit: 12 });
   res.json(body);
 });
 
@@ -9229,85 +9339,13 @@ async function runDailyJob(job) {
   }
 }
 
-/*
- * The evidence hydration, on its own, because every probe reads it.
- *
- * It is the part that cannot be split: a probe that runs against a store
- * that was never hydrated measures nothing.
+/**
+ * Every daily job, in parallel, each with its own timing — so "563 ms" becomes
+ * eleven numbers and a red job can be named instead of making the whole night
+ * look broken. Returns the aggregated shape; reporting (and the run's reading)
+ * belongs to the route.
  */
-async function hydrateDailyEvidence() {
-  await Promise.all([
-    ensureOperatorEvidenceHydrated().catch(() => {}),
-    ensureHydrated().catch(() => {}),
-    ensureOpsHydrated().catch(() => {}),
-    ensureStage3Hydrated().catch(() => {})
-  ]);
-}
-
-/* One job, on its own — for attribution, and for a schedule of its own. */
-app.get('/api/cron/daily/:job', async (req, res) => {
-  if (!cronAuthorized(req)) return res.status(401).json({ error: 'UNAUTHORIZED' });
-  const job = DAILY_JOBS.find((j) => j.name === String(req.params?.job || '').trim());
-  if (!job) {
-    return res.status(404).json({
-      error: 'UNKNOWN_JOB',
-      job: String(req.params?.job || '').trim(),
-      available: DAILY_JOBS.map((j) => j.name)
-    });
-  }
-  await hydrateDailyEvidence();
-  const startedAt = Date.now();
-  const result = await runDailyJob(job);
-  return res.json({ job: job.name, ms: Date.now() - startedAt, result });
-});
-
-app.get('/api/cron/daily', async (req, res) => {
-  if (!cronAuthorized(req)) return res.status(401).json({ error: 'UNAUTHORIZED' });
-  /*
-   * Registry maintenance rides on the existing daily slot rather than taking
-   * another cron slot. The old reason written here — "Hobby allows two" — was
-   * wrong and it nearly cost us production: Hobby allows 100 cron jobs per
-   * project, but EVERY one of them must fire at most once a day. A
-   * ten-minute step expression is rejected with "Hobby accounts are limited
-   * to daily cron jobs", and because the cron table is validated when the
-   * deployment is created, the whole deployment dies — no build, no error on
-   * the code, the site simply stops moving. docs/VERCEL-CRON-HOBBY-FA.md has
-   * the two-hour story.
-   *
-   *   · sweepCertifications — reads already treat an expired certificate as
-   *     expired; this makes the stored row say so, instead of leaving
-   *     `active` rows that only look wrong to whoever reads the blob directly.
-   *   · reputation snapshot — recomputed here so the first visitor of the day
-   *     does not pay for a thirty-bucket walk on the request path.
-   *
-   * Both are settled, never awaited into the failure path: a registry chore
-   * must not be able to stop the daily notifications from going out.
-   */
-  /* Evidence freshness. On Vercel the only re-runs happen at cold start, so a
-     5–6 h TTL would silently drop an activated release back to partial before
-     the next deployment. Re-verify the four measurable kinds, the four
-     operational drills and the stage-3 kinds here, on the existing daily
-     slot — self-verifiable facts only, never a manufactured record. Each run
-     rebuilds the durable snapshot through the normal store. */
-  await hydrateDailyEvidence();
-
-  /*
-   * ONE job, by name — the same cost, the same result, but attributable.
-   *
-   * `?job=smart-money` runs one job instead of eleven, so a schedule can
-   * give it its own slot and a measurement can name it.
-   */
-  const only = String(req.query?.job || '').trim();
-  if (only) {
-    const job = DAILY_JOBS.find((j) => j.name === only);
-    if (!job) {
-      return res.status(404).json({ error: 'UNKNOWN_JOB', job: only, available: DAILY_JOBS.map((j) => j.name) });
-    }
-    const startedAt = Date.now();
-    const result = await runDailyJob(job);
-    return res.json({ job: job.name, ms: Date.now() - startedAt, result });
-  }
-
+async function runAllDailyJobs() {
   /*
    * ALL of them, in parallel, each with its own timing — so the 563 ms
    * that used to be one number becomes eleven.
@@ -9330,11 +9368,144 @@ app.get('/api/cron/daily', async (req, res) => {
     certifications: byName.certifications,
     reputation: byName.reputation
   };
+  return {
+    settled,
+    byName,
+    byLegacyKey,
+    totalMs: Date.now() - startedAt,
+    intentActivation: {
+      selfProbe: byName['self-probe'],
+      opsProbe: byName['ops-probe'],
+      stage3: byName['stage3-probe'],
+      evidence: evidenceStoreStatus(),
+      refreshedAt: new Date().toISOString()
+    }
+  };
+}
+
+/*
+ * The evidence hydration, on its own, because every probe reads it.
+ *
+ * It is the part that cannot be split: a probe that /* One job, on its own — for attribution, and for a schedule of its own. */
+app.get('/api/cron/daily/:job', async (req, res) => {
+  if (!cronAuthorized(req)) return res.status(401).json({ error: 'UNAUTHORIZED' });
+  const job = DAILY_JOBS.find((j) => j.name === String(req.params?.job || '').trim());
+  if (!job) {
+    return res.status(404).json({
+      error: 'UNKNOWN_JOB',
+      job: String(req.params?.job || '').trim(),
+      available: DAILY_JOBS.map((j) => j.name)
+    });
+  }
+  await hydrateDailyEvidence();
+  const startedAt = Date.now();
+  const result = await runDailyJob(job);
+  /* One attributed job: its own step, so a red job can be named instead of
+     making the whole nightly run look broken. */
+  const reading = readCronRun({
+    job: `daily:${job.name}`,
+    facts: {
+      steps: { [job.name]: result?.error ? 'error' : (result?.skipped ? 'skipped' : 'ok') },
+      errors: result?.error ? [String(result.error)] : []
+    },
+    locale: readLocale(req)
+  });
+  await recordCronReading(reading);
+  return res.json({ job: job.name, ms: Date.now() - startedAt, result, reading });
+});
+
+/*
+ * ─── THE NIGHTLY RUN, AND WHAT IT OWES THE READER ───────────────────────────
+ * Registry maintenance rides on the existing daily slot rather than taking
+ * another cron slot. The old reason written here — "Hobby allows two" — was
+ * wrong and it nearly cost us production: Hobby allows 100 cron jobs per
+ * project, but EVERY one of them must fire at most once a day, and a
+ * ten-minute step expression is rejected with "Hobby accounts are limited to
+ * daily cron jobs". Because the cron table is validated when the deployment is
+ * created, the whole deployment dies — no build, no error on the code, the site
+ * simply stops moving. docs/VERCEL-CRON-HOBBY-FA.md has the two-hour story.
+ *
+ *   · sweepCertifications — reads already treat an expired certificate as
+ *     expired; this makes the stored row say so, instead of leaving `active`
+ *     rows that only look wrong to whoever reads the blob directly.
+ *   · reputation snapshot — recomputed here so the first visitor of the day
+ *     does not pay for a thirty-bucket walk on the request path.
+ *
+ * Both are settled, never awaited into the failure path: a registry chore must
+ * not be able to stop the daily notifications from going out.
+ *
+ * Evidence freshness rides here too. On Vercel the only re-runs happen at cold
+ * start, so a 5–6 h TTL would silently drop an activated release back to
+ * partial before the next deployment. Re-verify the four measurable kinds, the
+ * four operational drills and the stage-3 kinds here — self-verifiable facts
+ * only, never a manufactured record.
+ *
+ * ─── WHY THE HANDLER IS SHORT NOW ───────────────────────────────────────────
+ * It used to be 180 lines: ninety of prose, a dispatch branch, the fan-out, the
+ * aggregation and the reporting, with the run's own reading at the very bottom
+ * — the last thing a reader found and the first thing a refactor dropped. The
+ * fan-out lives in `runAllDailyJobs()` (its own function, its own comment) and
+ * the handler does four things: authorise, hydrate, dispatch, report.
+ */
+app.get('/api/cron/daily', async (req, res) => {
+  if (!cronAuthorized(req)) return res.status(401).json({ error: 'UNAUTHORIZED' });
+  await hydrateDailyEvidence();
+
+  /*
+   * ONE job, by name — the same cost, the same result, but attributable.
+   *
+   * `?job=smart-money` runs one job instead of eleven, so a schedule can
+   * give it its own slot and a measurement can name it.
+   */
+  const only = String(req.query?.job || '').trim();
+  if (only) {
+    const job = DAILY_JOBS.find((j) => j.name === only);
+    if (!job) {
+      return res.status(404).json({ error: 'UNKNOWN_JOB', job: only, available: DAILY_JOBS.map((j) => j.name) });
+    }
+    const startedAt = Date.now();
+    const result = await runDailyJob(job);
+    const reading = readCronRun({
+      job: `daily:${job.name}`,
+      facts: {
+        steps: { [job.name]: result?.error ? 'error' : (result?.skipped ? 'skipped' : 'ok') },
+        errors: result?.error ? [String(result.error)] : []
+      },
+      locale: readLocale(req)
+    });
+    await recordCronReading(reading);
+    return res.json({ job: job.name, ms: Date.now() - startedAt, result, reading });
+  }
+
+  const { settled, byLegacyKey, byName, totalMs } = await runAllDailyJobs();
+  /* Eleven jobs, eleven steps. `observed`/`delivered` are summed only from the
+     jobs that actually report them — a missing count stays missing rather than
+     being read as zero. */
+  const dailySteps = Object.fromEntries(settled.map(({ name, result }) => [
+    name,
+    result?.error ? 'error' : (result?.skipped ? 'skipped' : 'ok')
+  ]));
+  const sumOf = (key) => {
+    const values = settled.map(({ result }) => cronCount(result?.[key])).filter((n) => n !== null);
+    return values.length ? values.reduce((a, b) => a + b, 0) : null;
+  };
+  const reading = readCronRun({
+    job: 'daily',
+    facts: {
+      steps: dailySteps,
+      observed: sumOf('checked'),
+      delivered: sumOf('sent'),
+      errors: settled.filter(({ result }) => result?.error).map(({ name, result }) => `${name}:${result.error}`)
+    },
+    locale: readLocale(req)
+  });
+  await recordCronReading(reading);
   res.json({
     ...byLegacyKey,
     /* The new shape: every job, with its own cost. */
     jobs: settled,
-    totalMs: Date.now() - startedAt,
+    totalMs,
+    reading,
     intentActivation: {
       selfProbe: byName['self-probe'],
       opsProbe: byName['ops-probe'],
@@ -9515,7 +9686,22 @@ app.get('/api/cron/train', async (req, res) => {
     : { skipped: 'NO_MODULE', modelTrained: false };
   if (summary.ok) mod.warmParamsCache().catch(() => {});
   if (execObservation?.ok) mod.warmExecParamsCache?.().catch(() => {});
-  res.json({ ...summary, sweep, execObservation });
+  /* The training loop is the one cron whose output is a MODEL, so "it ran" and
+     "it learned" are different claims. The reading separates the three steps —
+     sweep, fit, execution-observation — and reports the sample count the fit
+     actually used, or nothing. */
+  const stepOf = (value) => (value?.error ? 'error' : (value?.skipped ? 'skipped' : (value?.ok === false ? 'error' : 'ok')));
+  const reading = readCronRun({
+    job: 'train',
+    facts: {
+      steps: { sweep: stepOf(sweep), training: stepOf(summary), execObservation: execObservation?.skipped ? 'skipped' : stepOf(execObservation) },
+      observed: cronCount(summary?.samples ?? summary?.rows ?? summary?.n),
+      errors: [summary?.error, sweep?.error].filter(Boolean).map(String)
+    },
+    locale: readLocale(req)
+  });
+  await recordCronReading(reading);
+  res.json({ ...summary, sweep, execObservation, reading });
 });
 
 /* ----------------------------- static frontend ---------------------------- */
