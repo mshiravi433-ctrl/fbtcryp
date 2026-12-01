@@ -228,6 +228,18 @@ test('keys accepted but no answer is its own state, not "degraded"', () => {
   assert.ok(!/answered with proven inference/i.test(read.summary));
 });
 
+test('the compact probe on /api/ai/status still reports how many seats were reached', () => {
+  /* `/api/ai/status` carries the COMPACT probe (counts only, no `probed`), and
+     the reading printed `probed: 0` while two keys had just been audited. */
+  const read = readingFor({
+    state: 'keys-accepted', configured: 3, healthy: 0,
+    probe: { at: new Date().toISOString(), counts: { authorized: 2, noProbe: 1, noKey: 10 }, refusedIds: [] }
+  });
+  assert.equal(read.counts.probed, 2);
+  assert.equal(read.counts.authorized, 2);
+  assert.equal(read.falsifiers.length, 1);
+});
+
 test('a fleet nobody tested says unknown, not broken', () => {
   const read = readingFor({ state: 'unprobed', configured: 3, healthy: 0, probe: null });
   assert.equal(read.state, 'unprobed');
