@@ -112,6 +112,7 @@ import { spendQuota } from './aiQuotaBudget.js';
    the instance, and on a serverless platform that is every few minutes. */
 import { blobConfigured as durableStoreConfigured } from './blobCache.js';
 import { aiAnswerCacheStats } from './aiAnswerCache.js';
+import { fleetProbeSnapshot } from './aiFleetProbe.js';
 import { lastReasoningLedger } from './aiReasoningLedger.js';
 import { cortexBridgeStatus } from './aiCortexBridge.js';
 import { logProviderCallTrace } from './opikTrace.js';
@@ -1742,6 +1743,7 @@ export const anyAiConfigured = () => getActiveProviderIds().some((id) => id !== 
  */
 export function getFleetSummary() {
   const providers = getAvailableProviders();
+  const probe = fleetProbeSnapshot();
   const external = providers.filter((p) => p.id !== 'internal');
   const configured = external.filter((p) => p.configured);
   const outOfFleet = external.filter((p) => p.inFleet === false);
@@ -1774,6 +1776,44 @@ export function getFleetSummary() {
     servingFrom: healthy.length
       ? healthy.map((p) => p.id)
       : (failing.length ? ['degraded:internal-rules'] : ['internal-rules']),
+    /*
+     * ─── "0 healthy" IS NOT "0 WORKING", AND IT MUST NOT RENDER AS ONE ──────
+     * `healthy` is set ONLY by a real inference. A fresh instance has served no
+     * request, so it reports 0 healthy with every key present — which is the
+     * same line a deployment with three dead keys prints. The probe (see
+     * server/aiFleetProbe.js) audits the KEYS with free authenticated reads,
+     * and `state` is the sentence the three booleans could never form:
+     *
+     *   serving        — a model answered; healthy > 0
+     *   degraded       — a model was tried and refused
+     *   keys-accepted  — the providers accepted our keys; no inference proven
+     *   keys-refused   — the probe reached the providers and every key failed
+     *   unprobed       — nothing has been tried; this is "we do not know"
+     */
+    probe: probe
+      ? {
+        at: new Date(probe.at).toISOString(),
+        ageMs: Date.now() - probe.at,
+        durationMs: probe.durationMs,
+        counts: probe.counts,
+        anyAuthorized: probe.anyAuthorized,
+        authorizedIds: probe.results.filter((r) => r.state === 'AUTHORIZED').map((r) => r.id),
+        refusedIds: probe.results.filter((r) => ['UNAUTHORIZED', 'UNREACHABLE', 'RATE_LIMITED', 'PROVIDER_DOWN'].includes(r.state)).map((r) => r.id),
+        notProbedIds: probe.results.filter((r) => r.state === 'NO_PROBE' || r.state === 'NO_KEY' || r.state === 'NO_PROBE_ENDPOINT').map((r) => r.id)
+      }
+      : null,
+    state: healthy.length
+      ? 'serving'
+      : (failing.length
+        ? 'degraded'
+        : (!configured.length
+          ? 'unconfigured'
+          : (probe
+            ? (probe.anyAuthorized ? 'keys-accepted' : (probe.probed > 0 ? 'keys-refused' : 'unprobed'))
+            : 'unprobed'))),
+    /* Named separately so no reader has to subtract: how many configured seats
+       have never been proven either way. */
+    unproven: configured.filter((p) => p.verdict === 'UNTESTED').length,
     /*
      * The answer cache's own report.
      *

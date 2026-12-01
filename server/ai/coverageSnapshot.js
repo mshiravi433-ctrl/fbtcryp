@@ -4,11 +4,11 @@
  * The question behind this file: «how much of this platform can the assistant
  * actually see?» Nothing in the product could answer it, and the honest answer
  * is a fraction: of 206 registered phases, 77 reach a reasoning
- * module; of 20 AI-serving routes, 20 reach one directly.
+ * module; of 21 AI-serving routes, 21 reach one directly.
  *
  * MEASURED, NOT ASSERTED. Every number below came out of
  * `node scripts/measure-phase-wiring.mjs --json` against the real import graph —
- * 1415 server modules and 397 routes were walked to produce it.
+ * 1416 server modules and 398 routes were walked to produce it.
  *
  * WHY A SNAPSHOT AND NOT A LIVE COUNT. That walk parses the whole server tree;
  * running it inside a request would cost seconds of Active CPU on every call,
@@ -29,7 +29,7 @@ export const AI_COVERAGE_SCHEMA = 'fbt.ai-coverage.v1';
 
 export const AI_COVERAGE = Object.freeze({
   schema: AI_COVERAGE_SCHEMA,
-  measuredAt: '2026-12-01T20:02:57Z',
+  measuredAt: '2026-12-01T20:38:28Z',
   measuredBy: 'scripts/measure-phase-wiring.mjs',
   counts: Object.freeze({
     phases: 206,
@@ -39,7 +39,7 @@ export const AI_COVERAGE = Object.freeze({
     reachingReasoning: 77,
     importedByNothing: 6
   }),
-  aiRoutes: Object.freeze({ total: 20, reachingReasoning: 20 }),
+  aiRoutes: Object.freeze({ total: 21, reachingReasoning: 21 }),
   /*
    * Every AI-serving route that answers without a reasoning module behind it,
    * as of the measurement above. This is the backlog, published: it is what
@@ -51,7 +51,7 @@ export const AI_COVERAGE = Object.freeze({
    * calls a model so the metric looks better is a cost with no reader.
    */
   actuatorAiRoutes: Object.freeze([]),
-  server: Object.freeze({ modulesScanned: 1415, routesFound: 397 }),
+  server: Object.freeze({ modulesScanned: 1416, routesFound: 398 }),
   /*
    * The external seats this deployment may call. Declared, not discovered —
    * see server/aiProviderFleet.js — so the pair (declared fleet, measured

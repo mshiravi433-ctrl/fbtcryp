@@ -131,6 +131,15 @@ const T = {
     planUnknown: 'دستیافتنی‌بودنِ هدف اعلام نشده — پلن دادهٔ کافی برای حکم ندارد',
     planProjected: 'بازدهِ سالانهٔ برآوردی {p}% در برابرِ نیازِ {n}%',
     localeCoverage: 'زبان‌های خروجی: {n} زبان ({list}).',
+    fleetServing: 'ناوگان: {healthy} از {configured} صندلی با استنتاجِ اثبات‌شده پاسخ داده‌اند؛ سرو از {list}.',
+    fleetAccepted: 'ناوگان: کلیدِ {authorized} صندلی همین حالا پذیرفته شد، ولی هنوز هیچ استنتاجی اثبات نشده — پاسخ‌ها از موتورِ قواعد می‌آید. «۰ مدلِ پاسخ‌داده» یعنی «نمی‌دانیم هنوز»، نه «خراب است».',
+    fleetRefused: 'ناوگان: پروب به {probed} صندلی رسید و هیچ کلیدی پذیرفته نشد ({list}) — این یک خرابیِ واقعی است، نه ناشناخته.',
+    fleetUnprobed: 'ناوگان: {configured} صندلی پیکربندی شده و هیچ‌کدام هرگز آزموده نشده — «۰ سالم» یعنی ناشناخته، نه خراب.',
+    fleetUnconfigured: 'ناوگان: هیچ صندلیِ بیرونی پیکربندی نشده؛ پاسخ‌ها فقط از موتورِ قواعدِ داخلی است.',
+    fleetFalsifierAccepted: 'اگر یک استنتاجِ واقعی هم شکست بخورد، «کلید پذیرفته شد» دیگر به معنای «کار می‌کند» نیست.',
+    fleetFalsifierUnprobed: 'تا وقتی یک پروب یا یک استنتاج اجرا نشود، سالم‌بودن و خرابی از هم قابلِ تشخیص نیستند.',
+    fleetFalsifierRefused: 'اگر کلیدها بعد از تمدید باز هم رد شوند، علت حساب است نه شبکه.',
+    fleetNoAnswer: 'این خوانش دربارهٔ کلیدهاست، نه کیفیتِ پاسخ: فقط استنتاجِ واقعی کیفیت را نشان می‌دهد.',
     cronComplete: 'اجرای «{job}»: {ok} از {steps} گام بی‌خطا تمام شد؛ {observed} مورد بررسی و {delivered} اطلاع.',
     cronPartial: 'اجرای «{job}»: {ok} از {steps} گام بی‌خطا تمام شد؛ گام‌های شکسته: {failed}.',
     cronDark: 'اجرای «{job}»: هیچ‌یک از {steps} گام موفق نشد — این اجرا چیزی ندید.',
@@ -194,6 +203,15 @@ const T = {
     planUnknown: 'إمكانية بلوغ الهدف غير معلنة — لا تكفي بيانات الخطة للحكم',
     planProjected: 'العائد السنوي المقدّر {p}% مقابل المطلوب {n}%',
     localeCoverage: 'لغات الإخراج: {n} لغة ({list}).',
+    fleetServing: 'الأسطول: {healthy} من {configured} مقعداً أجاب باستنتاج مُثبت؛ الخدمة من {list}.',
+    fleetAccepted: 'الأسطول: مفتاح {authorized} مقعد قُبل الآن، لكن لم يُثبت أي استنتاج بعد — الأجوبة من محرك القواعد. «صفر نموذج أجاب» تعني «لا نعلم بعد»، لا «معطّل».',
+    fleetRefused: 'الأسطول: وصل الفحص إلى {probed} مقعداً ولم يُقبل أي مفتاح ({list}) — هذا عطل حقيقي لا مجهول.',
+    fleetUnprobed: 'الأسطول: {configured} مقعداً مُهيّأ ولم يُختبر أي منها — «صفر سليم» يعني مجهولاً لا معطّلاً.',
+    fleetUnconfigured: 'الأسطول: لا مقعد خارجي مُهيّأ؛ الأجوبة من محرك القواعد الداخلي فقط.',
+    fleetFalsifierAccepted: 'إذا فشل استنتاج حقيقي أيضاً، فلم يعد «قُبل المفتاح» يعني «يعمل».',
+    fleetFalsifierUnprobed: 'ما لم يُنفَّذ فحص أو استنتاج، لا يمكن تمييز السلامة من العطل.',
+    fleetFalsifierRefused: 'إذا ظلت المفاتيح مرفوضة بعد التجديد فالسبب في الحساب لا في الشبكة.',
+    fleetNoAnswer: 'هذه القراءة عن المفاتيح لا عن جودة الجواب: الاستنتاج الحقيقي وحده يُظهر الجودة.',
     cronComplete: 'تشغيل «{job}»: {ok} من {steps} خطوة بلا خطأ؛ فُحص {observed} وأُرسل {delivered} إشعار.',
     cronPartial: 'تشغيل «{job}»: {ok} من {steps} خطوة بلا خطأ؛ الخطوات المتعثرة: {failed}.',
     cronDark: 'تشغيل «{job}»: لم تنجح أي خطوة من {steps} — هذا التشغيل لم يرَ شيئاً.',
@@ -257,6 +275,15 @@ const T = {
     planUnknown: 'reachability was not stated — the plan has no data for a verdict',
     planProjected: 'projected annual yield {p}% against the {n}% needed',
     localeCoverage: 'Output languages: {n} ({list}).',
+    fleetServing: 'Fleet: {healthy} of {configured} seats answered with proven inference; serving from {list}.',
+    fleetAccepted: 'Fleet: {authorized} seat(s) just accepted their key, but no inference is proven yet — answers come from the rules engine. "0 models answered" means "we do not know yet", not "broken".',
+    fleetRefused: 'Fleet: the probe reached {probed} seat(s) and no key was accepted ({list}) — a real failure, not an unknown.',
+    fleetUnprobed: 'Fleet: {configured} seat(s) configured and none has ever been tested — "0 healthy" means unknown, not broken.',
+    fleetUnconfigured: 'Fleet: no external seat is configured; answers come from the internal rules engine only.',
+    fleetFalsifierAccepted: 'If a real inference also fails, "the key was accepted" no longer means "it works".',
+    fleetFalsifierUnprobed: 'Until a probe or an inference runs, health and failure are indistinguishable.',
+    fleetFalsifierRefused: 'If the keys are still refused after renewal, the cause is the account, not the network.',
+    fleetNoAnswer: 'This reads the KEYS, not answer quality: only a real inference shows quality.',
     cronComplete: 'Run "{job}": {ok} of {steps} steps finished clean; {observed} checked, {delivered} notified.',
     cronPartial: 'Run "{job}": {ok} of {steps} steps finished clean; broken: {failed}.',
     cronDark: 'Run "{job}": none of {steps} steps succeeded — this run saw nothing.',
@@ -776,6 +803,86 @@ export function readCronRun({ job = '', facts = {}, locale = 'fa', now = Date.no
     falsifiers: falsifierKey ? [t[falsifierKey]] : [],
     caveat: t.cronNotExecution,
     measuredAt: new Date(Number(now) || Date.now()).toISOString()
+  };
+}
+
+
+/**
+ * Read the EXTERNAL FLEET.
+ *
+ * ─── THE SENTENCE THE THREE BOOLEANS COULD NOT FORM ────────────────────────
+ * `/api/ai/status` published `{configured: 3, healthy: 0, untested: 3}` on a
+ * deployment whose keys were fine. `healthy` counts SEATS THAT ANSWERED, and on
+ * a fresh instance nothing has asked yet — so "0 healthy" was rendered, by every
+ * reader and by the panel, as "the AI is down". Three different worlds print it:
+ * three dead keys, three keys nobody has used, or a fleet that just booted.
+ *
+ * The reading follows `fleet.state`, which the probe (see
+ * server/aiFleetProbe.js) and the inference memory now distinguish:
+ *
+ *   serving       — a model answered                          → fact
+ *   degraded      — a model was tried and refused             → fact
+ *   keys-accepted — the provider accepted the key, no answer proven yet
+ *   keys-refused  — the probe reached the provider, every key refused
+ *   unprobed      — nothing has been tried                    → "we do not know"
+ *   unconfigured  — no external seat at all
+ *
+ * `keys-accepted` is deliberately NOT `serving`: an accepted key proves auth and
+ * the network path, not that a model will answer. Saying otherwise would move
+ * the lie from one side to the other.
+ */
+export function readProviderFleet({ fleet = {}, locale = 'fa', now = Date.now() } = {}) {
+  const t = T[lang(locale)];
+  const f = fleet && typeof fleet === 'object' ? fleet : {};
+  const configured = Number(f.configured) || 0;
+  const healthy = Number(f.healthy) || 0;
+  const probe = f.probe && typeof f.probe === 'object' ? f.probe : null;
+  const counts = probe?.counts || {};
+  const state = ['serving', 'degraded', 'keys-accepted', 'keys-refused', 'unprobed', 'unconfigured'].includes(f.state)
+    ? f.state
+    : (healthy > 0 ? 'serving' : (configured > 0 ? 'unprobed' : 'unconfigured'));
+
+  const join = (arr) => (Array.isArray(arr) && arr.length ? arr.join(', ') : '—');
+  const reached = ['authorized', 'unauthorized', 'unreachable', 'rateLimited', 'providerDown']
+    .reduce((sum, key) => sum + (Number(counts[key]) || 0), 0);
+  const vars = {
+    configured: fmt(configured, localeTag(locale), 0),
+    healthy: fmt(healthy, localeTag(locale), 0),
+    authorized: fmt(Number(counts.authorized) || 0, localeTag(locale), 0),
+    probed: fmt(reached, localeTag(locale), 0),
+    list: state === 'serving' ? join(f.servingFrom) : join(probe?.refusedIds)
+  };
+  const summaryKey = {
+    serving: 'fleetServing',
+    degraded: 'fleetRefused',
+    'keys-accepted': 'fleetAccepted',
+    'keys-refused': 'fleetRefused',
+    unprobed: 'fleetUnprobed',
+    unconfigured: 'fleetUnconfigured'
+  }[state];
+  const falsifierKey = {
+    serving: null,
+    degraded: 'fleetFalsifierRefused',
+    'keys-accepted': 'fleetFalsifierAccepted',
+    'keys-refused': 'fleetFalsifierRefused',
+    unprobed: 'fleetFalsifierUnprobed',
+    unconfigured: 'fleetFalsifierUnprobed'
+  }[state];
+
+  const probedAt = probe?.at ? Date.parse(probe.at) : null;
+  return {
+    schema: DATA_READ_SCHEMA,
+    ok: true,
+    kind: 'provider-fleet',
+    locale: lang(locale),
+    state,
+    counts: { configured, healthy, probed: Number(probe?.probed) || 0, authorized: Number(counts.authorized) || 0 },
+    servingFrom: Array.isArray(f.servingFrom) ? [...f.servingFrom] : [],
+    probedAt: Number.isFinite(probedAt) ? new Date(probedAt).toISOString() : null,
+    probeAgeMs: Number.isFinite(probedAt) ? Math.max(0, Number(now) - probedAt) : null,
+    summary: fill(t[summaryKey], vars),
+    falsifiers: falsifierKey ? [t[falsifierKey]] : [],
+    caveat: t.fleetNoAnswer
   };
 }
 
