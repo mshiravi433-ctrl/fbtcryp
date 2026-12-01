@@ -329,7 +329,7 @@ import {
 import { aiConfigured, aiProvider, aiSelfTest, answerSupportQuestion, generateMarketBrief, generateOutlook, ignoredAiEnvVarsPresent, newsConfigured } from './ai.js';
 import { getAvailableProviders, getFleetSummary, getProviderHealth, normalizeSecretValue } from './aiGateway.js';
 import { AI_COVERAGE } from './ai/coverageSnapshot.js';
-import { readArchiveFreshness, readCloseSeries, readForecastCone, readForecastReadiness, readNotificationChannels, readScenarioCoverage } from './ai/dataRead.js';
+import { readArchiveFreshness, readCloseSeries, readForecastCone, readForecastReadiness, readLocaleCoverage, readNotificationChannels, readProfitPlan, readScenarioCoverage } from './ai/dataRead.js';
 /*
  * ─── LAZY ROUTE MODULES: WHAT A COLD START MUST NOT PAY FOR ────────────────
  * The sixteen imports that used to sit here (AI command center, the Intent OS
@@ -2269,8 +2269,22 @@ app.post('/api/intents/v1/profit-plan', async (req, res) => {
     : { mode: 'pct', value: 0 };
   try {
     const result = await buildProfitPlan({ target, horizonDays, capitalUsd, riskProfile, lang });
+    /*
+     * THE PLAN, READ BACK. The planner answers with allocations, projected
+     * yields, and a reachability verdict whose `reason` is a machine code
+     * (`BEYOND_10_YEARS`, `NO_YIELD_DATA`). This route used to hand all of that
+     * straight to the caller: a plan that "looks fine" could be infeasible, and
+     * a sleeve with no live yield is silently excluded from its own projection.
+     * The reading says both, in the reader's language, and repeats the one flag
+     * that matters most — `executionRequired: false`.
+     */
+    const reading = readProfitPlan({
+      plan: { ...result, schema: PROFIT_PLAN_SCHEMA },
+      locale: readLocale(req),
+      requestedLocale: lang
+    });
     res.set('cache-control', 'no-store');
-    return res.json({ schema: PROFIT_PLAN_SCHEMA, ok: true, ...result });
+    return res.json({ schema: PROFIT_PLAN_SCHEMA, ok: true, ...result, reading });
   } catch (e) {
     return res.status(502).json({ schema: PROFIT_PLAN_SCHEMA, ok: false, code: 'PROFIT_PLAN_FAILED', detail: String(e?.message || '').slice(0, 120) });
   }
@@ -5299,7 +5313,11 @@ app.get('/api/ai/status', (_req, res) => {
      * snapshot that stops matching reality is stale on its face, and
      * test/ai-coverage-snapshot.test.mjs fails when it is older than 30 days.
      */
-    coverage: AI_COVERAGE
+    coverage: AI_COVERAGE,
+    /* Which languages the output layer can actually speak. A static list, so
+       this costs nothing to publish and stops a client from asking for a
+       language the answer will silently fall back out of. */
+    outputLocales: readLocaleCoverage().locales
   });
 });
 

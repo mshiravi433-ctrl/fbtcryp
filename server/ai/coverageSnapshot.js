@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  * The question behind this file: «how much of this platform can the assistant
  * actually see?» Nothing in the product could answer it, and the honest answer
- * is a fraction: of 206 registered phases, 56 reach a reasoning
+ * is a fraction: of 206 registered phases, 77 reach a reasoning
  * module; of 20 AI-serving routes, 13 reach one directly.
  *
  * MEASURED, NOT ASSERTED. Every number below came out of
@@ -29,14 +29,14 @@ export const AI_COVERAGE_SCHEMA = 'fbt.ai-coverage.v1';
 
 export const AI_COVERAGE = Object.freeze({
   schema: AI_COVERAGE_SCHEMA,
-  measuredAt: '2026-11-30T22:00:15Z',
+  measuredAt: '2026-12-01T19:25:19Z',
   measuredBy: 'scripts/measure-phase-wiring.mjs',
   counts: Object.freeze({
     phases: 206,
     importedBySomething: 200,
     live: 111,
     onBackendPath: 85,
-    reachingReasoning: 56,
+    reachingReasoning: 77,
     importedByNothing: 6
   }),
   aiRoutes: Object.freeze({ total: 20, reachingReasoning: 13 }),

@@ -31,6 +31,9 @@
  * language is worse than one in a second language.
  */
 
+import { localizePlan, outputLocaleSupport, OUTPUT_LOCALES } from '../../src/lib/intent-ai/outputLocales.js';
+import { PROFIT_PLAN_SCHEMA as PLANNER_PLAN_SCHEMA } from '../../src/lib/intent-ai/multiVenuePlanner.js';
+
 export const DATA_READ_SCHEMA = 'fbt.ai.data-read.v1';
 
 const FALLBACK_LOCALE = 'en';
@@ -112,7 +115,20 @@ const T = {
     rangeLabel: 'پهنای بازه',
     lastPoint: 'آخرین نقطه',
     historyNotForecast: 'این خوانش از گذشته است، نه پیش‌بینی آینده.',
-    seriesFalsifier: 'اگر قیمت زیر {v} بسته شود، این روند در همین بازه دیگر برقرار نیست.'
+    seriesFalsifier: 'اگر قیمت زیر {v} بسته شود، این روند در همین بازه دیگر برقرار نیست.',
+    planTitle: 'پلنِ سود',
+    planReachable: 'هدف در افقِ پلن دست‌یافتنی است',
+    planUnreachable: 'هدف در افقِ پلن دست‌یافتنی نیست — {reason}',
+    planYears: 'برآورد {n} سال',
+    planNoYield: 'دادهٔ بازده برای این بخش زنده نیست؛ سهمش از پیش‌بینی حذف شده',
+    planMissing: 'بازارِ خوانده‌نشده: {list}',
+    planLocale: 'زبانِ درخواستی {lang} {state}',
+    planLocaleOk: 'پشتیبانی می‌شود',
+    planLocaleFallback: 'پشتیبانی نمی‌شود؛ خروجی به انگلیسی می‌افتد',
+    planNotExecution: 'این پلن اجرا نمی‌کند؛ هر جابه‌جایی از دروازهٔ تأیید و امضای شما رد می‌شود.',
+    planUnknown: 'دستیافتنی‌بودنِ هدف اعلام نشده — پلن دادهٔ کافی برای حکم ندارد',
+    planProjected: 'بازدهِ سالانهٔ برآوردی {p}% در برابرِ نیازِ {n}%',
+    localeCoverage: 'زبان‌های خروجی: {n} زبان ({list}).'
   },
   ar: {
     up: 'صاعد',
@@ -151,7 +167,20 @@ const T = {
     rangeLabel: 'عرض المجال',
     lastPoint: 'آخر نقطة',
     historyNotForecast: 'هذه قراءة للماضي، لا تنبؤ بالمستقبل.',
-    seriesFalsifier: 'إغلاق السعر تحت {v} يعني أن هذا الاتجاه لم يعد قائماً في هذه النافذة.'
+    seriesFalsifier: 'إغلاق السعر تحت {v} يعني أن هذا الاتجاه لم يعد قائماً في هذه النافذة.',
+    planTitle: 'خطة الربح',
+    planReachable: 'الهدف قابل للتحقيق داخل أفق الخطة',
+    planUnreachable: 'الهدف غير قابل للتحقيق داخل أفق الخطة — {reason}',
+    planYears: 'تقدير {n} سنة',
+    planNoYield: 'لا توجد بيانات عائد حيّة لهذه الحصة؛ أُخرجت من التقدير',
+    planMissing: 'أسواق لم تُقرأ: {list}',
+    planLocale: 'اللغة المطلوبة {lang} {state}',
+    planLocaleOk: 'مدعومة',
+    planLocaleFallback: 'غير مدعومة؛ الناتج يعود إلى الإنجليزية',
+    planNotExecution: 'هذه الخطة لا تنفّذ؛ كل حركة تمرّ عبر بوابة التأكيد وتوقيعك.',
+    planUnknown: 'إمكانية بلوغ الهدف غير معلنة — لا تكفي بيانات الخطة للحكم',
+    planProjected: 'العائد السنوي المقدّر {p}% مقابل المطلوب {n}%',
+    localeCoverage: 'لغات الإخراج: {n} لغة ({list}).'
   },
   en: {
     up: 'up',
@@ -190,7 +219,20 @@ const T = {
     rangeLabel: 'range width',
     lastPoint: 'last point',
     historyNotForecast: 'This reads the past, not the future.',
-    seriesFalsifier: 'A close below {v} ends this trend within the window.'
+    seriesFalsifier: 'A close below {v} ends this trend within the window.',
+    planTitle: 'Profit plan',
+    planReachable: 'the target is reachable inside the plan horizon',
+    planUnreachable: 'the target is NOT reachable inside the plan horizon — {reason}',
+    planYears: 'about {n} years',
+    planNoYield: 'no live yield data for this sleeve; it is excluded from the projection',
+    planMissing: 'markets read: none for {list}',
+    planLocale: 'requested language {lang} {state}',
+    planLocaleOk: 'is supported',
+    planLocaleFallback: 'is not supported; output falls back to English',
+    planNotExecution: 'This plan executes nothing; every move crosses the confirmation gate and your signature.',
+    planUnknown: 'reachability was not stated — the plan has no data for a verdict',
+    planProjected: 'projected annual yield {p}% against the {n}% needed',
+    localeCoverage: 'Output languages: {n} ({list}).'
   }
 };
 
@@ -486,6 +528,94 @@ export function readArchiveFreshness({ history = {}, locale = 'fa', now = Date.n
     ageDays: gap,
     summary,
     falsifiers: []
+  };
+}
+
+/**
+ * Read the user's PROFIT PLAN back to them.
+ *
+ * `POST /api/intents/v1/profit-plan` returns a structure of allocations,
+ * projected yields and a reachability verdict — and every one of those numbers
+ * was left for the reader to assemble. This is the same judgement the forecast
+ * cone gets: what the plan claims, which of its sleeves have no live data (and
+ * are therefore silently excluded from the projection), and which one sentence
+ * would invalidate it.
+ *
+ * The plan is a PROPOSAL. `executionRequired: false` is the planner's own flag
+ * and the reading repeats it, because a plan that reads like an instruction is
+ * how a suggestion becomes a trade.
+ */
+export function readProfitPlan({ plan = null, locale = 'fa', requestedLocale = null } = {}) {
+  const t = T[lang(locale)];
+  const tag = localeTag(locale);
+  if (!plan || typeof plan !== 'object' || plan.schema !== PLANNER_PLAN_SCHEMA) {
+    return insufficient('NO_PLAN', locale);
+  }
+
+  const allocations = Array.isArray(plan.allocations) ? plan.allocations : [];
+  const live = allocations.filter((a) => a && a.live);
+  const withoutYield = allocations.filter((a) => a && a.expectedYieldPct == null);
+  const missing = Array.isArray(plan.venuesMissing) ? plan.venuesMissing : [];
+  const reach = plan.targetReachability || null;
+  const support = outputLocaleSupport(String(requestedLocale || locale));
+
+  const lines = [];
+  const localizedPlan = localizePlan(plan, support.supported ? String(requestedLocale || locale) : 'en');
+  if (localizedPlan) lines.push(localizedPlan);
+  /*
+   * THREE STATES, NOT TWO. When the planner could not decide (no live yield
+   * for any sleeve) `feasible` is null — and reporting that as "not reachable"
+   * would turn "we do not know" into a negative claim, which is the same class
+   * of error as turning it into a positive one.
+   */
+  const feasible = typeof reach?.feasible === 'boolean' ? reach.feasible : null;
+  lines.push(feasible === true
+    ? t.planReachable
+    : feasible === false
+      ? fill(t.planUnreachable, { reason: reach?.reason || '—' })
+      : t.planUnknown);
+  if (reach?.yearsEstimate != null) lines.push(fill(t.planYears, { n: fmt(reach.yearsEstimate, tag, 1) }));
+  lines.push(fill(t.planProjected, {
+    p: fmt(Number(plan.projectedAnnualYieldPct) || 0, tag, 1),
+    n: fmt(Number(plan.neededPct) || 0, tag, 1)
+  }));
+
+  const falsifiers = [];
+  if (feasible === null) falsifiers.push(t.planUnknown);
+  if (missing.length) falsifiers.push(fill(t.planMissing, { list: missing.join(', ') }));
+  if (withoutYield.length) falsifiers.push(t.planNoYield);
+
+  return {
+    schema: DATA_READ_SCHEMA,
+    ok: true,
+    locale: lang(locale),
+    feasible,
+    yearsEstimate: reach?.yearsEstimate ?? null,
+    unreachableReason: reach?.reason || null,
+    projectedAnnualYieldPct: Number(plan.projectedAnnualYieldPct) || 0,
+    neededPct: Number(plan.neededPct) || 0,
+    venuesSeen: Number(plan.venuesSeen) || 0,
+    venuesMissing: missing,
+    sleeves: allocations.length,
+    liveSleeves: live.length,
+    sleevesWithoutYield: withoutYield.length,
+    localeSupport: { requested: support.requested, supported: support.supported, fallback: support.fallback },
+    summary: `${lines.join(' · ')}. ${fill(t.planLocale, {
+      lang: support.requested,
+      state: support.supported ? t.planLocaleOk : t.planLocaleFallback
+    })} ${t.planNotExecution}`,
+    falsifiers,
+    caveats: [t.planNotExecution]
+  };
+}
+
+/** Which languages the output layer can speak — a static fact, so it is cheap. */
+export function readLocaleCoverage() {
+  return {
+    schema: DATA_READ_SCHEMA,
+    ok: true,
+    count: OUTPUT_LOCALES.length,
+    locales: [...OUTPUT_LOCALES]
   };
 }
 
