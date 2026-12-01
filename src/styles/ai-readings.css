@@ -1,0 +1,125 @@
+/*
+ * The system reading (src/components/ai/AiReadingsPanel.jsx).
+ *
+ * Visual rule inherited from the rest of the AI surfaces: a number is a fact,
+ * a bar is a proportion, and both must survive being read at a glance on a
+ * phone. The coverage bar is deliberately the only filled shape on the panel —
+ * everything else is text, because these are statements about what exists, not
+ * a dashboard to admire.
+ */
+.air-panel {
+  background: linear-gradient(180deg, rgba(19, 38, 52, 0.72), rgba(14, 28, 39, 0.72));
+  border: 1px solid rgba(120, 160, 190, 0.22);
+  border-radius: 14px;
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+  padding: 14px 16px;
+}
+
+.air-head {
+  align-items: baseline;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.air-title {
+  font-size: 14px;
+  margin: 0;
+}
+
+.air-date {
+  color: #8fa6b8;
+  font-size: 11.5px;
+}
+
+.air-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+.air-card {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(120, 160, 190, 0.16);
+  border-radius: 10px;
+  display: grid;
+  gap: 5px;
+  padding: 10px 12px;
+}
+
+.air-label {
+  color: #93a9ba;
+  font-size: 11.5px;
+}
+
+.air-value {
+  color: #e8f1f8;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+
+.air-value.is-ok { color: #86efac; }
+.air-value.is-warn { color: #fcd34d; }
+
+.air-sub {
+  color: #8ea5b6;
+  font-size: 11.2px;
+  line-height: 1.7;
+}
+
+.air-bar {
+  background: rgba(148, 163, 184, 0.2);
+  border-radius: 999px;
+  height: 5px;
+  overflow: hidden;
+}
+
+.air-bar > span {
+  background: linear-gradient(90deg, #4ea1d3, #63b3ed);
+  display: block;
+  height: 100%;
+}
+
+.air-foot {
+  color: #77909f;
+  font-size: 10.8px;
+  margin: 0;
+}
+
+/* Compact strip — one line of chips above the analysis tabs. */
+.air-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 4px;
+}
+
+.air-chip {
+  background: rgba(23, 45, 61, 0.7);
+  border: 1px solid rgba(120, 160, 190, 0.24);
+  border-radius: 999px;
+  color: #cfdfec;
+  font-size: 11.3px;
+  padding: 3px 10px;
+}
+
+.air-chip b { color: #f1f7fb; font-weight: 600; }
+.air-chip.is-ok { border-color: rgba(34, 197, 94, 0.45); }
+.air-chip.is-warn { border-color: rgba(234, 179, 8, 0.45); }
+
+:root[data-theme="light"] .air-panel {
+  background: #f4f8fb;
+  border-color: rgba(90, 120, 145, 0.25);
+}
+
+:root[data-theme="light"] .air-card { background: #ffffff; border-color: rgba(90, 120, 145, 0.2); }
+:root[data-theme="light"] .air-value { color: #16232d; }
+:root[data-theme="light"] .air-label,
+:root[data-theme="light"] .air-sub,
+:root[data-theme="light"] .air-date,
+:root[data-theme="light"] .air-foot { color: #5a6b78; }
+:root[data-theme="light"] .air-chip { background: #ffffff; color: #21323f; border-color: rgba(90, 120, 145, 0.3); }
+:root[data-theme="light"] .air-chip b { color: #0f1b24; }

@@ -219,6 +219,7 @@ export default function ScenarioTab({
   const [context, setContext] = useState(null);
   const [contextLoading, setContextLoading] = useState(true);
   const [history, setHistory] = useState({ status: "UNAVAILABLE", rows: [] });
+  const [seriesReading, setSeriesReading] = useState(null);
   const [journalEntries, setJournalEntries] = useState([]);
   const [journalAvailable, setJournalAvailable] = useState(true);
   const [data, setData] = useState({
@@ -227,6 +228,37 @@ export default function ScenarioTab({
     tokenBars: [],
     error: false,
   });
+  /*
+   * THE SERIES, READ. `/api/scenario/daily/:id` answers with an array, so the
+   * reading is opt-in: `?reading=1` returns `{ series, reading }` and the rest
+   * of this file keeps using the plain array path untouched.
+   *
+   * It is fetched on the SELECTED asset only — not on every epoch tick. The
+   * lab re-prices every two minutes while visible; re-reading a five-year
+   * series on that cadence would be a request per tab per two minutes for a
+   * sentence that changes once a day. The server caches for 120s anyway.
+   */
+  useEffect(() => {
+    if (mode !== "token" || !selected) {
+      setSeriesReading(null);
+      return;
+    }
+    const controller = new AbortController();
+    fetch(`${apiBase()}/scenario/daily/${encodeURIComponent(selected)}?reading=1&lang=${locale === "fa" ? "fa" : "en"}`, {
+      signal: controller.signal,
+      headers: { accept: "application/json" },
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body) => {
+        if (controller.signal.aborted) return;
+        setSeriesReading(body?.reading?.ok ? body.reading : null);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSeriesReading(null);
+      });
+    return () => controller.abort();
+  }, [mode, selected, locale]);
+
   useEffect(() => {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12_000);
@@ -483,6 +515,11 @@ export default function ScenarioTab({
       {history?.reading?.ok ? (
         <p className="sci-reading sci-reading-archive" data-testid="scn-reading-archive">
           <b>{L.reading}:</b> {history.reading.summary}
+        </p>
+      ) : null}
+      {seriesReading ? (
+        <p className="sci-reading sci-reading-series" data-testid="scn-series-reading">
+          <b>{L.reading}:</b> {seriesReading.summary}
         </p>
       ) : null}
       {mode === "portfolio" && !connected ? (

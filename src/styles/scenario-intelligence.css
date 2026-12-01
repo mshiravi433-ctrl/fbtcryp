@@ -59,6 +59,10 @@
   opacity: 0.92;
 }
 
+.sci-reading-series {
+  border-inline-start-color: #4ea1d3;
+}
+
 .sci-refresh,
 .sci-toggle button,
 .sci select,
