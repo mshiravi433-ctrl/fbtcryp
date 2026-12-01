@@ -73,6 +73,17 @@ t('the published coverage is not a vanity figure',
      still record the routes that reach NO reasoning module. */
   r.reachingReasoning < r.total);
 
+/*
+ * ── A RATCHET, NOT A TARGET ────────────────────────────────────────────────
+ * These floors exist so coverage cannot go DOWN unnoticed. They are raised
+ * when wiring actually improves (77 phases / 13 routes after the plan-reading
+ * pass) and they are never lowered to make a build green — lowering one is the
+ * moment the number stops meaning anything.
+ */
+t(`at least 77 phases reach a reasoning module (now ${c.reachingReasoning})`, c.reachingReasoning >= 77);
+t(`at least 13 AI routes reach a reasoning module (now ${AI_COVERAGE.aiRoutes?.reachingReasoning})`,
+  (AI_COVERAGE.aiRoutes?.reachingReasoning || 0) >= 13);
+
 /* ── 2. the date is real and current ─────────────────────────────────────── */
 const measured = Date.parse(AI_COVERAGE.measuredAt);
 const ageDays = (Date.now() - measured) / 86_400_000;

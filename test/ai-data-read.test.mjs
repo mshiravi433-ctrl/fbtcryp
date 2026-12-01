@@ -23,6 +23,8 @@ import { readFileSync } from 'node:fs';
 import {
   DATA_READ_SCHEMA,
   readCloseSeries,
+  readLocaleCoverage,
+  readProfitPlan,
   readForecastCone,
   readForecastReadiness,
   readScenarioCoverage,
@@ -160,6 +162,58 @@ t('a series refuses with fewer than two closes', readCloseSeries({ rows: [{ t: n
 t('a series survives junk rows instead of reading them', readCloseSeries({ rows: [{ t: nowMs - day, c: 100 }, null, { c: 'x' }, { t: nowMs, c: 104 }], locale: 'en', now: nowMs }).points === 2);
 t('the series reading is localized', /[؀-ۿ]/.test(readCloseSeries({ rows: [{ t: nowMs - day, c: 100 }, { t: nowMs, c: 104 }], locale: 'fa', now: nowMs }).summary));
 
+/* ── the profit plan is read back, honestly ─────────────────────────────── */
+const plannerPlan = (over = {}) => ({
+  schema: 'fbt.profit-target-plan.v1',
+  capitalUsd: 1000,
+  horizonDays: 180,
+  target: { mode: 'pct', value: 20 },
+  targetUsdAtHorizon: 1200,
+  projectedAnnualYieldPct: 12.5,
+  neededPct: 40,
+  venuesSeen: 3,
+  venuesMissing: [],
+  allocations: [
+    { klass: 'spot', live: true, expectedYieldPct: 5 },
+    { klass: 'yield-farm', live: true, expectedYieldPct: 8 }
+  ],
+  targetReachability: { feasible: true, yearsEstimate: null, reason: null },
+  executionRequired: false,
+  ...over
+});
+
+const goodPlan = readProfitPlan({ plan: plannerPlan(), locale: 'en', requestedLocale: 'en' });
+const badPlan = readProfitPlan({
+  plan: plannerPlan({
+    targetReachability: { feasible: false, yearsEstimate: 2.4, reason: 'BEYOND_10_YEARS' },
+    venuesMissing: ['futures'],
+    allocations: [{ klass: 'spot', live: true, expectedYieldPct: 5 }, { klass: 'futures', live: false, expectedYieldPct: null }]
+  }),
+  locale: 'en',
+  requestedLocale: 'en'
+});
+
+t('a missing plan is refused, not read', readProfitPlan({ plan: null, locale: 'en' }).ok === false
+  && readProfitPlan({ plan: null, locale: 'en' }).reason === 'NO_PLAN');
+t('a plan with the wrong schema is refused', readProfitPlan({ plan: { schema: 'something-else' }, locale: 'en' }).ok === false);
+t('a feasible plan reads feasible', goodPlan.ok && goodPlan.feasible === true);
+t('an infeasible plan carries the reason code, not a shrug', badPlan.feasible === false && badPlan.unreachableReason === 'BEYOND_10_YEARS');
+t('sleeves are counted: total, live, and those with no yield data',
+  badPlan.sleeves === 2 && badPlan.liveSleeves === 1 && badPlan.sleevesWithoutYield === 1);
+t('a sleeve with no live data becomes a falsifier', badPlan.falsifiers.some((f) => /excluded|حذف|أُخرجت/.test(f)));
+t('a market that was never read is named', badPlan.falsifiers.some((f) => f.includes('futures')));
+t('the plan reading repeats that it executes nothing', /nothing/i.test(badPlan.caveats[0]) && /nothing/i.test(goodPlan.summary));
+t('the amount and yield are formatted for the reader',
+  /12\.5/.test(goodPlan.summary)
+  && /[\u06F0-\u06F9]/.test(readProfitPlan({ plan: plannerPlan(), locale: 'fa', requestedLocale: 'fa' }).summary));
+t('the reading is localized', /[؀-ۿ]/.test(readProfitPlan({ plan: plannerPlan(), locale: 'fa', requestedLocale: 'fa' }).summary));
+t('an unsupported language is reported as a fallback, not hidden',
+  readProfitPlan({ plan: plannerPlan(), locale: 'en', requestedLocale: 'xx' }).localeSupport.supported === false);
+t('output locale coverage is a real list', readLocaleCoverage().count === 12 && readLocaleCoverage().locales.includes('fa'));
+t('an undecided plan says "unknown", never "unreachable"',
+  readProfitPlan({ plan: plannerPlan({ targetReachability: { feasible: null, yearsEstimate: null, reason: null }, venuesMissing: ['spot', 'stocks'] }), locale: 'en' }).feasible === null
+  && /not stated/.test(readProfitPlan({ plan: plannerPlan({ targetReachability: { feasible: null } }), locale: 'en' }).summary));
+
 /* ── the routes are actually wired, and stay wired ───────────────────────── */
 /*
  * A reading nobody calls is dead code with good prose. These pins repeat the
@@ -188,7 +242,8 @@ const wired = [
   ["app.get('/api/scenario/context'", 'readScenarioCoverage'],
   ["app.get('/api/scenario/history'", 'readArchiveFreshness'],
   ["app.get('/api/cron/status'", 'readNotificationChannels'],
-  ["app.get('/api/scenario/daily/:id'", 'readCloseSeries']
+  ["app.get('/api/scenario/daily/:id'", 'readCloseSeries'],
+  ["app.post('/api/intents/v1/profit-plan'", 'readProfitPlan']
 ];
 for (const [anchor, fn] of wired) {
   const win = handlerWindow(anchor);
