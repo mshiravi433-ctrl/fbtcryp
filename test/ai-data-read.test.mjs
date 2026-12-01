@@ -134,6 +134,15 @@ t('the local verdict carries its own falsifier and its own sentence',
   && localServed[2].summary !== readyStatus.summary);
 t('the baseline sentence stops claiming "not configured" as the cause',
   !/not configured/i.test(baseline.summary) && /not Kronos/.test(baseline.summary));
+/* A deployment whose model path exists but has not answered yet is UNVERIFIED,
+   not baseline: "the drift walk answered" is a claim about a request that was
+   never made. */
+const pendingLocal = readForecastReadiness({
+  status: { configured: false, verified: false, provider: 'kronos', modelSource: 'onnx-local', local: { available: true, graphs: 4 } },
+  locale: 'en'
+});
+t('an available model path that has not run yet reads unverified', pendingLocal.verdict === 'unverified');
+t('and it does not claim the baseline answered', !/baseline/i.test(pendingLocal.summary));
 
 /* ── scenario coverage counts what it sees ──────────────────────────────── */
 const ctx = {

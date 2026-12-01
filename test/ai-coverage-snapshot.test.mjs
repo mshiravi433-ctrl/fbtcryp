@@ -67,22 +67,41 @@ t('AI-route coverage is bounded by the route count',
   Number.isInteger(r.total) && r.total > 0
   && Number.isInteger(r.reachingReasoning)
   && r.reachingReasoning >= 0 && r.reachingReasoning <= r.total);
-t('the published coverage is not a vanity figure',
-  /* If this ever becomes all-green by inflating the numbers rather than by
-     wiring modules, this pin is the place it gets caught: the snapshot must
-     still record the routes that reach NO reasoning module. */
-  r.reachingReasoning < r.total);
+/*
+ * ─── 20/20 IS ALLOWED ONLY BECAUSE IT IS TRUE, AND THE PROOF IS ELSEWHERE ───
+ * This pin used to assert `reachingReasoning < total`: full coverage was
+ * treated as evidence of inflation, because for two years the only way to reach
+ * 20/20 was to fake it. After the scheduled runs were wired (each cron handler
+ * now CALLS `readCronRun` and its response carries the verdict), 20/20 is the
+ * measured truth. Keeping the old pin would have forced the snapshot to stay
+ * wrong on purpose — the same failure as lowering it to make a build green.
+ *
+ * The anti-vanity guard moves to where it can be checked: every route must be
+ * accounted for (wired + backlog = total), and test/ai-cron-readings.test.mjs
+ * re-derives the cron routes' evidence from server/app.js with its own parser,
+ * so "wired" is asserted twice by two different pieces of code. If a route ever
+ * stops calling a reasoning module, that file fails before this one can flatter
+ * it.
+ */
+t('wired coverage accounts for every AI route, with an empty backlog',
+  r.reachingReasoning === r.total
+  && Array.isArray(AI_COVERAGE.unwiredAiRoutes)
+  && AI_COVERAGE.unwiredAiRoutes.length === 0);
 
 /*
  * ── A RATCHET, NOT A TARGET ────────────────────────────────────────────────
  * These floors exist so coverage cannot go DOWN unnoticed. They are raised
- * when wiring actually improves (77 phases / 13 routes after the plan-reading
+ * when wiring actually improves (77 phases / 20 routes after the cron-run readings
  * pass) and they are never lowered to make a build green — lowering one is the
  * moment the number stops meaning anything.
  */
 t(`at least 77 phases reach a reasoning module (now ${c.reachingReasoning})`, c.reachingReasoning >= 77);
-t(`at least 13 AI routes reach a reasoning module (now ${AI_COVERAGE.aiRoutes?.reachingReasoning})`,
-  (AI_COVERAGE.aiRoutes?.reachingReasoning || 0) >= 13);
+/* 20/20 after the scheduled runs were wired to readCronRun: every AI route now
+   reaches a reasoning module. The floor is the FALSE claim to watch — a route
+   that stops calling one drops this number, and the snapshot test says so. */
+t(`at least 20 AI routes reach a reasoning module (now ${AI_COVERAGE.aiRoutes?.reachingReasoning})`,
+  (AI_COVERAGE.aiRoutes?.reachingReasoning || 0) >= 20);
+t('no AI route is left unwired', (AI_COVERAGE.unwiredAiRoutes || []).length === 0);
 
 /* ── 2. the date is real and current ─────────────────────────────────────── */
 const measured = Date.parse(AI_COVERAGE.measuredAt);
@@ -104,8 +123,9 @@ t('the status route does not compute coverage per request',
 
 /* ── 4. the backlog is a list, not a feeling ─────────────────────────────── */
 const unwired = AI_COVERAGE.unwiredAiRoutes;
+/* An EMPTY backlog is a legitimate value now; a malformed one never is. */
 t('unwiredAiRoutes is a list of method+path strings',
-  Array.isArray(unwired) && unwired.length > 0
+  Array.isArray(unwired)
   && unwired.every((x) => typeof x === 'string' && /^(GET|POST|PUT|PATCH|DELETE|ALL) \//.test(x)));
 t('wired + unwired accounts for every AI route',
   Array.isArray(unwired) && unwired.length + r.reachingReasoning === r.total);

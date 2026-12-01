@@ -130,7 +130,16 @@ const T = {
     planNotExecution: 'این پلن اجرا نمی‌کند؛ هر جابه‌جایی از دروازهٔ تأیید و امضای شما رد می‌شود.',
     planUnknown: 'دستیافتنی‌بودنِ هدف اعلام نشده — پلن دادهٔ کافی برای حکم ندارد',
     planProjected: 'بازدهِ سالانهٔ برآوردی {p}% در برابرِ نیازِ {n}%',
-    localeCoverage: 'زبان‌های خروجی: {n} زبان ({list}).'
+    localeCoverage: 'زبان‌های خروجی: {n} زبان ({list}).',
+    cronComplete: 'اجرای «{job}»: {ok} از {steps} گام بی‌خطا تمام شد؛ {observed} مورد بررسی و {delivered} اطلاع.',
+    cronPartial: 'اجرای «{job}»: {ok} از {steps} گام بی‌خطا تمام شد؛ گام‌های شکسته: {failed}.',
+    cronDark: 'اجرای «{job}»: هیچ‌یک از {steps} گام موفق نشد — این اجرا چیزی ندید.',
+    cronUnmeasured: 'اجرای «{job}»: اجرا دربارهٔ گام‌هایش چیزی گزارش نکرد؛ موفقیتش اعلام‌نشده است.',
+    cronFalsifierPartial: 'اگر همین گام در اجرای بعدی هم بشکند، خروجیِ شبانه یک‌طرفه می‌ماند.',
+    cronFalsifierDark: '«هیچ اتفاقی نیفتاد» و «هیچ چیز اجرا نشد» یک حرف نیستند؛ تا وقتی هیچ گامی موفق نشود، سکوتِ شبانه را نمی‌شود «نبودِ سیگنال» خواند.',
+    cronFalsifierUnmeasured: 'تا اجرا گام‌هایش را گزارش نکند، موفقیت و شکستِ شبانه از هم قابل تشخیص نیستند.',
+    cronNotExecution: 'این اجرا فقط می‌خواند و اطلاع می‌دهد؛ هیچ سفارشی نمی‌سازد و امضا نمی‌کند.',
+    cronStepSkipped: ' {n} گام اصلاً اجرا نشد (نه موفق، نه شکسته).',
   },
   ar: {
     up: 'صاعد',
@@ -184,7 +193,16 @@ const T = {
     planNotExecution: 'هذه الخطة لا تنفّذ؛ كل حركة تمرّ عبر بوابة التأكيد وتوقيعك.',
     planUnknown: 'إمكانية بلوغ الهدف غير معلنة — لا تكفي بيانات الخطة للحكم',
     planProjected: 'العائد السنوي المقدّر {p}% مقابل المطلوب {n}%',
-    localeCoverage: 'لغات الإخراج: {n} لغة ({list}).'
+    localeCoverage: 'لغات الإخراج: {n} لغة ({list}).',
+    cronComplete: 'تشغيل «{job}»: {ok} من {steps} خطوة بلا خطأ؛ فُحص {observed} وأُرسل {delivered} إشعار.',
+    cronPartial: 'تشغيل «{job}»: {ok} من {steps} خطوة بلا خطأ؛ الخطوات المتعثرة: {failed}.',
+    cronDark: 'تشغيل «{job}»: لم تنجح أي خطوة من {steps} — هذا التشغيل لم يرَ شيئاً.',
+    cronUnmeasured: 'تشغيل «{job}»: لم يُبلّغ عن خطواته؛ نجاحه غير معلن.',
+    cronFalsifierPartial: 'إذا تعثّرت الخطوة نفسها في التشغيل التالي، يبقى الخرج الليلي من طرف واحد.',
+    cronFalsifierDark: '«لم يحدث شيء» و«لم يُنفَّذ شيء» ليسا الشيء نفسه؛ وما دام لا خطوة ناجحة، فصمت الليل لا يُقرأ كغياب إشارة.',
+    cronFalsifierUnmeasured: 'ما لم يُبلّغ التشغيل عن خطواته، لا يمكن تمييز النجاح من الفشل الليلي.',
+    cronNotExecution: 'هذا التشغيل يقرأ ويُبلغ فقط؛ لا ينشئ أمراً ولا يوقّع شيئاً.',
+    cronStepSkipped: ' لم تُنفَّذ {n} خطوة أصلاً (لا نجاح ولا فشل).',
   },
   en: {
     up: 'up',
@@ -238,7 +256,16 @@ const T = {
     planNotExecution: 'This plan executes nothing; every move crosses the confirmation gate and your signature.',
     planUnknown: 'reachability was not stated — the plan has no data for a verdict',
     planProjected: 'projected annual yield {p}% against the {n}% needed',
-    localeCoverage: 'Output languages: {n} ({list}).'
+    localeCoverage: 'Output languages: {n} ({list}).',
+    cronComplete: 'Run "{job}": {ok} of {steps} steps finished clean; {observed} checked, {delivered} notified.',
+    cronPartial: 'Run "{job}": {ok} of {steps} steps finished clean; broken: {failed}.',
+    cronDark: 'Run "{job}": none of {steps} steps succeeded — this run saw nothing.',
+    cronUnmeasured: 'Run "{job}": the run did not report its steps; success is unstated.',
+    cronFalsifierPartial: 'If the same step breaks again tomorrow, the nightly output stays one-sided.',
+    cronFalsifierDark: '"Nothing happened" and "nothing ran" are not the same sentence; until a step succeeds, nightly silence cannot be read as no signal.',
+    cronFalsifierUnmeasured: 'While a run does not report its steps, nightly success and failure are indistinguishable.',
+    cronNotExecution: 'This run only reads and notifies; it creates no order and signs nothing.',
+    cronStepSkipped: ' {n} step(s) were not attempted at all (neither clean nor broken).',
   }
 };
 
@@ -431,9 +458,14 @@ export function readForecastReadiness({ status = {}, locale = 'fa' } = {}) {
    *     the worker has since failed;
    *   · nothing verified → `unverified` (configured) or `baseline` (absent).
    */
+  /* `configured` only ever meant "a worker URL is set". A deployment with no
+     worker but with the ONNX graphs on disk HAS a model path, so a first
+     request that has not run yet is `unverified` — not `baseline`, which would
+     claim the drift walk answered a question it was never asked. */
+  const modelPath = s.configured === true || (s.provider === 'kronos' && source !== 'baseline');
   const verdict = s.verified
     ? (source === 'onnx-local' ? 'local' : (s.breakerOpen ? 'degraded' : 'ready'))
-    : (s.breakerOpen ? 'degraded' : (s.configured ? 'unverified' : 'baseline'));
+    : (s.breakerOpen ? 'degraded' : (modelPath ? 'unverified' : 'baseline'));
   const summaryKey = verdict === 'local' ? 'localModel' : verdict;
   const local = s.local && typeof s.local === 'object' ? s.local : null;
   return {
@@ -643,6 +675,107 @@ export function readLocaleCoverage() {
     ok: true,
     count: OUTPUT_LOCALES.length,
     locales: [...OUTPUT_LOCALES]
+  };
+}
+
+/**
+ * Read a SCHEDULED RUN.
+ *
+ * ─── WHY THE CRON PATHS NEEDED A READING AT ALL ─────────────────────────────
+ * The nightly jobs (`/api/cron/daily`, `train`, `watch`, `monitors`,
+ * `smart-money`, `scenario-evidence`) are where the system acts without a user
+ * watching, and every one of them already computed its own outcome — then
+ * answered with bare counts. `{ checked: 0, triggered: 0, sent: 0 }` is the
+ * SAME JSON whether the site was quiet or the price feed was down, and the two
+ * mean opposite things:
+ *
+ *     quiet night   → nothing fired because nothing was true
+ *     broken night  → nothing fired because nothing was read
+ *
+ * That is the exact confusion this codebase refuses elsewhere (a missing number
+ * is `—`, never a zero). So each run reports its STEPS, and the reading answers
+ * the only question a reader has at 3 a.m.: did this run see its inputs?
+ *
+ *   complete   — every step finished; a zero in the payload is a real zero
+ *   partial    — some steps broke; name them, because the rest is trustworthy
+ *   dark       — every step failed; "no signal tonight" is unproven
+ *   unmeasured — the run reported no steps; success is simply unstated
+ *
+ * `unmeasured` is not a softer `complete`: a caller that does not say what it
+ * did has not earned a verdict, and the reading says so instead of assuming
+ * the best case.
+ *
+ * Nothing here executes: the reading of a run is a statement about a run.
+ */
+export function readCronRun({ job = '', facts = {}, locale = 'fa', now = Date.now() } = {}) {
+  const t = T[lang(locale)];
+  const f = facts && typeof facts === 'object' ? facts : {};
+  const steps = Array.isArray(f.steps)
+    ? f.steps.filter((s) => s && typeof s === 'object' && s.name)
+    : Object.entries(f.steps && typeof f.steps === 'object' ? f.steps : {})
+      .map(([name, status]) => ({ name, status }));
+  /* A step is clean unless it says otherwise. `skipped` is neither: it was not
+     attempted, so it cannot be evidence that the night was quiet. */
+  const clean = steps.filter((s) => !s.status || s.status === 'ok' || s.status === 'OK');
+  const failed = steps.filter((s) => s.status && s.status !== 'ok' && s.status !== 'OK' && s.status !== 'skipped');
+  const skipped = steps.filter((s) => s.status === 'skipped');
+  const errors = [
+    ...(Array.isArray(f.errors) ? f.errors : []),
+    ...failed.map((s) => (s.error ? `${s.name}:${s.error}` : s.name))
+  ].filter(Boolean).map((e) => String(e).slice(0, 80)).slice(0, 6);
+  const count = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
+  const observed = count(f.observed);
+  const delivered = count(f.delivered);
+
+  const verdict = steps.length === 0
+    ? 'unmeasured'
+    : failed.length === steps.length
+      ? 'dark'
+      : failed.length > 0 || clean.length === 0
+        ? 'partial'
+        : 'complete';
+
+  /* Counts are formatted with the reader's digits: «۱۱ مورد» in Persian, not
+     `11` dropped into a Persian sentence (the same rule every other reading
+     follows). */
+  const num = (v) => (v === null || v === undefined ? '—' : fmt(Number(v), localeTag(locale), 0));
+  const vars = {
+    job: String(job || '—'),
+    steps: num(steps.length),
+    ok: num(clean.length),
+    failed: failed.map((s) => s.name).join(', ') || '—',
+    observed: num(observed),
+    delivered: num(delivered)
+  };
+  const summaryKey = verdict === 'complete' ? 'cronComplete'
+    : verdict === 'partial' ? 'cronPartial'
+      : verdict === 'dark' ? 'cronDark' : 'cronUnmeasured';
+  const falsifierKey = verdict === 'partial' ? 'cronFalsifierPartial'
+    : verdict === 'dark' ? 'cronFalsifierDark'
+      : verdict === 'unmeasured' ? 'cronFalsifierUnmeasured' : null;
+
+  return {
+    schema: DATA_READ_SCHEMA,
+    ok: true,
+    kind: 'cron-run',
+    job: String(job || ''),
+    locale: lang(locale),
+    verdict,
+    steps: {
+      total: steps.length,
+      clean: clean.map((s) => s.name),
+      failed: failed.map((s) => s.name),
+      skipped: skipped.map((s) => s.name)
+    },
+    observed,
+    delivered,
+    errors,
+    /* A skipped step is neither clean nor broken, so it cannot live only in the
+       payload: a reader of the sentence would count it as done. */
+    summary: fill(t[summaryKey], vars) + (skipped.length ? fill(t.cronStepSkipped, { n: num(skipped.length) }) : ''),
+    falsifiers: falsifierKey ? [t[falsifierKey]] : [],
+    caveat: t.cronNotExecution,
+    measuredAt: new Date(Number(now) || Date.now()).toISOString()
   };
 }
 
