@@ -114,6 +114,27 @@ t('no model configured reads baseline', baseline.verdict === 'baseline');
 t('the four verdicts produce four different sentences',
   new Set([readyStatus.summary, unverified.summary, degraded.summary, baseline.summary]).size === 4);
 
+/* ── the in-process model is a FIFTH state, not a degraded one ───────────── */
+/* A deployment with no Python worker now answers from the published ONNX
+   graphs. Calling that "degraded" (or "baseline") would be a false claim about
+   a model that DID run, so the reading follows `modelSource`. */
+const localServed = ['fa', 'ar', 'en'].map((locale) => readForecastReadiness({
+  status: {
+    configured: false, verified: true, provider: 'kronos', modelSource: 'onnx-local',
+    breakerOpen: false, local: { available: true, graphs: 4, modelId: 'NeoQuasar/Kronos-mini' }
+  },
+  locale
+}));
+t('an inference that ran in-process reads "local", never "degraded"',
+  localServed.every((r) => r.verdict === 'local'));
+t('the local verdict names the model and the graphs it needs',
+  localServed.every((r) => r.model === 'NeoQuasar/Kronos-mini' && r.graphs === 4));
+t('the local verdict carries its own falsifier and its own sentence',
+  localServed.every((r) => r.falsifiers.length === 1 && r.falsifiers[0] !== unverified.summary)
+  && localServed[2].summary !== readyStatus.summary);
+t('the baseline sentence stops claiming "not configured" as the cause',
+  !/not configured/i.test(baseline.summary) && /not Kronos/.test(baseline.summary));
+
 /* ── scenario coverage counts what it sees ──────────────────────────────── */
 const ctx = {
   quotes: { EFFR: { status: 'OK', value: 4.2 }, US10Y: { status: 'UNAVAILABLE' } },

@@ -30,6 +30,7 @@
  *  for 1D and about 42 for 7D: both are valid windows, not empty feeds. Keep
  *  this floor aligned with forecast/worker.py and the browser. */
 import { createHash } from 'node:crypto';
+import { forecastWithOnnx, onnxStatus } from './kronosOnnx.js';
 
 export const FORECAST_MIN_CANDLES = 40;
 export const FORECAST_MAX_CANDLES = 512;
@@ -43,7 +44,12 @@ const DEFAULTS = {
   timeoutMs: () => Math.min(45000, Math.max(1000, Number(process.env.KRONOS_FORECAST_TIMEOUT_MS) || 25000)),
   failureThreshold: () => Math.max(1, Number(process.env.KRONOS_FORECAST_BREAKER) || 3),
   breakerCooldownMs: () => Math.max(1000, Number(process.env.KRONOS_FORECAST_BREAKER_COOLDOWN_MS) || 30000),
-  cacheTtlMs: () => Math.max(1000, Number(process.env.KRONOS_FORECAST_CACHE_TTL_MS) || 300000)
+  cacheTtlMs: () => Math.max(1000, Number(process.env.KRONOS_FORECAST_CACHE_TTL_MS) || 300000),
+  /* The in-process ONNX path is ON by default: it is the only provider that
+     actually exists on a Vercel-only deployment (see server/kronosOnnx.js).
+     `KRONOS_LOCAL_INFER=0` turns it off and restores the two-provider ladder —
+     which is exactly what the worker/baseline probes do. */
+  localInfer: () => String(process.env.KRONOS_LOCAL_INFER ?? '1').trim() !== '0'
 };
 
 /** A worker origin/prefix, never a credential-bearing or browser-supplied URL. */
@@ -58,8 +64,11 @@ export function normalizeWorkerUrl(value) {
   } catch { return ''; }
 }
 
-/** Never expose an upstream URL, token, stack or response body to a reader. */
+/** Never expose an upstream URL, token, stack or response body to a reader.
+ *  `LOCAL_*` codes pass through unchanged: they name the in-process model's
+ *  own failure, which is a different fact from a worker being unreachable. */
 export function workerErrorCode(error) {
+  if (error?.code && /^(LOCAL_[A-Z0-9_]+)$/.test(error.code)) return error.code;
   if (error?.code && /^[A-Z0-9_]+$/.test(error.code)) return error.code;
   if (error?.name === 'AbortError' || error?.name === 'TimeoutError') return 'WORKER_TIMEOUT';
   if (error?.workerStatus === 401 || error?.workerStatus === 403) return 'WORKER_AUTH_FAILED';
@@ -202,6 +211,17 @@ export function seriesKey(candles, predLen) {
   return hash.digest('hex');
 }
 
+/**
+ * A stable sampling seed for the in-process model.
+ *
+ * Kronos samples; two instances answering the same window must not disagree,
+ * or the 5-minute cache would return a different cone depending on which
+ * instance served it. The seed is therefore derived from the window itself.
+ */
+export function seedFromKey(key) {
+  return parseInt(String(key).slice(0, 8), 16) || 1;
+}
+
 /** Validate the entire model contract before anything reaches a price axis. */
 export function validateProjection(rows, input, predLen) {
   if (!Array.isArray(rows) || rows.length !== predLen) return { ok: false, error: 'WORKER_BAD_LENGTH' };
@@ -282,9 +302,19 @@ export function createForecastService(overrides = {}) {
     }
   }
 
+  /* The in-process model, injectable so a probe can drive it without weights. */
+  const useLocal = () => {
+    const value = typeof overrides.localInfer === 'function' ? overrides.localInfer() : (overrides.localInfer ?? DEFAULTS.localInfer());
+    return Boolean(value);
+  };
+  const localForecast = typeof overrides.localForecast === 'function' ? overrides.localForecast : forecastWithOnnx;
+
   const cache = new Map();   // key → { value, expiresAt }
   const inflight = new Map(); // key → Promise
-  const state = { failures: 0, openUntil: 0, workerCalls: 0, cacheHits: 0, baselines: 0, lastProvider: null };
+  const state = {
+    failures: 0, openUntil: 0, workerCalls: 0, cacheHits: 0, baselines: 0,
+    localCalls: 0, localErrors: 0, lastProvider: null, lastSource: null
+  };
 
   const breakerOpen = (now) => state.openUntil > now;
 
@@ -316,15 +346,26 @@ export function createForecastService(overrides = {}) {
         anchorTime: candles[candles.length - 1].t
       };
 
-      let result;
+      /*
+       * ── THE PROVIDER LADDER ──────────────────────────────────────────────
+       * worker (Python, when URL configured) → in-process ONNX (the published
+       * graphs, always available where the build fetched them) → baseline.
+       *
+       * The order is deliberate: a configured worker is the operator's intent
+       * and may run the larger model, so it is tried first. The local path is
+       * not a "mock" — it is the same four graphs, the same engine code and the
+       * same MIT weights the browser runs — so a forecast from it is labelled
+       * `provider: "kronos"` with `source: "onnx-local"`, never `baseline`.
+       * Only when BOTH model paths fail does the drift-volatility walk answer,
+       * and then it says so in `provider` as it always has.
+       */
+      const workerConfigured = Boolean(cfg.workerUrl());
+      let workerError = null;
+      let localError = null;
+      let result = null;
+
       if (breakerOpen(cfg.now()) && !refresh) {
-        result = {
-          ...base,
-          provider: 'baseline',
-          model: 'drift-volatility baseline',
-          candles: baselineForecast(candles, predLen),
-          worker: { ok: false, configured: Boolean(cfg.workerUrl()), error: 'WORKER_BREAKER_OPEN', code: 'WORKER_BREAKER_OPEN' }
-        };
+        workerError = { code: 'WORKER_BREAKER_OPEN' };
       } else {
         state.workerCalls += 1;
         try {
@@ -332,29 +373,93 @@ export function createForecastService(overrides = {}) {
           state.failures = 0;
           state.openUntil = 0;
           state.lastProvider = 'kronos';
+          state.lastSource = 'worker';
           result = {
             ...base,
             provider: got.provider,
             model: got.model,
             generatedAt: got.generatedAt,
+            modelSource: 'worker',
             candles: got.candles,
-            worker: { ok: true, configured: true, latencyMs: got.latencyMs }
+            worker: { ok: true, configured: true, latencyMs: got.latencyMs },
+            local: { ok: false, used: false }
           };
         } catch (err) {
+          workerError = err;
           state.failures += 1;
-          if (state.failures >= cfg.failureThreshold() || err?.code === 'WORKER_NOT_CONFIGURED') {
+          /* A URL that was never configured is not a failing worker: there is
+             nothing to back off from, and opening the breaker here would make
+             /api/forecast/status read "degraded" on a deployment that is
+             serving the real model from the in-process graphs. */
+          if (state.failures >= cfg.failureThreshold()) {
             state.openUntil = cfg.now() + cfg.breakerCooldownMs();
           }
-          state.baselines += 1;
-          state.lastProvider = 'baseline';
+        }
+      }
+
+      if (!result && useLocal()) {
+        state.localCalls += 1;
+        try {
+          const got = await localForecast({ candles, predLen, seed: seedFromKey(key) });
+          const norm = validateProjection(got?.candles, candles, predLen);
+          if (!norm.ok) {
+            const bad = new Error(norm.error);
+            bad.code = 'LOCAL_BAD_OUTPUT';
+            throw bad;
+          }
+          state.lastProvider = 'kronos';
+          state.lastSource = 'onnx-local';
           result = {
             ...base,
-            provider: 'baseline',
-            model: 'drift-volatility baseline',
-            candles: baselineForecast(candles, predLen),
-            worker: { ok: false, configured: Boolean(cfg.workerUrl()), code: workerErrorCode(err), error: workerErrorCode(err) }
+            provider: 'kronos',
+            model: String(got.model || 'NeoQuasar/Kronos-mini (ONNX fp32)').slice(0, 120),
+            generatedAt: Number(got.generatedAt) > 0 ? Number(got.generatedAt) : cfg.now(),
+            modelSource: 'onnx-local',
+            candles: norm.candles,
+            worker: {
+              ok: false,
+              configured: workerConfigured,
+              code: workerErrorCode(workerError),
+              error: workerErrorCode(workerError)
+            },
+            local: {
+              ok: true,
+              used: true,
+              backend: String(got.backend || 'wasm'),
+              loadMs: Number.isFinite(got.loadMs) ? got.loadMs : null,
+              inferMs: Number.isFinite(got.inferMs) ? got.inferMs : null
+            }
           };
+        } catch (err) {
+          localError = err;
+          state.localErrors += 1;
         }
+      }
+
+      if (!result) {
+        state.baselines += 1;
+        state.lastProvider = 'baseline';
+        state.lastSource = 'baseline';
+        result = {
+          ...base,
+          provider: 'baseline',
+          model: 'drift-volatility baseline',
+          modelSource: 'baseline',
+          candles: baselineForecast(candles, predLen),
+          worker: {
+            ok: false,
+            configured: workerConfigured,
+            code: workerErrorCode(workerError),
+            error: workerErrorCode(workerError)
+          },
+          local: {
+            ok: false,
+            used: false,
+            code: localError ? workerErrorCode(localError) : (useLocal() ? null : 'LOCAL_INFER_DISABLED'),
+            error: localError ? workerErrorCode(localError) : (useLocal() ? null : 'LOCAL_INFER_DISABLED'),
+            configured: useLocal()
+          }
+        };
       }
 
       /* Cache even the baseline: its inputs are frozen until the next bar,
@@ -381,18 +486,34 @@ export function createForecastService(overrides = {}) {
   return {
     forecast: produce,
     stats: () => ({ ...state, cacheSize: cache.size, breakerOpen: breakerOpen(cfg.now()) }),
-    status: () => ({
-      schema: FORECAST_SCHEMA,
-      configured: Boolean(cfg.workerUrl()),
-      provider: cfg.workerUrl() ? 'kronos' : 'baseline',
-      minCandles: FORECAST_MIN_CANDLES,
-      maxCandles: FORECAST_MAX_CANDLES,
-      maxHorizon: FORECAST_PREDLEN_MAX,
-      breakerOpen: breakerOpen(cfg.now()),
-      // Configuration is not health: only a successful inference proves ready.
-      verified: state.lastProvider === 'kronos',
-      lastProvider: state.lastProvider || null
-    }),
+    status: () => {
+      const local = onnxStatus();
+      /* `provider` is what WOULD answer a fresh request right now, not what
+         answered the last one: a configured worker plus a loaded model is
+         still a model path, and a deployment with neither is a baseline.
+         `modelSource` is NOT `source`: GET /api/forecast/:id already uses
+         `source` for the candle feed (coingecko-ohlc:30d), and overwriting it
+         would hide which engine produced the bars. */
+      const modelPath = Boolean(cfg.workerUrl()) || (useLocal() && local.available);
+      return {
+        schema: FORECAST_SCHEMA,
+        configured: Boolean(cfg.workerUrl()),
+        provider: modelPath ? 'kronos' : 'baseline',
+        /* Where the MODEL comes from when a URL is absent: the published ONNX
+           graphs, in-process. This is the field that explains a deployment
+           that never sets KRONOS_WORKER_URL. */
+        modelSource: state.lastSource || (cfg.workerUrl() ? 'worker' : (useLocal() && local.available ? 'onnx-local' : 'baseline')),
+        local: { ...local, used: state.lastSource === 'onnx-local' },
+        minCandles: FORECAST_MIN_CANDLES,
+        maxCandles: FORECAST_MAX_CANDLES,
+        maxHorizon: FORECAST_PREDLEN_MAX,
+        breakerOpen: breakerOpen(cfg.now()),
+        // Configuration is not health: only a successful inference proves ready.
+        verified: state.lastProvider === 'kronos',
+        lastProvider: state.lastProvider || null,
+        stats: { ...state, cacheSize: cache.size }
+      };
+    },
     reset() {
       cache.clear();
       inflight.clear();
@@ -401,7 +522,10 @@ export function createForecastService(overrides = {}) {
       state.workerCalls = 0;
       state.cacheHits = 0;
       state.baselines = 0;
+      state.localCalls = 0;
+      state.localErrors = 0;
       state.lastProvider = null;
+      state.lastSource = null;
     }
   };
 }

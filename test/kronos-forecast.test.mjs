@@ -21,6 +21,12 @@
  */
 import { test, before, after, beforeEach } from 'node:test';
 process.env.FORECAST_RATE_LIMIT = '200';
+/* This file exercises the WORKER → BASELINE ladder: a stubbed Python worker
+   that answers, one that dies, the breaker, the cache. The in-process ONNX
+   provider sits between those two rungs and would answer every one of these
+   cases with `provider: "kronos"` (it is real inference, not a mock), so it is
+   disabled here on purpose. Its own probe is test/kronos-server-onnx.test.mjs. */
+process.env.KRONOS_LOCAL_INFER = '0';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 
