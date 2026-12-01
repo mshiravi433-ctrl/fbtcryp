@@ -62,6 +62,13 @@ const unwired = routes
 const ACTUATOR_PATHS = /^\/api\/cron\/(watch|monitors|train|daily|smart-money|scenario-evidence)(\/|$)/;
 const actuators = unwired.filter((route) => ACTUATOR_PATHS.test(route.replace(/^(GET|POST|PUT|PATCH|DELETE|ALL)\s+/, '')));
 
+/* The actionable backlog, named: phases a backend module imports and that still
+   reach no reasoning module. A count alone sends the next pass looking for them. */
+const backendWithoutReasoning = (measured.rows || [])
+  .filter((r) => r.routeImporters && r.routeImporters.length && !r.connectedToAI)
+  .map((r) => r.id)
+  .sort();
+
 const { DEFAULT_PROVIDER_FLEET } = await import('../server/aiProviderFleet.js');
 
 const body = `/**
@@ -69,8 +76,26 @@ const body = `/**
  * ---------------------------------------------------------------------------
  * The question behind this file: «how much of this platform can the assistant
  * actually see?» Nothing in the product could answer it, and the honest answer
- * is a fraction: of ${c.phases} registered phases, ${c.connectedToAI} reach a reasoning
- * module; of ${routes.length} AI-serving routes, ${reaching.length} reach one directly.
+ * is four different fractions, because "connected" has four different meanings
+ * and collapsing them into one number is how a coverage metric starts lying:
+ *
+ *   · ${c.onBackend} of ${c.phases} phases are on the BACKEND path (a server module a route uses imports them);
+ *     ${c.connectedToAI} of those reach a reasoning module.
+ *   · ${c.onClient} are on the CLIENT path (a module the app entry actually reaches imports them).
+ *   · ${c.connectedToAIOnClient} reach a reasoning module through the browser's graph
+ *     (${c.onClient - c.connectedToAIOnClient} more are on the client path without reaching one).
+ *   · ${c.barrelReachable} are only re-exported by the barrel that the client loads: loadable,
+ *     with nothing proving they are called.
+ *   · ${c.dark} are imported by nothing at all.
+ *
+ * MEASURED BY PATH, NOT BY NAME. Until this pass the "reaches a reasoning
+ * module" test compared FILE NAMES: the marker 'src/lib/central/intent.js' has
+ * the basename 'intent', so every 'server/intent*.js' importer counted as
+ * reasoning, and 35 phases that reached nothing were published as connected.
+ * The measure is now a walk of the reverse import graph from the reasoning
+ * modules plus the client entry, and the number went DOWN when it got honest.
+ *
+ * Of ${routes.length} AI-serving routes, ${reaching.length} reach a reasoning module directly.
  *
  * MEASURED, NOT ASSERTED. Every number below came out of
  * \`node scripts/measure-phase-wiring.mjs --json\` against the real import graph —
@@ -103,7 +128,15 @@ export const AI_COVERAGE = Object.freeze({
     live: ${c.live},
     onBackendPath: ${c.onBackend},
     reachingReasoning: ${c.connectedToAI},
-    importedByNothing: ${c.dark}
+    importedByNothing: ${c.dark},
+    /* Wired in the BROWSER: a module the app entry reaches imports them. */
+    onClientPath: ${c.onClient},
+    /* Loaded only because the barrel is on the client path — nothing proves a
+       call site exists. Its own number so neither claim has to cover it. */
+    barrelReachable: ${c.barrelReachable},
+    barrelOnly: ${c.barrelOnly},
+    /* Reach a reasoning module through the BROWSER's import graph. */
+    reachingReasoningOnClient: ${c.connectedToAIOnClient}
   }),
   aiRoutes: Object.freeze({ total: ${routes.length}, reachingReasoning: ${reaching.length} }),
   /*
@@ -112,6 +145,13 @@ export const AI_COVERAGE = Object.freeze({
    * "connect every part to the AI" still has left to do.
    */
   unwiredAiRoutes: Object.freeze(${JSON.stringify(unwired)}),
+  /*
+   * ─── THE PHASE BACKLOG, NAMED ─────────────────────────────────────────────
+   * Phases a backend module imports that still reach no reasoning module. This
+   * is what "connect every part of the app to the AI" has left to do on the
+   * backend, as ids rather than as a subtraction the reader has to perform.
+   */
+  backendWithoutReasoning: Object.freeze(${JSON.stringify(backendWithoutReasoning)}),
   /*
    * Schedulers among the unwired routes. Not wired on purpose: a cron job that
    * calls a model so the metric looks better is a cost with no reader.
@@ -128,4 +168,6 @@ export const AI_COVERAGE = Object.freeze({
 `;
 
 writeFileSync(resolve(root, 'server/ai/coverageSnapshot.js'), body, 'utf8');
-console.log(`coverage snapshot → ${c.connectedToAI}/${c.phases} phases, ${reaching.length}/${routes.length} AI routes (${measuredAt})`);
+console.log(`coverage snapshot → ${c.connectedToAI}/${c.phases} reaching reasoning, `
+  + `${c.onBackend} backend / ${c.onClient} client / ${c.barrelReachable} barrel-only / ${c.dark} dark, `
+  + `${reaching.length}/${routes.length} AI routes (${measuredAt})`);

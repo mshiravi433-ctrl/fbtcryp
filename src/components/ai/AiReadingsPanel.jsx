@@ -33,6 +33,10 @@ const COPY = {
     compact: 'خوانش',
     coverage: 'پوششِ استدلال',
     phases: 'فاز',
+    backend: 'روی بک‌اند',
+    client: 'در مرورگر',
+    barrel: 'فقط قابلِ بارگذاری',
+    dead: 'بی‌صاحب',
     routes: 'مسیرِ AI',
     unwired: 'مسیرِ پاسخ‌ده بدونِ خوانش',
     actuators: 'محرکِ cron (عمداً وصل‌نشده)',
@@ -66,6 +70,10 @@ const COPY = {
     compact: 'قراءة',
     coverage: 'تغطية الاستدلال',
     phases: 'مرحلة',
+    backend: 'على الخادم',
+    client: 'في المتصفح',
+    barrel: 'قابل للتحميل فقط',
+    dead: 'بلا مالك',
     routes: 'مسار AI',
     unwired: 'مسارات تُجيب بلا قراءة',
     actuators: 'محركات cron (غير موصولة عن قصد)',
@@ -99,6 +107,10 @@ const COPY = {
     compact: 'Reading',
     coverage: 'Reasoning coverage',
     phases: 'phases',
+    backend: 'on the backend',
+    client: 'in the browser',
+    barrel: 'loadable only',
+    dead: 'ownerless',
     routes: 'AI routes',
     unwired: 'answer routes with no reading',
     actuators: 'cron actuators (deliberately unwired)',
@@ -226,6 +238,20 @@ export default function AiReadingsPanel({ compact = false }) {
             {coverage?.actuatorAiRoutes?.length
               ? ` · ${nf(coverage.actuatorAiRoutes.length)} ${L.actuators}`
               : ''}
+          </div>
+          {/*
+            ─── FOUR WAYS TO BE "WIRED", AND WHY THE CARD SAYS ALL FOUR ───────
+            The value above counts phases a REASONING module imports — the only
+            claim this platform can back with an import path. The rest of the
+            phases are not one homogeneous 129-phase debt: some reason in the
+            browser, some are only pulled in by a barrel, and (measured exactly)
+            none is imported by nothing. Printing a single fraction turned four
+            different facts into one alarming one.
+          */}
+          <div className="air-sub" data-testid="ai-readings-coverage-buckets">
+            {counts
+              ? `${L.backend}: ${nf(counts.onBackendPath)} · ${L.client}: ${nf(counts.onClientPath)} · ${L.barrel}: ${nf(counts.barrelReachable)} · ${L.dead}: ${nf(counts.importedByNothing)}`
+              : L.none}
           </div>
         </div>
 

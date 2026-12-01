@@ -90,12 +90,31 @@ t('wired coverage accounts for every AI route, with an empty backlog',
 
 /*
  * ── A RATCHET, NOT A TARGET ────────────────────────────────────────────────
- * These floors exist so coverage cannot go DOWN unnoticed. They are raised
- * when wiring actually improves (77 phases / 20 routes after the cron-run readings
- * pass) and they are never lowered to make a build green — lowering one is the
- * moment the number stops meaning anything.
+ * These floors exist so coverage cannot go DOWN unnoticed. They are raised when
+ * wiring actually improves and they are never lowered to make a build green.
+ *
+ * ─── THE ONE RE-BASELINE, AND WHY IT IS NOT A LOWERING ─────────────────────
+ * The floor was 77. It is now 42, and this is the only time a floor in this file
+ * has moved DOWN. It moved because the MEASUREMENT was wrong, not because the
+ * product regressed: "reaches a reasoning module" used to compare file NAMES, so
+ * the marker `src/lib/central/intent.js` matched every `server/intent*.js`
+ * importer through its basename `intent`. 35 phases that reached nothing were
+ * published as connected to the AI.
+ *
+ * A floor pinned to an inflated number does not protect coverage — it protects
+ * the bug, because regenerating the snapshot honestly then fails the build. So
+ * the floor follows the corrected definition, and the correction is itself
+ * pinned: `test/phase-wiring-measure.test.mjs` asserts that imports are RESOLVED
+ * (not matched), that a reasoning module is matched as a FILE, that the walk
+ * from reasoning modules is what decides "connected", and that the bucket which
+ * was silently stuck at zero is measured. If name-matching ever comes back, that
+ * probe fails on the same commit.
  */
-t(`at least 77 phases reach a reasoning module (now ${c.reachingReasoning})`, c.reachingReasoning >= 77);
+t(`at least 42 phases reach a reasoning module on the backend (now ${c.reachingReasoning})`, c.reachingReasoning >= 42);
+t(`the client path covers phases the backend does not (now ${c.reachingReasoningOnClient})`,
+  Number.isInteger(c.reachingReasoningOnClient) && c.reachingReasoningOnClient >= 13);
+t(`barrel-only phases are labelled instead of hidden (now ${c.barrelReachable})`,
+  Number.isInteger(c.barrelReachable) && c.barrelReachable >= 89);
 /* 20/20 after the scheduled runs were wired to readCronRun: every AI route now
    reaches a reasoning module. The floor is the FALSE claim to watch — a route
    that stops calling one drops this number, and the snapshot test says so. */
