@@ -39,7 +39,8 @@ const ok = (m) => console.log(`✓ ${m}`);
 const t = (name, cond) => (cond ? ok(name) : fail(name));
 
 /* ── 1. one cached read, no polling ──────────────────────────────────────── */
-t('the panel reads the app\'s cached status helper', panel.includes("from '../../lib/aiClient'") && /aiStatus\(\)/.test(panel));
+t('the panel reads the app\'s cached status helper', panel.includes("from '../../lib/aiClient'") && /aiStatus\(/.test(panel));
+t('the language reaches the status read, so the sentence comes back in it', /aiStatus\(false, lang\)/.test(panel) && panel.includes('}, [lang]);'));
 t('it makes no direct HTTP request of its own', !/\bfetch\s*\(/.test(panel));
 t('it never sets an interval', !/setInterval/.test(panel));
 t('exactly one effect, cancelled on unmount', (panel.match(/useEffect\s*\(/g) || []).length === 1 && /cancelled = true/.test(panel));
@@ -53,6 +54,12 @@ t('the measurement date is shown with the numbers', panel.includes('L.measured')
 /* ── 3. it does not flatter ──────────────────────────────────────────────── */
 t('a zero-healthy fleet says the internal engine is answering', /Number\(fleet\.healthy\) === 0 \? ` — \$\{L\.internal\}`/.test(panel));
 t('an untrained bridge never reads as live', /bridge\.trained \? L\.cortexOn : L\.cortexOff/.test(panel));
+/* The fleet card must print the SERVER'S state, not a count a reader will
+   misread: "0 healthy" on a fresh instance means "nothing asked yet". */
+t('the fleet card prints the state the server reported', panel.includes('fleetState') && panel.includes('L.fleetStates'));
+t('every fleet state has copy in the panel', ['serving', 'degraded', 'keys-accepted', 'keys-refused', 'unprobed', 'unconfigured']
+  .every((state) => new RegExp(`(?:'${state}'|\\b${state}):`).test(panel)));
+t('the server\'s own sentence is rendered beside the counts', panel.includes('fleetReading') && panel.includes('air-why'));
 t('actuators are separated from real debt in the coverage card',
   panel.includes('actuatorAiRoutes') && panel.includes('unwiredAiRoutes'));
 

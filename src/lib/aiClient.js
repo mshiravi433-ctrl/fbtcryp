@@ -70,11 +70,17 @@ let cachedStatus = null;
 /* Session cache of the status probe, so a reload inside the same tab does not
    re-ask. The server now marks the payload cacheable for a minute, so even the
    uncached path is a CDN hit. */
-const STATUS_KEY = 'fbt-ai-status-v1';
+const STATUS_KEY = 'fbt-ai-status-v2';
 
-function readStatusCache() {
+/* The status payload now carries a SENTENCE (`fleetReading`) in the reader's
+   language, so the session cache has to be per language: a reader who switches
+   fa→en must not be shown the cached Persian sentence, and the CDN cache key on
+   `/api/ai/status` is the URL — which is why the language travels in `?lang=`. */
+const statusKey = (lang) => `${STATUS_KEY}:${lang || 'fa'}`;
+
+function readStatusCache(lang) {
   try {
-    const raw = sessionStorage.getItem(STATUS_KEY);
+    const raw = sessionStorage.getItem(statusKey(lang));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return null;
@@ -88,9 +94,9 @@ function readStatusCache() {
   }
 }
 
-function writeStatusCache(data) {
+function writeStatusCache(data, lang) {
   try {
-    sessionStorage.setItem(STATUS_KEY, JSON.stringify({ at: Date.now(), data }));
+    sessionStorage.setItem(statusKey(lang), JSON.stringify({ at: Date.now(), data }));
   } catch { /* private mode — the in-memory copy still holds for this load */ }
 }
 
@@ -113,10 +119,10 @@ export function aiOffering(kind) {
   return value === undefined ? true : Boolean(value);
 }
 
-export async function aiStatus(force = false) {
+export async function aiStatus(force = false, lang = 'fa') {
   if (cachedStatus && !force) return cachedStatus;
   if (!force) {
-    const stored = readStatusCache();
+    const stored = readStatusCache(lang);
     if (stored) {
       cachedStatus = stored;
       return cachedStatus;
@@ -127,13 +133,13 @@ export async function aiStatus(force = false) {
   try {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 6000);
-    const res = await fetch(`${API_BASE()}/ai/status`, { signal: ctrl.signal });
+    const res = await fetch(`${API_BASE()}/ai/status?lang=${encodeURIComponent(lang || 'fa')}`, { signal: ctrl.signal });
     clearTimeout(t);
     if (res.ok) {
       const data = await res.json();
       if (data?.enabled) {
         cachedStatus = { ...data, mode: 'server' };
-        writeStatusCache(cachedStatus);
+        writeStatusCache(cachedStatus, lang);
         return cachedStatus;
       }
       /*

@@ -327,9 +327,10 @@ import {
   storeDurable
 } from './store.js';
 import { aiConfigured, aiProvider, aiSelfTest, answerSupportQuestion, generateMarketBrief, generateOutlook, ignoredAiEnvVarsPresent, newsConfigured } from './ai.js';
-import { getAvailableProviders, getFleetSummary, getProviderHealth, normalizeSecretValue } from './aiGateway.js';
+import { getAvailableProviders, getFleetSummary, getProviderHealth, getProviderKey, normalizeSecretValue } from './aiGateway.js';
 import { AI_COVERAGE } from './ai/coverageSnapshot.js';
-import { readArchiveFreshness, readCloseSeries, readCronRun, readForecastCone, readForecastReadiness, readLocaleCoverage, readNotificationChannels, readProfitPlan, readScenarioCoverage } from './ai/dataRead.js';
+import { probeFleet } from './aiFleetProbe.js';
+import { readArchiveFreshness, readCloseSeries, readCronRun, readForecastCone, readForecastReadiness, readLocaleCoverage, readNotificationChannels, readProfitPlan, readProviderFleet, readScenarioCoverage } from './ai/dataRead.js';
 import { recentCronReadings, recordCronReading } from './ai/cronRunLog.js';
 /*
  * ─── LAZY ROUTE MODULES: WHAT A COLD START MUST NOT PAY FOR ────────────────
@@ -5319,7 +5320,7 @@ const AI_TTL = Number(process.env.AI_CACHE_TTL_MS || 6 * 3600_000); // 6h
 const AI_DEGRADED_TTL = Number(process.env.AI_DEGRADED_CACHE_TTL_MS || 5 * 60_000); // 5m
 const aiTtlFor = (value) => (value?.degraded ? AI_DEGRADED_TTL : AI_TTL);
 
-app.get('/api/ai/status', (_req, res) => {
+app.get('/api/ai/status', (req, res) => {
   const fleet = getFleetSummary();
   /*
    * ─── ONE CACHEABLE, TRUTHFUL ANSWER ABOUT WHETHER AI CAN ANSWER ───────────
@@ -5388,8 +5389,76 @@ app.get('/api/ai/status', (_req, res) => {
     /* Which languages the output layer can actually speak. A static list, so
        this costs nothing to publish and stops a client from asking for a
        language the answer will silently fall back out of. */
-    outputLocales: readLocaleCoverage().locales
+    outputLocales: readLocaleCoverage().locales,
+    /*
+     * ─── THE SENTENCE THE THREE BOOLEANS COULD NOT FORM ─────────────────────
+     * `fleet` above says how many seats ANSWERED; on a fresh instance that is 0
+     * for a fleet whose keys are fine, and every reader — including our own
+     * panel — turned it into "the AI is down". `fleetReading` follows
+     * `fleet.state` instead: serving / degraded / keys-accepted / keys-refused
+     * / unprobed / unconfigured, in the caller's language.
+     *
+     * It is computed from memory only (the probe snapshot, if one has run), so
+     * this route stays pollable and cacheable — it never calls a provider.
+     */
+    fleetReading: readProviderFleet({ fleet, locale: readLocale(req) })
   });
+});
+
+/**
+ * IS THE KEY ALIVE? — a free authenticated read, not an inference.
+ *
+ * ─── WHY THIS ROUTE EXISTS ──────────────────────────────────────────────────
+ * `/api/ai/status` says `healthy: 0` until a model actually answers, so a fresh
+ * deployment reports a fleet of zero healthy seats whether its three keys are
+ * dead or merely unused. This route settles the cheaper question FIRST, with
+ * reads that cost no tokens:
+ *
+ *   · OpenRouter `/api/v1/key` — auth required, returns the key's own limits
+ *   · Groq `/openai/v1/models` — auth required
+ *   · Kilo `/api/v1/models` — auth required
+ *   · Workers AI — NO_PROBE: every check that proves it is an inference, and
+ *     guessing "unauthorized" from an account-scoped 403 would be a false claim
+ *
+ * An AUTHORIZED result proves the key and the network path. It does NOT prove a
+ * model will answer, and this route never writes to the gateway's health memory
+ * (which stays inference-truth). That distinction is the whole point: the
+ * reading says "the key is accepted, no answer is proven yet".
+ *
+ * COST: one snapshot per instance per 10 minutes, single-flight, 2.5 s per
+ * provider. `?force=1` bypasses the snapshot and requires the cron secret,
+ * because a public force flag would be a free way to hammer four providers from
+ * our origin.
+ */
+app.get('/api/ai/fleet/probe', async (req, res) => {
+  const wantsForce = String(req.query?.force || '') === '1';
+  if (wantsForce && !cronAuthorized(req)) {
+    return res.status(401).json({ ok: false, error: 'FORCE_REQUIRES_CRON_SECRET' });
+  }
+  res.set('cache-control', 'no-store');
+  try {
+    const probe = await probeFleet({
+      providers: getAvailableProviders(),
+      resolveKey: getProviderKey,
+      force: wantsForce
+    });
+    const fleet = getFleetSummary();
+    return res.json({
+      ok: true,
+      ...probe,
+      fleet: { state: fleet.state, configured: fleet.configured, healthy: fleet.healthy, unproven: fleet.unproven },
+      reading: readProviderFleet({ fleet, locale: readLocale(req) })
+    });
+  } catch (err) {
+    /* The probe never throws by design; if it ever does, say so plainly rather
+       than reporting a fleet of zeroes that looks like "all keys dead". */
+    return res.status(200).json({
+      ok: false,
+      error: 'PROBE_FAILED',
+      detail: String(err?.message || err).slice(0, 120),
+      reading: readProviderFleet({ fleet: { state: 'unprobed', configured: 0 }, locale: readLocale(req) })
+    });
+  }
 });
 
 /**
@@ -9313,6 +9382,21 @@ const DAILY_JOBS = [
     shape: (value) => ({ dataStatus: value.dataStatus, subjects: value.snapshot?.subjectCount ?? 0 })
   },
   {
+    /* ─── THE KEY AUDIT, ONCE A DAY ──────────────────────────────────────────
+       `healthy: 0` is the honest count of seats that ANSWERED, and on a quiet
+       day nothing answers — which is why the fleet could look dead while its
+       keys were fine. This job repeats the free authenticated read that
+       `/api/ai/fleet/probe` exposes, once a day, so `/api/ai/status` can say
+       "keys accepted" without an operator having to curl anything. It is
+       forced: the point of the daily slot is a fresh answer, not the 10-minute
+       cache. Cost: one small GET per configured seat. Nothing is inferred from
+       it — the memory that says a model ANSWERED is only ever written by an
+       answer. */
+    name: 'fleet-probe',
+    run: () => probeFleet({ providers: getAvailableProviders(), resolveKey: getProviderKey, force: true }),
+    shape: (value) => ({ authorized: value.counts.authorized, refused: value.counts.unauthorized + value.counts.unreachable, probed: value.probed })
+  },
+  {
     name: 'self-probe',
     run: () => runSelfProbe({}),
     shape: (value) => ({ earnedCount: value.earnedCount, totalKinds: value.totalKinds })
@@ -9478,7 +9562,7 @@ app.get('/api/cron/daily', async (req, res) => {
   }
 
   const { settled, byLegacyKey, byName, totalMs } = await runAllDailyJobs();
-  /* Eleven jobs, eleven steps. `observed`/`delivered` are summed only from the
+  /* Every job, its own step. `observed`/`delivered` are summed only from the
      jobs that actually report them — a missing count stays missing rather than
      being read as zero. */
   const dailySteps = Object.fromEntries(settled.map(({ name, result }) => [

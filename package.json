@@ -428,6 +428,7 @@
     "test:ai-data-read": "node test/ai-data-read.test.mjs",
     "test:forecast-reading": "node test/forecast-reading-ui.test.mjs",
     "test:ai-readings": "node test/ai-readings-surface.test.mjs",
+    "test:ai-fleet-probe": "node --test --test-force-exit test/ai-fleet-probe.test.mjs",
     "test:kronos-server": "node --test --test-force-exit test/kronos-server-onnx.test.mjs",
     "test:ai-cron-readings": "node test/ai-cron-readings.test.mjs"
   },
