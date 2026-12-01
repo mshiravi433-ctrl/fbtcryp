@@ -49,6 +49,7 @@ import CompareTab from '../components/ai/analysis/CompareTab';
 import ReportTab from '../components/ai/analysis/ReportTab';
 import AnalysisTabs from '../components/ai/analysis/AnalysisTabs';
 import ScenarioTab from '../components/ai/analysis/ScenarioTab';
+import AiReadingsPanel from '../components/ai/AiReadingsPanel.jsx';
 import '../styles/ai-analysis.css';
 import '../styles/ai-analysis-modern.css';
 import '../styles/ai-analysis-refined.css';
@@ -223,6 +224,15 @@ export default function AiAnalysis() {
         {marketError && !markets.length ? (
           <div className="aix-error" role="alert">{ct(locale, 'page.error')}</div>
         ) : null}
+
+        {/*
+          THE ANALYSIS CENTRE STATING ITS OWN COVERAGE.
+          Every tab below is a room the assistant can reason about only if it
+          actually reaches a reasoning module; the strip says how many do, how
+          many external seats are answering, and whether the deep-layer bridge
+          is trained. One cached read, no polling.
+        */}
+        <AiReadingsPanel compact />
 
         <AnalysisTabs
           tabs={TABS}

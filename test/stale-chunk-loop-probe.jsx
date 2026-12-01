@@ -543,8 +543,12 @@ export async function run(container) {
       /fbt-kronos-/.test(boundary) && !/keys\.map\(\(k\) => caches\.delete\(k\)\)/.test(boundary));
 
     const sw = readFileSync('public/sw.js', 'utf8');
+    /*
+     * The literal is the point: bumping the shell is a deliberate act, and this
+     * line is where it gets noticed. v44 shipped with the AI readings panel.
+     */
     t('the shell cache name moved on, so a pinned device evicts the old one',
-      /const SHELL = 'fbt-shell-v43'/.test(sw));
+      /const SHELL = 'fbt-shell-v44'/.test(sw));
     t('...a navigation is fetched past the HTTP cache',
       /fetch\(request, \{ cache: 'reload' \}\)/.test(sw));
     t('...and the install-time shell is fetched the same way, not `addAll`',

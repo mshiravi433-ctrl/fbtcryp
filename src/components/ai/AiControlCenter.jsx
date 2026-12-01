@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { useCentralBrain } from '../../context/CentralBrainContext.jsx';
 import { ThinkingOrb } from './ThinkingOrb.jsx';
 import NeuromorphicCortexPanel from './NeuromorphicCortexPanel.jsx';
+import AiReadingsPanel from './AiReadingsPanel.jsx';
 import {
   BRAIN_VERSION,
   generateDailyBrief,
@@ -168,7 +169,19 @@ function AiControlCenterInner() {
 
       {/* Content */}
       {activeTab === 'overview' && <OverviewTab brain={brain} brainData={brainData} brief={brief} isRTL={isRTL} />}
-      {activeTab === 'cortex2050' && <NeuromorphicCortexPanel locale={locale} />}
+      {activeTab === 'cortex2050' && (
+        <>
+          {/*
+            The 2050 tab used to render the neuromorphic console alone: free
+            energy, basal-ganglia action, working memory — a brain with no
+            statement about what it is connected to. The reading sits above it so
+            the panel cannot show a confident cortex next to a fleet with zero
+            healthy seats without saying so.
+          */}
+          <AiReadingsPanel />
+          <NeuromorphicCortexPanel locale={locale} />
+        </>
+      )}
       {activeTab === 'guardian' && <GuardianTab brainData={brainData} isRTL={isRTL} />}
       {activeTab === 'opportunities' && <OpportunitiesTab brainData={brainData} isRTL={isRTL} />}
       {activeTab === 'predictions' && <PredictionsTab brainData={brainData} isRTL={isRTL} />}
