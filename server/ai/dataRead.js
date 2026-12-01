@@ -876,7 +876,11 @@ export function readProviderFleet({ fleet = {}, locale = 'fa', now = Date.now() 
     kind: 'provider-fleet',
     locale: lang(locale),
     state,
-    counts: { configured, healthy, probed: Number(probe?.probed) || 0, authorized: Number(counts.authorized) || 0 },
+    /* `probed` is how many seats the probe actually REACHED. The compact probe
+       on `/api/ai/status` does not repeat that field — it carries the counts —
+       and the first version of this line printed 0 while two keys had just been
+       audited. Derive it from the counts instead of trusting one shape. */
+    counts: { configured, healthy, probed: Number(probe?.probed) || reached, authorized: Number(counts.authorized) || 0 },
     servingFrom: Array.isArray(f.servingFrom) ? [...f.servingFrom] : [],
     probedAt: Number.isFinite(probedAt) ? new Date(probedAt).toISOString() : null,
     probeAgeMs: Number.isFinite(probedAt) ? Math.max(0, Number(now) - probedAt) : null,
