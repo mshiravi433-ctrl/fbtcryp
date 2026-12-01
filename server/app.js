@@ -330,7 +330,7 @@ import { aiConfigured, aiProvider, aiSelfTest, answerSupportQuestion, generateMa
 import { getAvailableProviders, getFleetSummary, getProviderHealth, getProviderKey, normalizeSecretValue } from './aiGateway.js';
 import { AI_COVERAGE } from './ai/coverageSnapshot.js';
 import { probeFleet } from './aiFleetProbe.js';
-import { readArchiveFreshness, readCloseSeries, readCronRun, readForecastCone, readForecastReadiness, readLocaleCoverage, readNotificationChannels, readProfitPlan, readProviderFleet, readScenarioCoverage } from './ai/dataRead.js';
+import { readArchiveFreshness, readCloseSeries, readCronRun, readForecastCone, readForecastReadiness, readLocaleCoverage, readNotificationChannels, readProfitPlan, readCronHistory, readProviderFleet, readScenarioCoverage } from './ai/dataRead.js';
 import { recentCronReadings, recordCronReading } from './ai/cronRunLog.js';
 /*
  * ─── LAZY ROUTE MODULES: WHAT A COLD START MUST NOT PAY FOR ────────────────
@@ -9233,6 +9233,12 @@ app.get('/api/cron/status', async (req, res) => {
      server/ai/cronRunLog.js — newest last, bounded at 30, durable only when a
      backend is configured (and it says which). */
   body.runs = await recentCronReadings({ limit: 12 });
+  /* ─── AND THE HISTORY READ AS ONE SENTENCE ────────────────────────────────
+     Twelve rows still leave the morning question to the reader: did the jobs
+     get quieter, or did they stop SEEING? `history` counts the verdicts,
+     notices a gap longer than one daily cycle, and says which of the two it is
+     — or says "nothing has recorded itself yet", which is not health. */
+  body.history = readCronHistory({ runs: body.runs, locale: readLocale(req) });
   res.json(body);
 });
 

@@ -147,6 +147,30 @@ const T = {
     cronFalsifierPartial: 'اگر همین گام در اجرای بعدی هم بشکند، خروجیِ شبانه یک‌طرفه می‌ماند.',
     cronFalsifierDark: '«هیچ اتفاقی نیفتاد» و «هیچ چیز اجرا نشد» یک حرف نیستند؛ تا وقتی هیچ گامی موفق نشود، سکوتِ شبانه را نمی‌شود «نبودِ سیگنال» خواند.',
     cronFalsifierUnmeasured: 'تا اجرا گام‌هایش را گزارش نکند، موفقیت و شکستِ شبانه از هم قابل تشخیص نیستند.',
+    /* ── the HISTORY, not one run: «شب آرام بود» یا «شب چیزی ندید»؟ ── */
+    historyNever: 'تاریخچهٔ اجراها خالی است: هیچ اجرایی تا حالا خودش را ثبت نکرده. این یعنی «خوانده‌نشده»، نه «شبِ سالم».',
+    historyCurrent: 'اجراهای شبانه سالم‌اند: آخرین اجرا {age} پیش با حکمِ «{verdict}» ثبت شد؛ از {runs} اجرای ثبت‌شده هیچ‌کدام تاریک نبوده‌اند.',
+    historyStale: 'آخرین اجرا {age} پیش ثبت شده — بیشتر از یک چرخهٔ روزانه. «شبِ آرام» و «اجرایی که ثبت نشد» از هم قابل تفکیک نیستند تا اجرای بعدی.',
+    historyDegraded: 'در {dark} اجرا از آخرین {runs} اجرا هیچ گامی موفق نشد (تاریک). سکوتِ آن شب‌ها را نمی‌شود «نبودِ سیگنال» خواند.',
+    historyUnstated: 'اجراهای ثبت‌شده گام‌هایشان را گزارش نکرده‌اند: {unmeasured} اجرا از آخرین {runs} بی‌گزارش است. «موفق» خوانده نمی‌شوند، چون چیزی اعلام نکرده‌اند.',
+    historyPartial: 'اجراهای شبانه کاملاً سالم نیستند: {partial} اجرا از آخرین {runs} با گامِ شکسته ثبت شد ({failed}). «شب آرام بود» فقط جایی معتبر است که همهٔ گام‌ها اجرا و سالم باشند.',
+    historyUnknown: '{runs} اجرا ثبت شده ولی حکمِ هیچ‌کدام خوانده نمی‌شود؛ موفقیت اعلام‌نشده است.',
+    historyFalsifierCurrent: 'اگر اجرای فردا ثبت نشود، این خوانشِ «سالم» به «قدیمی» تبدیل می‌شود.',
+    historyFalsifierStale: 'اگر یک اجرای تازه با حکمِ سالم ثبت شود، این هشدار برداشته می‌شود.',
+    historyFalsifierPartial: 'اگر همان گام فردا هم بشکند، خروجیِ شبانه یک‌طرفه می‌ماند.',
+    historyFalsifierDegraded: 'اگر همان گام‌ها در دو اجرای بعدی هم بشکنند، اعلانِ شبانه یک‌طرفه می‌ماند.',
+    historyFalsifierNever: 'به‌محضِ ثبتِ یک اجرا، این جمله جایش را به حکمِ واقعی می‌دهد.',
+    historyFalsifierUnmeasured: 'تا یک اجرا گام‌هایش را گزارش نکند، «شب آرام» و «شبِ نادیده» یکی به نظر می‌رسند.',
+    historyCaveat: 'این خوانش فقط اجراهایی را می‌بیند که خودشان را ثبت کرده‌اند؛ اجرایی که چیزی ننوشت «ناموفق» نیست، «خوانده‌نشده» است.',
+    historyDurable: 'تاریخچه روی ذخیره‌سازِ پایدار نوشته می‌شود و از راه‌اندازیِ سرد جان سالم می‌برد.',
+    historyVolatile: 'تاریخچه فقط در حافظهٔ همین نمونه است: با راه‌اندازیِ سرد پاک می‌شود.',
+    historyAgeMinutes: '{n} دقیقه',
+    historyAgeHours: '{n} ساعت',
+    historyAgeDays: '{n} روز',
+    'cronVerdict.complete': 'کامل',
+    'cronVerdict.partial': 'ناقص',
+    'cronVerdict.dark': 'تاریک',
+    'cronVerdict.unmeasured': 'اندازه‌گیری‌نشده',
     cronNotExecution: 'این اجرا فقط می‌خواند و اطلاع می‌دهد؛ هیچ سفارشی نمی‌سازد و امضا نمی‌کند.',
     cronStepSkipped: ' {n} گام اصلاً اجرا نشد (نه موفق، نه شکسته).',
   },
@@ -219,6 +243,29 @@ const T = {
     cronFalsifierPartial: 'إذا تعثّرت الخطوة نفسها في التشغيل التالي، يبقى الخرج الليلي من طرف واحد.',
     cronFalsifierDark: '«لم يحدث شيء» و«لم يُنفَّذ شيء» ليسا الشيء نفسه؛ وما دام لا خطوة ناجحة، فصمت الليل لا يُقرأ كغياب إشارة.',
     cronFalsifierUnmeasured: 'ما لم يُبلّغ التشغيل عن خطواته، لا يمكن تمييز النجاح من الفشل الليلي.',
+    historyNever: 'سجل التشغيل فارغ: لم يسجّل أي تشغيل نفسه بعد. هذا «غير مقروء»، لا «ليلة سليمة».',
+    historyCurrent: 'التشغيلات الليلية سليمة: آخر تشغيل قبل {age} بحكم «{verdict}»، ولا تشغيل مظلم بين {runs} تشغيلاً مسجّلاً.',
+    historyStale: 'آخر تشغيل سُجّل قبل {age} — أطول من دورة يومية. «ليلة هادئة» و«تشغيل لم يُسجَّل» لا يُفرَّق بينهما حتى التشغيل التالي.',
+    historyDegraded: 'في {dark} تشغيل من آخر {runs} لم تنجح أي خطوة (مظلم). صمت تلك الليالي لا يُقرأ كغياب إشارة.',
+    historyUnstated: 'التشغيلات المسجّلة لم تبلّغ عن خطواتها: {unmeasured} من آخر {runs} بلا إبلاغ. لا تُقرأ «ناجحة» لأنها لم تعلن شيئاً.',
+    historyPartial: 'التشغيلات الليلية ليست سليمة تماماً: {partial} تشغيل من آخر {runs} سُجّل بخطوة متعثرة ({failed}). «كانت ليلة هادئة» لا تصح إلا إذا نُفّذت كل الخطوات وسلمت.',
+    historyUnknown: '{runs} تشغيلاً مسجّلاً لكن حكم أي منها لا يُقرأ؛ النجاح غير معلن.',
+    historyFalsifierCurrent: 'إذا لم يُسجَّل تشغيل الغد، تتحول هذه القراءة «السليمة» إلى «قديمة».',
+    historyFalsifierStale: 'إذا سُجّل تشغيل جديد بحكم سليم، يُرفع هذا التنبيه.',
+    historyFalsifierPartial: 'إذا تعثّرت الخطوة نفسها غداً أيضاً، يبقى الخرج الليلي من طرف واحد.',
+    historyFalsifierDegraded: 'إذا تعثّرت الخطوات نفسها في تشغيلين تاليين، يبقى الإشعار الليلي من طرف واحد.',
+    historyFalsifierNever: 'بمجرد تسجيل تشغيل، تحل هذه الجملة مكانها قراءة فعلية.',
+    historyFalsifierUnmeasured: 'ما لم يبلّغ تشغيل عن خطواته، «ليلة هادئة» و«ليلة لم تُرَ» تبدوان واحدة.',
+    historyCaveat: 'هذه القراءة ترى فقط التشغيلات التي سجّلت نفسها؛ تشغيل لم يكتب شيئاً ليس «فاشلاً» بل «غير مقروء».',
+    historyDurable: 'السجل مكتوب على مخزن دائم وينجو من البدء البارد.',
+    historyVolatile: 'السجل في ذاكرة هذه النسخة فقط: يُمحى بالبدء البارد.',
+    historyAgeMinutes: '{n} دقيقة',
+    historyAgeHours: '{n} ساعة',
+    historyAgeDays: '{n} يوم',
+    'cronVerdict.complete': 'كامل',
+    'cronVerdict.partial': 'جزئي',
+    'cronVerdict.dark': 'مظلم',
+    'cronVerdict.unmeasured': 'غير مقيس',
     cronNotExecution: 'هذا التشغيل يقرأ ويُبلغ فقط؛ لا ينشئ أمراً ولا يوقّع شيئاً.',
     cronStepSkipped: ' لم تُنفَّذ {n} خطوة أصلاً (لا نجاح ولا فشل).',
   },
@@ -291,6 +338,29 @@ const T = {
     cronFalsifierPartial: 'If the same step breaks again tomorrow, the nightly output stays one-sided.',
     cronFalsifierDark: '"Nothing happened" and "nothing ran" are not the same sentence; until a step succeeds, nightly silence cannot be read as no signal.',
     cronFalsifierUnmeasured: 'While a run does not report its steps, nightly success and failure are indistinguishable.',
+    historyNever: 'The run history is empty: no run has recorded itself yet. That means "unread", not "a healthy night".',
+    historyCurrent: 'The nightly runs are healthy: the last one recorded {age} ago with verdict "{verdict}", and none of the {runs} recorded runs was dark.',
+    historyStale: 'The last recorded run was {age} ago — longer than one daily cycle. A quiet night and a run that never recorded itself are indistinguishable until the next one.',
+    historyDegraded: '{dark} of the last {runs} runs had no successful step (dark). The silence of those nights cannot be read as no signal.',
+    historyUnstated: 'The recorded runs did not report their steps: {unmeasured} of the last {runs} stated nothing. They are not read as "succeeded" — nothing was announced.',
+    historyPartial: 'The nightly runs are not fully healthy: {partial} of the last {runs} runs recorded a broken step ({failed}). "A quiet night" only holds where every step ran and came back clean.',
+    historyUnknown: '{runs} runs are recorded but none of their verdicts can be read; success is unstated.',
+    historyFalsifierCurrent: 'If tomorrow\'s run records nothing, this "healthy" reading becomes "stale".',
+    historyFalsifierStale: 'A new run recorded with a healthy verdict lifts this warning.',
+    historyFalsifierPartial: 'If the same step breaks again tomorrow, the nightly output stays one-sided.',
+    historyFalsifierDegraded: 'If the same steps break in the next two runs, the nightly notice stays one-sided.',
+    historyFalsifierNever: 'The moment one run records itself, this sentence is replaced by a real verdict.',
+    historyFalsifierUnmeasured: 'Until a run reports its steps, "a quiet night" and "a night nobody looked at" read the same.',
+    historyCaveat: 'This reading sees only the runs that recorded themselves; a run that wrote nothing is "unread", not "failed".',
+    historyDurable: 'The history is written to durable storage and survives a cold start.',
+    historyVolatile: 'The history lives in this instance\'s memory only: a cold start clears it.',
+    historyAgeMinutes: '{n} minutes',
+    historyAgeHours: '{n} hours',
+    historyAgeDays: '{n} days',
+    'cronVerdict.complete': 'complete',
+    'cronVerdict.partial': 'partial',
+    'cronVerdict.dark': 'dark',
+    'cronVerdict.unmeasured': 'unmeasured',
     cronNotExecution: 'This run only reads and notifies; it creates no order and signs nothing.',
     cronStepSkipped: ' {n} step(s) were not attempted at all (neither clean nor broken).',
   }
@@ -888,6 +958,131 @@ export function readProviderFleet({ fleet = {}, locale = 'fa', now = Date.now() 
     falsifiers: falsifierKey ? [t[falsifierKey]] : [],
     caveat: t.fleetNoAnswer
   };
+}
+
+
+/**
+ * READ THE HISTORY — "was the night quiet, or did it stop seeing?"
+ * -----------------------------------------------------------------
+ * `readCronRun` judges ONE run. The question an operator actually has in the
+ * morning is comparative: did the jobs get quieter, or did they stop seeing?
+ * A list of twelve rows does not answer it — the reader has to count verdicts,
+ * notice the gap, and remember when the last run was. That counting is exactly
+ * what this module exists to do instead of the person.
+ *
+ * The verdicts, and why each one is different:
+ *
+ *   never     — the ring is empty. NOT "healthy": nothing has recorded itself.
+ *               A cron that never fired and a log that did not exist yet both
+ *               look like this, and neither can be called a quiet night.
+ *   stale     — a run exists but is older than one daily cycle (36 h: a day
+ *               plus slack, so a late cron is not called stale at 24 h 5 min).
+ *               This is the one that catches "the schedule silently stopped".
+ *   degraded  — a DARK run is in the recent window: a night where no step
+ *               succeeded. That night's silence is unread, not "no signal".
+ *   current   — recent runs, none dark.
+ *   unknown   — rows exist but carry no readable verdict (an older writer).
+ *
+ * `durable` is reported as its own flag, never folded into the verdict: a
+ * history that lives only in this instance's memory will vanish on a cold start,
+ * and that is a fact about the evidence, not about the nights.
+ */
+export function readCronHistory({ runs = {}, locale = 'fa', now = Date.now() } = {}) {
+  const t = T[lang(locale)];
+  const r = runs && typeof runs === 'object' ? runs : {};
+  const recent = Array.isArray(r.recent) ? r.recent.filter((x) => x && typeof x === 'object') : [];
+  const total = Number.isFinite(Number(r.total)) ? Number(r.total) : recent.length;
+  const durable = r.durable === true;
+  const tag = localeTag(locale);
+  const VERDICTS = ['complete', 'partial', 'dark', 'unmeasured'];
+
+  const known = recent.filter((x) => VERDICTS.includes(x.verdict));
+  const dark = recent.filter((x) => x.verdict === 'dark');
+  const latest = recent.length ? recent[recent.length - 1] : null;
+  const latestAt = latest && Number.isFinite(Date.parse(latest.at)) ? Date.parse(latest.at) : null;
+  const ageMs = latestAt === null ? null : Math.max(0, Number(now) - latestAt);
+
+  /* A daily cadence plus slack: 36 h. Beyond that the absence of a run is a
+     stronger signal than any verdict inside the window. */
+  const STALE_AFTER_MS = 36 * 60 * 60 * 1000;
+
+  const partial = recent.filter((x) => x.verdict === 'partial');
+  const brokenSteps = [...new Set(recent.flatMap(( x ) => (Array.isArray(x?.steps?.failed) ? x.steps.failed : [])))].slice(0, 4);
+  const verdict = total === 0 || recent.length === 0
+    ? 'never'
+    : ageMs !== null && ageMs > STALE_AFTER_MS
+      ? 'stale'
+      : dark.length > 0
+        ? 'degraded'
+        : partial.length > 0
+          ? 'partial'
+          : recent.some((x) => x.verdict === 'unmeasured')
+            ? 'unstated'
+            : known.length === 0
+              ? 'unknown'
+              : 'current';
+
+  const ageText = ageMs === null ? '—' : humanAge(ageMs, t);
+  const summaryKey = {
+    never: 'historyNever',
+    stale: 'historyStale',
+    degraded: 'historyDegraded',
+    partial: 'historyPartial',
+    unstated: 'historyUnstated',
+    unknown: 'historyUnknown',
+    current: 'historyCurrent'
+  }[verdict];
+  const falsifierKey = {
+    never: 'historyFalsifierNever',
+    stale: 'historyFalsifierStale',
+    degraded: 'historyFalsifierDegraded',
+    partial: 'historyFalsifierPartial',
+    unstated: 'historyFalsifierUnmeasured',
+    unknown: 'historyFalsifierNever',
+    current: 'historyFalsifierCurrent'
+  }[verdict];
+
+  return {
+    schema: DATA_READ_SCHEMA,
+    ok: true,
+    kind: 'cron-history',
+    locale: lang(locale),
+    verdict,
+    runs: {
+      recorded: fmt(total, tag, 0),
+      window: fmt(recent.length, tag, 0),
+      dark: fmt(dark.length, tag, 0),
+      complete: fmt(recent.filter((x) => x.verdict === 'complete').length, tag, 0),
+      partial: fmt(recent.filter((x) => x.verdict === 'partial').length, tag, 0),
+      unmeasured: fmt(recent.filter((x) => x.verdict === 'unmeasured').length, tag, 0)
+    },
+    lastRunAt: latestAt === null ? null : new Date(latestAt).toISOString(),
+    lastRunJob: latest && latest.job ? String(latest.job) : null,
+    ageMs,
+    durable,
+    summary: fill(t[summaryKey], {
+      runs: fmt(total, tag, 0),
+      dark: fmt(dark.length, tag, 0),
+      partial: fmt(partial.length, tag, 0),
+      unmeasured: fmt(recent.filter((x) => x.verdict === 'unmeasured').length, tag, 0),
+      failed: brokenSteps.length ? brokenSteps.join(', ') : '—',
+      age: ageText,
+      verdict: latest && latest.verdict ? (t[`cronVerdict.${latest.verdict}`] || String(latest.verdict)) : '—'
+    }),
+    falsifiers: [t[falsifierKey]],
+    caveat: t.historyCaveat,
+    storage: durable ? t.historyDurable : t.historyVolatile
+  };
+}
+
+/** "۹ ساعت", "۲ روز" — an age a person can hold, in their digits. */
+function humanAge(ms, t) {
+  const tag = t === T.en ? 'en-US' : t === T.ar ? 'ar-EG' : 'fa-IR';
+  const hours = Math.round(Number(ms) / 3_600_000);
+  if (!Number.isFinite(hours)) return '—';
+  if (hours < 1) return fill(t.historyAgeMinutes, { n: fmt(Math.max(1, Math.round(Number(ms) / 60_000)), tag, 0) });
+  if (hours < 48) return fill(t.historyAgeHours, { n: fmt(hours, tag, 0) });
+  return fill(t.historyAgeDays, { n: fmt(Math.round(hours / 24), tag, 0) });
 }
 
 /**
