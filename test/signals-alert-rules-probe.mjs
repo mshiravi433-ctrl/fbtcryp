@@ -25,7 +25,7 @@
 import { readFileSync } from 'node:fs';
 import {
   ALERT_ERRORS, ALERT_MAX_ACTIVE, ALERT_KIND_IDS, ALERT_RULE_SCHEMA,
-  validateAlertDraft, alertFiresNow, alertMetric, parseAlertValue, alertErrorKey
+  validateAlertDraft, alertFiresNow, alertMetric, alertDistance, parseAlertValue, alertErrorKey
 } from '../src/lib/signalAlertRules.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -122,6 +122,25 @@ export default function run() {
     alertFiresNow({ kind: 'price', condition: 'below', value: 70_000 }, { price: 65_000 }) === true
     && alertFiresNow({ kind: 'price', condition: 'below', value: 60_000 }, { price: 65_000 }) === false
     && alertFiresNow({ kind: 'price', condition: 'above', value: 1 }, null) === false);
+
+  /* ── what the sheet shows while the user types ───────────────────────── */
+  t('the distance to a rule is measured against the live reading',
+    (() => {
+      const d = alertDistance('price', 'above', '71500', { price: 65_000 });
+      return d && Math.abs(d.gapPct - 10) < 1e-9 && d.reached === false && d.metric === 65_000;
+    })());
+  t('a threshold the reading already satisfies is reported as reached, not as a distance',
+    (() => {
+      const d = alertDistance('price', 'above', '1000', { price: 65_000 });
+      return d && d.reached === true;
+    })()
+    && alertDistance('price', 'below', '65000', { price: 65_000 })?.reached === true);
+  t('no reading means no hint — never «0% away» about a price we do not have',
+    alertDistance('price', 'above', '71500', null) === null
+    && alertDistance('price', 'above', '', { price: 65_000 }) === null
+    && alertDistance('price', 'above', 'abc', { price: 65_000 }) === null);
+  t('a pegged asset reading exactly zero cannot make the distance infinite',
+    Number.isFinite(alertDistance('price', 'above', '2', { price: 0 })?.gapPct ?? 0));
 
   /* ── every refusal has a sentence, in every locale we ship ───────────── */
   const codes = Object.values(ALERT_ERRORS);

@@ -702,12 +702,14 @@ export async function run(container) {
             await settle(20);
           };
           const said = () => (modal?.querySelector('[role="alert"]')?.textContent || '').trim();
+          const hint = () => (modal?.querySelector('.sic-alert-hint')?.textContent || '').trim();
           const stored = () => JSON.parse(window.localStorage.getItem('fbt-signal-alerts-v1') || '[]');
 
           if (input && submit && selects.length === 2) {
             const [kindSelect, condSelect] = selects;
 
             /* 1. empty field — asks for a number instead of arming «above 0» */
+            check('an empty threshold shows no reading to compare against', hint() === '');
             await clickCreate();
             check('an empty threshold asks for a number', said() === i18n.t('signals.intel.alert.err.value'));
             check('an empty threshold arms nothing', stored().length === 0);
@@ -731,9 +733,25 @@ export async function run(container) {
             await setSelect(kindSelect, 'price');
             await setSelect(condSelect, 'above');
             await setValue('1000');
+            /*
+             * The sheet used to ask «above what?» while the live price sat one
+             * screen behind it. The hint is the reading plus the distance, in
+             * the unit of the kind — and on a threshold the reading already
+             * satisfies it says so BEFORE the user presses Create.
+             */
+            check('a threshold on the wrong side warns before Create is pressed',
+              hint().includes(i18n.t('signals.intel.alert.err.already')));
             await clickCreate();
             check('a rule that is already true is refused, with the reason', said() === i18n.t('signals.intel.alert.err.already'));
             check('an already-true rule is not stored', stored().length === 0);
+
+            /* 4b. the reading itself, with the distance to the typed number */
+            await setValue('71500');
+            check('the sheet shows the live reading and how far the rule is from it',
+              hint() === [
+                i18n.t('signals.intel.alert.now', { v: '65,000' }),
+                i18n.t('signals.intel.alert.away', { v: '10' })
+              ].join(' · '));
 
             /* 5. a rule that can actually wait IS armed, and the message goes */
             await setValue('120000');
