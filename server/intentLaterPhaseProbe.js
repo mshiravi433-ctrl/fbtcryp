@@ -84,6 +84,7 @@ import {
 } from '../src/lib/intent-ai/honestBacktest.js';
 import { buildReceiptLeaf, buildBatch, anchorBatch } from '../src/lib/intent-ai/onchainReceipt.js';
 import { runBackupRestoreDrill, runRollbackDrill } from './intentOperationalDrills.js';
+import { describeClosure, measureEvidence } from './ai/evidenceOwnership.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -303,13 +304,28 @@ async function proveOps31to40(now) {
     sbom: { attested: false, digest: lockDigest },
     suppliers: []
   });
-  rows.push(checkRow('dependency-sbom', '31-40', { missingEvidence: ['sbom-attestation'],
+  /*
+   * THE SBOM WE CAN BUILD, AND THE SIGNATURE WE CANNOT (2026-12-02)
+   *
+   * This row used to say "package-lock hash is not an SBOM attestation" and
+   * stop — true, and a dead end. The component list is now actually built from
+   * the lockfile (every installed package with its version and integrity hash,
+   * refused if a declared direct dependency is missing from it) and its digest
+   * is printed here. The attestation is still somebody else's signature, so the
+   * row stays third-party — but it now shows the half that is done.
+   */
+  const sbomEvidence = await measureEvidence(['sbom-generated'], { now });
+  const sbomBuilt = sbomEvidence?.results?.[0] || null;
+  rows.push(checkRow('dependency-sbom', '31-40', {
+    missingEvidence: ['sbom-generated', 'sbom-attestation'],
     ok: sbom.ok === false && sbom.code === 'SBOM_ATTESTATION_MISSING',
     code: sbom.code || 'SBOM_ATTESTATION_MISSING',
-    digest: lockDigest,
+    digest: sbomBuilt?.ok ? sbomBuilt.digest : lockDigest,
     operate: sbom,
     thirdParty: true,
-    detail: 'package-lock hash is not an SBOM attestation'
+    detail: sbomBuilt?.ok
+      ? `self-SBOM: ${sbomBuilt.detail}; a third party's attestation is still missing`
+      : 'package-lock hash is not an SBOM attestation'
   }));
 
   const backup = await runBackupRestoreDrill({ now });
@@ -756,7 +772,15 @@ export async function runLaterPhaseProbe({ now = Date.now() } = {}) {
       band: row.band,
       code: row.code,
       thirdParty: row.thirdParty === true,
-      detail: row.detail ?? null
+      detail: row.detail ?? null,
+      /* WHAT WOULD CLOSE IT, AND WHO OWES IT (2026-12-02). A public row that
+         says `third-party` without naming the document is a number a reader can
+         neither act on nor argue with; eight rows published `detail: null`. The
+         closure is computed from the same evidence list the check carries, so it
+         cannot drift from what the check demands. */
+      ...(Array.isArray(row.missingEvidence) && row.missingEvidence.length
+        ? { missingEvidence: row.missingEvidence, closure: row.closure || describeClosure(row.missingEvidence) }
+        : {})
     })),
     thirdParty,
     checks,
