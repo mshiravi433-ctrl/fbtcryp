@@ -257,3 +257,14 @@ test('a reading over the band still cannot grant authority', () => {
   assert.equal(reading.authority.operational, false);
   assert.equal(reading.verdict, 'attested');
 });
+
+test('the PUBLIC probe route cannot drop the reading on the floor', async () => {
+  const { laterPhasePublicSummary } = await import('../server/intentLaterPhaseProbe.js');
+  const probe = await runLaterPhaseProbe({ locale: 'fa' });
+  const pub = laterPhasePublicSummary(probe);
+  assert.ok(pub.reading, 'the whitelist keeps the reading, not only the counts');
+  assert.equal(pub.reading.verdict, probe.reading.verdict);
+  assert.equal(pub.reading.coverage.registeredPhases, 206);
+  assert.equal(pub.reading.authority.launchAllowed, false);
+  assert.equal(pub.launchAllowed, false);
+});
