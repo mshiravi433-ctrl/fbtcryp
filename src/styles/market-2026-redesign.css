@@ -1,20 +1,15 @@
 /* ==========================================================================
-   MARKET PAGE 2026 — ANTI-SLOP MINIMAL GLASS REDESIGN
-   Inspired by crisp monochrome/obsidian elevation + warm coral/emerald accents,
-   3D Market/Bitcoin flip card, scroll-hiding header, compact slide notifications.
+   MARKET PAGE 2026 — COMMAND HERO & LAUNCHPAD TRENCHES HUB
+   Zero backdrop-filter, zero will-change, zero mask, zero infinite loops.
+   Full Obsidian Carbon dark theme + Warm Quartz Paper light theme.
    ========================================================================== */
 
-/* ── 1. Shell, Zero Bottom Gap & Header Hide-on-Scroll ──────────────────── */
+/* ── 1. Shell & Compact Top Notification Bar ────────────────────────────── */
 .app-shell.app-shell--market-home {
   padding-bottom: 0 !important;
 }
 .app-shell--market-home .mx-market {
   padding-bottom: calc(74px + env(safe-area-inset-bottom));
-  gap: 14px;
-}
-.app-shell--market-home > .top-bar {
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
-  will-change: transform, opacity;
 }
 .app-shell--market-home > .top-bar.is-chrome-hidden {
   transform: translate3d(0, -115%, 0);
@@ -22,694 +17,6 @@
   pointer-events: none;
 }
 
-/* ── 2. Stacked Card Hero (5 Postmodern 3D Cards — No Dots, Rich Motion) ── */
-.mx-stack-hero {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 2px 12px 6px;
-  user-select: none;
-  -webkit-user-select: none;
-}
-.mx-stack-deck {
-  position: relative;
-  width: 100%;
-  height: 122px;
-  margin-bottom: 10px;
-  touch-action: pan-y;
-  cursor: grab;
-}
-.mx-stack-deck.is-dragging {
-  cursor: grabbing;
-}
-.mx-stack-card {
-  position: absolute;
-  inset: 0;
-  border-radius: 22px;
-  overflow: hidden;
-  background: var(--stack-edge, #0b0e16);
-  border: 1.5px solid rgba(255, 255, 255, 0.16);
-  box-shadow:
-    0 18px 36px -18px rgba(0, 0, 0, 0.85),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.36s ease;
-  will-change: transform, opacity;
-}
-.mx-stack-card:not(.is-front) {
-  border-color: var(--stack-accent, rgba(255, 255, 255, 0.2));
-}
-.mx-stack-deck.is-dragging .mx-stack-card.is-front {
-  transition: none;
-}
-.mx-stack-img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center;
-  pointer-events: none;
-  transform: scale(1.04);
-}
-.mx-stack-card.is-front .mx-stack-img {
-  animation: mxStackDrift 7s ease-in-out infinite alternate;
-}
-@keyframes mxStackDrift {
-  0% { transform: scale(1.03) translate3d(0, 0, 0); }
-  100% { transform: scale(1.1) translate3d(-6px, -3px, 0); }
-}
-.mx-stack-scrim {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    90deg,
-    rgba(8, 10, 16, 0.88) 0%,
-    rgba(8, 10, 16, 0.52) 52%,
-    rgba(8, 10, 16, 0.14) 100%
-  );
-  pointer-events: none;
-}
-[dir='rtl'] .mx-stack-scrim {
-  background: linear-gradient(
-    270deg,
-    rgba(8, 10, 16, 0.88) 0%,
-    rgba(8, 10, 16, 0.52) 52%,
-    rgba(8, 10, 16, 0.14) 100%
-  );
-}
-.mx-stack-sheen {
-  position: absolute;
-  inset: -40% -20%;
-  background: linear-gradient(115deg, transparent 42%, rgba(255, 255, 255, 0.16) 50%, transparent 58%);
-  transform: translate3d(-120%, 0, 0);
-  animation: mxStackSheen 4.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-  pointer-events: none;
-  z-index: 2;
-}
-@keyframes mxStackSheen {
-  0%, 55% { transform: translate3d(-120%, 0, 0); }
-  100% { transform: translate3d(120%, 0, 0); }
-}
-.mx-stack-content {
-  position: relative;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  height: 100%;
-  padding: 14px 18px;
-  max-width: 72%;
-  gap: 4px;
-}
-.mx-stack-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: #f8fafc;
-  font-size: 10.5px;
-  font-weight: 700;
-}
-.mx-stack-tag i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--stack-accent, #38bdf8);
-  box-shadow: 0 0 8px var(--stack-accent, #38bdf8);
-}
-.mx-stack-title {
-  margin: 2px 0 0;
-  font-size: 17.5px;
-  font-weight: 800;
-  line-height: 1.24;
-  color: #ffffff;
-  letter-spacing: -0.015em;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
-}
-.mx-stack-sub {
-  margin: 0;
-  font-size: 11.5px;
-  line-height: 1.4;
-  color: rgba(226, 232, 240, 0.88);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.mx-stack-cta {
-  position: absolute;
-  inset-inline-end: 14px;
-  bottom: 14px;
-  z-index: 3;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: #ffffff;
-  color: #0f172a;
-  box-shadow: 0 6px 16px -4px rgba(0, 0, 0, 0.55);
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.mx-stack-card.is-front:active .mx-stack-cta {
-  transform: scale(0.9) rotate(12deg);
-}
-:root[data-theme='light'] .mx-stack-card {
-  border-color: rgba(15, 23, 42, 0.14);
-  box-shadow: 0 14px 30px -16px rgba(15, 23, 42, 0.28);
-}
-@media (min-width: 640px) {
-  .mx-stack-deck {
-    height: 136px;
-  }
-  .mx-stack-title {
-    font-size: 19.5px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .mx-stack-card.is-front .mx-stack-img,
-  .mx-stack-sheen {
-    animation: none !important;
-  }
-}
-
-/* ── 3. Overview & Tokens Tabs — Static, Centered, Crisp Monochrome Pill ── */
-.mx-market .mx-tabs-wrap {
-  position: static !important;
-  top: auto !important;
-  z-index: 2 !important;
-  display: flex !important;
-  justify-content: center !important;
-  width: 100% !important;
-  padding: 2px 0 !important;
-  pointer-events: auto !important;
-}
-.mx-market .mx-tabs {
-  width: min(100%, 360px) !important;
-  min-width: 260px !important;
-  margin-inline: auto !important;
-  padding: 4px !important;
-  border-radius: 999px !important;
-  background: rgba(24, 26, 32, 0.82) !important;
-  border: 1px solid rgba(255, 255, 255, 0.09) !important;
-  box-shadow: 0 8px 22px -16px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-}
-.mx-market .mx-tab {
-  min-height: 44px !important;
-  padding: 8px 18px !important;
-  font-size: 14px !important;
-  font-weight: 700 !important;
-  gap: 8px !important;
-  border-radius: 999px !important;
-}
-.mx-market .mx-tab-label {
-  font-size: 14px !important;
-  font-weight: 700 !important;
-  white-space: nowrap;
-}
-.mx-market .mx-tabs-thumb {
-  border-radius: 999px !important;
-}
-:root[data-theme='light'] .mx-market .mx-tabs {
-  background: #eceef2 !important;
-  border-color: rgba(15, 23, 42, 0.06) !important;
-  box-shadow: none !important;
-}
-
-/* ── 4. Single 3D Flip Card: Market Cap (Front) ⇄ Bitcoin + Trio (Back) ─── */
-.mx-market .mx-overview {
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 10px !important;
-  perspective: 1200px;
-}
-.mx-flip-bar {
-  display: inline-flex;
-  align-self: center;
-  gap: 4px;
-  padding: 3px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-.mx-flip-tab {
-  height: 30px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: rgba(226, 232, 240, 0.68);
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
-}
-.mx-flip-tab.is-active {
-  background: #f8fafc;
-  color: #0f172a;
-  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.45);
-}
-:root[data-theme='light'] .mx-flip-bar {
-  background: #eceef2;
-  border-color: rgba(15, 23, 42, 0.06);
-}
-:root[data-theme='light'] .mx-flip-tab {
-  color: #64748b;
-}
-:root[data-theme='light'] .mx-flip-tab.is-active {
-  background: #111318;
-  color: #ffffff;
-}
-
-.mx-flip-stage {
-  position: relative;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-}
-.mx-flip-face--active {
-  animation: mxFlipIn 0.34s cubic-bezier(0.22, 1, 0.36, 1);
-  transform-origin: center top;
-}
-@keyframes mxFlipIn {
-  from {
-    opacity: 0;
-    transform: perspective(900px) rotateY(-12deg) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: perspective(900px) rotateY(0deg) scale(1);
-  }
-}
-
-.mx-market .mx-deck-matrix,
-.mx-market .mx-deck-orbit,
-.mx-market .mx-deck-eyebrow {
-  display: none !important;
-}
-.mx-market .mx-deck,
-.mx-market .mx-btc-card {
-  padding: 16px !important;
-  border-radius: 22px !important;
-  background: linear-gradient(160deg, rgba(22, 24, 30, 0.9), rgba(13, 15, 20, 0.96)) !important;
-  border: 1px solid rgba(255, 255, 255, 0.085) !important;
-  box-shadow: 0 14px 32px -20px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
-}
-.mx-market .mx-trio--in-flip {
-  margin-top: 12px !important;
-  gap: 8px !important;
-}
-.mx-market .mx-trio-box {
-  padding: 10px !important;
-  border-radius: 14px !important;
-  background: rgba(255, 255, 255, 0.04) !important;
-  border: 1px solid rgba(255, 255, 255, 0.07) !important;
-  box-shadow: none !important;
-}
-:root[data-theme='light'] .mx-market .mx-deck,
-:root[data-theme='light'] .mx-market .mx-btc-card {
-  background: #ffffff !important;
-  border-color: rgba(15, 23, 42, 0.07) !important;
-  box-shadow: 0 10px 26px -18px rgba(15, 23, 42, 0.14) !important;
-}
-:root[data-theme='light'] .mx-market .mx-trio-box {
-  background: #f5f6f8 !important;
-  border-color: rgba(15, 23, 42, 0.06) !important;
-}
-
-/* ── 5. Stories — Modern Animated Rings & Sleek Backdrop ────────────────── */
-.mx-market .mx-stories {
-  border-radius: 22px;
-  padding: 10px 12px;
-  background: rgba(20, 22, 28, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-:root[data-theme='light'] .mx-market .mx-stories {
-  background: #ffffff;
-  border-color: rgba(15, 23, 42, 0.07);
-}
-.mx-market .story-ring,
-.mx-market .ms-story-ring {
-  background: linear-gradient(135deg, #f97316, #fb7185, #38bdf8) !important;
-  padding: 2px !important;
-  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.mx-market .story-ring:hover,
-.mx-market .ms-story-ring:hover {
-  transform: scale(1.06);
-}
-
-/* ── 6. Heatmap — Clean Modern Neutral Surface & Crisp Emerald/Rose ─────── */
-.mx-market .mx-heatmap {
-  border-radius: 22px !important;
-  background: linear-gradient(160deg, rgba(20, 22, 28, 0.9), rgba(12, 14, 19, 0.96)) !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  padding: 14px !important;
-}
-.mx-market .mx-hm-tile {
-  border-radius: 12px !important;
-  border: 1px solid rgba(255, 255, 255, 0.05) !important;
-}
-.mx-market .mx-hm-tile[data-dir='up'] {
-  background: linear-gradient(145deg, #10b981, #059669) !important;
-}
-.mx-market .mx-hm-tile[data-dir='down'] {
-  background: linear-gradient(145deg, #f43f5e, #e11d48) !important;
-}
-:root[data-theme='light'] .mx-market .mx-heatmap {
-  background: #ffffff !important;
-  border-color: rgba(15, 23, 42, 0.07) !important;
-}
-
-/* ── 7. Intel Rail (Networks / DeFi / Flow Pulse) — No Purple, Crisp UI ─── */
-.mx-intel-rail {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.mx-intel-rail-bar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: 4px;
-  border-radius: 999px;
-  background: rgba(22, 24, 30, 0.86);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-.mx-intel-rail-bar::-webkit-scrollbar {
-  display: none;
-}
-.mx-intel-rail-tab {
-  flex: 1 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: rgba(203, 213, 225, 0.7);
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
-}
-.mx-intel-rail-tab:hover {
-  color: #ffffff;
-}
-.mx-intel-rail-tab.is-active {
-  color: #0f172a;
-  background: #f8fafc;
-  box-shadow: 0 4px 14px -6px rgba(0, 0, 0, 0.5);
-}
-.mx-intel-rail-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.35;
-}
-.mx-intel-rail-tab.is-active .mx-intel-rail-dot {
-  opacity: 1;
-  background: #f97316;
-  box-shadow: 0 0 8px rgba(249, 115, 22, 0.65);
-}
-.mx-intel-rail-panel > section,
-.mx-intel-rail-panel > div {
-  border-radius: 22px !important;
-  background: linear-gradient(160deg, rgba(20, 22, 28, 0.9), rgba(12, 14, 19, 0.96)) !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-}
-:root[data-theme='light'] .mx-intel-rail-bar {
-  background: #eceef2;
-  border-color: rgba(15, 23, 42, 0.06);
-}
-:root[data-theme='light'] .mx-intel-rail-tab {
-  color: #64748b;
-}
-:root[data-theme='light'] .mx-intel-rail-tab.is-active {
-  color: #ffffff;
-  background: #111318;
-}
-:root[data-theme='light'] .mx-intel-rail-panel > section,
-:root[data-theme='light'] .mx-intel-rail-panel > div {
-  background: #ffffff !important;
-  border-color: rgba(15, 23, 42, 0.07) !important;
-}
-
-/* ── 8. Bottom Promo Banner ("جهان را متصل ببین") — Minimal & Cohesive ──── */
-.mx-market .mx-smart-banner.mx-global-banner {
-  border-radius: 18px !important;
-  padding: 11px 14px !important;
-  background: linear-gradient(155deg, rgba(22, 24, 30, 0.9), rgba(13, 15, 20, 0.96)) !important;
-  border: 1px solid rgba(255, 255, 255, 0.09) !important;
-  box-shadow: 0 10px 24px -18px rgba(0, 0, 0, 0.72) !important;
-}
-:root[data-theme='light'] .mx-market .mx-smart-banner.mx-global-banner {
-  background: #ffffff !important;
-  border-color: rgba(15, 23, 42, 0.08) !important;
-  box-shadow: 0 8px 20px -14px rgba(15, 23, 42, 0.12) !important;
-}
-
-/* ── 9. Tokens Tab — Showcase, Search, Glass Token Cards & Centered Footer */
-/* #1 Market Showcase (HotCoins) — modern glass & subtle glow */
-.mx-market .mx-hot,
-.mx-market .hot-coins,
-.mx-market [data-testid='hot-coins'] {
-  border-radius: 22px !important;
-  padding: 14px !important;
-  background:
-    radial-gradient(110% 130% at 8% 0%, rgba(249, 115, 22, 0.14), transparent 54%),
-    radial-gradient(100% 130% at 92% 100%, rgba(56, 189, 248, 0.12), transparent 54%),
-    linear-gradient(155deg, rgba(20, 22, 29, 0.9), rgba(11, 13, 19, 0.96)) !important;
-  border: 1px solid rgba(255, 255, 255, 0.09) !important;
-  box-shadow: 0 14px 32px -20px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.09) !important;
-}
-:root[data-theme='light'] .mx-market .mx-hot,
-:root[data-theme='light'] .mx-market .hot-coins,
-:root[data-theme='light'] .mx-market [data-testid='hot-coins'] {
-  background:
-    radial-gradient(110% 130% at 8% 0%, rgba(249, 115, 22, 0.07), transparent 54%),
-    #ffffff !important;
-  border-color: rgba(15, 23, 42, 0.08) !important;
-}
-
-/* #2 & #3 Search Box, Compact Filters, Non-Sticky, Hide Scope Note & Col Header */
-.mx-market .mx-lens {
-  position: static !important;
-  border-radius: 22px !important;
-  padding: 12px 14px !important;
-  background: linear-gradient(160deg, rgba(20, 22, 29, 0.84), rgba(12, 14, 20, 0.92)) !important;
-  border: 1px solid rgba(255, 255, 255, 0.09) !important;
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  box-shadow: 0 12px 28px -18px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
-}
-.mx-market .mx-controls,
-.mx-market .mx-filters,
-.mx-market .mx-search-wrap {
-  position: static !important;
-  top: auto !important;
-}
-.mx-market .mx-controls {
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 8px !important;
-  margin-top: 8px !important;
-}
-/* #3 & #6 Hide the criteria row and column header ("نام و قیمت / ۲۴ ساعت").
-   The loaded-scope sentence itself was deleted at the source in the 2026-11-25
-   Token-tab pass; there is nothing left to hide here. */
-.mx-market .coin-row-rank,
-.mx-market .coin-quote,
-.mx-market .coin-row-metric,
-.mx-market .coin-row-range,
-.mx-market .mx-col-head,
-.mx-market .mx-col-header,
-.mx-market .mx-colhead,
-.mx-market [data-testid='market-column-header'],
-.mx-market .mx-criteria,
-.mx-market .mx-criteria-row,
-.mx-market [data-testid='market-criteria-row'] {
-  display: none !important;
-}
-/* Active filter pill highlight */
-.mx-market .mx-view-btn[aria-pressed='true'],
-.mx-market .mx-view-btn.is-active,
-.mx-market .mx-sector-pill[aria-pressed='true'],
-.mx-market .mx-sector-pill.is-active {
-  background: #f8fafc !important;
-  color: #0f172a !important;
-  border-color: transparent !important;
-  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.45) !important;
-}
-:root[data-theme='light'] .mx-market .mx-view-btn[aria-pressed='true'],
-:root[data-theme='light'] .mx-market .mx-view-btn.is-active,
-:root[data-theme='light'] .mx-market .mx-sector-pill[aria-pressed='true'],
-:root[data-theme='light'] .mx-market .mx-sector-pill.is-active {
-  background: #111318 !important;
-  color: #ffffff !important;
-}
-
-/* #4 Minimal Frosted Glass Token Row + Matching Glass Swap Button */
-.mx-market .mx-coin-row,
-.mx-market .mx-row {
-  display: flex !important;
-  align-items: center !important;
-  gap: 8px !important;
-  width: 100% !important;
-  max-width: 100% !important;
-  padding: 0 8px 0 8px !important;
-  margin-bottom: 8px !important;
-  border-radius: 18px !important;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.072), rgba(255, 255, 255, 0.022)) !important;
-  border: 1px solid rgba(255, 255, 255, 0.11) !important;
-  backdrop-filter: blur(16px) saturate(145%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(145%) !important;
-  box-shadow: 0 8px 20px -14px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
-  box-sizing: border-box !important;
-}
-.mx-market .mx-coin-row .coin-row,
-.mx-market .mx-row .coin-row {
-  flex: 1 1 auto !important;
-  min-width: 0 !important;
-  margin: 0 !important;
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-}
-.mx-market .coin-row-open {
-  display: grid !important;
-  grid-template-columns: auto minmax(0, 1fr) auto auto !important;
-  align-items: center !important;
-  gap: 8px !important;
-  width: 100% !important;
-  padding: 10px 6px !important;
-  background: transparent !important;
-  border: 0 !important;
-}
-.mx-market .mx-swap-slot {
-  display: inline-flex !important;
-  align-items: center !important;
-  flex: 0 0 auto !important;
-}
-.mx-market .mx-swap-btn,
-.mx-market .market-swap-btn {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 5px !important;
-  height: 32px !important;
-  padding: 0 11px !important;
-  border-radius: 12px !important;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.04)) !important;
-  border: 1px solid rgba(255, 255, 255, 0.15) !important;
-  backdrop-filter: blur(14px) !important;
-  -webkit-backdrop-filter: blur(14px) !important;
-  color: #f8fafc !important;
-  font-size: 11px !important;
-  font-weight: 700 !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
-  white-space: nowrap !important;
-}
-:root[data-theme='light'] .mx-market .mx-lens {
-  background: rgba(255, 255, 255, 0.88) !important;
-  border-color: rgba(15, 23, 42, 0.08) !important;
-}
-:root[data-theme='light'] .mx-market .mx-coin-row,
-:root[data-theme='light'] .mx-market .mx-row {
-  background: rgba(255, 255, 255, 0.9) !important;
-  border-color: rgba(15, 23, 42, 0.08) !important;
-  box-shadow: 0 6px 16px -12px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff !important;
-}
-:root[data-theme='light'] .mx-market .mx-swap-btn,
-:root[data-theme='light'] .mx-market .market-swap-btn {
-  background: rgba(255, 255, 255, 0.92) !important;
-  border-color: rgba(15, 23, 42, 0.11) !important;
-  color: #0f172a !important;
-}
-
-/* #5 Centered Bottom Controls ("۶۰ تا از ۲۵۰ تا", "نمایش بیشتر", "جمع کردن فهرست") */
-.mx-market .mx-more,
-.mx-market .market-more {
-  display: flex !important;
-  justify-content: center !important;
-  align-items: center !important;
-  width: 100% !important;
-  margin-top: 10px !important;
-  text-align: center !important;
-}
-.mx-market .mx-list-actions {
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 8px !important;
-  width: 100% !important;
-}
-.mx-market .mx-showing-mini {
-  display: block !important;
-  text-align: center !important;
-  margin-inline: auto !important;
-  font-size: 12px !important;
-  opacity: 0.72 !important;
-}
-.mx-market .mx-show-more,
-.mx-market .mx-list-fold {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  margin-inline: auto !important;
-  min-width: 180px !important;
-  height: 38px !important;
-  padding: 0 18px !important;
-  border-radius: 999px !important;
-  background: rgba(255, 255, 255, 0.07) !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  backdrop-filter: blur(14px) !important;
-  -webkit-backdrop-filter: blur(14px) !important;
-  color: #f8fafc !important;
-  font-size: 12.5px !important;
-  font-weight: 700 !important;
-}
-:root[data-theme='light'] .mx-market .mx-show-more,
-:root[data-theme='light'] .mx-market .mx-list-fold {
-  background: #ffffff !important;
-  border-color: rgba(15, 23, 42, 0.1) !important;
-  color: #0f172a !important;
-}
-
-/* Responsive harmony across mobile, tablet, and desktop */
-@media (min-width: 768px) {
-  .app-shell--market-home .mx-market {
-    max-width: 760px;
-    margin-inline: auto;
-  }
-  .mx-market .mx-list-actions {
-    flex-direction: row !important;
-    flex-wrap: wrap !important;
-  }
-}
-@media (min-width: 1120px) {
-  .app-shell--market-home .mx-market {
-    max-width: 960px;
-  }
-}
-
-/* ── 10. Compact Top Slide Notification Bar ─────────────────────────────── */
 .nbar.nbar--compact {
   top: calc(8px + env(safe-area-inset-top)) !important;
   max-width: min(360px, calc(100vw - 24px)) !important;
@@ -722,9 +29,773 @@
   display: none !important;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .mx-flip,
-  .app-shell--market-home > .top-bar {
-    transition: none !important;
+.mx-market .mx-intel-rail-pane[hidden] {
+  display: none !important;
+}
+
+/* ── 2. Command Showcase Hero Banner (.mx-command-hero) ─────────────────── */
+.mx-market .mx-command-hero {
+  --hero-acc: var(--mx-cyan, #22e5f8);
+  --hero-acc-2: var(--mx-violet, #b18cfe);
+  --hero-tint: rgba(34, 229, 248, 0.12);
+  position: relative;
+  isolation: isolate;
+  contain: paint;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mx-market .mx-hero-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  width: 100%;
+}
+
+@media (min-width: 980px) {
+  .mx-market .mx-hero-grid {
+    grid-template-columns: minmax(0, 1.32fr) minmax(320px, 0.92fr);
+    align-items: stretch;
+    gap: 14px;
+  }
+}
+
+/* Spotlight Stage */
+.mx-market .mx-hero-spotlight {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: var(--mx-r-section, 20px);
+  border: 1px solid transparent;
+  background:
+    radial-gradient(95% 130% at 92% 12%, var(--hero-tint), transparent 64%) padding-box,
+    radial-gradient(80% 110% at 8% 100%, color-mix(in srgb, var(--hero-acc-2) 10%, transparent), transparent 66%) padding-box,
+    linear-gradient(155deg, var(--mx-panel-2, #0e131f), var(--mx-panel, #080b12)) padding-box,
+    linear-gradient(125deg, color-mix(in srgb, var(--hero-acc) 52%, transparent), color-mix(in srgb, var(--hero-acc-2) 32%, transparent) 58%, var(--mx-line, rgba(164, 184, 218, 0.15))) border-box;
+  box-shadow:
+    0 22px 46px -34px rgba(1, 5, 14, 0.92),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+  transition: border-color 0.22s ease;
+}
+
+@media (min-width: 600px) {
+  .mx-market .mx-hero-spotlight {
+    grid-template-columns: minmax(0, 1.25fr) minmax(180px, 0.75fr);
+    padding: 20px 22px;
+  }
+}
+
+.mx-market .mx-hero-spotlight-body {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mx-market .mx-hero-top-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mx-market .mx-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--hero-acc) 40%, transparent);
+  background: color-mix(in srgb, var(--hero-acc) 13%, var(--mx-panel, #080b12));
+  color: var(--mx-text, #f3f6fc);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.mx-market .mx-hero-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--hero-acc);
+  box-shadow: 0 0 8px var(--hero-acc);
+}
+
+.mx-market .mx-hero-kicker {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--hero-acc);
+  opacity: 0.92;
+}
+
+.mx-market .mx-hero-main-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mx-market .mx-hero-title {
+  margin: 0;
+  font-size: clamp(19px, 2.4vw, 24px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--mx-text, #f3f6fc);
+}
+
+.mx-market .mx-hero-sub {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--mx-muted, #9aa8be);
+  max-width: 54ch;
+}
+
+.mx-market .mx-hero-bottom-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.mx-market .mx-hero-cta-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 15px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--hero-acc) 58%, transparent);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--hero-acc) 24%, var(--mx-panel-2, #0e131f)), color-mix(in srgb, var(--hero-acc-2) 16%, var(--mx-panel, #080b12)));
+  color: var(--mx-text, #f3f6fc);
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.16s ease;
+}
+
+.mx-market .mx-hero-cta-btn svg {
+  color: var(--hero-acc);
+}
+
+.mx-market .mx-hero-cta-btn:hover,
+.mx-market .mx-hero-cta-btn:focus-visible {
+  border-color: var(--hero-acc);
+  background: color-mix(in srgb, var(--hero-acc) 28%, var(--mx-panel-2, #0e131f));
+}
+
+.mx-market .mx-hero-telemetry-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--mx-line-soft, rgba(164, 184, 218, 0.08));
+  background: var(--mx-well, rgba(3, 5, 10, 0.56));
+}
+
+.mx-market .mx-hero-telemetry-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mx-muted, #9aa8be);
+}
+
+.mx-market .mx-hero-telemetry-val {
+  font-size: 12px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  color: var(--hero-acc);
+}
+
+/* Architectural Vector Stage */
+.mx-market .mx-hero-visual {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 112px;
+  border-radius: 14px;
+  border: 1px solid var(--mx-line-soft, rgba(164, 184, 218, 0.08));
+  background:
+    radial-gradient(80% 90% at 50% 50%, color-mix(in srgb, var(--hero-acc) 14%, transparent), transparent 72%),
+    var(--mx-well, rgba(3, 5, 10, 0.56));
+  color: var(--mx-text, #f3f6fc);
+  overflow: hidden;
+}
+
+.mx-market .mx-hero-vector {
+  width: 100%;
+  height: 120px;
+  display: block;
+}
+
+@media (max-width: 599px) {
+  .mx-market .mx-hero-visual {
+    display: none;
+  }
+}
+
+/* 5-Suite Interactive Command Dock */
+.mx-market .mx-hero-dock {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.mx-market .mx-hero-dock::-webkit-scrollbar {
+  display: none;
+}
+
+@media (min-width: 980px) {
+  .mx-market .mx-hero-dock {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    overflow: visible;
+    padding-bottom: 0;
+  }
+  .mx-market .mx-hero-pod:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.mx-market .mx-hero-pod {
+  --pod-acc: var(--mx-cyan);
+  --pod-tint: rgba(34, 229, 248, 0.12);
+  flex: 0 0 auto;
+  min-width: 164px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 14px;
+  border: 1px solid var(--mx-line, rgba(164, 184, 218, 0.15));
+  background: var(--mx-panel, #080b12);
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+@media (min-width: 980px) {
+  .mx-market .mx-hero-pod {
+    min-width: 0;
+  }
+}
+
+.mx-market .mx-hero-pod.is-active {
+  border-color: color-mix(in srgb, var(--pod-acc) 58%, transparent);
+  background:
+    radial-gradient(110% 130% at 0% 0%, var(--pod-tint), transparent 68%),
+    var(--mx-panel-2, #0e131f);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.mx-market .mx-hero-pod-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.mx-market .mx-hero-pod-icon {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--pod-acc) 36%, transparent);
+  background: color-mix(in srgb, var(--pod-acc) 12%, transparent);
+  color: var(--pod-acc);
+}
+
+.mx-market .mx-hero-pod-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.mx-market .mx-hero-pod-title {
+  font-size: 12.5px;
+  font-weight: 750;
+  color: var(--mx-text, #f3f6fc);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mx-market .mx-hero-pod-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--mx-muted, #9aa8be);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mx-market .mx-hero-pod-go {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  border: 1px solid var(--mx-line-soft, rgba(164, 184, 218, 0.1));
+  background: var(--mx-well, rgba(3, 5, 10, 0.56));
+  color: var(--mx-muted, #9aa8be);
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease;
+}
+
+.mx-market .mx-hero-pod-go:hover,
+.mx-market .mx-hero-pod.is-active .mx-hero-pod-go {
+  border-color: color-mix(in srgb, var(--pod-acc) 48%, transparent);
+  color: var(--pod-acc);
+}
+
+/* Light Theme Re-grade for Command Hero */
+:root[data-theme='light'] .mx-market .mx-hero-spotlight {
+  background:
+    radial-gradient(95% 130% at 92% 12%, color-mix(in srgb, var(--hero-acc) 10%, transparent), transparent 64%) padding-box,
+    linear-gradient(155deg, #ffffff, var(--mx-panel, #faf9f6)) padding-box,
+    linear-gradient(125deg, color-mix(in srgb, var(--hero-acc) 42%, transparent), color-mix(in srgb, var(--hero-acc-2) 28%, transparent) 58%, var(--mx-line)) border-box;
+  box-shadow: 0 16px 34px -28px rgba(24, 36, 56, 0.18), inset 0 1px 0 #ffffff;
+}
+:root[data-theme='light'] .mx-market .mx-hero-cta-btn {
+  background: color-mix(in srgb, var(--hero-acc) 12%, #ffffff);
+  box-shadow: inset 0 1px 0 #ffffff;
+}
+:root[data-theme='light'] .mx-market .mx-hero-pod {
+  background: var(--mx-panel, #faf9f6);
+}
+:root[data-theme='light'] .mx-market .mx-hero-pod.is-active {
+  background: #ffffff;
+  box-shadow: 0 10px 24px -20px rgba(24, 36, 56, 0.16);
+}
+
+/* ── 3. Token Launchpad & Live On-Chain Trenches Hub (.mx-launch-hub) ────── */
+.mx-market .mx-trenches.mx-launch-hub {
+  --ln-mint: var(--mx-up, #19ec9f);
+  --ln-violet: var(--mx-violet, #b18cfe);
+  --ln-cyan: var(--mx-cyan, #22e5f8);
+  position: relative;
+  isolation: isolate;
+  contain: paint;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: var(--mx-r-section, 20px);
+  border: 1px solid transparent;
+  background:
+    radial-gradient(90% 135% at 0% 0%, color-mix(in srgb, var(--ln-mint) 13%, transparent), transparent 62%) padding-box,
+    radial-gradient(85% 130% at 100% 100%, color-mix(in srgb, var(--ln-violet) 13%, transparent), transparent 64%) padding-box,
+    linear-gradient(155deg, var(--mx-panel-2, #0e131f), var(--mx-panel, #080b12)) padding-box,
+    linear-gradient(122deg, color-mix(in srgb, var(--ln-mint) 54%, transparent), color-mix(in srgb, var(--ln-violet) 44%, transparent) 55%, color-mix(in srgb, var(--ln-cyan) 38%, transparent)) border-box;
+  box-shadow:
+    0 20px 44px -32px rgba(1, 6, 15, 0.92),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+
+.mx-market .mx-launch-vector {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: min(380px, 55%);
+  height: 100%;
+  color: var(--ln-mint);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.mx-market .mx-launch-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.mx-market .mx-launch-identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.mx-market .mx-launch-emblem {
+  position: relative;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--ln-mint) 46%, transparent);
+  background:
+    radial-gradient(circle at 30% 30%, color-mix(in srgb, var(--ln-mint) 24%, transparent), transparent 70%),
+    color-mix(in srgb, var(--ln-violet) 12%, var(--mx-panel, #080b12));
+  color: var(--ln-mint);
+}
+
+.mx-market .mx-launch-emblem-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 15px;
+  border: 1px dashed color-mix(in srgb, var(--ln-mint) 32%, transparent);
+  pointer-events: none;
+}
+
+.mx-market .mx-launch-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mx-market .mx-launch-kicker-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mx-market .mx-launch-kicker {
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ln-mint);
+}
+
+.mx-market .mx-launch-chains-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--mx-line-soft, rgba(164, 184, 218, 0.1));
+  background: var(--mx-well, rgba(3, 5, 10, 0.56));
+  color: var(--mx-muted, #9aa8be);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.mx-market .mx-launch-chain-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--chain-c, var(--ln-mint));
+}
+
+.mx-market .mx-launch-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: var(--mx-text, #f3f6fc);
+}
+
+.mx-market .mx-launch-sub {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mx-muted, #9aa8be);
+}
+
+.mx-market .mx-launch-features {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.mx-market .mx-launch-feat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--mx-line-soft, rgba(164, 184, 218, 0.1));
+  background: var(--mx-well, rgba(3, 5, 10, 0.56));
+  color: var(--mx-text, #f3f6fc);
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+.mx-market .mx-launch-feat-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+.mx-market .mx-launch-feat-dot.is-mint { background: var(--ln-mint); }
+.mx-market .mx-launch-feat-dot.is-violet { background: var(--ln-violet); }
+.mx-market .mx-launch-feat-dot.is-cyan { background: var(--ln-cyan); }
+
+.mx-market .mx-launch-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.mx-market .mx-launch-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 15px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--ln-mint) 56%, transparent);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--ln-mint) 22%, var(--mx-panel-2, #0e131f)), color-mix(in srgb, var(--ln-violet) 16%, var(--mx-panel, #080b12)));
+  color: var(--mx-text, #f3f6fc);
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.mx-market .mx-launch-primary-btn svg {
+  color: var(--ln-mint);
+}
+
+.mx-market .mx-launch-primary-btn:hover,
+.mx-market .mx-launch-primary-btn:focus-visible {
+  border-color: var(--ln-mint);
+  background: color-mix(in srgb, var(--ln-mint) 26%, var(--mx-panel-2, #0e131f));
+}
+
+.mx-market .mx-launch-scan-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 13px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--ln-violet) 42%, transparent);
+  background: color-mix(in srgb, var(--ln-violet) 12%, var(--mx-panel, #080b12));
+  color: var(--mx-text, #f3f6fc);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.mx-market .mx-launch-scan-btn:hover,
+.mx-market .mx-launch-scan-btn.is-open {
+  border-color: var(--ln-violet);
+  background: color-mix(in srgb, var(--ln-violet) 20%, var(--mx-panel-2, #0e131f));
+}
+
+.mx-market .mx-launch-scan-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ln-mint);
+  box-shadow: 0 0 8px var(--ln-mint);
+}
+
+/* Live DEX Trenches Drawer */
+.mx-market .mx-trenches-drawer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--mx-line-soft, rgba(164, 184, 218, 0.1));
+}
+
+.mx-market .mx-trenches-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mx-market .mx-trenches-nets {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mx-market .mx-trenches-net-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--mx-line-soft, rgba(164, 184, 218, 0.12));
+  background: var(--mx-well, rgba(3, 5, 10, 0.56));
+  color: var(--mx-muted, #9aa8be);
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+
+.mx-market .mx-trenches-net-btn.is-active {
+  border-color: color-mix(in srgb, var(--ln-mint) 52%, transparent);
+  background: color-mix(in srgb, var(--ln-mint) 14%, var(--mx-panel-2, #0e131f));
+  color: var(--mx-text, #f3f6fc);
+}
+
+.mx-market .mx-trenches-net-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.mx-market .mx-trenches-refresh-btn {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  border: 1px solid var(--mx-line-soft, rgba(164, 184, 218, 0.12));
+  background: var(--mx-well, rgba(3, 5, 10, 0.56));
+  color: var(--mx-muted, #9aa8be);
+  cursor: pointer;
+}
+
+.mx-market .mx-trenches-status {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--mx-well, rgba(3, 5, 10, 0.56));
+  color: var(--mx-muted, #9aa8be);
+  font-size: 12px;
+  text-align: center;
+}
+
+.mx-market .mx-trenches-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 10px;
+}
+
+.mx-market .mx-trench-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px;
+  border-radius: 13px;
+  border: 1px solid var(--mx-line, rgba(164, 184, 218, 0.14));
+  background: var(--mx-well, rgba(3, 5, 10, 0.56));
+}
+
+.mx-market .mx-trench-head,
+.mx-market .mx-trench-meta,
+.mx-market .mx-trench-stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mx-market .mx-trench-pair {
+  font-size: 12.5px;
+  font-weight: 750;
+  color: var(--mx-text, #f3f6fc);
+}
+
+.mx-market .mx-trench-change {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  font-weight: 750;
+}
+.mx-market .mx-trench-change[data-dir='up'] { color: var(--mx-up); }
+.mx-market .mx-trench-change[data-dir='down'] { color: var(--mx-down); }
+
+.mx-market .mx-trench-venue,
+.mx-market .mx-trench-stats {
+  font-size: 11px;
+  color: var(--mx-muted, #9aa8be);
+}
+.mx-market .mx-trench-stats b {
+  color: var(--mx-text, #f3f6fc);
+  font-weight: 700;
+}
+
+.mx-market .mx-trench-price {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mx-text, #f3f6fc);
+}
+
+.mx-market .mx-trench-swap-btn {
+  width: 100%;
+  min-height: 32px;
+  margin-top: 2px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--ln-cyan) 42%, transparent);
+  background: color-mix(in srgb, var(--ln-cyan) 12%, var(--mx-panel-2, #0e131f));
+  color: var(--mx-text, #f3f6fc);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mx-market .mx-trench-swap-btn:hover {
+  border-color: var(--ln-cyan);
+  background: color-mix(in srgb, var(--ln-cyan) 20%, var(--mx-panel-2, #0e131f));
+}
+
+:root[data-theme='light'] .mx-market .mx-trenches.mx-launch-hub {
+  background:
+    radial-gradient(90% 135% at 0% 0%, color-mix(in srgb, var(--ln-mint) 9%, transparent), transparent 62%) padding-box,
+    radial-gradient(85% 130% at 100% 100%, color-mix(in srgb, var(--ln-violet) 9%, transparent), transparent 64%) padding-box,
+    linear-gradient(155deg, #ffffff, var(--mx-panel, #faf9f6)) padding-box,
+    linear-gradient(122deg, color-mix(in srgb, var(--ln-mint) 44%, transparent), color-mix(in srgb, var(--ln-violet) 36%, transparent) 55%, color-mix(in srgb, var(--ln-cyan) 32%, transparent)) border-box;
+  box-shadow: 0 16px 34px -28px rgba(24, 36, 56, 0.16), inset 0 1px 0 #ffffff;
+}
+
+@media (max-width: 620px) {
+  .mx-market .mx-launch-actions {
+    width: 100%;
+  }
+  .mx-market .mx-launch-primary-btn,
+  .mx-market .mx-launch-scan-btn {
+    flex: 1 1 auto;
   }
 }
