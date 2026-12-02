@@ -786,6 +786,71 @@ export async function run(container) {
       window.localStorage.removeItem('fbt-signal-alerts-v1');
     }
 
+    /* ── the list of armed rules explains each one ────────────────────────
+       A rule that can never fire sat in this list looking exactly like a
+       working one — no user can tell «confidence above 250» from a rule that
+       will actually notify them. The list now says, per row, either why the
+       rule is dead or how far it is from the reading held right now (and
+       when the reading already satisfies it). A rule that is neither gets no
+       caption at all, because an empty line beats an invented one. */
+    {
+      window.localStorage.setItem('fbt-signal-alerts-v1', JSON.stringify([
+        { id: 'near-1', symbol: 'BTC', kind: 'price', condition: 'above', value: 71_500, active: true, firedCount: 0, createdAt: 1 },
+        { id: 'dead-1', symbol: 'BTC', kind: 'confidence', condition: 'above', value: 250, active: true, firedCount: 0, createdAt: 2 },
+        { id: 'dup-1', symbol: 'BTC', kind: 'price', condition: 'below', value: 65_000, active: true, firedCount: 1, createdAt: 3 }
+      ]));
+      const c = CASES[0];
+      globalThis.fetch = stubFetch(c);
+      clearApiCache();
+      const before = errors.length;
+      const root = createRoot(container);
+      let threw = null;
+      try {
+        await act(async () => {
+          root.render(
+            <Wrap>
+              <RouteBoundary t={(k) => k} reload={() => { reloads += 1; }}>
+                <Routes>
+                  <Route path="*" element={<Signals />} />
+                </Routes>
+              </RouteBoundary>
+            </Wrap>
+          );
+        });
+        await settle(920);
+        const card = container.querySelector('.sic-card');
+        const bell = card
+          ? [...card.querySelectorAll('button')].find((b) => /alert|هشدار|تنبيه/i.test(`${b.textContent} ${b.getAttribute('aria-label') || ''}`))
+          : null;
+        if (bell) {
+          await act(async () => { bell.click(); });
+          await settle(60);
+        }
+        const modal = document.querySelector('.sic-modal');
+        const gapText = (modal?.querySelector('.sic-alert-gap')?.textContent || '').trim();
+        const deadText = (modal?.querySelector('.sic-alert-dead')?.textContent || '').trim();
+        check('the armed-rule list renders every stored rule', Boolean(modal) && (modal.querySelectorAll('.sic-btn').length >= 3));
+        check('a live rule shows how far it is from the reading we hold',
+          gapText === i18n.t('signals.intel.alert.away', { v: '10' }));
+        check('a rule that can never fire says so, instead of waiting silently',
+          deadText === i18n.t('signals.intel.alert.never.range'));
+        check('a rule the reading already satisfies is marked as firing now',
+          (modal?.textContent || '').includes(i18n.t('signals.intel.alert.err.already')));
+      } catch (e) {
+        threw = e;
+      }
+      check('armed-rule captions: the pass renders without throwing', !threw);
+      check('armed-rule captions: no React error was logged', errors.length === before);
+      if (threw) errors.push(`armed-rule captions: ${threw.message}`);
+      try {
+        await act(async () => root.unmount());
+      } catch {
+        /* an unmount failure is not the thing under test */
+      }
+      container.innerHTML = '';
+      window.localStorage.removeItem('fbt-signal-alerts-v1');
+    }
+
     /* ── the Solana tab, reached by clicking the way a user does ────────── */
     {
       const c = SOLANA_CASE;

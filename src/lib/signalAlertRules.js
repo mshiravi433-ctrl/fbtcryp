@@ -158,6 +158,32 @@ export function alertDistance(kind, condition, value, current) {
 }
 
 /**
+ * A rule that is already in the list but can never fire.
+ *
+ * The sheet refuses these now, but a row saved before it did still sits in
+ * localStorage — «confidence above 250» from the days when nothing was
+ * checked. Leaving it in the list, looking exactly like a working rule, is
+ * the kind of silence this file exists to remove: the user waits for a
+ * notification that cannot come.
+ *
+ * The bounds are the ones `validateAlertDraft` enforces (0..100 for the three
+ * percentage kinds) and the one the market enforces (no price is negative),
+ * not a guess about the engine's internals. `null` means "not provably dead",
+ * which is the honest answer for a whale flow above 1 000 000 or a price with
+ * no ceiling.
+ */
+export function alertLifeless(alert) {
+  if (!alert) return null;
+  const value = Number(alert.value);
+  if (!Number.isFinite(value)) return null;
+  const percent = alert.kind === 'confidence' || alert.kind === 'volume' || alert.kind === 'riskChange';
+  if (percent && alert.condition === 'above' && value > 100) return 'RANGE';
+  if (percent && alert.condition === 'below' && value < 0) return 'RANGE';
+  if (alert.kind === 'price' && alert.condition === 'below' && value <= 0) return 'BELOW_ZERO';
+  return null;
+}
+
+/**
  * The same check, said out loud for a screen reader and a sighted user.
  * `n` is interpolated where the sentence needs the ceiling.
  */

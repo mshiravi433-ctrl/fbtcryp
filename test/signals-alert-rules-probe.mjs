@@ -25,7 +25,7 @@
 import { readFileSync } from 'node:fs';
 import {
   ALERT_ERRORS, ALERT_MAX_ACTIVE, ALERT_KIND_IDS, ALERT_RULE_SCHEMA,
-  validateAlertDraft, alertFiresNow, alertMetric, alertDistance, parseAlertValue, alertErrorKey
+  validateAlertDraft, alertFiresNow, alertMetric, alertDistance, alertLifeless, parseAlertValue, alertErrorKey
 } from '../src/lib/signalAlertRules.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -141,6 +141,25 @@ export default function run() {
     && alertDistance('price', 'above', 'abc', { price: 65_000 }) === null);
   t('a pegged asset reading exactly zero cannot make the distance infinite',
     Number.isFinite(alertDistance('price', 'above', '2', { price: 0 })?.gapPct ?? 0));
+
+  /* ── a rule that is already stored and can never fire ────────────────── */
+  t('a stored rule outside the 0–100 range is provably dead',
+    'RANGE' === alertLifeless({ kind: 'confidence', condition: 'above', value: 250 })
+    && 'RANGE' === alertLifeless({ kind: 'riskChange', condition: 'below', value: -1 })
+    && 'RANGE' === alertLifeless({ kind: 'volume', condition: 'above', value: 101 }));
+  t('a «price below zero» rule is dead too — no market prints a negative price',
+    'BELOW_ZERO' === alertLifeless({ kind: 'price', condition: 'below', value: 0 }));
+  t('a reachable rule is not called dead, and neither is one we cannot judge',
+    alertLifeless({ kind: 'price', condition: 'above', value: 71_500 }) === null
+    && alertLifeless({ kind: 'whale', condition: 'above', value: 1_000_000 }) === null
+    && alertLifeless({ kind: 'confidence', condition: 'above', value: 95 }) === null
+    && alertLifeless(null) === null
+    && alertLifeless({ kind: 'price', condition: 'above', value: 'abc' }) === null);
+  t('both «never» sentences exist in en, fa and ar',
+    ['range', 'belowZero'].every((k) => LOCALES.every((l) => {
+      const v = at(locale[l], `signals.intel.alert.never.${k}`);
+      return typeof v === 'string' && v.trim().length > 12;
+    })));
 
   /* ── every refusal has a sentence, in every locale we ship ───────────── */
   const codes = Object.values(ALERT_ERRORS);
