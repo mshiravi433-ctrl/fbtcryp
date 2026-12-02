@@ -158,3 +158,13 @@
   background: rgba(10, 11, 18, .97);
 }
 :root[data-lite='true'][data-theme='light'] .swap-dock { background: rgba(255, 255, 255, .99); }
+
+/* Keep the raised AI / Intent OS droplet hidden whenever the sticky swap dock is active on Android browsers */
+.app-shell--dock-active .nav-centre,
+.app-shell:has(.swap-dock) .nav-centre {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  transform: translate3d(0, 32px, 0) !important;
+}
+

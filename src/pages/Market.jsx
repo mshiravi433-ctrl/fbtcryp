@@ -1033,7 +1033,7 @@ export default function Market() {
         <PageTransition className="page mx-market">
           {isOffline && <div className="notice mx-offline">{t('common.offlineData')}</div>}
 
-          <MarketStackedHero />
+          <MarketStackedHero coins={coins} global={global} />
 
           {/* ─── THE TWO TABS, AND WHAT EACH ONE HOLDS ──────────────────────
               «در صفحه بازار دو تب کن — تب اول مرور: باکس ارزش کل، باکس
