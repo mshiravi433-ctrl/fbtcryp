@@ -54,7 +54,7 @@ import {
   computePulseLocal, portfolioImpact, rankSignals, classKey
 } from '../lib/signalEngine';
 import { readTokenBehavior } from '../lib/tokenBehavior';
-import { validateAlertDraft, alertErrorKey, alertDistance, ALERT_MAX_ACTIVE } from '../lib/signalAlertRules';
+import { validateAlertDraft, alertErrorKey, alertDistance, alertLifeless, ALERT_MAX_ACTIVE } from '../lib/signalAlertRules';
 import {
   readWatchlist, toggleWatch, createAlert, readAlerts, deleteAlert, saveAlerts,
   evaluateSignalAlerts, recordSignal, settleHistory, readHistory, ALERT_KINDS
@@ -898,12 +898,41 @@ function AlertSheet({ symbol, current = null, onClose }) {
                   /* A kind an older build no longer knows must not become a
                      raw i18n key on screen; fall back to the price row. */
                   const kind = ALERT_KINDS.includes(a.kind) ? a.kind : 'price';
+                  /*
+                   * TWO THINGS A RULE CAN SAY WITHOUT MOVING (2026-12-02):
+                   *  · it can never fire — its threshold sits outside the range
+                   *    the metric uses, which is exactly what a row saved
+                   *    before the sheet validated anything can hold;
+                   *  · it is N% away from the reading held right now, or the
+                   *    reading already satisfies it.
+                   * A rule that is neither gets no caption: an empty line is
+                   * the honest one when there is nothing measured to say.
+                   */
+                  const lifeless = alertLifeless({ ...a, kind });
+                  const gap = lifeless ? null : alertDistance(kind, a.condition, a.value, current);
+                  const caption = lifeless
+                    ? t(`signals.intel.alert.never.${lifeless === 'BELOW_ZERO' ? 'belowZero' : 'range'}`)
+                    : gap
+                      ? (gap.reached
+                        ? t('signals.intel.alert.err.already')
+                        : t('signals.intel.alert.away', { v: gap.gapPct.toFixed(gap.gapPct < 10 ? 1 : 0) }))
+                      : '';
                   return (
                     <div key={a.id} className="row-between" style={{ padding: '7px 10px', borderRadius: 10, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}>
-                      <span style={{ fontSize: 11.5, fontWeight: 700 }}>
-                        {t(`signals.intel.alert.cond.${kind}`, { v: a.value, op: t(a.condition === 'above' ? 'signals.intel.alert.above' : 'signals.intel.alert.below') })}
-                        {' '}· {a.firedCount > 0 ? `${t('signals.intel.alert.fired')} ${a.firedCount}×` : ''}
-                      </span>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                        <span style={{ fontSize: 11.5, fontWeight: 700 }}>
+                          {t(`signals.intel.alert.cond.${kind}`, { v: a.value, op: t(a.condition === 'above' ? 'signals.intel.alert.above' : 'signals.intel.alert.below') })}
+                          {' '}· {a.firedCount > 0 ? `${t('signals.intel.alert.fired')} ${a.firedCount}×` : ''}
+                        </span>
+                        {caption && (
+                          <span
+                            className={lifeless ? 'sic-alert-dead' : 'sic-alert-gap'}
+                            style={{ fontSize: 10.5, color: lifeless ? 'var(--warn, #f5a623)' : 'var(--text-2, rgba(255,255,255,0.62))' }}
+                          >
+                            {caption}
+                          </span>
+                        )}
+                      </div>
                       <button
                         type="button"
                         className="sic-btn"

@@ -3851,7 +3851,11 @@
           "shape": "That rule is not one this screen can arm."
         },
         "now": "Now: {{v}}",
-        "away": "{{v}}% away from this rule"
+        "away": "{{v}}% away from this rule",
+        "never": {
+          "range": "Outside the 0–100 range this metric uses — it can never fire.",
+          "belowZero": "A price never goes below zero, so this rule can never fire."
+        }
       },
       "portfolio": {
         "title": "PORTFOLIO IMPACT",
