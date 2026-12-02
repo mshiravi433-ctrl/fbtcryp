@@ -782,6 +782,11 @@ export function laterPhasePublicSummary(report) {
     proven: report?.proven ?? [],
     missing: report?.missing ?? [],
     thirdParty: report?.thirdParty ?? [],
+    /* The counts say WHAT the probe found; the reading says what it means, how
+       much of the board it saw, and where it could not look. Whitelisting the
+       counts and dropping the reading is how a public surface ends up with
+       numbers nobody can interpret. */
+    reading: report?.reading ?? null,
     selfIssuedReview: false
   };
 }
