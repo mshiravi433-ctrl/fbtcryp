@@ -306,6 +306,9 @@ import './intent-ai/upgrade10-financial-os-probe.mjs';
    order), §7 disclosed defaults, §35 owner isolation on intent reads, and the
    lending HAND-OFF reaching the real BFF builder. */
 import './phase1-unified-core-probe.mjs';
+/* Phase 2 — AI Brain 2.0: the ten capabilities, read live from the deployment,
+   plus the honesty rules that stop the report from overstating it. */
+import './phase2-brain-capabilities-probe.mjs';
 
 /*
  * server/app.js reads its rate budgets at module load, and the FIRST probe
