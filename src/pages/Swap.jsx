@@ -46,6 +46,7 @@ import {
   suggestSlippage
 } from '../lib/swap';
 import TokenIcon from '../lib/tokenIcon';
+import AssetIcon from '../components/AssetIcon';
 import SolanaSwap from './SolanaSwap';
 import SegIndicator from '../components/SegIndicator';
 import { fmtQty } from '../lib/format';
@@ -67,7 +68,6 @@ import { recordSwap, confirmSwap, cancelSwap, failSwap } from '../lib/swapHistor
 import { recordStrategyReceiptHint } from '../lib/strategyBrain/strategyReceipts.js';
 import SwapHistoryPanel from '../components/SwapHistoryPanel';
 import lazyRetry from '../lib/lazyRetry';
-import { SPOT_DEPTH_ENABLED } from '../lib/features';
 import { POINT_VALUES } from '../lib/ranks';
 import { createExecutionProof } from '../lib/executionProof';
 import useIntentExecution from '../hooks/useIntentExecution';
@@ -89,11 +89,8 @@ import {
 import { isConfidentialPrivacy } from '../lib/confidentialIntent';
 import { isNativeShell } from '../lib/nativeShell';
 
-/* The depth card (and recharts) loads only when SPOT_DEPTH_ENABLED is on, so
-   the default build's first-paint graph does not change. */
-const LazySpotDepth = SPOT_DEPTH_ENABLED
-  ? lazyRetry(() => import('../components/spot/SpotDepth').then((m) => ({ default: m.SpotDepthLive })))
-  : null;
+/* The depth card loads lazily and sits collapsed by default below the AI Risk card. */
+const LazySpotDepth = lazyRetry(() => import('../components/spot/SpotDepth').then((m) => ({ default: m.SpotDepthLive })));
 
 /**
  * ─── SwapAmountInput: isolated, never remounts on quote changes ────────────
@@ -1669,14 +1666,16 @@ export default function Swap() {
           <h1 className="h1">{t('swap.title')}</h1>
           <p className="muted">{t('swap.subtitle', { dex: cfg.dexName })}</p>
         </div>
-        <motion.button
-          className="icon-btn"
-          onClick={() => setSettingsOpen(true)}
-          whileTap={{ scale: 0.9 }}
-          aria-label={t('swap.settings')}
-        >
-          <AnimatedSettings active={settingsOpen} still={still} width={17} height={17} />
-        </motion.button>
+        {(confidentialRequested || chainTab === 'evm') && (
+          <motion.button
+            className="icon-btn"
+            onClick={() => setSettingsOpen(true)}
+            whileTap={{ scale: 0.9 }}
+            aria-label={t('swap.settings')}
+          >
+            <AnimatedSettings active={settingsOpen} still={still} width={17} height={17} />
+          </motion.button>
+        )}
       </motion.div>
 
       {/* The "FBT Smart Brain & Intent OS" dock was removed from the top of the
@@ -1747,30 +1746,27 @@ export default function Swap() {
         )}
       </div>
 
-      <div className="tag-scroll">
+      <div className="tag-scroll swap-net-rail">
         {EVM_CHAIN_ORDER.map((id) => EVM_CHAINS[id]).filter(Boolean).map((c) => (
           <button
             key={c.id}
-            className={`tag ${chainId === c.id ? 'active' : ''}`}
+            className={`tag swap-net-pill ${chainId === c.id ? 'active' : ''}`}
             onClick={async () => {
               haptic?.('select');
               await wallet.switchChain?.(c.id);
               setAmount('');
               setQuote(null);
             }}
-            style={chainId === c.id ? undefined : { borderColor: `${c.color}55` }}
+            style={{
+              '--net-color': c.color,
+              borderColor: chainId === c.id ? undefined : `${c.color}55`
+            }}
           >
-            <span
-              style={{
-                display: 'inline-block',
-                width: 7,
-                height: 7,
-                borderRadius: '50%',
-                background: c.color,
-                marginInlineEnd: 6
-              }}
-            />
-            {c.short}
+            <span className="swap-net-logo" aria-hidden="true">
+              <AssetIcon chain={c.id} size={18} />
+            </span>
+            <span className="swap-net-name">{c.short}</span>
+            {chainId === c.id && <span className="swap-net-live-dot" aria-hidden="true" />}
           </button>
         ))}
       </div>
@@ -1808,8 +1804,15 @@ export default function Swap() {
         )}
 
         <div className="row swap-field" style={{ gap: 8, padding: '6px 8px' }}>
-          <button className="tag" style={{ padding: '10px 12px' }} onClick={() => setPicker('from')}>
-            {fromToken.symbol} ▾
+          <button type="button" className="tag swap-token-chip" onClick={() => setPicker('from')}>
+            <TokenIcon token={fromToken} chainId={chainId} size={30} />
+            <span className="swap-token-chip-meta">
+              <span className="swap-token-chip-sym">{fromToken.symbol}</span>
+              {fromToken.name && fromToken.name !== fromToken.symbol && (
+                <span className="swap-token-chip-name">{fromToken.name}</span>
+              )}
+            </span>
+            <span className="swap-token-chip-caret" aria-hidden="true">▾</span>
           </button>
           <SwapAmountInput
             value={amount}
@@ -1840,8 +1843,15 @@ export default function Swap() {
           </span>
         </div>
         <div className="row swap-field" style={{ gap: 8, padding: '6px 8px' }}>
-          <button className="tag" style={{ padding: '10px 12px' }} onClick={() => setPicker('to')}>
-            {toToken.symbol} ▾
+          <button type="button" className="tag swap-token-chip" onClick={() => setPicker('to')}>
+            <TokenIcon token={toToken} chainId={chainId} size={30} />
+            <span className="swap-token-chip-meta">
+              <span className="swap-token-chip-sym">{toToken.symbol}</span>
+              {toToken.name && toToken.name !== toToken.symbol && (
+                <span className="swap-token-chip-name">{toToken.name}</span>
+              )}
+            </span>
+            <span className="swap-token-chip-caret" aria-hidden="true">▾</span>
           </button>
           <div
             className="swap-output-field"
@@ -2125,6 +2135,20 @@ export default function Swap() {
           onRisk={setToTokenRisk}
         />
 
+        {/* Indicative price impact from non-binding quotes — collapsible, closed by default,
+            positioned directly below the AI Risk card. */}
+        {LazySpotDepth && (
+          <Suspense fallback={null}>
+            <LazySpotDepth
+              chainId={chainId}
+              fromToken={fromToken}
+              toToken={toToken}
+              fromAddress={wallet.address}
+              getProvider={() => wallet.getReadProvider(chainId)}
+            />
+          </Suspense>
+        )}
+
         <button
           className="swap-cta"
           style={{ marginTop: 16 }}
@@ -2185,20 +2209,6 @@ export default function Swap() {
         </div>
         <p className="faint" style={{ marginTop: 9, lineHeight: 1.8 }}>{t('swap.gasNote')}</p>
       </InfoBox>
-
-      {/* Indicative price impact from non-binding quotes. Off unless SPOT_DEPTH_ENABLED
-          is set at build time; it never sends or reserves anything. */}
-      {SPOT_DEPTH_ENABLED && LazySpotDepth && (
-        <Suspense fallback={null}>
-          <LazySpotDepth
-            chainId={chainId}
-            fromToken={fromToken}
-            toToken={toToken}
-            fromAddress={wallet.address}
-            getProvider={() => wallet.getReadProvider(chainId)}
-          />
-        </Suspense>
-      )}
 
       <SwapHistoryPanel network="evm" />
 
@@ -2309,7 +2319,23 @@ export default function Swap() {
           </div>
         )}
 
-        <p className="notice" style={{ marginTop: 12 }}>{t('swap.verifyContracts')}</p>
+        <div className="swap-verify-contract-card" role="note">
+          <span className="swap-verify-contract-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 3.2 4.8 6.6v5.2c0 4.5 3.1 7.4 7.2 8.9 4.1-1.5 7.2-4.4 7.2-8.9V6.6L12 3.2Z" />
+              <path d="M9.2 12.2 11.1 14l3.8-4" />
+            </svg>
+          </span>
+          <div className="swap-verify-contract-body">
+            <div className="swap-verify-contract-head">
+              <span className="swap-verify-contract-badge">
+                <i className="swap-verify-contract-dot" aria-hidden="true" />
+                <span>{isRTL ? 'سپر امنیت قرارداد هوشمند' : 'Contract Security Shield'}</span>
+              </span>
+            </div>
+            <p className="swap-verify-contract-text">{t('swap.verifyContracts')}</p>
+          </div>
+        </div>
       </Sheet>
 
       <Sheet open={settingsOpen} onClose={() => setSettingsOpen(false)} title={t('swap.settings')}>

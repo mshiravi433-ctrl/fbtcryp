@@ -879,9 +879,13 @@ export default function SmartMoneyIntelligence() {
         <h2>{t('sm.engine.headline')}</h2>
         <p>{t('sm.engine.intro')}</p>
         <div className="smi-hero-stats">
-          <div><span>{t('sm.engine.analysed')}</span><strong>{data?.coverage?.analyzedWallets ?? '—'}</strong></div>
-          <div><span>{t('sm.engine.qualified')}</span><strong>{data?.coverage?.classifiedWallets ?? '—'}</strong></div>
-          <div><span>{t('sm.engine.swaps')}</span><strong>{data?.coverage?.observedSwapsInWindow ?? data?.coverage?.swapsInWindow ?? '—'}</strong></div>
+          <div><span>{t('sm.engine.analysed')}</span><strong>{data?.coverage?.analyzedWallets ? data.coverage.analyzedWallets : '—'}</strong></div>
+          <div className="smi-hero-stat-qualified" data-zero={!data?.coverage?.classifiedWallets ? 'true' : undefined}>
+            <span>{t('sm.engine.qualified')}</span>
+            <strong className="smi-stat-raw">{data?.coverage?.classifiedWallets ?? '—'}</strong>
+            {!data?.coverage?.classifiedWallets && <strong className="smi-stat-dash" aria-hidden="true">—</strong>}
+          </div>
+          <div><span>{t('sm.engine.swaps')}</span><strong>{(data?.coverage?.observedSwapsInWindow || data?.coverage?.swapsInWindow) ? (data?.coverage?.observedSwapsInWindow ?? data?.coverage?.swapsInWindow) : '—'}</strong></div>
         </div>
         <div className="smi-stamp" aria-live="polite">
           {note && <span className="smi-live-dot" aria-hidden="true" />}
@@ -991,7 +995,7 @@ export default function SmartMoneyIntelligence() {
           )}
 
           {/* 02 / سرمایه واقعاً کجا جابه‌جا شد؟ */}
-          <section className="smi-section">
+          <section className={`smi-section smi-section--where ${!chainRows.length ? 'smi-section--where-empty' : ''}`}>
             <div className="smi-head">
               <span className="smi-head-ico" aria-hidden="true"><SmSignalGlyph width={16} height={16} /></span>
               <div>

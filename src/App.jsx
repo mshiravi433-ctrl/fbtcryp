@@ -471,6 +471,8 @@ export function AppChrome() {
   // Market home (`/`) hides the bottom footer menu, moves More into the header
   // (replacing the social icon), and hides the header on scroll down.
   const marketChrome = pathname === '/';
+  // Market, Swap (/swap, /solana) and Signals (/signals) omit the QuickAccess menu.
+  const noQuickAccess = marketChrome || ['swap', 'solana', 'signals'].includes(section);
   // These information screens have no footer and expose More in the header.
   const infoChrome = [
     'explore-hub', 'explore', 'discover',
@@ -546,7 +548,7 @@ export function AppChrome() {
       <Suspense fallback={null}>
         <ScreenshotSharePrompt placement={pathname === '/intent' ? 'top' : headerless || deskChrome || infoChrome || marketChrome ? 'bare' : 'nav'} />
       </Suspense>
-      {!headerless && !uniDock && <Suspense fallback={null}><QuickAccess centered={deskChrome || marketChrome} footer={intelChrome} /></Suspense>}
+      {!headerless && !uniDock && !noQuickAccess && <Suspense fallback={null}><QuickAccess centered={deskChrome} footer={intelChrome} /></Suspense>}
       {!headerless && !deskChrome && !uniDock && !infoChrome && !marketChrome && <BottomNav quickAccessCentre={intelChrome} />}
       {!headerless && uniDock && <Suspense fallback={null}><UniDock hidden={chromeHidden} /></Suspense>}
       {(deskChrome || uniDock || infoChrome || marketChrome) && <MoreSheet open={deskMore} onClose={() => setDeskMore(false)} />}

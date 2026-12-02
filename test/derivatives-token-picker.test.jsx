@@ -51,6 +51,58 @@ vi.mock('../src/context/TelegramContext', () => ({
   useTelegram: () => ({ haptic: vi.fn() })
 }));
 
+vi.mock('../src/hooks/useOpportunityEngine.js', () => ({
+  useOpportunityEngine: () => ({
+    scan: {
+      dataStatus: 'live',
+      scannedAt: Date.now(),
+      profile: { riskProfile: 'MODERATE', riskTolerance: 5.5, horizonDays: 30 },
+      opportunities: [
+        {
+          opportunityId: 'pool_eth_usdc',
+          category: 'LIQUIDITY_POOL',
+          type: 'LP_YIELD',
+          title: 'uniswap-v3 ETH-USDC LP — 22% APY',
+          symbol: 'ETH-USDC',
+          chain: 'Base',
+          protocol: 'uniswap-v3',
+          score: 82,
+          confidence: 0.82,
+          eligible: true,
+          expiresAt: Date.now() + 3600_000,
+          metrics: { grossApyPct: 22, tvlUsd: 9_000_000, liquidityUsd: 9_000_000, capitalNeededUsd: 2500 },
+          economics: { capitalUsd: 2500, horizonDays: 30, netProfitUsd: 38.2, netReturnPct: 1.52, netApyPct: 18.6, fees: { totalUsd: 6.8, networkGasUsd: 0.1 } },
+          risk: { score: 4.4, level: 'MEDIUM', components: {} },
+          evidence: [{ type: 'LP_POOL', detail: 'APY 22%' }],
+          caveats: [],
+          ref: { poolId: 'pool-uuid-1', venue: 'uniswap-v3-base', externalUrl: 'https://defillama.com/yields/pool/pool-uuid-1' }
+        }
+      ],
+      rejected: [],
+      scanner: [],
+      coverage: [{ id: 'LIQUIDITY_POOL', rows: 1, status: 'live' }],
+      feeds: { yields: { status: 'live', rows: 1 } },
+      byCategory: { LIQUIDITY_POOL: 1 }
+    },
+    capital: {
+      connected: true,
+      canSign: true,
+      totalValue: 9000,
+      investableUsd: 2500,
+      stableInvestableUsd: 1800,
+      chainCount: 1,
+      activeChains: ['base'],
+      capitalStatus: 'live'
+    },
+    riskProfile: 'MODERATE',
+    setRiskProfile: vi.fn(),
+    setManualCapital: vi.fn(),
+    loading: false,
+    error: null,
+    refresh: vi.fn()
+  })
+}));
+
 beforeAll(async () => {
   await setLanguage('fa');
 });
@@ -58,20 +110,23 @@ beforeAll(async () => {
 afterEach(cleanup);
 
 describe('DerivativesDashboard action buttons and popup token picker', () => {
-  it('renders modern trade and earn action buttons with distinct styling', async () => {
+  it('renders compact Profit Opportunity («فرصت سوددهی») box and opens full-screen popup on click', async () => {
     render(
       <MemoryRouter>
         <DerivativesDashboard embedded />
       </MemoryRouter>
     );
 
-    const tradeBtn = screen.getByRole('button', { name: /خرید \/ معامله/i });
-    expect(tradeBtn).toBeTruthy();
-    expect(tradeBtn.classList.contains('deriv-action-trade')).toBe(true);
+    const oppBox = screen.getByTestId('deriv-opportunity-box');
+    expect(oppBox).toBeTruthy();
+    expect(oppBox.textContent).toMatch(/فرصت سوددهی/);
 
-    const earnBtn = screen.getByRole('button', { name: /کسب درآمد/i });
-    expect(earnBtn).toBeTruthy();
-    expect(earnBtn.classList.contains('deriv-action-earn')).toBe(true);
+    fireEvent.click(oppBox);
+
+    expect(await screen.findByTestId('opportunities-page')).toBeTruthy();
+    expect(screen.getByTestId('oep-row-type')).toBeTruthy();
+    expect(screen.getByTestId('oep-row-risk')).toBeTruthy();
+    expect(screen.getByTestId('oep-scope-favorites')).toBeTruthy();
   });
 
   it('renders compact selected token card with popup trigger and changes market on select', async () => {

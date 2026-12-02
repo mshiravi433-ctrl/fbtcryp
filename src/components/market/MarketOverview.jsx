@@ -239,11 +239,10 @@ function MarketOverview({ global, bitcoin, trend, liveAvgChange, loading, vs = '
 
   return (
     <section className="mx-overview" aria-label={t('marketIntel.overviewAria')} data-testid="market-overview">
-      <div className="mx-flip-bar" role="tablist" aria-label={t('marketIntel.overviewAria')}>
+      <div className="mx-flip-bar" role="group" aria-label={t('marketIntel.overviewAria')}>
         <button
           type="button"
-          role="tab"
-          aria-selected={!flipped}
+          aria-pressed={!flipped}
           className={`mx-flip-tab${!flipped ? ' is-active' : ''}`}
           onClick={() => setFlipped(false)}
         >
@@ -251,8 +250,7 @@ function MarketOverview({ global, bitcoin, trend, liveAvgChange, loading, vs = '
         </button>
         <button
           type="button"
-          role="tab"
-          aria-selected={flipped}
+          aria-pressed={flipped}
           className={`mx-flip-tab${flipped ? ' is-active' : ''}`}
           onClick={() => setFlipped(true)}
         >
@@ -261,8 +259,10 @@ function MarketOverview({ global, bitcoin, trend, liveAvgChange, loading, vs = '
       </div>
 
       <div className="mx-flip-stage">
-        {!flipped ? (
-        <div className="mx-flip-face mx-flip-face--active" key="front">
+        <div
+          className={`mx-flip-face mx-flip-face--front${!flipped ? ' mx-flip-face--active' : ''}`}
+          data-testid="market-flip-front"
+        >
       {/* ─── ۱ · THE DECK ─────────────────────────────────────────────────── */}
       <div className="mx-deck" data-testid="market-global-card">
         {/* «رنگ در کادر باشد و انیمیشنی حرکت کند» — a second rim painted in a
@@ -405,11 +405,41 @@ function MarketOverview({ global, bitcoin, trend, liveAvgChange, loading, vs = '
         </div>
       </div>
         </div>
-        ) : (
-        <div className="mx-flip-face mx-flip-face--active" key="back">
-      {/* ─── ۲ · BITCOIN + TRIO — back face of the flip card ─────────────── */}
+        <div
+          className={`mx-flip-face mx-flip-face--back${flipped ? ' mx-flip-face--active' : ''}`}
+          data-testid="market-flip-back"
+        >
+      {/* ─── ۲ · THE TRIO — inside the Bitcoin back face (order: 2 so it renders below Bitcoin card) ─── */}
+      <div className="mx-trio mx-trio--in-flip" style={{ order: 2 }} data-testid="market-trio" role="group" aria-label={t('marketIntel.deckLabel')}>
+        <TrioBox
+          tone="cyan"
+          label={t('marketIntel.statCoins')}
+          value={global?.coins ? fmtNum(global.coins) : '—'}
+          testId="market-trio-coins"
+        >
+          <GlyphGrid width={15} height={15} />
+        </TrioBox>
+        <TrioBox
+          tone="violet"
+          label={t('marketIntel.statMarkets')}
+          value={global?.markets ? fmtNum(global.markets) : '—'}
+          testId="market-trio-markets"
+        >
+          <GlyphGlobe width={15} height={15} />
+        </TrioBox>
+        <TrioBox
+          tone={avg == null ? 'flat' : avg >= 0 ? 'up' : 'down'}
+          label={t('marketIntel.statAvg')}
+          value={avg == null ? '—' : fmtPct(avg)}
+          testId="market-trio-avg"
+        >
+          <GlyphWave width={15} height={15} />
+        </TrioBox>
+      </div>
+
+      {/* ─── ۳ · BITCOIN LIVE TERMINAL (order: 1 so it renders on top inside the Bitcoin back face) ─── */}
       {bitcoin && (
-        <div className="mx-btc-card" data-testid="market-btc-hero-card" data-dir={btcDir}>
+        <div className="mx-btc-card" style={{ order: 1 }} data-testid="market-btc-hero-card" data-dir={btcDir}>
           {/* The amber twin of the deck rim: one colour phase painted at rest,
               a second phase cross-faded over it by opacity alone. First light
               layer, so the veil bloom and the etched orbit stay above it. */}
@@ -501,38 +531,9 @@ function MarketOverview({ global, bitcoin, trend, liveAvgChange, loading, vs = '
               </div>
             </div>
           )}
-
-          {/* ─── THE TRIO — inside the Bitcoin back face ─────────────────── */}
-          <div className="mx-trio mx-trio--in-flip" data-testid="market-trio" role="group" aria-label={t('marketIntel.deckLabel')}>
-            <TrioBox
-              tone="cyan"
-              label={t('marketIntel.statCoins')}
-              value={global?.coins ? fmtNum(global.coins) : '—'}
-              testId="market-trio-coins"
-            >
-              <GlyphGrid width={15} height={15} />
-            </TrioBox>
-            <TrioBox
-              tone="violet"
-              label={t('marketIntel.statMarkets')}
-              value={global?.markets ? fmtNum(global.markets) : '—'}
-              testId="market-trio-markets"
-            >
-              <GlyphGlobe width={15} height={15} />
-            </TrioBox>
-            <TrioBox
-              tone={avg == null ? 'flat' : avg >= 0 ? 'up' : 'down'}
-              label={t('marketIntel.statAvg')}
-              value={avg == null ? '—' : fmtPct(avg)}
-              testId="market-trio-avg"
-            >
-              <GlyphWave width={15} height={15} />
-            </TrioBox>
-          </div>
         </div>
       )}
         </div>
-        )}
       </div>
     </section>
   );

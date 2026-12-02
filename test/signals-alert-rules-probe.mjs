@@ -25,7 +25,7 @@
 import { readFileSync } from 'node:fs';
 import {
   ALERT_ERRORS, ALERT_MAX_ACTIVE, ALERT_KIND_IDS, ALERT_RULE_SCHEMA,
-  validateAlertDraft, alertFiresNow, alertMetric, parseAlertValue, alertErrorKey
+  validateAlertDraft, alertFiresNow, alertMetric, alertDistance, alertLifeless, parseAlertValue, alertErrorKey
 } from '../src/lib/signalAlertRules.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -122,6 +122,44 @@ export default function run() {
     alertFiresNow({ kind: 'price', condition: 'below', value: 70_000 }, { price: 65_000 }) === true
     && alertFiresNow({ kind: 'price', condition: 'below', value: 60_000 }, { price: 65_000 }) === false
     && alertFiresNow({ kind: 'price', condition: 'above', value: 1 }, null) === false);
+
+  /* ── what the sheet shows while the user types ───────────────────────── */
+  t('the distance to a rule is measured against the live reading',
+    (() => {
+      const d = alertDistance('price', 'above', '71500', { price: 65_000 });
+      return d && Math.abs(d.gapPct - 10) < 1e-9 && d.reached === false && d.metric === 65_000;
+    })());
+  t('a threshold the reading already satisfies is reported as reached, not as a distance',
+    (() => {
+      const d = alertDistance('price', 'above', '1000', { price: 65_000 });
+      return d && d.reached === true;
+    })()
+    && alertDistance('price', 'below', '65000', { price: 65_000 })?.reached === true);
+  t('no reading means no hint — never «0% away» about a price we do not have',
+    alertDistance('price', 'above', '71500', null) === null
+    && alertDistance('price', 'above', '', { price: 65_000 }) === null
+    && alertDistance('price', 'above', 'abc', { price: 65_000 }) === null);
+  t('a pegged asset reading exactly zero cannot make the distance infinite',
+    Number.isFinite(alertDistance('price', 'above', '2', { price: 0 })?.gapPct ?? 0));
+
+  /* ── a rule that is already stored and can never fire ────────────────── */
+  t('a stored rule outside the 0–100 range is provably dead',
+    'RANGE' === alertLifeless({ kind: 'confidence', condition: 'above', value: 250 })
+    && 'RANGE' === alertLifeless({ kind: 'riskChange', condition: 'below', value: -1 })
+    && 'RANGE' === alertLifeless({ kind: 'volume', condition: 'above', value: 101 }));
+  t('a «price below zero» rule is dead too — no market prints a negative price',
+    'BELOW_ZERO' === alertLifeless({ kind: 'price', condition: 'below', value: 0 }));
+  t('a reachable rule is not called dead, and neither is one we cannot judge',
+    alertLifeless({ kind: 'price', condition: 'above', value: 71_500 }) === null
+    && alertLifeless({ kind: 'whale', condition: 'above', value: 1_000_000 }) === null
+    && alertLifeless({ kind: 'confidence', condition: 'above', value: 95 }) === null
+    && alertLifeless(null) === null
+    && alertLifeless({ kind: 'price', condition: 'above', value: 'abc' }) === null);
+  t('both «never» sentences exist in en, fa and ar',
+    ['range', 'belowZero'].every((k) => LOCALES.every((l) => {
+      const v = at(locale[l], `signals.intel.alert.never.${k}`);
+      return typeof v === 'string' && v.trim().length > 12;
+    })));
 
   /* ── every refusal has a sentence, in every locale we ship ───────────── */
   const codes = Object.values(ALERT_ERRORS);

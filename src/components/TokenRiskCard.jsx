@@ -171,7 +171,7 @@ export default function TokenRiskCard({ chainId, address, symbol, compact = fals
             {busy ? t('common.loading') : t(`risk.level.${level}`)}
           </span>
         </span>
-        {score != null && !collapsible && (
+        {score != null && (
           <span className="token-risk-scorechip mono" aria-hidden="true">{score}<small>/100</small></span>
         )}
         {collapsible && (

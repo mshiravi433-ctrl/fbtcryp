@@ -54,7 +54,7 @@ import {
   computePulseLocal, portfolioImpact, rankSignals, classKey
 } from '../lib/signalEngine';
 import { readTokenBehavior } from '../lib/tokenBehavior';
-import { validateAlertDraft, alertErrorKey, ALERT_MAX_ACTIVE } from '../lib/signalAlertRules';
+import { validateAlertDraft, alertErrorKey, alertDistance, alertLifeless, ALERT_MAX_ACTIVE } from '../lib/signalAlertRules';
 import {
   readWatchlist, toggleWatch, createAlert, readAlerts, deleteAlert, saveAlerts,
   evaluateSignalAlerts, recordSignal, settleHistory, readHistory, ALERT_KINDS
@@ -770,6 +770,28 @@ function AlertSheet({ symbol, current = null, onClose }) {
     ['smartMoney', t('signals.intel.alert.smartMoney')],
     ['riskChange', t('signals.intel.alert.riskChange')]
   ];
+  /*
+   * The threshold is typed against a number the user cannot see: the sheet
+   * used to ask «above what?» while the live price sat one screen behind it.
+   * `alertDistance` answers with the reading itself and how far the typed
+   * number is from it — and with the same `reached` flag the refusal uses, so
+   * the hint can never disagree with the sentence that appears on submit.
+   * Null when there is no reading, which prints nothing rather than «0% away»
+   * about a price we do not have.
+   */
+  const distance = alertDistance(kind, condition, value, current);
+  /*
+   * The reading wears the unit of the kind it belongs to. `formatValue({rate})`
+   * is a PRICE formatter (it returns '' for zero or a negative), so reusing it
+   * for «confidence 91» would print «Now: 91» with no unit and «Now:» for a
+   * zero — a reading with no unit is a number the user cannot check.
+   */
+  const readNow = (n) => {
+    const num = Math.abs(n) >= 1000 ? Math.round(n).toLocaleString('en-US') : String(Number(n.toFixed(2)));
+    if (kind === 'price') return num;
+    if (kind === 'whale' || kind === 'smartMoney') return `$${num}`;
+    return `${num}%`;
+  };
   const create = () => {
     /*
      * VALIDATE, THEN SAY WHY (2026-12-02).
@@ -853,6 +875,15 @@ function AlertSheet({ symbol, current = null, onClose }) {
               <input value={value} onChange={(e) => { setValue(e.target.value); setErrorCode(null); }} type="number" inputMode="decimal" className="input" placeholder={kind === 'price' ? '100' : '70'} style={{ width: '100%', minHeight: 44, background: 'var(--bg-panel-solid)', color: 'var(--text-1)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: '0 12px' }} />
             </div>
           </div>
+          {distance && (
+            <p className="sic-alert-hint" style={{ margin: 0, fontSize: 11, color: 'var(--text-2, rgba(255,255,255,0.62))' }}>
+              {t('signals.intel.alert.now', { v: readNow(distance.metric) })}
+              {' · '}
+              {distance.reached
+                ? t('signals.intel.alert.err.already')
+                : t('signals.intel.alert.away', { v: distance.gapPct.toFixed(distance.gapPct < 10 ? 1 : 0) })}
+            </p>
+          )}
           {errorCode && (
             <p className="sic-alert-err" role="alert" style={{ margin: 0, fontSize: 11.5, color: 'var(--warn, #f5a623)' }}>
               {t(alertErrorKey(errorCode), { n: ALERT_MAX_ACTIVE })}
@@ -867,12 +898,41 @@ function AlertSheet({ symbol, current = null, onClose }) {
                   /* A kind an older build no longer knows must not become a
                      raw i18n key on screen; fall back to the price row. */
                   const kind = ALERT_KINDS.includes(a.kind) ? a.kind : 'price';
+                  /*
+                   * TWO THINGS A RULE CAN SAY WITHOUT MOVING (2026-12-02):
+                   *  · it can never fire — its threshold sits outside the range
+                   *    the metric uses, which is exactly what a row saved
+                   *    before the sheet validated anything can hold;
+                   *  · it is N% away from the reading held right now, or the
+                   *    reading already satisfies it.
+                   * A rule that is neither gets no caption: an empty line is
+                   * the honest one when there is nothing measured to say.
+                   */
+                  const lifeless = alertLifeless({ ...a, kind });
+                  const gap = lifeless ? null : alertDistance(kind, a.condition, a.value, current);
+                  const caption = lifeless
+                    ? t(`signals.intel.alert.never.${lifeless === 'BELOW_ZERO' ? 'belowZero' : 'range'}`)
+                    : gap
+                      ? (gap.reached
+                        ? t('signals.intel.alert.err.already')
+                        : t('signals.intel.alert.away', { v: gap.gapPct.toFixed(gap.gapPct < 10 ? 1 : 0) }))
+                      : '';
                   return (
                     <div key={a.id} className="row-between" style={{ padding: '7px 10px', borderRadius: 10, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}>
-                      <span style={{ fontSize: 11.5, fontWeight: 700 }}>
-                        {t(`signals.intel.alert.cond.${kind}`, { v: a.value, op: t(a.condition === 'above' ? 'signals.intel.alert.above' : 'signals.intel.alert.below') })}
-                        {' '}· {a.firedCount > 0 ? `${t('signals.intel.alert.fired')} ${a.firedCount}×` : ''}
-                      </span>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                        <span style={{ fontSize: 11.5, fontWeight: 700 }}>
+                          {t(`signals.intel.alert.cond.${kind}`, { v: a.value, op: t(a.condition === 'above' ? 'signals.intel.alert.above' : 'signals.intel.alert.below') })}
+                          {' '}· {a.firedCount > 0 ? `${t('signals.intel.alert.fired')} ${a.firedCount}×` : ''}
+                        </span>
+                        {caption && (
+                          <span
+                            className={lifeless ? 'sic-alert-dead' : 'sic-alert-gap'}
+                            style={{ fontSize: 10.5, color: lifeless ? 'var(--warn, #f5a623)' : 'var(--text-2, rgba(255,255,255,0.62))' }}
+                          >
+                            {caption}
+                          </span>
+                        )}
+                      </div>
                       <button
                         type="button"
                         className="sic-btn"

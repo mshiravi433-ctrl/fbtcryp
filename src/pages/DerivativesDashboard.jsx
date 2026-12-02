@@ -6,6 +6,7 @@ import PageTransition, { riseIn } from '../components/PageTransition';
 import AssetIcon from '../components/AssetIcon';
 import FundingPanel from '../components/FundingPanel';
 import FullScreenSheet from '../components/FullScreenSheet';
+import Opportunities from './Opportunities';
 import {
   IconActivity,
   IconChevronRight,
@@ -293,6 +294,7 @@ export default function DerivativesDashboard({ embedded = false }) {
   const selected = rows.find((r) => r.ticker === ticker) || rows[0] || null;
   const depthMax = Math.max(Number(book?.bidDepth1Pct || 0), Number(book?.askDepth1Pct || 0), 1);
   const bookLive = Boolean(book?.live);
+  const [oppOpen, setOppOpen] = useState(false);
 
   return (
     <PageTransition embedded={embedded}>
@@ -356,36 +358,50 @@ export default function DerivativesDashboard({ embedded = false }) {
           <FundingPanel />
         </motion.div>
 
-        {/* Buy & earn relay — modern, attractive action buttons */}
+        {/* Compact modern Profit Opportunity («فرصت سوددهی») trigger box — opens full-screen popup */}
         <motion.div variants={riseIn} initial="hidden" animate="show" style={{ marginTop: 14 }}>
-          <div className="deriv-relay" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <button
-              type="button"
-              className="deriv-action-btn deriv-action-trade"
-              onClick={() => {
-                haptic?.('impactMedium');
-                navigate('/trade');
-              }}
-            >
-              <IconSwap size={18} />
-              <span>{t('derivatives.tradeCta', { defaultValue: 'خرید / معامله' })}</span>
-            </button>
-            <button
-              type="button"
-              className="deriv-action-btn deriv-action-earn"
-              onClick={() => {
-                haptic?.('impactMedium');
-                navigate('/earn');
-              }}
-            >
-              <IconCoins size={18} />
-              <span>{t('derivatives.earnCta', { defaultValue: 'کسب درآمد' })}</span>
-            </button>
-          </div>
-          <p className="faint" style={{ fontSize: 11.5, marginTop: 8, lineHeight: 1.7, textAlign: 'center' }}>
-            {t('derivatives.relayNote', { defaultValue: 'معامله و کسب درآمد در همین برنامه — بدون لینک بیرونی' })}
-          </p>
+          <button
+            type="button"
+            className="deriv-opp-box"
+            data-testid="deriv-opportunity-box"
+            onClick={() => {
+              haptic?.('impactMedium');
+              setOppOpen(true);
+            }}
+          >
+            <span className="deriv-opp-ico" aria-hidden="true">
+              <IconSparkle size={18} />
+            </span>
+            <span className="deriv-opp-body">
+              <span className="deriv-opp-head">
+                <strong className="deriv-opp-title">
+                  {t('derivatives.opportunityCta', { defaultValue: 'فرصت سوددهی' })}
+                </strong>
+                <span className="deriv-opp-pill">
+                  {t('derivatives.opportunityBadge', { defaultValue: 'هوش مصنوعی · زنده' })}
+                </span>
+              </span>
+              <span className="deriv-opp-sub">
+                {t('derivatives.opportunityNote', {
+                  defaultValue: 'اسکن یکپارچه استخرهای نقدینگی، فارم، وام‌دهی، آربیتراژ، RWA و جریان نهنگ‌ها'
+                })}
+              </span>
+            </span>
+            <span className="deriv-opp-go" aria-hidden="true">
+              <IconChevronRight size={16} />
+            </span>
+          </button>
         </motion.div>
+
+        <FullScreenSheet
+          open={oppOpen}
+          onClose={() => setOppOpen(false)}
+          title={t('derivatives.opportunitySheetTitle', { defaultValue: 'فرصت‌های سوددهی هوشمند' })}
+          ariaLabel={t('derivatives.opportunityCta', { defaultValue: 'فرصت سوددهی' })}
+          className="deriv-opp-sheet"
+        >
+          <Opportunities embedded onClose={() => setOppOpen(false)} />
+        </FullScreenSheet>
 
         {/* ─── compact market selector card (popup trigger) ─────────────── */}
         <motion.section className="deriv-selector-card" variants={riseIn} initial="hidden" animate="show" style={{ marginTop: 18 }}>

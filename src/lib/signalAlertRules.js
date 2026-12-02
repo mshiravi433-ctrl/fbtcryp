@@ -139,6 +139,51 @@ export function validateAlertDraft({
 }
 
 /**
+ * How far a draft is from its threshold, so the sheet can show the reading
+ * the user is choosing against instead of asking them to guess it.
+ *
+ * `null` when either number is missing — a page whose market fetch has not
+ * landed must not print «0% away» about a price it does not have. `reached`
+ * is the same question `alertFiresNow` answers; it is returned here rather
+ * than asked twice so the hint and the refusal can never disagree.
+ */
+export function alertDistance(kind, condition, value, current) {
+  const metric = alertMetric(kind, current);
+  const target = parseAlertValue(value);
+  if (metric == null || !Number.isFinite(target)) return null;
+  const reached = condition === 'above' ? metric >= target : metric <= target;
+  /* A pegged asset can read exactly zero; dividing by it would print ∞. */
+  const base = Math.abs(metric) || 1;
+  return { metric, target, reached, gapPct: (Math.abs(target - metric) / base) * 100 };
+}
+
+/**
+ * A rule that is already in the list but can never fire.
+ *
+ * The sheet refuses these now, but a row saved before it did still sits in
+ * localStorage — «confidence above 250» from the days when nothing was
+ * checked. Leaving it in the list, looking exactly like a working rule, is
+ * the kind of silence this file exists to remove: the user waits for a
+ * notification that cannot come.
+ *
+ * The bounds are the ones `validateAlertDraft` enforces (0..100 for the three
+ * percentage kinds) and the one the market enforces (no price is negative),
+ * not a guess about the engine's internals. `null` means "not provably dead",
+ * which is the honest answer for a whale flow above 1 000 000 or a price with
+ * no ceiling.
+ */
+export function alertLifeless(alert) {
+  if (!alert) return null;
+  const value = Number(alert.value);
+  if (!Number.isFinite(value)) return null;
+  const percent = alert.kind === 'confidence' || alert.kind === 'volume' || alert.kind === 'riskChange';
+  if (percent && alert.condition === 'above' && value > 100) return 'RANGE';
+  if (percent && alert.condition === 'below' && value < 0) return 'RANGE';
+  if (alert.kind === 'price' && alert.condition === 'below' && value <= 0) return 'BELOW_ZERO';
+  return null;
+}
+
+/**
  * The same check, said out loud for a screen reader and a sighted user.
  * `n` is interpolated where the sentence needs the ceiling.
  */

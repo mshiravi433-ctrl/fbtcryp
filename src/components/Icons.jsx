@@ -587,3 +587,27 @@ export const IconVideo = (p) => (
   </svg>
 );
 
+export const IconChevronDown = (p) => (
+  <svg {...base} {...p}>
+    <path d="m6 9 6 6 6-6" />
+  </svg>
+);
+
+export const IconFilter = (p) => (
+  <svg {...base} {...p}>
+    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+  </svg>
+);
+
+export const IconArrowRight = (p) => (
+  <svg {...base} {...p}>
+    <path d="M5 12h14" />
+    <path d="m12 5 7 7-7 7" />
+  </svg>
+);
+
+export const IconClose = IconX;
+export const IconSparkles = IconSparkle;
+export const IconTrendingUp = IconTrend;
+
+
