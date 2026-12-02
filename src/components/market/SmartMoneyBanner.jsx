@@ -19,11 +19,7 @@ function isDeskOpen(desk, utcHour, utcDay) {
 }
 
 /**
- * Global Macro Console Portal Banner for the Market Overview tab.
- *
- * Preserves all accessibility and structural contracts while elevating the
- * surface into a Deep Sapphire & Polar Cyan World Console portal with live
- * international session status indicators and meridian vector geometry.
+ * Ultra-Modern Glassmorphic Global Intelligence Portal Banner («جهان را متصل ببین؛ هوشمندانه تصمیم بگیر»).
  */
 function SmartMoneyBanner() {
   const { t, i18n } = useTranslation();
@@ -45,27 +41,33 @@ function SmartMoneyBanner() {
 
   return (
     <section
-      className="mx-smart-banner mx-global-banner"
+      className="mx-smart-banner mx-global-banner mx-global-flagship"
       aria-labelledby={titleId}
       data-testid="market-smart-money-banner"
     >
       <span className="mx-smart-sheen" aria-hidden="true" />
+      <span className="mx-global-aurora" aria-hidden="true" />
+
       <svg
         className="mx-global-meridian"
-        viewBox="0 0 360 120"
+        viewBox="0 0 380 150"
         fill="none"
         preserveAspectRatio="xMidYMid slice"
         aria-hidden="true"
       >
-        <circle cx="300" cy="60" r="84" stroke="currentColor" strokeOpacity="0.14" strokeWidth="1.2" />
-        <circle cx="300" cy="60" r="56" stroke="currentColor" strokeOpacity="0.18" strokeWidth="1.2" strokeDasharray="4 4" />
-        <ellipse cx="300" cy="60" rx="32" ry="84" stroke="currentColor" strokeOpacity="0.14" strokeWidth="1.1" />
-        <line x1="180" y1="60" x2="360" y2="60" stroke="currentColor" strokeOpacity="0.12" strokeWidth="1" />
+        <circle cx="310" cy="75" r="92" stroke="currentColor" strokeOpacity="0.16" strokeWidth="1.2" />
+        <circle cx="310" cy="75" r="64" stroke="currentColor" strokeOpacity="0.22" strokeWidth="1.3" strokeDasharray="5 5" className="mx-global-meridian-spin" />
+        <circle cx="310" cy="75" r="38" stroke="currentColor" strokeOpacity="0.28" strokeWidth="1.3" />
+        <ellipse cx="310" cy="75" rx="34" ry="92" stroke="currentColor" strokeOpacity="0.18" strokeWidth="1.2" />
+        <ellipse cx="310" cy="75" rx="92" ry="34" stroke="currentColor" strokeOpacity="0.18" strokeWidth="1.2" />
+        <circle cx="246" cy="75" r="4" fill="#22e5f8" />
+        <circle cx="310" cy="37" r="3.5" fill="#b18cfe" />
+        <circle cx="348" cy="75" r="3.5" fill="#19ec9f" />
       </svg>
 
       <div className="mx-smart-main">
         <span className="mx-smart-mark" aria-hidden="true">
-          <GlyphGlobe width={20} height={20} />
+          <GlyphGlobe width={22} height={22} />
           <i className="mx-smart-ring" />
           <i className="mx-smart-radar" />
           <i className="mx-global-pulse" />
@@ -73,9 +75,14 @@ function SmartMoneyBanner() {
 
         <div className="mx-smart-copy">
           <div className="mx-global-head-row">
-            <span className="mx-global-kicker mono" dir="ltr">WORLD MACRO CONSOLE</span>
-            <h2 id={titleId}>{t('marketGlobalAd.title')}</h2>
+            <span className="mx-global-live-badge">
+              <i className="mx-global-live-dot" aria-hidden="true" />
+              <span className="mono" dir="ltr">WORLD MACRO TERMINAL</span>
+            </span>
+            <span className="mx-global-pillars mono" dir="ltr">FX · GOLD · INDICES · DXY</span>
           </div>
+
+          <h2 id={titleId}>{t('marketGlobalAd.title')}</h2>
           <p>{t('marketGlobalAd.desc')}</p>
 
           <div className="mx-global-desks" aria-hidden="true">

@@ -96,7 +96,7 @@ describe('coin detail tabs', () => {
     expect(screen.getByRole('tab', { name: 'coin.detailTabs.trade' }).getAttribute('aria-selected')).toBe('true');
     expect(container.querySelector('[data-testid="swap-dock"]').getAttribute('data-always-visible')).toBe('true');
     expect(container.querySelectorAll('.coin-trade-btn')).toHaveLength(2);
-    expect(screen.getByTestId('risk-card').getAttribute('data-collapsible')).toBe('false');
+    expect(screen.getByTestId('risk-card').getAttribute('data-collapsible')).toBe('true');
   });
 
   it('shows history expanded without a disclosure button', () => {

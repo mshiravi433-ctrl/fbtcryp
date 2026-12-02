@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSharedClock } from '../../hooks/useSharedClock';
 import AnimatedNumber from '../AnimatedNumber.jsx';
@@ -174,6 +174,7 @@ function BtClock({ updatedAt }) {
 
 function MarketOverview({ global, bitcoin, trend, liveAvgChange, loading, vs = 'usd', onOpenCoin, updatedAt = 0 }) {
   const { t } = useTranslation();
+  const [flipped, setFlipped] = useState(false);
   const mcap = positiveOrNull(global?.mcap);
   const volume = positiveOrNull(global?.volume);
   const btcDom = positiveOrNull(global?.btcDominance);
@@ -238,6 +239,30 @@ function MarketOverview({ global, bitcoin, trend, liveAvgChange, loading, vs = '
 
   return (
     <section className="mx-overview" aria-label={t('marketIntel.overviewAria')} data-testid="market-overview">
+      <div className="mx-flip-bar" role="group" aria-label={t('marketIntel.overviewAria')}>
+        <button
+          type="button"
+          aria-pressed={!flipped}
+          className={`mx-flip-tab${!flipped ? ' is-active' : ''}`}
+          onClick={() => setFlipped(false)}
+        >
+          {t('market.totalMcap')}
+        </button>
+        <button
+          type="button"
+          aria-pressed={flipped}
+          className={`mx-flip-tab${flipped ? ' is-active' : ''}`}
+          onClick={() => setFlipped(true)}
+        >
+          {bitcoin?.name || 'Bitcoin'}
+        </button>
+      </div>
+
+      <div className="mx-flip-stage">
+        <div
+          className={`mx-flip-face mx-flip-face--front${!flipped ? ' mx-flip-face--active' : ''}`}
+          data-testid="market-flip-front"
+        >
       {/* ─── ۱ · THE DECK ─────────────────────────────────────────────────── */}
       <div className="mx-deck" data-testid="market-global-card">
         {/* «رنگ در کادر باشد و انیمیشنی حرکت کند» — a second rim painted in a
@@ -379,9 +404,13 @@ function MarketOverview({ global, bitcoin, trend, liveAvgChange, loading, vs = '
           )}
         </div>
       </div>
-
-      {/* ─── ۲ · THE TRIO — telemetry bar between the Deck and Bitcoin ─────── */}
-      <div className="mx-trio" data-testid="market-trio" role="group" aria-label={t('marketIntel.deckLabel')}>
+        </div>
+        <div
+          className={`mx-flip-face mx-flip-face--back${flipped ? ' mx-flip-face--active' : ''}`}
+          data-testid="market-flip-back"
+        >
+      {/* ─── ۲ · THE TRIO — inside the Bitcoin back face (order: 2 so it renders below Bitcoin card) ─── */}
+      <div className="mx-trio mx-trio--in-flip" style={{ order: 2 }} data-testid="market-trio" role="group" aria-label={t('marketIntel.deckLabel')}>
         <TrioBox
           tone="cyan"
           label={t('marketIntel.statCoins')}
@@ -408,9 +437,9 @@ function MarketOverview({ global, bitcoin, trend, liveAvgChange, loading, vs = '
         </TrioBox>
       </div>
 
-      {/* ─── ۳ · BITCOIN LIVE TERMINAL ────────────────────────────────────── */}
+      {/* ─── ۳ · BITCOIN LIVE TERMINAL (order: 1 so it renders on top inside the Bitcoin back face) ─── */}
       {bitcoin && (
-        <div className="mx-btc-card" data-testid="market-btc-hero-card" data-dir={btcDir}>
+        <div className="mx-btc-card" style={{ order: 1 }} data-testid="market-btc-hero-card" data-dir={btcDir}>
           {/* The amber twin of the deck rim: one colour phase painted at rest,
               a second phase cross-faded over it by opacity alone. First light
               layer, so the veil bloom and the etched orbit stay above it. */}
@@ -504,6 +533,8 @@ function MarketOverview({ global, bitcoin, trend, liveAvgChange, loading, vs = '
           )}
         </div>
       )}
+        </div>
+      </div>
     </section>
   );
 }

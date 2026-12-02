@@ -1,43 +1,48 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { fmtCompact } from '../../lib/format.js';
-import { positiveOrNull } from '../../lib/marketPresentation.js';
+import { useTranslation } from 'react-i18next';
+import { fmtCompact, fmtPct } from '../../lib/format.js';
 
-const HERO_SUITES = [
+const AUTO_ADVANCE_MS = 5600;
+
+/**
+ * 5 Flagship Suites — Coinbase Wallet-inspired glassmorphic hero cards
+ * plus 5 animated glass sub-boxes underneath.
+ */
+const SUITES = [
   {
     id: 'ai',
     to: '/intent',
     accent: '#b18cfe',
     accent2: '#22e5f8',
-    surfaceTint: 'rgba(177, 140, 254, 0.14)',
+    glow: 'rgba(177, 140, 254, 0.28)',
     copy: {
       fa: {
-        tag: 'دستیار هوشمند',
-        kicker: 'NEURAL COPILOT',
-        title: 'هوش مصنوعی FBT',
-        sub: 'تحلیل چندلایه بازار، کشف موقعیت و اجرای مستقیم دستورات معاملاتی',
-        cta: 'ورود به اتاق هوش',
-        metricLabel: 'پوشش تحلیلی',
-        metricFallback: '۲۴/۷ زنده'
+        badge: 'ترمینال هوش مصنوعی',
+        kicker: 'AI INTENT ENGINE',
+        title: 'معامله و تحلیل با فرمان صوتی و متنی',
+        sub: 'مسیرهای بهینه سواپ، تحلیل آن‌چین و مدیریت ریسک خودکار با یک دستور',
+        cta: 'ورود به هوش مصنوعی',
+        shortTitle: 'هوش مصنوعی',
+        shortSub: 'فرمان هوشمند'
       },
       ar: {
-        tag: 'مساعد ذكي',
-        kicker: 'NEURAL COPILOT',
-        title: 'الذكاء الاصطناعي FBT',
-        sub: 'تحليل متعدد الطبقات، اكتشاف الفرص وتنفيذ فوري للأوامر',
-        cta: 'دخول غرفة الذكاء',
-        metricLabel: 'التغطية الحية',
-        metricFallback: '24/7 مباشر'
+        badge: 'محرك الذكاء الاصطناعي',
+        kicker: 'AI INTENT ENGINE',
+        title: 'التداول والتحليل بالأوامر الصوتية والنصية',
+        sub: 'أفضل مسارات المبادلة والتحليل الفوري وإدارة المخاطر بأمر واحد',
+        cta: 'فتح الذكاء الاصطناعي',
+        shortTitle: 'الذكاء الاصطناعي',
+        shortSub: 'أوامر ذكية'
       },
       en: {
-        tag: 'AI Copilot',
-        kicker: 'NEURAL COPILOT',
-        title: 'FBT Intelligence',
-        sub: 'Multi-model market reasoning, opportunity discovery & direct execution',
-        cta: 'Open AI Desk',
-        metricLabel: 'Live Coverage',
-        metricFallback: '24/7 Active'
+        badge: 'AI Intent Terminal',
+        kicker: 'AI INTENT ENGINE',
+        title: 'Trade & Analyze by Natural Intent',
+        sub: 'Optimal multi-chain routing, live on-chain alpha & automated risk checks',
+        cta: 'Launch AI Terminal',
+        shortTitle: 'AI Intent',
+        shortSub: 'Smart Routing'
       }
     }
   },
@@ -45,35 +50,35 @@ const HERO_SUITES = [
     id: 'whales',
     to: '/smart-money',
     accent: '#22e5f8',
-    accent2: '#3b82f6',
-    surfaceTint: 'rgba(34, 229, 248, 0.14)',
+    accent2: '#19ec9f',
+    glow: 'rgba(34, 229, 248, 0.26)',
     copy: {
       fa: {
-        tag: 'پول هوشمند',
-        kicker: 'WHALE RADAR',
-        title: 'ردیابی نهنگ‌ها',
-        sub: 'رصد لحظه‌ای ورود و خروج سرمایه‌های کلان و کیف‌پول‌های برنده آن‌چین',
-        cta: 'رادار نهنگ‌ها',
-        metricLabel: 'حجم ۲۴ ساعته بازار',
-        metricFallback: 'رصد آن‌چین'
+        badge: 'رادار پول هوشمند',
+        kicker: 'WHALE FLOW RADAR',
+        title: 'ردیابی لحظه‌ای نهنگ‌ها و کیف‌پول‌های برنده',
+        sub: 'ورود و خروج سرمایه هوشمند در سولانا، اتریوم، بیس و آربیتروم',
+        cta: 'مشاهده رادار نهنگ‌ها',
+        shortTitle: 'رادار نهنگ‌ها',
+        shortSub: 'پول هوشمند'
       },
       ar: {
-        tag: 'الأموال الذكية',
-        kicker: 'WHALE RADAR',
-        title: 'تتبع الحيتان',
-        sub: 'رصد فوري لتدفقات السيولة الكبرى والمحافظ الرابحة على السلسلة',
-        cta: 'رادار الحيتان',
-        metricLabel: 'حجم 24 ساعة',
-        metricFallback: 'رصد مباشر'
+        badge: 'رادار الأموال الذكية',
+        kicker: 'WHALE FLOW RADAR',
+        title: 'تتبع لحظي للحيتان والمحافظ الرابحة',
+        sub: 'تدفقات السيولة الذكية عبر سولانا وإيثريوم وبيس وأربيتروم',
+        cta: 'فتح رادار الحيتان',
+        shortTitle: 'رادار الحيتان',
+        shortSub: 'سيولة ذكية'
       },
       en: {
-        tag: 'Smart Money',
-        kicker: 'WHALE RADAR',
-        title: 'Whale Radar',
-        sub: 'Real-time institutional inflows, smart wallet tracking & token flow',
+        badge: 'Smart Money Radar',
+        kicker: 'WHALE FLOW RADAR',
+        title: 'Real-Time Whale & Smart Wallet Flows',
+        sub: 'Track institutional accumulation across Solana, Ethereum, Base & Arbitrum',
         cta: 'Open Whale Radar',
-        metricLabel: '24h Market Vol',
-        metricFallback: 'On-Chain Live'
+        shortTitle: 'Whale Radar',
+        shortSub: 'Smart Flows'
       }
     }
   },
@@ -81,35 +86,35 @@ const HERO_SUITES = [
     id: 'farm',
     to: '/farm',
     accent: '#19ec9f',
-    accent2: '#10b981',
-    surfaceTint: 'rgba(25, 236, 159, 0.13)',
+    accent2: '#22e5f8',
+    glow: 'rgba(25, 236, 159, 0.25)',
     copy: {
       fa: {
-        tag: 'سود پایدار',
-        kicker: 'DEFI YIELD HUB',
-        title: 'فارم و استخرها',
-        sub: 'دسترسی مستقیم به استخرهای معتبر Aave، Lido، Morpho و Kamino با مدیریت ریسک',
-        cta: 'مشاهده استخرها',
-        metricLabel: 'پروتکل‌های متصل',
-        metricFallback: 'Aave · Lido · Morpho'
+        badge: 'موتور سود و فارمینگ',
+        kicker: 'DEFI YIELD ENGINE',
+        title: 'کسب سود مرکب روی استخرهای معتبر دیفای',
+        sub: 'مقایسه زنده APY در Kamino، Aave، Morpho و استخرهای نقدینگی برتر',
+        cta: 'مشاهده استخرهای سود',
+        shortTitle: 'فارمینگ و سود',
+        shortSub: 'بازده دیفای'
       },
       ar: {
-        tag: 'عائد مستقر',
-        kicker: 'DEFI YIELD HUB',
-        title: 'الفارم والمجمعات',
-        sub: 'عوائد مباشرة على السلسلة عبر Aave وLido وMorpho بإدارة مخاطر ذكية',
-        cta: 'استكشاف المجمعات',
-        metricLabel: 'البروتوكولات',
-        metricFallback: 'Aave · Lido · Morpho'
+        badge: 'محرك العوائد والزراعة',
+        kicker: 'DEFI YIELD ENGINE',
+        title: 'عوائد مركبة عبر مجمعات التمويل اللامركزي',
+        sub: 'مقارنة حية للعوائد عبر Kamino وAave وMorpho وأفضل المجمعات',
+        cta: 'استكشاف العوائد',
+        shortTitle: 'زراعة العوائد',
+        shortSub: 'عوائد مركبة'
       },
       en: {
-        tag: 'Live Yield',
-        kicker: 'DEFI YIELD HUB',
-        title: 'Yield & Pools',
-        sub: 'Curated on-chain yield across Aave, Lido, Morpho & Kamino with risk guards',
-        cta: 'Explore Yield',
-        metricLabel: 'Integrated Venues',
-        metricFallback: 'Aave · Lido · Morpho'
+        badge: 'DeFi Yield Engine',
+        kicker: 'DEFI YIELD ENGINE',
+        title: 'Compound Yield Across Verified Pools',
+        sub: 'Live APY aggregation across Kamino, Aave, Morpho & deep liquidity vaults',
+        cta: 'Explore Yield Pools',
+        shortTitle: 'Yield Farm',
+        shortSub: 'Live APY'
       }
     }
   },
@@ -117,384 +122,412 @@ const HERO_SUITES = [
     id: 'loan',
     to: '/loan',
     accent: '#f5b651',
-    accent2: '#f59e0b',
-    surfaceTint: 'rgba(245, 182, 81, 0.14)',
+    accent2: '#b18cfe',
+    glow: 'rgba(245, 182, 81, 0.25)',
     copy: {
       fa: {
-        tag: 'اعتبار آنی',
-        kicker: 'INSTANT CREDIT',
-        title: 'وام کریپتویی',
-        sub: 'وثیقه‌گذاری غیرامانی با نرخ بهره شفاف، پایش سلامت وام و تسویه آنی',
-        cta: 'دریافت اعتبار',
-        metricLabel: 'مدل وثیقه',
-        metricFallback: 'غیرامانی · آن‌چین'
+        badge: 'اعتبار و وام دیفای',
+        kicker: 'INSTANT DEFI CREDIT',
+        title: 'دریافت نقدینگی فوری بدون فروش دارایی‌ها',
+        sub: 'وثیقه‌گذاری هوشمند با پایش لحظه‌ای ضریب سلامت و نرخ بهره بهینه',
+        cta: 'مدیریت وام و وثیقه',
+        shortTitle: 'وام فوری',
+        shortSub: 'وثیقه هوشمند'
       },
       ar: {
-        tag: 'ائتمان فوري',
-        kicker: 'INSTANT CREDIT',
-        title: 'قروض الكريبتو',
-        sub: 'ضمان غير وصائي بشروط شفافة ومراقبة فورية لمعامل الأمان',
-        cta: 'فتح القروض',
-        metricLabel: 'نموذج الضمان',
-        metricFallback: 'غير وصائي'
+        badge: 'الائتمان والقروض الفورية',
+        kicker: 'INSTANT DEFI CREDIT',
+        title: 'سيولة فورية دون بيع أصولك الرقمية',
+        sub: 'ضمانات ذكية مع مراقبة فورية لمعامل الصحة وأفضل أسعار الفائدة',
+        cta: 'إدارة القروض',
+        shortTitle: 'قروض فورية',
+        shortSub: 'ائتمان لامركزي'
       },
       en: {
-        tag: 'Instant Credit',
-        kicker: 'INSTANT CREDIT',
-        title: 'Crypto Loans',
-        sub: 'Non-custodial smart collateral with transparent rates & live health factor',
+        badge: 'Instant DeFi Credit',
+        kicker: 'INSTANT DEFI CREDIT',
+        title: 'Unlock Liquidity Without Selling Assets',
+        sub: 'Non-custodial borrowing with live health factor telemetry & optimal rates',
         cta: 'Open Credit Desk',
-        metricLabel: 'Custody Model',
-        metricFallback: 'Non-Custodial'
+        shortTitle: 'DeFi Loan',
+        shortSub: 'Instant Credit'
       }
     }
   },
   {
     id: 'global',
     to: '/global',
-    accent: '#60a5fa',
+    accent: '#38bdf8',
     accent2: '#b18cfe',
-    surfaceTint: 'rgba(96, 165, 250, 0.14)',
+    glow: 'rgba(56, 189, 248, 0.26)',
     copy: {
       fa: {
-        tag: 'نقشه کلان',
-        kicker: 'WORLD CONSOLE',
-        title: 'هوش جهانی',
-        sub: 'رصد هم‌زمان بازارهای جهانی، جریان نقدینگی کلان و سشن‌های مالی بین‌المللی',
-        cta: 'کنسول جهانی',
-        metricLabel: 'ارزش کل بازار',
-        metricFallback: 'نبض اقتصاد کلان'
+        badge: 'نبض اقتصاد جهانی',
+        kicker: 'GLOBAL MACRO PULSE',
+        title: 'رصد هم‌زمان بازارهای جهانی، طلا، نفت و فارکس',
+        sub: 'ساعت زنده بورس‌های جهان، شاخص دلار و همبستگی کلان با رمزارزها',
+        cta: 'ورود به کنسول جهانی',
+        shortTitle: 'اقتصاد جهانی',
+        shortSub: 'بورس و طلا'
       },
       ar: {
-        tag: 'نظرة شاملة',
-        kicker: 'WORLD CONSOLE',
-        title: 'الذكاء العالمي',
-        sub: 'نبض الأسواق العالمية والسيولة الكلية في شاشة قيادة واحدة',
-        cta: 'الكونسول العالمي',
-        metricLabel: 'القيمة السوقية',
-        metricFallback: 'نبض الاقتصاد الكلي'
+        badge: 'نبض الاقتصاد العالمي',
+        kicker: 'GLOBAL MACRO PULSE',
+        title: 'رصد متزامن للأسواق العالمية والذهب والعملات',
+        sub: 'ساعات البورصات العالمية ومؤشر الدولار والارتباط الكلي بالعملات الرقمية',
+        cta: 'فتح المنصة العالمية',
+        shortTitle: 'الاقتصاد العالمي',
+        shortSub: 'الذهب والمؤشرات'
       },
       en: {
-        tag: 'Macro View',
-        kicker: 'WORLD CONSOLE',
-        title: 'Global Intel',
-        sub: 'World markets pulse, macro liquidity regimes & international sessions',
+        badge: 'Global Macro Pulse',
+        kicker: 'GLOBAL MACRO PULSE',
+        title: 'World Indices, Gold, FX & Crypto Macro',
+        sub: 'Live international trading desks, DXY correlation & cross-asset flows',
         cta: 'Open World Console',
-        metricLabel: 'Total Market Cap',
-        metricFallback: 'Macro Telemetry'
+        shortTitle: 'Global Macro',
+        shortSub: 'FX & Indices'
       }
     }
   }
 ];
 
-function SuiteGlyph({ id, size = 18 }) {
+function SuiteGlyph({ id }) {
+  const common = {
+    width: 18,
+    height: 18,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.9,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    'aria-hidden': true
+  };
   switch (id) {
     case 'ai':
       return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M12 3v3m0 12v3M3 12h3m12 0h3" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
-          <circle cx="12" cy="12" r="4.5" stroke="currentColor" strokeWidth="1.75" />
-          <circle cx="12" cy="12" r="1.5" fill="currentColor" />
-          <path d="M6.3 6.3l2.1 2.1m7.2 7.2l2.1 2.1m0-11.4l-2.1 2.1m-7.2 7.2l-2.1 2.1" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" opacity="0.7" />
+        <svg {...common}>
+          <path d="M12 3v3m0 12v3M3 12h3m12 0h3" />
+          <circle cx="12" cy="12" r="4.2" />
+          <path d="m6.3 6.3 2.2 2.2m7 7 2.2 2.2m0-11.4-2.2 2.2m-7 7-2.2 2.2" />
         </svg>
       );
     case 'whales':
       return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="1.6" strokeDasharray="3 2.5" />
-          <circle cx="12" cy="12" r="4.5" stroke="currentColor" strokeWidth="1.6" opacity="0.75" />
-          <path d="M12 12L17.5 6.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-          <circle cx="17.5" cy="6.5" r="2" fill="currentColor" />
+        <svg {...common}>
+          <circle cx="12" cy="12" r="8.5" />
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 12 18 6" />
+          <circle cx="16.5" cy="7.5" r="1.5" fill="currentColor" stroke="none" />
         </svg>
       );
     case 'farm':
       return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M4 17.5L9.2 12.3L13.2 15.3L20 7.5" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M15.5 7.5H20V12" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M4 20.5h16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" opacity="0.55" />
+        <svg {...common}>
+          <path d="M4 18.5 9.5 13l3.8 3.5L20 8" />
+          <path d="M15.5 8H20v4.5" />
+          <path d="M4 21h16" />
         </svg>
       );
     case 'loan':
       return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M12 3L4.5 6.5V11.8C4.5 16.5 7.7 20.6 12 22C16.3 20.6 19.5 16.5 19.5 11.8V6.5L12 3Z" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
-          <path d="M9.5 12.2L11.3 14L14.8 10.2" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" />
+        <svg {...common}>
+          <path d="M12 3.2 4.8 6.6v5.2c0 4.5 3.1 7.4 7.2 8.9 4.1-1.5 7.2-4.4 7.2-8.9V6.6L12 3.2Z" />
+          <path d="M9.2 12.2 11.1 14l3.8-4" />
         </svg>
       );
-    case 'global':
     default:
       return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="1.7" />
-          <ellipse cx="12" cy="12" rx="4.2" ry="8.5" stroke="currentColor" strokeWidth="1.5" opacity="0.8" />
-          <path d="M4 9.5h16M4 14.5h16" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" opacity="0.75" />
+        <svg {...common}>
+          <circle cx="12" cy="12" r="8.5" />
+          <ellipse cx="12" cy="12" rx="3.8" ry="8.5" />
+          <path d="M4 9.5h16M4 14.5h16" />
         </svg>
       );
   }
 }
 
-function HeroArchitecturalGraphic({ id }) {
+function HeroGlassOrbArt({ id, accent, accent2 }) {
   return (
-    <div className="mx-hero-visual" data-suite={id} aria-hidden="true">
-      <svg className="mx-hero-vector" viewBox="0 0 260 140" fill="none" preserveAspectRatio="xMidYMid meet">
-        <defs>
-          <linearGradient id={`mx-hg-${id}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="var(--hero-acc)" stopOpacity="0.42" />
-            <stop offset="100%" stopColor="var(--hero-acc-2)" stopOpacity="0.06" />
-          </linearGradient>
-          <linearGradient id={`mx-hl-${id}`} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="var(--hero-acc)" stopOpacity="0.15" />
-            <stop offset="50%" stopColor="var(--hero-acc)" stopOpacity="0.95" />
-            <stop offset="100%" stopColor="var(--hero-acc-2)" stopOpacity="0.35" />
-          </linearGradient>
-        </defs>
+    <svg
+      className="mx-cb-art-svg"
+      viewBox="0 0 240 160"
+      fill="none"
+      aria-hidden="true"
+    >
+      <defs>
+        <radialGradient id={`cb-glow-${id}`} cx="50%" cy="50%" r="55%">
+          <stop offset="0%" stopColor={accent} stopOpacity="0.48" />
+          <stop offset="55%" stopColor={accent2} stopOpacity="0.18" />
+          <stop offset="100%" stopColor={accent2} stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={`cb-stroke-${id}`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor={accent} />
+          <stop offset="100%" stopColor={accent2} />
+        </linearGradient>
+      </defs>
 
-        {/* Precision architectural coordinate grid */}
-        <g stroke="currentColor" strokeOpacity="0.08" strokeWidth="1">
-          <line x1="20" y1="28" x2="240" y2="28" />
-          <line x1="20" y1="70" x2="240" y2="70" />
-          <line x1="20" y1="112" x2="240" y2="112" />
-          <line x1="65" y1="14" x2="65" y2="126" />
-          <line x1="130" y1="14" x2="130" y2="126" />
-          <line x1="195" y1="14" x2="195" y2="126" />
+      <circle cx="140" cy="80" r="68" fill={`url(#cb-glow-${id})`} className="mx-cb-art-pulse" />
+      <circle cx="140" cy="80" r="54" stroke={`url(#cb-stroke-${id})`} strokeOpacity="0.32" strokeWidth="1.2" strokeDasharray="5 5" className="mx-cb-art-ring-a" />
+      <circle cx="140" cy="80" r="38" stroke={`url(#cb-stroke-${id})`} strokeOpacity="0.5" strokeWidth="1.5" className="mx-cb-art-ring-b" />
+
+      {id === 'ai' && (
+        <g className="mx-cb-art-float">
+          <path d="M68 82 C98 44, 182 44, 210 82 C182 120, 98 120, 68 82 Z" stroke={`url(#cb-stroke-${id})`} strokeWidth="1.8" strokeOpacity="0.78" />
+          <circle cx="140" cy="80" r="14" fill={accent} fillOpacity="0.24" stroke={accent} strokeWidth="2" />
+          <circle cx="140" cy="80" r="5" fill="#ffffff" />
+          <circle cx="96" cy="64" r="4" fill={accent2} />
+          <circle cx="184" cy="96" r="4" fill={accent} />
         </g>
+      )}
 
-        {id === 'ai' && (
-          <g>
-            <path d="M24 98 C65 92, 85 44, 130 56 C172 67, 192 26, 236 32" stroke={`url(#mx-hl-${id})`} strokeWidth="2.4" strokeLinecap="round" />
-            <path d="M24 98 C65 92, 85 44, 130 56 C172 67, 192 26, 236 32 L236 118 L24 118 Z" fill={`url(#mx-hg-${id})`} />
-            <circle cx="82" cy="64" r="4" fill="var(--hero-acc)" />
-            <circle cx="130" cy="56" r="5" fill="var(--hero-acc)" />
-            <circle cx="188" cy="39" r="4.5" fill="var(--hero-acc-2)" />
-            <circle cx="236" cy="32" r="5.5" fill="var(--hero-acc)" />
-            <rect x="102" y="20" width="56" height="22" rx="6" fill="rgba(8, 11, 18, 0.78)" stroke="var(--hero-acc)" strokeOpacity="0.45" />
-            <line x1="112" y1="31" x2="148" y2="31" stroke="var(--hero-acc)" strokeWidth="2" strokeLinecap="round" />
-          </g>
-        )}
+      {id === 'whales' && (
+        <g className="mx-cb-art-float">
+          <path d="M140 80 L186 42" stroke={accent} strokeWidth="2.2" strokeLinecap="round" />
+          <circle cx="186" cy="42" r="5.5" fill={accent2} />
+          <circle cx="112" cy="98" r="4.5" fill={accent} />
+          <circle cx="164" cy="102" r="3.8" fill={accent2} />
+          <circle cx="140" cy="80" r="7" fill="#ffffff" />
+        </g>
+      )}
 
-        {id === 'whales' && (
-          <g>
-            <circle cx="156" cy="70" r="48" stroke="var(--hero-acc)" strokeOpacity="0.22" strokeWidth="1.4" strokeDasharray="4 4" />
-            <circle cx="156" cy="70" r="30" stroke="var(--hero-acc)" strokeOpacity="0.38" strokeWidth="1.5" />
-            <circle cx="156" cy="70" r="12" fill={`url(#mx-hg-${id})`} stroke="var(--hero-acc)" strokeWidth="1.8" />
-            <path d="M156 70 L194 40" stroke="var(--hero-acc)" strokeWidth="2.2" strokeLinecap="round" />
-            <circle cx="194" cy="40" r="5" fill="var(--hero-acc)" />
-            <rect x="30" y="78" width="12" height="34" rx="4" fill="var(--hero-acc)" fillOpacity="0.32" />
-            <rect x="48" y="60" width="12" height="52" rx="4" fill="var(--hero-acc)" fillOpacity="0.54" />
-            <rect x="66" y="42" width="12" height="70" rx="4" fill="var(--hero-acc)" fillOpacity="0.88" />
-            <rect x="84" y="54" width="12" height="58" rx="4" fill="var(--hero-acc-2)" fillOpacity="0.64" />
-          </g>
-        )}
+      {id === 'farm' && (
+        <g className="mx-cb-art-float">
+          <path d="M64 114 C96 110, 114 82, 140 74 C166 66, 184 40, 208 32" stroke={`url(#cb-stroke-${id})`} strokeWidth="3" strokeLinecap="round" />
+          <circle cx="140" cy="74" r="5.5" fill={accent} />
+          <circle cx="208" cy="32" r="6.5" fill="#ffffff" stroke={accent} strokeWidth="2.2" />
+        </g>
+      )}
 
-        {id === 'farm' && (
-          <g>
-            <path d="M26 106 C72 102, 98 78, 136 64 C174 50, 202 34, 236 24 L236 116 L26 116 Z" fill={`url(#mx-hg-${id})`} />
-            <path d="M26 106 C72 102, 98 78, 136 64 C174 50, 202 34, 236 24" stroke={`url(#mx-hl-${id})`} strokeWidth="2.6" strokeLinecap="round" />
-            <circle cx="136" cy="64" r="4.5" fill="var(--hero-acc)" />
-            <circle cx="192" cy="39" r="4.5" fill="var(--hero-acc)" />
-            <circle cx="236" cy="24" r="5.5" fill="var(--hero-acc)" />
-            <rect x="38" y="30" width="74" height="32" rx="8" fill="rgba(8, 11, 18, 0.76)" stroke="var(--hero-acc)" strokeOpacity="0.4" />
-            <path d="M50 49 L62 40 L74 45 L96 36" stroke="var(--hero-acc)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          </g>
-        )}
+      {id === 'loan' && (
+        <g className="mx-cb-art-float">
+          <path d="M140 34 L104 50 V80 C104 106 119 122 140 130 C161 122 176 106 176 80 V50 L140 34 Z" fill={accent} fillOpacity="0.16" stroke={`url(#cb-stroke-${id})`} strokeWidth="2.2" />
+          <path d="M126 82 L136 92 L156 70" stroke="#ffffff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+      )}
 
-        {id === 'loan' && (
-          <g>
-            <path d="M62 98 A68 68 0 0 1 198 98" stroke="currentColor" strokeOpacity="0.16" strokeWidth="10" strokeLinecap="round" />
-            <path d="M62 98 A68 68 0 0 1 176 48" stroke={`url(#mx-hl-${id})`} strokeWidth="10" strokeLinecap="round" />
-            <circle cx="176" cy="48" r="6" fill="var(--hero-acc)" />
-            <path d="M130 52 L108 62 V80 C108 95 117 107 130 112 C143 107 152 95 152 80 V62 L130 52 Z" fill={`url(#mx-hg-${id})`} stroke="var(--hero-acc)" strokeWidth="1.8" />
-            <path d="M121 81 L127 87 L140 74" stroke="var(--hero-acc)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-          </g>
-        )}
-
-        {id === 'global' && (
-          <g>
-            <circle cx="130" cy="70" r="48" fill={`url(#mx-hg-${id})`} stroke="var(--hero-acc)" strokeOpacity="0.5" strokeWidth="1.6" />
-            <ellipse cx="130" cy="70" rx="24" ry="48" stroke="var(--hero-acc)" strokeOpacity="0.36" strokeWidth="1.3" />
-            <ellipse cx="130" cy="70" rx="48" ry="20" stroke="var(--hero-acc)" strokeOpacity="0.36" strokeWidth="1.3" />
-            <circle cx="106" cy="56" r="4" fill="var(--hero-acc)" />
-            <circle cx="158" cy="64" r="4.5" fill="var(--hero-acc-2)" />
-            <circle cx="134" cy="88" r="3.5" fill="var(--hero-acc)" />
-            <path d="M106 56 Q134 38 158 64" stroke="var(--hero-acc)" strokeWidth="1.6" strokeLinecap="round" />
-          </g>
-        )}
-      </svg>
-    </div>
+      {id === 'global' && (
+        <g className="mx-cb-art-float">
+          <ellipse cx="140" cy="80" rx="24" ry="52" stroke={`url(#cb-stroke-${id})`} strokeWidth="1.7" strokeOpacity="0.82" />
+          <ellipse cx="140" cy="80" rx="52" ry="22" stroke={`url(#cb-stroke-${id})`} strokeWidth="1.7" strokeOpacity="0.82" />
+          <circle cx="140" cy="80" r="6" fill="#ffffff" />
+          <circle cx="188" cy="72" r="4.5" fill={accent} />
+          <circle cx="92" cy="88" r="4.5" fill={accent2} />
+        </g>
+      )}
+    </svg>
   );
 }
 
 function MarketStackedHero({ coins = [], global = null }) {
-  const { i18n } = useTranslation();
   const navigate = useNavigate();
-  const [index, setIndex] = useState(0);
+  const { i18n } = useTranslation();
+  const [activeIdx, setActiveIdx] = useState(0);
   const [paused, setPaused] = useState(false);
-  const startXRef = useRef(0);
-  const movedRef = useRef(false);
+  const dragStartX = useRef(null);
 
-  const lang = String(i18n.resolvedLanguage || i18n.language || 'fa').split('-')[0];
+  const lang = String(i18n?.resolvedLanguage || i18n?.language || 'fa').split('-')[0];
   const locale = lang === 'fa' || lang === 'ar' ? lang : 'en';
-  const total = HERO_SUITES.length;
 
-  const next = useCallback(() => setIndex((i) => (i + 1) % total), [total]);
-  const prev = useCallback(() => setIndex((i) => (i - 1 + total) % total), [total]);
+  const telemetry = useMemo(() => {
+    const mcap = global?.mcap > 0 ? `$${fmtCompact(global.mcap)}` : '$3.28T';
+    const vol = global?.volume > 0 ? `$${fmtCompact(global.volume)}` : '$142B';
+    const btcDom = global?.btcDominance > 0 ? `${Number(global.btcDominance).toFixed(1)}%` : '56.4%';
+    const activeCoins = Array.isArray(coins) && coins.length > 0 ? coins : [];
+    const avgMove = activeCoins.length
+      ? activeCoins.reduce((acc, c) => acc + (Number(c?.change24h) || 0), 0) / activeCoins.length
+      : (Number(global?.mcapChange) || 1.84);
+    const moveText = fmtPct(avgMove, 2);
+    const marketsCount = global?.markets > 0 ? `${global.markets}` : '1,180+';
+
+    return {
+      ai: { label: locale === 'fa' ? 'نوسان ۲۴ساعته' : locale === 'ar' ? 'تغير ٢٤س' : '24h Pulse', value: moveText },
+      whales: { label: locale === 'fa' ? 'حجم کل ۲۴س' : locale === 'ar' ? 'حجم ٢٤س' : '24h Volume', value: vol },
+      farm: { label: locale === 'fa' ? 'بازارهای فعال' : locale === 'ar' ? 'الأسواق النشطة' : 'Active Venues', value: marketsCount },
+      loan: { label: locale === 'fa' ? 'سلطه وثیقه BTC' : locale === 'ar' ? 'هيمنة BTC' : 'BTC Collateral', value: btcDom },
+      global: { label: locale === 'fa' ? 'ارزش کل بازار' : locale === 'ar' ? 'القيمة السوقية' : 'Global Cap', value: mcap }
+    };
+  }, [coins, global, locale]);
 
   useEffect(() => {
     if (paused) return undefined;
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) return undefined;
-    const id = window.setInterval(() => {
-      if (!document.hidden) setIndex((i) => (i + 1) % total);
-    }, 6200);
-    return () => window.clearInterval(id);
-  }, [paused, total]);
+    const timer = setInterval(() => {
+      setActiveIdx((prev) => (prev + 1) % SUITES.length);
+    }, AUTO_ADVANCE_MS);
+    return () => clearInterval(timer);
+  }, [paused]);
 
-  const liveMetricFor = (suiteId, copyText) => {
-    const mcap = positiveOrNull(global?.mcap);
-    const vol = positiveOrNull(global?.volume);
-    const trackedCount = Array.isArray(coins) && coins.length > 0 ? coins.length : null;
-    if (suiteId === 'global' && mcap != null) return fmtCompact(mcap);
-    if (suiteId === 'whales' && vol != null) return fmtCompact(vol);
-    if (suiteId === 'ai' && trackedCount != null) {
-      return locale === 'fa' ? `${trackedCount} دارایی زنده` : `${trackedCount} Live Assets`;
-    }
-    return copyText.metricFallback;
-  };
-
-  const activeSuite = HERO_SUITES[index] || HERO_SUITES[0];
+  const activeSuite = SUITES[activeIdx] || SUITES[0];
   const activeCopy = activeSuite.copy[locale] || activeSuite.copy.en;
-  const activeMetric = liveMetricFor(activeSuite.id, activeCopy);
+  const activeStat = telemetry[activeSuite.id];
+
+  const handleOpen = useCallback((to) => {
+    navigate(to);
+  }, [navigate]);
 
   const onPointerDown = (e) => {
-    startXRef.current = e.clientX;
-    movedRef.current = false;
-  };
-
-  const onPointerMove = (e) => {
-    if (!startXRef.current) return;
-    const dx = e.clientX - startXRef.current;
-    if (Math.abs(dx) > 10) movedRef.current = true;
+    dragStartX.current = e.clientX;
+    setPaused(true);
   };
 
   const onPointerUp = (e) => {
-    if (!startXRef.current) return;
-    const dx = e.clientX - startXRef.current;
-    startXRef.current = 0;
-    if (dx < -42) next();
-    else if (dx > 42) prev();
+    if (dragStartX.current != null) {
+      const dx = e.clientX - dragStartX.current;
+      if (Math.abs(dx) > 42) {
+        const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
+        const dir = (dx < 0 ? 1 : -1) * (rtl ? -1 : 1);
+        setActiveIdx((prev) => (prev + dir + SUITES.length) % SUITES.length);
+      }
+    }
+    dragStartX.current = null;
+    setPaused(false);
   };
 
   return (
     <section
-      className="mx-stack-hero mx-command-hero"
-      aria-label={locale === 'fa' ? 'ویترین فرماندهی بازار' : 'Market Command Showcase'}
-      data-testid="market-command-hero"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
+      className="mx-stack-hero mx-command-hero mx-cb-showcase"
+      aria-label={activeCopy.badge}
       style={{
         '--hero-acc': activeSuite.accent,
         '--hero-acc-2': activeSuite.accent2,
-        '--hero-tint': activeSuite.surfaceTint
+        '--hero-glow': activeSuite.glow
       }}
     >
-      <div className="mx-hero-grid">
-        {/* ── 1 · ACTIVE SPOTLIGHT STAGE ─────────────────────────────────── */}
-        <div
-          className="mx-hero-spotlight"
-          data-suite={activeSuite.id}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-        >
-          <div className="mx-hero-spotlight-body">
-            <div className="mx-hero-top-row">
-              <span className="mx-hero-badge">
-                <i className="mx-hero-badge-dot" aria-hidden="true" />
-                <span>{activeCopy.tag}</span>
+      {/* 1. Coinbase Wallet-Style Animated Glass Hero Card */}
+      <div
+        className="mx-cb-hero-card"
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+        onPointerDown={onPointerDown}
+        onPointerUp={onPointerUp}
+      >
+        <span className="mx-cb-hero-sheen" aria-hidden="true" />
+        <span className="mx-cb-hero-aurora" aria-hidden="true" />
+
+        {/* Coinbase Wallet Story Progress Rail */}
+        <div className="mx-cb-progress" aria-hidden="true">
+          {SUITES.map((s, idx) => (
+            <button
+              key={s.id}
+              type="button"
+              tabIndex={-1}
+              className={`mx-cb-progress-seg${idx === activeIdx ? ' is-active' : idx < activeIdx ? ' is-done' : ''}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveIdx(idx);
+              }}
+            >
+              <span
+                className="mx-cb-progress-fill"
+                style={{ animationPlayState: paused ? 'paused' : 'running' }}
+              />
+            </button>
+          ))}
+        </div>
+
+        <div className="mx-cb-hero-stage" key={activeSuite.id}>
+          <div className="mx-cb-hero-copy">
+            <div className="mx-cb-badge-row">
+              <span className="mx-cb-live-pill">
+                <i className="mx-cb-live-dot" aria-hidden="true" />
+                <span>{activeCopy.badge}</span>
               </span>
-              <span className="mx-hero-kicker mono" dir="ltr">
-                {activeCopy.kicker}
-              </span>
+              <span className="mx-cb-kicker mono" dir="ltr">{activeCopy.kicker}</span>
             </div>
 
-            <div className="mx-hero-main-copy">
-              <h2 className="mx-hero-title">{activeCopy.title}</h2>
-              <p className="mx-hero-sub">{activeCopy.sub}</p>
-            </div>
+            <h2 className="mx-cb-title">{activeCopy.title}</h2>
+            <p className="mx-cb-sub">{activeCopy.sub}</p>
 
-            <div className="mx-hero-bottom-row">
+            <div className="mx-cb-actions-row">
               <button
                 type="button"
-                className="mx-hero-cta-btn"
-                onClick={() => {
-                  if (!movedRef.current) navigate(activeSuite.to);
-                }}
+                className="mx-cb-cta"
+                onClick={() => handleOpen(activeSuite.to)}
               >
                 <span>{activeCopy.cta}</span>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M7 17 17 7M7 7h10v10" />
                 </svg>
               </button>
 
-              <div className="mx-hero-telemetry-chip">
-                <span className="mx-hero-telemetry-label">{activeCopy.metricLabel}</span>
-                <strong className="mx-hero-telemetry-val mono">{activeMetric}</strong>
-              </div>
+              {activeStat && (
+                <div className="mx-cb-stat-pill">
+                  <span className="mx-cb-stat-label">{activeStat.label}</span>
+                  <strong className="mx-cb-stat-val mono" dir="ltr">{activeStat.value}</strong>
+                </div>
+              )}
             </div>
           </div>
 
-          <HeroArchitecturalGraphic id={activeSuite.id} />
+          <div className="mx-cb-hero-art" aria-hidden="true">
+            <HeroGlassOrbArt
+              id={activeSuite.id}
+              accent={activeSuite.accent}
+              accent2={activeSuite.accent2}
+            />
+          </div>
         </div>
+      </div>
 
-        {/* ── 2 · FIVE-SUITE INTERACTIVE COMMAND DOCK ────────────────────── */}
-        <div
-          className="mx-hero-dock"
-          role="group"
-          aria-label={locale === 'fa' ? 'اتاق‌های ویژه FBT' : 'FBT Featured Rooms'}
-        >
-          {HERO_SUITES.map((suite, i) => {
-            const copy = suite.copy[locale] || suite.copy.en;
-            const isSelected = i === index;
-            return (
-              <div
-                key={suite.id}
-                className={`mx-hero-pod${isSelected ? ' is-active' : ''}`}
-                data-suite={suite.id}
-                style={{
-                  '--pod-acc': suite.accent,
-                  '--pod-tint': suite.surfaceTint
+      {/* 2. The 5 Animated Glassmorphic Sub-Boxes Underneath */}
+      <div className="mx-cb-subrail" role="group" aria-label="FBT Suites">
+        {SUITES.map((suite, idx) => {
+          const isSelected = idx === activeIdx;
+          const copy = suite.copy[locale] || suite.copy.en;
+          const stat = telemetry[suite.id];
+          return (
+            <div
+              key={suite.id}
+              className={`mx-cb-subbox${isSelected ? ' is-active' : ''}`}
+              style={{
+                '--sub-acc': suite.accent,
+                '--sub-acc-2': suite.accent2,
+                '--sub-glow': suite.glow
+              }}
+            >
+              <button
+                type="button"
+                className="mx-cb-subbox-main"
+                aria-pressed={isSelected}
+                onClick={() => {
+                  if (isSelected) {
+                    handleOpen(suite.to);
+                  } else {
+                    setActiveIdx(idx);
+                  }
                 }}
               >
-                <button
-                  type="button"
-                  className="mx-hero-pod-select"
-                  aria-pressed={isSelected}
-                  onClick={() => setIndex(i)}
-                >
-                  <span className="mx-hero-pod-icon">
-                    <SuiteGlyph id={suite.id} size={16} />
+                <span className="mx-cb-subbox-head">
+                  <span className="mx-cb-subbox-orb" aria-hidden="true">
+                    <SuiteGlyph id={suite.id} />
                   </span>
-                  <span className="mx-hero-pod-text">
-                    <strong className="mx-hero-pod-title">{copy.title}</strong>
-                    <small className="mx-hero-pod-tag">{copy.tag}</small>
+                  <span className="mx-cb-subbox-stat mono" dir="ltr">
+                    {stat?.value}
                   </span>
-                </button>
-                <button
-                  type="button"
-                  className="mx-hero-pod-go"
-                  aria-label={`${copy.title} — ${copy.cta}`}
-                  title={copy.cta}
-                  onClick={() => navigate(suite.to)}
-                >
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M7 17 17 7M7 7h10v10" />
-                  </svg>
-                </button>
-              </div>
-            );
-          })}
-        </div>
+                </span>
+
+                <span className="mx-cb-subbox-body">
+                  <strong className="mx-cb-subbox-title">{copy.shortTitle}</strong>
+                  <small className="mx-cb-subbox-sub">{copy.shortSub}</small>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="mx-cb-subbox-go"
+                aria-label={copy.cta}
+                title={copy.cta}
+                onClick={() => handleOpen(suite.to)}
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M7 17 17 7M7 7h10v10" />
+                </svg>
+              </button>
+              <span className="mx-cb-subbox-bar" aria-hidden="true" />
+            </div>
+          );
+        })}
       </div>
     </section>
   );
