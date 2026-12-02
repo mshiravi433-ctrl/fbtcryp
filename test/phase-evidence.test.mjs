@@ -228,6 +228,7 @@ test('the counts still add up once attestation exists', () => {
   ];
   const r = readPhaseChecks({ source: 'x', checks, locale: 'en' });
   const n = (v) => Number(String(v).replace(/[^0-9۰-۹]/g, '').replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))));
-  assert.equal(n(r.counts.proven) + n(r.counts.blocked) + n(r.counts.thirdParty) + n(r.counts.attested) + n(r.counts.missingInput), n(r.counts.total));
+  assert.equal(n(r.counts.proven) + n(r.counts.blocked) + n(r.counts.thirdParty)
+    + n(r.counts.attested) + n(r.counts.missingInput) + n(r.counts.unverifiable || '0'), n(r.counts.total));
   assert.equal(r.verdict, 'partial', 'one own-side break still wins over the paperwork');
 });

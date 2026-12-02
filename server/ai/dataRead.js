@@ -173,12 +173,14 @@ const T = {
     phaseUnmeasured: '«{source}»: هیچ بررسی‌ای گزارش نشد؛ وضعیت «اندازه‌گیری‌نشده» است، نه سالم.',
     phaseNeedsInput: '«{source}»: {proven} از {total} آماده است؛ بقیه ورودیِ کاربر است که هنوز نرسیده ({names}) — نبودِ ورودی خرابی نیست، انتظار است.',
     phaseAttested: '«{source}»: {proven} از {total} اثبات شد و {attested} موردش مدرکِ شخصِ ثالث دارد (نه اثباتِ ما): مدرک داشتن، اثبات نیست.',
+    phaseUnverifiable: '«{source}»: {unverifiable} از {total} چک در این محیط قابلِ بررسی نیست (فایلش در بستهٔ استقرار نیست) — «نمی‌دانیم»، نه «خراب».',
     phaseAllReady: '«{source}»: هر {total} مورد آماده است — این «آماده‌بودن» است، نه «اثبات‌شدن».',
     phasePartialReady: '«{source}»: {proven} از {total} آماده است؛ نبودِ {names} مانعِ ادامه است.',
     phaseFalsifierProven: 'اگر یکی از این بررسی‌ها در اجرای بعدی بشکند، جملهٔ «همه اثبات شد» باطل می‌شود.',
     phaseFalsifierPartial: 'اگر همان گلوگاه در اجرای بعدی هم باز بماند، این عدد یک عددِ ثابت است نه پیشرفت.',
     phaseFalsifierThirdParty: 'اگر یک شخصِ ثالث مدرکش را بدهد و این عدد بالا نرود، اتصالِ مدرک شکسته است.',
     phaseFalsifierAttested: 'اگر تاریخِ انقضای یکی از این مدرک‌ها بگذرد و حکم پایین نیاید، خواندنِ مدرک شکسته است.',
+    phaseFalsifierUnverifiable: 'اگر همان فایل در بستهٔ استقرار باشد و این چک همچنان «قابلِ بررسی نیست» بماند، خواندنِ محیط شکسته است.',
     phaseFalsifierUnexamined: 'این خوانش {examined} فاز را می‌بیند و {unexamined} فازِ ثبت‌شده هیچ چکی ندارد (مثلاً {names}) — نبودِ چک یعنی «نمی‌دانیم»، نه «سالم».',
     phaseFalsifierStructural: '{structural} فاز فقط «روی دیسک هست» بررسی شده‌اند، نه با import و اجرا: حضورِ فایل اثبات نیست، و اگر ادعای بیشتر از این شود، همین عدد ابطالش است.',
     phaseNotLive: '«اثبات‌شده» یعنی بررسی در این پروسه پاس شد؛ یعنی «زنده» نیست: launchAllowed عمداً false می‌ماند.',
@@ -285,12 +287,14 @@ const T = {
     phaseUnmeasured: '«{source}»: لم يُبلَّغ عن أي فحص؛ الحالة «غير مقيسة»، لا سليمة.',
     phaseNeedsInput: '«{source}»: {proven} من {total} جاهز؛ الباقي مدخلات من المستخدم لم تصل ({names}) — غياب المدخل ليس عطلاً بل انتظار.',
     phaseAttested: '«{source}»: أُثبت {proven} من {total} و{attested} منها لديها دليل طرف ثالث (لا إثباتنا): امتلاك الدليل ليس إثباتاً.',
+    phaseUnverifiable: '«{source}»: {unverifiable} من {total} فحصاً غير قابل للفحص في هذه البيئة (ملفه ليس في حزمة النشر) — «لا نعلم»، لا «معطّل».',
     phaseAllReady: '«{source}»: كل {total} جاهز — «جاهزية» لا «إثبات».',
     phasePartialReady: '«{source}»: {proven} من {total} جاهز؛ غياب {names} يمنع المتابعة.',
     phaseFalsifierProven: 'إذا انكسر أحد هذه الفحوص في التشغيل التالي، بطلت جملة «أُثبت الكل».',
     phaseFalsifierPartial: 'إذا بقي العائق نفسه مفتوحاً غداً، فهذا الرقم ثابت لا تقدّم.',
     phaseFalsifierThirdParty: 'إذا قدّم طرف ثالث دليله ولم يرتفع الرقم، فوصلة الدليل مكسورة.',
     phaseFalsifierAttested: 'إذا انقضى أحد هذه الدلائل ولم ينخفض الحكم، فقراءة الدليل مكسورة.',
+    phaseFalsifierUnverifiable: 'إذا وُجد الملف في حزمة النشر وبقي الفحص «غير قابل للفحص»، فقراءة البيئة مكسورة.',
     phaseFalsifierUnexamined: 'هذه القراءة ترى {examined} مرحلة، و{unexamined} مرحلة مسجَّلة بلا أي فحص (مثل {names}) — غياب الفحص يعني «لا نعلم»، لا «سليم».',
     phaseFalsifierStructural: '{structural} مرحلة فُحصت «على القرص» فقط، لا بالاستيراد والتشغيل: وجود الملف ليس إثباتاً، وأي ادعاء أكبر يُبطله هذا الرقم.',
     phaseNotLive: '«مُثبت» تعني أن الفحص نجح في هذه العملية؛ لا تعني «حيّ»: launchAllowed يبقى false عن قصد.',
@@ -397,12 +401,14 @@ const T = {
     phaseUnmeasured: '"{source}": no check was reported; the state is "unmeasured", not healthy.',
     phaseNeedsInput: '"{source}": {proven} of {total} ready; the rest are inputs only the user can supply ({names}) — a missing input is a wait, not a failure.',
     phaseAttested: '"{source}": {proven} of {total} proven, and {attested} carry a third party\'s document (not our proof): holding a document is not proof.',
+    phaseUnverifiable: '"{source}": {unverifiable} of {total} checks cannot be looked at in this environment (the file is not in the deployment bundle) — "we do not know", not "broken".',
     phaseAllReady: '"{source}": all {total} present — that is READINESS, not proof.',
     phasePartialReady: '"{source}": {proven} of {total} present; the missing {names} blocks the rest.',
     phaseFalsifierProven: 'If one of these checks breaks on the next run, "all proven" is void.',
     phaseFalsifierPartial: 'If the same blocker is still open tomorrow, this number is a constant, not progress.',
     phaseFalsifierThirdParty: 'If a third party supplies its evidence and the number does not move, the evidence link is broken.',
     phaseFalsifierAttested: 'If one of these documents expires and the verdict does not fall back, the evidence reader is broken.',
+    phaseFalsifierUnverifiable: 'If the same file is in the deployment bundle and the check still reads "unverifiable", the environment reader is broken.',
     phaseFalsifierUnexamined: 'This reading sees {examined} phases; {unexamined} registered phases have no check at all (e.g. {names}) — no check means "we do not know", not "healthy".',
     phaseFalsifierStructural: '{structural} phases were surveyed "on disk" only, not imported and executed: a file existing is not proof, and any larger claim is falsified by that number.',
     phaseNotLive: '"Proven" means the check passed in this process; it does not mean "live": launchAllowed stays false on purpose.',
@@ -1180,6 +1186,9 @@ function humanAge(ms, t) {
  */
 export function classifyPhaseCheck(c) {
   if (!c) return 'blocked';
+  /* `unverifiable` is the runtime's blindness, not our failure: the file was
+     never shipped to this machine. It must never be counted as `blocked`. */
+  if (c.unverifiable === true && c.ok !== true) return 'unverifiable';
   if (c.ok !== true && c.input === true) return 'needs-input';
   /* A third party's fact with a valid document is ATTESTED: we hold their
      paperwork, we did not prove the control. It stays separate from `proven`
@@ -1219,6 +1228,7 @@ export function readPhaseChecks({
       thirdParty: [],
       missingInput: [],
       attested: [],
+      unverifiable: [],
       proven: [],
       summary: fill(t.phaseUnmeasured, { source }),
       falsifiers: [],
@@ -1245,9 +1255,15 @@ export function readPhaseChecks({
   const attestedRows = rows.filter((c) => classifyPhaseCheck(c) === 'attested');
   const inputRows = rows.filter((c) => classifyPhaseCheck(c) === 'needs-input');
   const blocked = rows.filter((c) => classifyPhaseCheck(c) === 'blocked');
+  const unverifiableRows = rows.filter((c) => classifyPhaseCheck(c) === 'unverifiable');
 
   const verdict = blocked.length === 0 && proven.length === rows.length
     ? 'proven'
+    /* Nothing of ours broke and everything left is unlooked-at: the honest
+       answer is "we could not look here", not "third party" and not "broken". */
+    : blocked.length === 0 && thirdPartyRows.length === 0 && attestedRows.length === 0
+      && inputRows.length === 0 && unverifiableRows.length > 0
+      ? 'unverifiable'
     /* Nothing is OUR fault and something is missing: un-supplied, not broken —
        "proven: 1 of 5" with four third-party facts is not "partial failure". */
     : blocked.length === 0 && inputRows.length === 0 && thirdPartyRows.length === 0 && attestedRows.length > 0
@@ -1265,13 +1281,15 @@ export function readPhaseChecks({
   const names = (list) => (list.length ? list.map((c) => c.id || c.kind).slice(0, 6).join(', ') : '—');
   const missingLabel = (v) => (v === 'third-party' ? names(thirdPartyRows)
     : v === 'needs-input' ? names(inputRows)
-      : v === 'attested' ? names(attestedRows) : names(blocked));
+      : v === 'attested' ? names(attestedRows)
+        : v === 'unverifiable' ? names(unverifiableRows) : names(blocked));
   const vars = {
     source,
     total: fmt(totalN, tag, 0),
     proven: fmt(proven.length, tag, 0),
     blocked: fmt(blocked.length, tag, 0),
     attested: fmt(attestedRows.length, tag, 0),
+    unverifiable: fmt(unverifiableRows.length, tag, 0),
     names: missingLabel(verdict)
   };
   const summaryKey = {
@@ -1280,6 +1298,7 @@ export function readPhaseChecks({
     blocked: 'phaseBlocked',
     'third-party': 'phaseThirdParty',
     attested: 'phaseAttested',
+    unverifiable: 'phaseUnverifiable',
     'needs-input': 'phaseNeedsInput',
     unmeasured: 'phaseUnmeasured'
   }[verdict];
@@ -1289,6 +1308,7 @@ export function readPhaseChecks({
     blocked: 'phaseFalsifierPartial',
     'third-party': 'phaseFalsifierThirdParty',
     attested: 'phaseFalsifierAttested',
+    unverifiable: 'phaseFalsifierUnverifiable',
     'needs-input': 'phaseFalsifierPartial',
     unmeasured: null
   }[verdict];
@@ -1306,12 +1326,14 @@ export function readPhaseChecks({
       blocked: fmt(blocked.length, tag, 0),
       thirdParty: fmt(thirdPartyRows.length, tag, 0),
       missingInput: fmt(inputRows.length, tag, 0),
-      attested: fmt(attestedRows.length, tag, 0)
+      attested: fmt(attestedRows.length, tag, 0),
+      unverifiable: fmt(unverifiableRows.length, tag, 0)
     },
     blocked: blocked.map((c) => ({ id: c.id || c.kind, code: c.code || null })),
     thirdParty: thirdPartyRows.map((c) => ({ id: c.id || c.kind, code: c.code || null })),
     missingInput: inputRows.map((c) => ({ id: c.id || c.kind })),
     attested: attestedRows.map((c) => ({ id: c.id || c.kind, issuer: c.evidenceIssuer || null, expiresAt: c.evidenceExpiresAt || null })),
+    unverifiable: unverifiableRows.map((c) => ({ id: c.id || c.kind, code: c.code || null })),
     proven: proven.map((c) => c.id || c.kind),
     summary: fill(t[summaryKey], vars),
     /* A caller may add its own falsifier (the coverage gap, for instance); the
@@ -1396,13 +1418,14 @@ function bands(checks) {
   const out = {};
   for (const c of Array.isArray(checks) ? checks : []) {
     const band = String(c.band || 'ungrouped');
-    if (!out[band]) out[band] = { total: 0, proven: 0, blocked: 0, thirdParty: 0, needsInput: 0, attested: 0 };
+    if (!out[band]) out[band] = { total: 0, proven: 0, blocked: 0, thirdParty: 0, needsInput: 0, attested: 0, unverifiable: 0 };
     out[band].total += 1;
     const kind = classifyPhaseCheck(c);
     if (kind === 'proven') out[band].proven += 1;
     else if (kind === 'third-party') out[band].thirdParty += 1;
     else if (kind === 'attested') out[band].attested += 1;
     else if (kind === 'needs-input') out[band].needsInput += 1;
+    else if (kind === 'unverifiable') out[band].unverifiable += 1;
     else out[band].blocked += 1;
   }
   return out;

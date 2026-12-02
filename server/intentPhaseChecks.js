@@ -38,6 +38,21 @@ import { applyPhaseEvidence } from './ai/phaseEvidence.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE = new Map();
 
+/**
+ * IS THIS RUNTIME THE REPO, OR A PACKAGED SLICE OF IT?
+ *
+ * On Vercel the lambda ships only what the bundler traced: `test/` is never
+ * there, and a module reached only through a computed `import()` is not traced
+ * either. The first deployment of these checks read every such absence as
+ * `MODULE_MISSING` / `PROBE_MISSING` — i.e. as OUR break — when the fact was
+ * "this machine does not have the file", which is `unverifiable`, not `broken`.
+ * A reading that calls a packaging artefact a failure is the same class of lie
+ * as one that calls a missing check a success.
+ */
+export function runtimeHasRepoTree() {
+  return fs.existsSync(path.join(ROOT, 'test')) && fs.existsSync(path.join(ROOT, 'package.json'));
+}
+
 function resolveInside(file) {
   const abs = path.resolve(ROOT, file);
   /* The spec is ours, but a path that escapes the repo is still not something
@@ -106,6 +121,8 @@ export function __resetPhaseSpecCacheForTests() {
  * @param {boolean} [args.requireEvidence] false only for tests that want to see
  *        what the code-side check alone says
  */
+const catalogue = { runtimeHasRepoTree };
+
 export async function proveSpecPhases({
   from = 10, to = 30, phases = null, evidence = null, now = Date.now(), requireEvidence = true,
   excludeIds = []
@@ -133,10 +150,12 @@ export async function proveSpecPhases({
     };
 
     const problems = [];
+    const repoTree = catalogue.runtimeHasRepoTree();
     if (!sources.length) problems.push({ code: 'NO_MODULE', detail: null });
     const primary = sources.length ? await inspect(sources[0]) : null;
     if (primary) {
-      if (!primary.exists) problems.push({ code: 'MODULE_MISSING', detail: primary.file });
+      if (!primary.exists && !repoTree) problems.push({ code: 'NOT_SHIPPED', detail: primary.file, unverifiable: true });
+      else if (!primary.exists) problems.push({ code: 'MODULE_MISSING', detail: primary.file });
       else if (primary.error) problems.push({ code: 'IMPORT_FAILED', detail: primary.error });
       else {
         if (primary.functions === 0) problems.push({ code: 'NO_ENTRY_POINT', detail: primary.file });
@@ -147,7 +166,11 @@ export async function proveSpecPhases({
       const abs = resolveInside(file);
       return !abs || !fs.existsSync(abs);
     });
-    if (missingProbes.length) problems.push({ code: 'PROBE_MISSING', detail: missingProbes.join(', ') });
+    if (missingProbes.length) {
+      problems.push(repoTree
+        ? { code: 'PROBE_MISSING', detail: missingProbes.join(', ') }
+        : { code: 'NOT_SHIPPED', detail: missingProbes.join(', '), unverifiable: true });
+    }
 
     const detail = primary && primary.exists && !primary.error
       ? {
@@ -159,7 +182,13 @@ export async function proveSpecPhases({
       : { evidenceRequired: requiredEvidence.length, verified: 'imported' };
 
     if (problems.length) {
-      checks.push({ ...base, ok: false, code: problems[0].code, detail: problems[0].detail, problems, digest: detail });
+      /* An unverifiable check is not a blocker; it is an absence of this
+         runtime's ability to look. The reading counts it separately. */
+      const unverifiable = problems.every((p) => p.unverifiable === true);
+      checks.push({
+        ...base, ok: false, code: problems[0].code, detail: problems[0].detail, problems, digest: detail,
+        ...(unverifiable ? { unverifiable: true } : {})
+      });
       continue;
     }
     if (requireEvidence && requiredEvidence.length) {
