@@ -4,14 +4,54 @@ import { useTranslation } from 'react-i18next';
 import { getDexPools } from '../../lib/api.js';
 import { fmtCompact, fmtPct, fmtPrice } from '../../lib/format.js';
 import { IconRefresh, IconRocket } from '../Icons.jsx';
+import { GlyphTrendDown, GlyphTrendUp } from './MarketGlyphs.jsx';
 
 const TRENCH_NETWORKS = [
-  { id: 'solana', label: 'Solana', chainId: 'solana' },
-  { id: 'base', label: 'Base', chainId: 8453 },
-  { id: 'bsc', label: 'BNB Chain', chainId: 56 },
-  { id: 'eth', label: 'Ethereum', chainId: 1 },
-  { id: 'arbitrum', label: 'Arbitrum', chainId: 42161 }
+  { id: 'solana', label: 'Solana', short: 'SOL', chainId: 'solana', accent: '#19ec9f' },
+  { id: 'base', label: 'Base', short: 'BASE', chainId: 8453, accent: '#3b82f6' },
+  { id: 'bsc', label: 'BNB Chain', short: 'BNB', chainId: 56, accent: '#f5b651' },
+  { id: 'eth', label: 'Ethereum', short: 'ETH', chainId: 1, accent: '#b18cfe' },
+  { id: 'arbitrum', label: 'Arbitrum', short: 'ARB', chainId: 42161, accent: '#22e5f8' }
 ];
+
+const LAUNCH_COPY = {
+  fa: {
+    kicker: 'LAUNCHPAD · ON-CHAIN TRENCHES',
+    title: 'لانچ‌پد توکن و شکارچی استخرهای زنده',
+    sub: 'ساخت و عرضه توکن بدون کدنویسی، قفل خودکار نقدینگی و رصد لحظه‌ای جفت‌ارزهای جدید DEX',
+    createCta: 'ساخت و لانچ توکن',
+    discoverCta: 'کشف لانچ‌ها',
+    scanOpen: 'رادار استخرهای زنده',
+    scanClose: 'بستن رادار',
+    featBurn: 'سوزاندن خودکار LP',
+    featNoCode: 'دیپلوی بدون کدنویسی',
+    featMulti: '۵ شبکه اصلی'
+  },
+  ar: {
+    kicker: 'LAUNCHPAD · ON-CHAIN TRENCHES',
+    title: 'منصة إطلاق العملات ورادار السيولة الحية',
+    sub: 'إنشاء وإطلاق التوكن بدون برمجة، حرق السيولة تلقائياً ورصد أزواج DEX الجديدة لحظياً',
+    createCta: 'إنشاء وإطلاق توكن',
+    discoverCta: 'استكشاف الإطلاقات',
+    scanOpen: 'رادار المجمعات الحية',
+    scanClose: 'إغلاق الرادار',
+    featBurn: 'حرق تلقائي للسيولة',
+    featNoCode: 'إطلاق بدون كود',
+    featMulti: '5 شبكات رئيسية'
+  },
+  en: {
+    kicker: 'LAUNCHPAD · ON-CHAIN TRENCHES',
+    title: 'Token Launchpad & Live DEX Trenches',
+    sub: 'Deploy tokens with zero code, automated LP burn & real-time new pair liquidity scanner',
+    createCta: 'Launch a Token',
+    discoverCta: 'Explore Launches',
+    scanOpen: 'Scan Live Pools',
+    scanClose: 'Hide Scanner',
+    featBurn: 'Auto LP Burn',
+    featNoCode: 'Zero-Code Studio',
+    featMulti: '5 Core Networks'
+  }
+};
 
 function quickSwapUrl(net, addr) {
   if (!addr) return '/swap';
@@ -22,17 +62,21 @@ function quickSwapUrl(net, addr) {
 }
 
 /**
- * MarketTrenches — Live On-Chain New Pairs & Liquidity Trenches Scanner.
- * Mounted lazily inside the «توکن» (`tokens`) tab of `Market.jsx`.
+ * MarketTrenches — Token Launchpad Showcase & Live On-Chain DEX Liquidity Scanner.
+ * Mounted inside the «توکن» (`tokens`) tab of `Market.jsx`.
  * Zero `setInterval`, zero `backdrop-filter`, zero CSS `@keyframes`.
  */
 export default function MarketTrenches() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [net, setNet] = useState(TRENCH_NETWORKS[0]);
   const [pools, setPools] = useState([]);
   const [loading, setLoading] = useState(false);
+
+  const lang = String(i18n?.resolvedLanguage || i18n?.language || 'fa').split('-')[0];
+  const locale = lang === 'fa' || lang === 'ar' ? lang : 'en';
+  const copy = LAUNCH_COPY[locale] || LAUNCH_COPY.en;
 
   const fetchPools = useCallback(async () => {
     setLoading(true);
@@ -52,131 +96,177 @@ export default function MarketTrenches() {
 
   return (
     <section
-      className="mx-trenches"
+      className="mx-trenches mx-launch-hub"
       data-testid="market-trenches"
-      style={{
-        marginTop: 12,
-        marginBottom: 12,
-        padding: '12px 14px',
-        borderRadius: 'var(--mx-r-section, 18px)',
-        border: '1px solid var(--mx-line, var(--line))',
-        background: 'var(--mx-panel, var(--card))'
-      }}
+      data-open={open ? 'true' : 'false'}
     >
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <IconRocket width={16} height={16} aria-hidden="true" />
-          <div>
-            <strong style={{ fontSize: 13.5 }}>
-              {t('market.trenches.title', { defaultValue: 'On-Chain Trenches & New Pairs' })}
-            </strong>
-            <div className="faint" style={{ fontSize: 11.5 }}>
-              {t('market.trenches.subtitle', { defaultValue: 'Live DEX pools across Solana, Base, BNB, Ethereum & Arbitrum with 1-click Swap' })}
+      <svg
+        className="mx-launch-vector"
+        viewBox="0 0 420 140"
+        fill="none"
+        preserveAspectRatio="xMidYMid slice"
+        aria-hidden="true"
+      >
+        <path d="M290 120 C320 78, 355 42, 405 18" stroke="currentColor" strokeOpacity="0.22" strokeWidth="1.8" strokeLinecap="round" />
+        <path d="M260 130 C305 94, 348 64, 412 42" stroke="currentColor" strokeOpacity="0.14" strokeWidth="1.4" strokeDasharray="4 4" />
+        <circle cx="368" cy="38" r="36" stroke="currentColor" strokeOpacity="0.14" strokeWidth="1.2" />
+        <circle cx="368" cy="38" r="4" fill="currentColor" fillOpacity="0.45" />
+      </svg>
+
+      <div className="mx-launch-top">
+        <div className="mx-launch-identity">
+          <span className="mx-launch-emblem" aria-hidden="true">
+            <IconRocket width={19} height={19} />
+            <i className="mx-launch-emblem-ring" />
+          </span>
+
+          <div className="mx-launch-copy">
+            <div className="mx-launch-kicker-row">
+              <span className="mx-launch-kicker mono" dir="ltr">{copy.kicker}</span>
+              <span className="mx-launch-chains-pill" aria-hidden="true">
+                {TRENCH_NETWORKS.map((n) => (
+                  <i
+                    key={n.id}
+                    className="mx-launch-chain-dot"
+                    style={{ '--chain-c': n.accent }}
+                    title={n.label}
+                  />
+                ))}
+                <small className="mono">SOL · BASE · EVM</small>
+              </span>
+            </div>
+
+            <h3 className="mx-launch-title">{copy.title}</h3>
+            <p className="mx-launch-sub">{copy.sub}</p>
+
+            <div className="mx-launch-features" aria-hidden="true">
+              <span className="mx-launch-feat-chip">
+                <i className="mx-launch-feat-dot is-mint" />
+                {copy.featBurn}
+              </span>
+              <span className="mx-launch-feat-chip">
+                <i className="mx-launch-feat-dot is-violet" />
+                {copy.featNoCode}
+              </span>
+              <span className="mx-launch-feat-chip">
+                <i className="mx-launch-feat-dot is-cyan" />
+                {copy.featMulti}
+              </span>
             </div>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div className="mx-launch-actions">
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
+            className="mx-launch-primary-btn"
             data-testid="market-trenches-launch-link"
             onClick={() => navigate('/launch?tab=discover')}
           >
-            {t('market.trenches.launchpad', { defaultValue: 'Launchpad' })}
+            <IconRocket width={14} height={14} aria-hidden="true" />
+            <span>{copy.createCta}</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M7 17 17 7M7 7h10v10" />
+            </svg>
           </button>
+
           <button
             type="button"
-            className={`btn btn-sm ${open ? 'btn-ghost' : 'btn-primary'}`}
+            className={`mx-launch-scan-btn${open ? ' is-open' : ''}`}
             data-testid="market-trenches-toggle"
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
           >
-            {open
-              ? t('common.close', { defaultValue: 'Hide' })
-              : t('market.trenches.open', { defaultValue: 'Scan Live Pools' })}
+            <span className="mx-launch-scan-dot" aria-hidden="true" />
+            <span>{open ? copy.scanClose : copy.scanOpen}</span>
           </button>
         </div>
       </div>
 
       {open && (
-        <div style={{ marginTop: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {TRENCH_NETWORKS.map((n) => (
-                <button
-                  key={n.id}
-                  type="button"
-                  className={`btn btn-sm ${net.id === n.id ? 'btn-primary' : 'btn-ghost'}`}
-                  onClick={() => setNet(n)}
-                >
-                  {n.label}
-                </button>
-              ))}
+        <div className="mx-trenches-drawer">
+          <div className="mx-trenches-toolbar">
+            <div className="mx-trenches-nets" role="group" aria-label="DEX Networks">
+              {TRENCH_NETWORKS.map((n) => {
+                const active = net.id === n.id;
+                return (
+                  <button
+                    key={n.id}
+                    type="button"
+                    className={`mx-trenches-net-btn${active ? ' is-active' : ''}`}
+                    aria-pressed={active}
+                    onClick={() => setNet(n)}
+                  >
+                    <i className="mx-trenches-net-dot" style={{ background: n.accent }} aria-hidden="true" />
+                    <span>{n.label}</span>
+                  </button>
+                );
+              })}
             </div>
+
             <button
               type="button"
-              className="btn btn-ghost btn-sm"
+              className="mx-trenches-refresh-btn"
               onClick={fetchPools}
               disabled={loading}
               aria-label={t('market.refresh')}
             >
-              <IconRefresh width={13} height={13} aria-hidden="true" />
+              <IconRefresh width={14} height={14} aria-hidden="true" />
             </button>
           </div>
 
           {loading && !pools.length ? (
-            <p className="faint" style={{ fontSize: 12, margin: '8px 0' }}>
+            <div className="mx-trenches-status">
               {t('common.loading', { defaultValue: 'Scanning on-chain pools…' })}
-            </p>
+            </div>
           ) : pools.length === 0 ? (
-            <p className="faint" style={{ fontSize: 12, margin: '8px 0' }}>
+            <div className="mx-trenches-status">
               {t('market.trenches.empty', { defaultValue: 'No live pools returned for this network right now.' })}
-            </p>
+            </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 8 }}>
+            <div className="mx-trenches-grid">
               {pools.map((pool) => {
                 const sym = String(pool.name || '').split('/')[0]?.trim() || 'TOKEN';
                 const chg = Number(pool.change24h);
                 const hasChg = Number.isFinite(chg);
+                const up = hasChg && chg >= 0;
+                const Arrow = up ? GlyphTrendUp : GlyphTrendDown;
                 return (
                   <div
                     key={pool.address || pool.name}
-                    style={{
-                      padding: '10px 12px',
-                      borderRadius: 12,
-                      border: '1px solid var(--mx-line, var(--line))',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 6
-                    }}
+                    className="mx-trench-card"
                   >
-                    <div className="row-between">
-                      <strong style={{ fontSize: 12.5 }}>{pool.name || sym}</strong>
+                    <div className="mx-trench-head">
+                      <strong className="mx-trench-pair">{pool.name || sym}</strong>
                       {hasChg && (
                         <span
-                          className="mono"
-                          style={{ fontSize: 11.5, color: chg >= 0 ? 'var(--up)' : 'var(--down)', fontWeight: 700 }}
+                          className="mx-trench-change mono"
+                          data-dir={up ? 'up' : 'down'}
                         >
+                          <Arrow width={10} height={10} aria-hidden="true" />
                           {fmtPct(chg)}
                         </span>
                       )}
                     </div>
-                    <div className="row-between faint" style={{ fontSize: 11 }}>
-                      <span>{pool.dex || net.label}</span>
-                      <span className="mono">{pool.priceUsd ? fmtPrice(Number(pool.priceUsd)) : '—'}</span>
+
+                    <div className="mx-trench-meta">
+                      <span className="mx-trench-venue">{pool.dex || net.label}</span>
+                      <span className="mx-trench-price mono">
+                        {pool.priceUsd ? fmtPrice(Number(pool.priceUsd)) : '—'}
+                      </span>
                     </div>
-                    <div className="row-between faint" style={{ fontSize: 11 }}>
-                      <span>Liq {pool.reserveUsd ? `$${fmtCompact(Number(pool.reserveUsd))}` : '—'}</span>
-                      <span>Vol {pool.volume24h ? `$${fmtCompact(Number(pool.volume24h))}` : '—'}</span>
+
+                    <div className="mx-trench-stats mono">
+                      <span>Liq <b>{pool.reserveUsd ? `$${fmtCompact(Number(pool.reserveUsd))}` : '—'}</b></span>
+                      <span>Vol <b>{pool.volume24h ? `$${fmtCompact(Number(pool.volume24h))}` : '—'}</b></span>
                     </div>
+
                     <button
                       type="button"
-                      className="btn btn-primary btn-sm"
-                      style={{ width: '100%', marginTop: 2 }}
+                      className="mx-trench-swap-btn"
                       onClick={() => navigate(quickSwapUrl(net, pool.baseTokenAddress || pool.tokenAddress || ''))}
                     >
-                      {t('market.trenches.quickSwap', { defaultValue: 'Quick Swap' })}
+                      <span>{t('market.trenches.quickSwap', { defaultValue: 'Quick Swap' })}</span>
                     </button>
                   </div>
                 );

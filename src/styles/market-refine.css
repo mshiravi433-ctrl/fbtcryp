@@ -423,89 +423,72 @@
    Because these are the same custom properties the five earlier sheets
    already read, this reaches every card without touching one of them. */
 .mx-market {
-  /* panels: a colder slate, one step darker than before, so accents separate */
-  --mx-panel: #0a121f;
-  --mx-panel-2: #0f1b2b;
-  --mx-well: rgba(4, 8, 16, .46);
+  /* panels: true obsidian carbon — deeper and neutral so jewel accents pop */
+  --mx-panel: #080b12;
+  --mx-panel-2: #0e131f;
+  --mx-well: rgba(3, 5, 10, .56);
 
   /* ink: three greys that are actually three steps apart */
-  --mx-text: #eef3fb;
-  --mx-muted: #9fb0c9;
-  --mx-faint: #7d8ea9;
+  --mx-text: #f3f6fc;
+  --mx-muted: #9aa8be;
+  --mx-faint: #758399;
 
-  /* hairlines: one colour at three weights, not three colours */
-  --mx-line: rgba(150, 175, 214, .17);
-  --mx-line-soft: rgba(150, 175, 214, .085);
-  --mx-line-strong: rgba(170, 196, 232, .34);
+  /* hairlines: crisp silver-slate hairlines at three weights */
+  --mx-line: rgba(164, 184, 218, .15);
+  --mx-line-soft: rgba(164, 184, 218, .075);
+  --mx-line-strong: rgba(186, 206, 240, .32);
 
   /* ── the two voices ──────────────────────────────────────────────────────
-     A cyan with a little more green in it than the old #66e5e1 (which read
-     almost white on the dark panels) and a violet a step cooler, so the pair
-     is one family instead of two competing hues. Both are lifted just enough
-     to clear 4.5:1 against `--mx-panel` as TEXT, which is how the labels use
-     them — the accent is never a background here. */
-  --mx-cyan: #5fd9e8;
-  --mx-violet: #a78bfa;
+     Electric sapphire-cyan primary and iris-violet secondary. Both clear
+     4.5:1 against `--mx-panel` and `--mx-panel-2` as TEXT. */
+  --mx-cyan: #22e5f8;
+  --mx-violet: #b18cfe;
 
   /* ── folded voices ───────────────────────────────────────────────────────
      `--mx-gold` and `--mx-blue` had 16 and 2 uses. Rather than hunt down 18
      declarations across five sheets (and risk each sheet's own pins), they are
-     remapped HERE onto the two voices above: gold becomes the warm end of the
-     primary, blue becomes the secondary. Every existing use keeps its
-     contrast relationship and the screen stops arguing with itself. Nothing is
-     deleted, so nothing breaks; two opinions become one. */
+     remapped HERE onto the two voices above: gold becomes radiant amber,
+     blue becomes the primary. */
   --mx-blue: var(--mx-cyan);
-  --mx-gold: #e8c08a;
+  --mx-gold: #f5b651;
 
   /* ── semantic ────────────────────────────────────────────────────────────
-     Up and down are the only two hues a reader must never have to decode, so
-     they stay distinct from both voices and are pushed a little away from the
-     cyan/violet axis: a green that cannot be mistaken for the primary teal,
-     and a rose that cannot be mistaken for the violet. Luminance is matched
-     between them (the pair is equally readable), because a market screen that
-     makes one direction louder than the other is a screen with an opinion. */
-  --mx-up: #4ede9e;
-  --mx-down: #ff7d9c;
+     Laser emerald for up and vivid coral-crimson for down — distinct from
+     both voices and balanced in luminance. */
+  --mx-up: #19ec9f;
+  --mx-down: #ff6b8b;
 
-  /* The glass gradient is rebuilt from the new panel rather than patched: the
-     old one mixed a warm haze over a navy base, which is what made adjacent
-     cards look like different materials at different scroll offsets. */
-  --mx-glass: linear-gradient(138deg, rgba(186, 242, 246, .085), rgba(255, 255, 255, .018) 40%, rgba(3, 10, 20, .30));
-  --mx-hi: inset 0 1px 0 rgba(255, 255, 255, .075), inset 0 -1px 0 rgba(3, 7, 14, .22);
-  --mx-shadow: 0 18px 44px -30px rgba(0, 0, 10, .9);
+  /* Crisp obsidian surface elevation without muddy navy haze. */
+  --mx-glass: linear-gradient(145deg, rgba(255, 255, 255, .055), rgba(255, 255, 255, .012) 42%, rgba(2, 5, 12, .38));
+  --mx-hi: inset 0 1px 0 rgba(255, 255, 255, .085), inset 0 -1px 0 rgba(2, 5, 11, .32);
+  --mx-shadow: 0 20px 46px -30px rgba(0, 0, 8, .92);
 }
 
-/* ── the light theme, re-graded from white-on-grey to warm paper ───────────
-   The old light theme was `#ffffff` panels on a `#e2e8f0` stage. Pure white
-   next to a cool grey is the highest-contrast pairing available, which is why
-   every hairline and every tile frame read as a bright edge — the white bars
-   in the heatmap were the loudest symptom, but the whole theme was doing it.
-
-   Paper (#fbfaf8 panels on #f1f0ed) gives the same separation with a third of
-   the edge, and lets the accents sit without shouting. This is the single
-   change that makes the light theme look designed rather than inverted. */
+/* ── the light theme, re-graded from white-on-grey to warm quartz paper ────
+   Paper (#faf9f6 panels on #f1efe9) gives clean architectural separation
+   without harsh white glare, and lets deep jewel accents sit with authority. */
 :root[data-theme='light'] .mx-market {
-  --mx-panel: #fbfaf8;
-  --mx-panel-2: #f4f2ee;
-  --mx-well: rgba(226, 224, 218, .40);
+  --mx-panel: #faf9f6;
+  --mx-panel-2: #f1efe9;
+  --mx-well: rgba(222, 219, 212, .44);
 
-  --mx-text: #17212e;
-  --mx-muted: #53616f;
-  --mx-faint: #6c7a89;
+  --mx-text: #0d131c;
+  --mx-muted: #4a5768;
+  --mx-faint: #677586;
 
-  --mx-line: rgba(58, 76, 96, .16);
-  --mx-line-soft: rgba(58, 76, 96, .08);
-  --mx-line-strong: rgba(44, 66, 90, .32);
+  --mx-line: rgba(30, 48, 72, .14);
+  --mx-line-soft: rgba(30, 48, 72, .075);
+  --mx-line-strong: rgba(24, 42, 66, .28);
 
-  /* Darkened for text on paper — the dark theme's cyan is invisible here. */
-  --mx-cyan: #0b7c8c;
-  --mx-violet: #6b4bc4;
+  /* Deep jewel tones for text on warm quartz paper — >= 4.5:1 contrast. */
+  --mx-cyan: #087285;
+  --mx-violet: #603dc2;
   --mx-blue: var(--mx-cyan);
-  --mx-gold: #9a6b1f;
-  --mx-up: #067a5b;
-  --mx-down: #c23b60;
+  --mx-gold: #946212;
+  --mx-up: #057855;
+  --mx-down: #c2254e;
 
-  --mx-glass: linear-gradient(135deg, rgba(255, 255, 255, .92), rgba(238, 240, 244, .40));
+  --mx-glass: linear-gradient(140deg, rgba(255, 255, 255, .94), rgba(241, 239, 233, .46));
   --mx-hi: inset 0 1px 0 #ffffff;
-  --mx-shadow: 0 18px 40px -30px rgba(38, 52, 74, .18);
+  --mx-shadow: 0 18px 40px -30px rgba(24, 36, 56, .16);
 }

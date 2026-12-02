@@ -127,6 +127,15 @@
   .mx-market #market-panel-overview:not([hidden]) > .mx-smart-banner {
     grid-column: 1 / -1;
   }
+  .mx-market .mx-overview {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1.18fr) minmax(320px, .82fr);
+    align-items: stretch;
+  }
+  .mx-market .mx-overview > .mx-trio {
+    grid-column: 1 / -1;
+    order: 3;
+  }
 }
 
 /* ── 4 · THE SHARED SURFACE SCALE ──────────────────────────────────────────
@@ -596,95 +605,182 @@
   .mx-market .market-swap-btn { width: 32px; min-width: 32px; height: 32px; min-height: 32px; }
 }
 
-/* 11.3 · THE BOTTOM PROMOTION — ONE Hairline, ONE Accent, ONE Action
-   Earlier passes stacked a conic beam, a whale photograph, a radar sweep and
-   three shadows on this row. The route already has a hero for spectacle; the
-   promotion only has to be a calm, modern invitation to /global. */
+/* 11.3 · THE BOTTOM WORLD CONSOLE PORTAL — Deep Sapphire & Polar Cyan
+   Elevates the Overview bottom banner into a live Global Macro Console
+   gateway with meridian vector geometry and live international desk pills. */
 .mx-market .mx-smart-banner.mx-global-banner {
+  position: relative;
   display: flex !important;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 14px 16px !important;
+  gap: 18px;
+  padding: 18px 20px !important;
   border: 1px solid transparent !important;
   border-radius: var(--mx-r-section) !important;
   background:
-    radial-gradient(90% 140% at 0% 0%, color-mix(in srgb, var(--mx-cyan) 12%, transparent), transparent 62%) padding-box,
-    radial-gradient(85% 140% at 100% 100%, color-mix(in srgb, var(--mx-violet) 12%, transparent), transparent 64%) padding-box,
-    var(--mx-panel) padding-box,
-    linear-gradient(120deg, color-mix(in srgb, var(--mx-cyan) 55%, transparent), color-mix(in srgb, var(--mx-violet) 45%, transparent) 56%, color-mix(in srgb, var(--mx-gold) 42%, transparent)) border-box !important;
-  box-shadow: 0 16px 34px -30px rgba(1, 7, 18, .9) !important;
+    radial-gradient(95% 145% at 0% 0%, color-mix(in srgb, var(--mx-cyan) 15%, transparent), transparent 62%) padding-box,
+    radial-gradient(90% 140% at 100% 100%, color-mix(in srgb, var(--mx-violet) 14%, transparent), transparent 64%) padding-box,
+    linear-gradient(155deg, var(--mx-panel-2), var(--mx-panel)) padding-box,
+    linear-gradient(122deg, color-mix(in srgb, var(--mx-cyan) 58%, transparent), color-mix(in srgb, var(--mx-violet) 46%, transparent) 56%, color-mix(in srgb, var(--mx-gold) 38%, transparent)) border-box !important;
+  box-shadow: 0 20px 44px -32px rgba(1, 6, 16, .92), var(--mx-hi) !important;
   isolation: isolate;
   overflow: hidden;
 }
 .mx-market .mx-smart-banner.mx-global-banner::before,
 .mx-market .mx-smart-banner.mx-global-banner::after,
-.mx-market .mx-smart-banner .mx-smart-sheen,
-.mx-market .mx-smart-banner .mx-smart-ring,
-.mx-market .mx-smart-banner .mx-smart-radar,
-.mx-market .mx-smart-banner .mx-global-pulse { display: none !important; }
+.mx-market .mx-smart-banner .mx-smart-sheen { display: none !important; }
+.mx-market .mx-smart-banner .mx-global-meridian {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: min(360px, 52%);
+  height: 100%;
+  color: var(--mx-cyan);
+  pointer-events: none;
+  z-index: 0;
+}
 .mx-market .mx-smart-banner .mx-smart-main {
+  position: relative;
+  z-index: 1;
   display: flex;
-  align-items: center;
-  gap: 13px;
+  align-items: flex-start;
+  gap: 14px;
   min-width: 0;
+  flex: 1 1 auto;
 }
 .mx-market .mx-smart-banner .mx-smart-mark {
+  position: relative;
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: 40px;
-  height: 40px;
-  border: 1px solid color-mix(in srgb, var(--mx-cyan) 38%, transparent);
+  width: 44px;
+  height: 44px;
+  border: 1px solid color-mix(in srgb, var(--mx-cyan) 44%, transparent);
   border-radius: 13px;
-  background: color-mix(in srgb, var(--mx-cyan) 12%, transparent);
+  background:
+    radial-gradient(circle at 30% 30%, color-mix(in srgb, var(--mx-cyan) 22%, transparent), transparent 70%),
+    color-mix(in srgb, var(--mx-violet) 12%, var(--mx-panel));
   box-shadow: none;
   color: var(--mx-cyan);
 }
-.mx-market .mx-smart-banner .mx-smart-copy { min-width: 0; }
+.mx-market .mx-smart-banner .mx-smart-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 15px;
+  border: 1px dashed color-mix(in srgb, var(--mx-cyan) 32%, transparent);
+  pointer-events: none;
+}
+.mx-market .mx-smart-banner .mx-smart-radar,
+.mx-market .mx-smart-banner .mx-global-pulse {
+  display: none !important;
+}
+.mx-market .mx-smart-banner .mx-smart-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.mx-market .mx-smart-banner .mx-global-head-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mx-market .mx-smart-banner .mx-global-kicker {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--mx-cyan) 36%, transparent);
+  background: color-mix(in srgb, var(--mx-cyan) 12%, transparent);
+  color: var(--mx-cyan);
+  font-size: 9.5px;
+  font-weight: 750;
+  letter-spacing: .09em;
+}
 .mx-market .mx-smart-banner .mx-smart-copy h2 {
   margin: 0;
-  font-size: 14px;
-  font-weight: 720;
-  letter-spacing: -.012em;
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: -.015em;
   color: var(--mx-text) !important;
 }
 .mx-market .mx-smart-banner .mx-smart-copy p {
-  margin: 3px 0 0;
+  margin: 2px 0 0;
   font-size: 12px;
   line-height: 1.5;
   color: var(--mx-muted) !important;
 }
+.mx-market .mx-smart-banner .mx-global-desks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.mx-market .mx-smart-banner .mx-global-desk-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--mx-line-soft);
+  background: var(--mx-well);
+  color: var(--mx-muted);
+  font-size: 10.5px;
+  font-weight: 650;
+}
+.mx-market .mx-smart-banner .mx-global-desk-pill b {
+  color: var(--mx-text);
+  font-weight: 750;
+}
+.mx-market .mx-smart-banner .mx-global-desk-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mx-muted);
+  opacity: .55;
+}
+.mx-market .mx-smart-banner .mx-global-desk-pill[data-open='true'] {
+  border-color: color-mix(in srgb, var(--mx-up) 36%, transparent);
+}
+.mx-market .mx-smart-banner .mx-global-desk-pill[data-open='true'] .mx-global-desk-dot {
+  background: var(--mx-up);
+  opacity: 1;
+  box-shadow: 0 0 7px var(--mx-up);
+}
 .mx-market .mx-smart-banner .mx-smart-cta {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 14px;
-  border: 1px solid color-mix(in srgb, var(--mx-violet) 38%, transparent);
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid color-mix(in srgb, var(--mx-cyan) 52%, transparent);
   border-radius: 11px;
-  background: color-mix(in srgb, var(--mx-violet) 12%, transparent);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--mx-cyan) 22%, var(--mx-panel-2)), color-mix(in srgb, var(--mx-violet) 16%, var(--mx-panel)));
   color: var(--mx-text) !important;
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 750;
   text-decoration: none;
-  box-shadow: none;
+  box-shadow: var(--mx-hi);
+  transition: border-color .16s ease, background-color .16s ease;
 }
 .mx-market .mx-smart-banner .mx-smart-cta svg { color: var(--mx-cyan); }
 .mx-market .mx-smart-banner .mx-smart-cta:hover,
 .mx-market .mx-smart-banner .mx-smart-cta:focus-visible {
-  border-color: var(--mx-violet);
-  background: color-mix(in srgb, var(--mx-violet) 18%, transparent);
+  border-color: var(--mx-cyan);
+  background: color-mix(in srgb, var(--mx-cyan) 24%, var(--mx-panel-2));
 }
 .mx-market .mx-smart-banner .mx-smart-cta::after { display: none !important; }
 :root[data-theme='light'] .mx-market .mx-smart-banner.mx-global-banner {
   background:
-    radial-gradient(90% 140% at 0% 0%, color-mix(in srgb, var(--mx-cyan) 8%, transparent), transparent 62%) padding-box,
-    radial-gradient(85% 140% at 100% 100%, color-mix(in srgb, var(--mx-violet) 8%, transparent), transparent 64%) padding-box,
+    radial-gradient(90% 140% at 0% 0%, color-mix(in srgb, var(--mx-cyan) 9%, transparent), transparent 62%) padding-box,
+    radial-gradient(85% 140% at 100% 100%, color-mix(in srgb, var(--mx-violet) 9%, transparent), transparent 64%) padding-box,
     var(--mx-panel) padding-box,
-    linear-gradient(120deg, color-mix(in srgb, var(--mx-cyan) 42%, transparent), color-mix(in srgb, var(--mx-violet) 34%, transparent) 56%, color-mix(in srgb, var(--mx-gold) 34%, transparent)) border-box !important;
+    linear-gradient(120deg, color-mix(in srgb, var(--mx-cyan) 44%, transparent), color-mix(in srgb, var(--mx-violet) 36%, transparent) 56%, color-mix(in srgb, var(--mx-gold) 34%, transparent)) border-box !important;
   box-shadow: 0 14px 30px -28px rgba(35, 55, 100, .5) !important;
 }
 @media (max-width: 620px) {
