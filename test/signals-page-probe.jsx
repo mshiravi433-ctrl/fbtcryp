@@ -53,7 +53,7 @@
 import { createRoot } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { HashRouter, Route, Routes } from 'react-router-dom';
-import '../src/i18n/index.js';
+import i18n from '../src/i18n/index.js';
 import { TelegramProvider } from '../src/context/TelegramContext.jsx';
 import { WalletProvider } from '../src/context/WalletContext.jsx';
 import Signals from '../src/pages/Signals.jsx';
@@ -622,6 +622,143 @@ export async function run(container) {
       check('legacy alert rows: the route boundary did not catch a crash', !/crash\.(title|body|stillBrokenTitle|stillBrokenBody)/.test((document.body.textContent || '').replace(/\s+/g, ' ')) && reloads === 0);
       check('legacy alert rows: the sheet opened and skipped the shapeless row', Boolean(document.querySelector('.sic-modal')));
       if (threw) errors.push(`legacy alerts: ${threw.message}`);
+      try {
+        await act(async () => root.unmount());
+      } catch {
+        /* an unmount failure is not the thing under test */
+      }
+      container.innerHTML = '';
+      window.localStorage.removeItem('fbt-signal-alerts-v1');
+    }
+
+    /* ── an alert that cannot do its job is refused, OUT LOUD ─────────────
+       The sheet used to say nothing at all. `Number(value) || 0` turned an
+       empty field into «price above 0» — true for every asset, so the rule
+       fired the moment it was arms and taught the user that alerts are noise;
+       a 250% confidence rule was stored although it can never fire; and an
+       already-true rule was accepted without a word. Each refusal now has a
+       sentence, and the sentence is the locale's — asserted against the
+       bundle's own `t()` so a missing key fails here rather than shipping a
+       raw `signals.intel.alert.err.*` to a phone. */
+    {
+      window.localStorage.removeItem('fbt-signal-alerts-v1');
+      const c = CASES[0];
+      globalThis.fetch = stubFetch(c);
+      clearApiCache();
+      const before = errors.length;
+      const root = createRoot(container);
+      let threw = null;
+      try {
+        await act(async () => {
+          root.render(
+            <Wrap>
+              <RouteBoundary t={(k) => k} reload={() => { reloads += 1; }}>
+                <Routes>
+                  <Route path="*" element={<Signals />} />
+                </Routes>
+              </RouteBoundary>
+            </Wrap>
+          );
+        });
+        await settle(920);
+        const card = container.querySelector('.sic-card');
+        const bell = card
+          ? [...card.querySelectorAll('button')].find((b) => /alert|هشدار|تنبيه/i.test(`${b.textContent} ${b.getAttribute('aria-label') || ''}`))
+          : null;
+        check('alert rules: the bell is wired on a READY card', Boolean(bell));
+        if (bell) {
+          await act(async () => { bell.click(); });
+          await settle(60);
+          const modal = document.querySelector('.sic-modal');
+          check('alert rules: the sheet opened', Boolean(modal));
+
+          const input = modal?.querySelector('input[type="number"]') || null;
+          const selects = modal ? [...modal.querySelectorAll('select')] : [];
+          const submit = modal
+            ? [...modal.querySelectorAll('button')].find((b) => b.textContent.trim() === i18n.t('signals.intel.alert.create'))
+            : null;
+          check('alert rules: the value field and Create button exist', Boolean(input && submit && selects.length === 2));
+
+          /* React ignores a plain `.value =` assignment; the native setter plus
+             a real `input`/`change` event is what the browser does. */
+          const setValue = async (v) => {
+            const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+            await act(async () => {
+              setter.call(input, v);
+              input.dispatchEvent(new window.Event('input', { bubbles: true }));
+            });
+            await settle(10);
+          };
+          const setSelect = async (el, v) => {
+            const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+            await act(async () => {
+              setter.call(el, v);
+              el.dispatchEvent(new window.Event('change', { bubbles: true }));
+            });
+            await settle(10);
+          };
+          const clickCreate = async () => {
+            await act(async () => { submit.click(); });
+            await settle(20);
+          };
+          const said = () => (modal?.querySelector('[role="alert"]')?.textContent || '').trim();
+          const stored = () => JSON.parse(window.localStorage.getItem('fbt-signal-alerts-v1') || '[]');
+
+          if (input && submit && selects.length === 2) {
+            const [kindSelect, condSelect] = selects;
+
+            /* 1. empty field — asks for a number instead of arming «above 0» */
+            await clickCreate();
+            check('an empty threshold asks for a number', said() === i18n.t('signals.intel.alert.err.value'));
+            check('an empty threshold arms nothing', stored().length === 0);
+            check('the refusal is announced to a screen reader',
+              modal?.querySelector('.sic-alert-err')?.getAttribute('role') === 'alert');
+
+            /* 2. price 0 — nothing is "above zero and worth a notification" */
+            await setValue('0');
+            await clickCreate();
+            check('a price of zero is refused as a price', said() === i18n.t('signals.intel.alert.err.price'));
+            check('a refused price is not stored', stored().length === 0);
+
+            /* 3. a 250% confidence rule can never fire — say so, don't store it */
+            await setSelect(kindSelect, 'confidence');
+            await setValue('250');
+            await clickCreate();
+            check('a 250% confidence rule is refused as out of range', said() === i18n.t('signals.intel.alert.err.range'));
+            check('a refused percentage is not stored', stored().length === 0);
+
+            /* 4. already true: BTC is 65 000, so «price above 1 000» is now */
+            await setSelect(kindSelect, 'price');
+            await setSelect(condSelect, 'above');
+            await setValue('1000');
+            await clickCreate();
+            check('a rule that is already true is refused, with the reason', said() === i18n.t('signals.intel.alert.err.already'));
+            check('an already-true rule is not stored', stored().length === 0);
+
+            /* 5. a rule that can actually wait IS armed, and the message goes */
+            await setValue('120000');
+            await clickCreate();
+            check('a rule that can fire is armed and stored', stored().length === 1);
+            check('the refusal message is gone once the rule is armed', said() === '' && !modal?.querySelector('[role="alert"]'));
+
+            /* 6. the same threshold again is a no-op, not a second row */
+            await setValue('120000');
+            await clickCreate();
+            check('the same threshold twice does not arm a duplicate', stored().length === 1);
+
+            /* 7. every sentence is real copy, never a key */
+            const sentences = ['value', 'price', 'range', 'negative', 'duplicate', 'many', 'already']
+              .map((k) => i18n.t(`signals.intel.alert.err.${k}`));
+            check('all seven refusals resolve to sentences, not raw keys',
+              sentences.every((s) => s && !/^signals\./.test(s) && s.length > 12));
+          }
+        }
+      } catch (e) {
+        threw = e;
+      }
+      check('alert rules: the pass renders without throwing', !threw);
+      check('alert rules: no React error was logged', errors.length === before);
+      if (threw) errors.push(`alert rules: ${threw.message}`);
       try {
         await act(async () => root.unmount());
       } catch {

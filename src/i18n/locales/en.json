@@ -3839,7 +3839,17 @@
           "smartMoney": "Smart money turns {{op}}",
           "riskChange": "Risk score goes {{op}} {{v}}"
         },
-        "value": "Value"
+        "value": "Value",
+        "err": {
+          "value": "Type a number, for example 65000.",
+          "price": "A price alert needs a threshold above zero.",
+          "range": "This one is a percentage — pick a number between 0 and 100.",
+          "negative": "A flow threshold cannot be negative.",
+          "duplicate": "You already have exactly this rule.",
+          "many": "You already have {{n}} active rules. Remove one first.",
+          "already": "This is already true on the current reading, so the alert would fire immediately.",
+          "shape": "That rule is not one this screen can arm."
+        }
       },
       "portfolio": {
         "title": "PORTFOLIO IMPACT",
