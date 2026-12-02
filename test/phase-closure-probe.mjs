@@ -36,6 +36,11 @@ const {
 } = await import('../server/ai/evidenceOwnership.js');
 const { runLaterPhaseProbe } = await import('../server/intentLaterPhaseProbe.js');
 const { proveSpecPhases } = await import('../server/intentPhaseChecks.js');
+const { storeDurable } = await import('../server/store.js');
+
+const storeDurableProbe = () => {
+  try { return storeDurable() === true; } catch { return false; }
+};
 
 const board = await runLaterPhaseProbe();
 const counts = board.reading?.counts || {};
@@ -103,7 +108,39 @@ const leaky = await proveSpecPhases({ phases: [{
 t('a half-measured row keeps `third-party` and does not ride the drill to proven',
   leaky[0]?.ok === false && leaky[0].thirdParty === true, leaky[0]);
 
+/* ── 3b. the SBOM we can build, and the signature we cannot ─────────────── */
+const sbom = await measureEvidence(['sbom-generated']);
+t('the SBOM is generated from the lockfile and reports its component count',
+  sbom?.ok === true && sbom.results[0].code === 'SBOM_GENERATED'
+  && /^[0-9a-f]{64}$/.test(String(sbom.results[0].digest || ''))
+  && /\d+ components/.test(String(sbom.results[0].detail || '')), sbom?.results);
+
+const sbomRow = board.missing.find((row) => row.id === 'dependency-sbom');
+t('the SBOM row still needs a third party, and says which half is done',
+  sbomRow?.thirdParty === true
+  && sbomRow.closure?.ours.includes('sbom-generated')
+  && sbomRow.closure?.external.includes('sbom-attestation')
+  && sbomRow.closure.closableByCode === false, sbomRow?.closure);
+t('that row now carries the generated SBOM as its digest, not the lockfile hash',
+  /self-SBOM: \d+ components/.test(String(sbomRow?.detail || '')), sbomRow?.detail);
+
+/* A durable round trip is measured, and refuses when there is no durable store
+   — the in-memory fallback is exactly what a restart destroys. */
+const restart = await measureEvidence(['restart-recovery']);
+if (storeDurableProbe()) {
+  t('restart-recovery round-trips through the durable store',
+    restart?.ok === true && restart.results[0].code === 'DURABLE_ROUND_TRIP', restart?.results);
+} else {
+  t('restart-recovery refuses without a durable store instead of passing on memory',
+    restart?.ok === false && restart.results[0].code === 'NO_DURABLE_STORE', restart?.results);
+}
+
 /* ── 4. the reading, and the authority that does not move ───────────────── */
+t('every third-party row publishes what would close it',
+  board.missing.filter((r) => r.thirdParty === true).every((r) => Array.isArray(r.closure?.ours)
+    && Array.isArray(r.closure?.external) && typeof r.closure.command === 'string'),
+  board.missing.filter((r) => r.thirdParty === true && !r.closure).map((r) => r.id));
+
 t(`the board still reads ${counts.thirdParty} third-party of ${counts.total}`,
   Number(String(counts.thirdParty).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
     + Number(String(counts.proven).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))

@@ -30,9 +30,15 @@
  */
 
 import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { runBackupRestoreDrill, runRollbackDrill } from '../intentOperationalDrills.js';
 import { operateImmutableAudit } from '../../src/lib/intent-ai/phase28AuditDrOps.js';
+import { storeDurable, storeGet, storeSet } from '../store.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 export const EVIDENCE_OWNERSHIP_SCHEMA = 'fbt.ai.evidence-ownership.v1';
 
@@ -85,6 +91,75 @@ async function measureDurableImmutableAudit() {
   return { ok, code: ok ? 'AUDIT_APPEND_ONLY_MEASURED' : 'AUDIT_TAMPER_ACCEPTED', digest: rootHash };
 }
 
+/**
+ * A DURABLE ROUND TRIP — the smallest honest version of `restart-recovery`.
+ *
+ * What it proves: a value written through the configured store comes back
+ * unchanged, so a second process reading the same key would see it. What it
+ * does NOT prove: that a real restart happened, or that the store is the same
+ * one tomorrow. A runtime with no durable backend says so with a code instead
+ * of passing on the in-memory fallback — that fallback is exactly what a
+ * restart destroys.
+ */
+async function measureRestartRecovery({ now = Date.now() } = {}) {
+  if (!storeDurable()) return { ok: false, code: 'NO_DURABLE_STORE', digest: null };
+  const key = `fbt:ai:closure:restart-recovery:${process.pid}`;
+  const nonce = sha256('restart-recovery', String(now), String(process.pid));
+  try {
+    await storeSet(key, nonce, 60_000);
+    const back = await storeGet(key);
+    const ok = typeof back === 'string' && back === nonce;
+    return { ok, code: ok ? 'DURABLE_ROUND_TRIP' : 'DURABLE_ROUND_TRIP_MISMATCH', digest: nonce };
+  } catch (error) {
+    return { ok: false, code: 'DURABLE_ROUND_TRIP_THREW', detail: String(error?.message || error).slice(0, 120), digest: null };
+  }
+}
+
+/**
+ * AN SBOM WE CAN STAND BEHIND — and nothing more.
+ *
+ * `package-lock.json` already lists every installed package with its resolved
+ * version and integrity hash; refusing to read it was never caution, it was
+ * missing work. The measurement builds the component list from the lockfile,
+ * hashes it deterministically, and REFUSES if a declared direct dependency is
+ * absent from it — an SBOM that silently misses a package is worse than none.
+ *
+ * It is deliberately NOT called an attestation: nobody signed it, so the token
+ * it satisfies is `sbom-generated`. `sbom-attestation` stays a third party's
+ * document.
+ */
+async function measureSbomGenerated() {
+  const lockfile = path.join(ROOT, 'package-lock.json');
+  if (!fs.existsSync(lockfile)) return { ok: false, code: 'LOCKFILE_MISSING', digest: null };
+  let lock;
+  try {
+    lock = JSON.parse(fs.readFileSync(lockfile, 'utf8'));
+  } catch (error) {
+    return { ok: false, code: 'LOCKFILE_UNREADABLE', detail: String(error?.message || error).slice(0, 120), digest: null };
+  }
+  const packages = Object.entries(lock.packages || {})
+    .filter(([key]) => key.startsWith('node_modules/'))
+    .map(([key, row]) => ({
+      name: row.name || key.slice('node_modules/'.length),
+      version: row.version || '0.0.0',
+      integrity: row.integrity || null,
+      dev: row.dev === true
+    }));
+  const direct = Object.keys(lock.packages?.['']?.dependencies || {});
+  const present = new Set(packages.map((p) => p.name));
+  const absent = direct.filter((name) => !present.has(name));
+  const components = packages.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const digest = sha256(JSON.stringify(components));
+  const ok = packages.length > 0 && absent.length === 0;
+  return {
+    ok,
+    code: ok ? 'SBOM_GENERATED' : (absent.length ? 'SBOM_MISSING_DIRECT_DEPENDENCY' : 'SBOM_EMPTY'),
+    digest,
+    detail: `${components.length} components, ${components.filter((c) => c.integrity).length} with integrity`,
+    ...(absent.length ? { missing: absent.slice(0, 5) } : {})
+  };
+}
+
 function hashOf(value) {
   try {
     return sha256(JSON.stringify(value ?? null));
@@ -115,6 +190,16 @@ export const EVIDENCE_OWNERSHIP = Object.freeze({
     measure: measureDurableImmutableAudit,
     why: 'append-only write plus a refused rewrite is measurable here'
   },
+  'restart-recovery': {
+    owner: 'ours',
+    measure: measureRestartRecovery,
+    why: 'a durable round trip through the configured store'
+  },
+  'sbom-generated': {
+    owner: 'ours',
+    measure: measureSbomGenerated,
+    why: 'the component list is built from the lockfile and checked for missing direct deps'
+  },
 
   /* ── ours, but not yet measured by this module ── */
   'code-hash-proof': { owner: 'ours', why: 'we can hash the artifact we deploy' },
@@ -129,14 +214,17 @@ export const EVIDENCE_OWNERSHIP = Object.freeze({
   'receipt-provider': { owner: 'ours', why: 'receipts are written by our own ledger' },
   'receipt-verifier': { owner: 'ours', why: 'verification functions run in this process' },
   'reproducible-deployment': { owner: 'ours', why: 'a rebuild plus digest comparison is work we can do' },
-  'restart-recovery': { owner: 'ours', why: 'a durable round-trip across a cold start is measurable' },
+
   'runtime-adapter': { owner: 'ours', why: 'an adapter in this repository' },
   'slo-measurement': { owner: 'ours', why: 'SLIs are measurable from our own traffic' },
   'backup-drill': { owner: 'ours', why: 'synonym of the drill above, same work' },
-  'sbom-attestation': {
-    owner: 'ours',
-    why: 'an SBOM can be generated from the lockfile; the attestation of it is not measured yet'
-  },
+  /*
+   * SPLIT, DELIBERATELY (2026-12-02). These were one token, which made a row
+   * either "ours" (so generating our own SBOM would have read as proof of an
+   * attestation) or "external" (so the generation we CAN do was never counted).
+   * Generating an SBOM is ours and is measured; signing it is somebody else's.
+   */
+  'sbom-attestation': { owner: 'external', why: 'a third party signs the SBOM' },
 
   /* ── a third party's fact ── */
   'approved-durable-registry': { owner: 'external', why: 'approval of the registry' },
@@ -243,7 +331,10 @@ export async function measureEvidence(tokens, { now = Date.now() } = {}) {
         token,
         ok: outcome?.ok === true,
         code: String(outcome?.code || (outcome?.ok ? 'MEASURED' : 'MEASURE_FAILED')),
-        digest: outcome?.digest || null
+        digest: outcome?.digest || null,
+        /* The measurement's own words (component count, missing package) travel
+           with it — a verdict with no detail cannot be argued with. */
+        ...(outcome?.detail ? { detail: String(outcome.detail) } : {})
       });
     } catch (error) {
       results.push({ token, ok: false, code: 'MEASURE_THREW', detail: String(error?.message || error).slice(0, 120), digest: null });
