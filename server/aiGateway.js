@@ -112,7 +112,7 @@ import { spendQuota } from './aiQuotaBudget.js';
    the instance, and on a serverless platform that is every few minutes. */
 import { blobConfigured as durableStoreConfigured } from './blobCache.js';
 import { aiAnswerCacheStats } from './aiAnswerCache.js';
-import { fleetProbeSnapshot } from './aiFleetProbe.js';
+import { fleetProbeSnapshot, fleetProbeSnapshotSource } from './aiFleetProbe.js';
 import { lastReasoningLedger } from './aiReasoningLedger.js';
 import { cortexBridgeStatus } from './aiCortexBridge.js';
 import { logProviderCallTrace } from './opikTrace.js';
@@ -1790,10 +1790,18 @@ export function getFleetSummary() {
      *   keys-refused   — the probe reached the providers and every key failed
      *   unprobed       — nothing has been tried; this is "we do not know"
      */
+    /* Where the snapshot came from, and whether it outlived the instance that
+       took it. A probe that dies with its lambda is a fact nobody can read;
+       `source:'durable'` is the difference between "we know" and "we knew once,
+       on a machine that is gone". */
+    probeSource: fleetProbeSnapshotSource(),
+    probeDurable: probe ? probe.durable === true : false,
     probe: probe
       ? {
         at: new Date(probe.at).toISOString(),
         ageMs: Date.now() - probe.at,
+        source: fleetProbeSnapshotSource(),
+        durable: probe.durable === true,
         durationMs: probe.durationMs,
         counts: probe.counts,
         anyAuthorized: probe.anyAuthorized,

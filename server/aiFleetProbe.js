@@ -48,7 +48,26 @@
  * HTTP status code and a duration — never a URL, a header or a body.
  */
 
+/*
+ * ─── WHY THE SNAPSHOT IS NOW WRITTEN DOWN ─────────────────────────────────
+ * A probe that lives only in this process answers "is the key alive?" for the
+ * instance that asked — and then the instance goes away. On production the
+ * daily cron probes a lambda, the operator opens `/api/ai/status` on a
+ * different one a minute later and reads `state: "unprobed", probe: null`:
+ * the work was done and none of it was visible, which is the same as not
+ * doing it. So each snapshot is written to the deployment's durable store (the
+ * same blob/Redis backend the answer cache uses), read back on a cold start,
+ * and labelled with where it came from. `durable:false` is printed instead of
+ * pretending a memory-only snapshot survived.
+ */
+import { blobConfigured, blobGet, blobSet } from './blobCache.js';
+
 export const FLEET_PROBE_SCHEMA = 'fbt.ai-fleet-probe.v1';
+export const FLEET_PROBE_KEY = 'fbt:ai:fleet-probe:v1';
+/* The snapshot is a fact about a moment; a day is long enough to survive the
+   overnight gap between daily probes and short enough that nobody reads
+   yesterday's key state as today's. */
+const PROBE_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** States a single provider can be in after a probe. */
 export const PROBE_STATES = Object.freeze([
@@ -102,13 +121,80 @@ export function noCheapCheckReason(providerId) {
 let snapshot = null;
 let inflight = null;
 
+/* The durable backend, behind a seam so the tests can prove the round trip
+   without a network or a token. Same three methods as blobCache. */
+let store = {
+  configured: () => blobConfigured(),
+  get: (key) => blobGet(key),
+  set: (key, value, ttlMs) => blobSet(key, value, ttlMs)
+};
+
+export function __setFleetProbeStoreForTests(next) {
+  store = next || {
+    configured: () => blobConfigured(),
+    get: (key) => blobGet(key),
+    set: (key, value, ttlMs) => blobSet(key, value, ttlMs)
+  };
+}
+
 export function fleetProbeSnapshot() {
   return snapshot;
+}
+
+/** Where the snapshot in hand came from: this instance, the durable store, or nowhere. */
+export function fleetProbeSnapshotSource() {
+  if (!snapshot) return 'none';
+  return snapshot.source === 'durable' ? 'durable' : 'memory';
 }
 
 export function __resetFleetProbeForTests() {
   snapshot = null;
   inflight = null;
+}
+
+/**
+ * Write the snapshot where a cold start can find it. Never throws: a probe that
+ * succeeded must not be reported as failed because storage was unreachable.
+ */
+async function persistSnapshot(next) {
+  if (!store.configured()) return false;
+  try {
+    await store.set(FLEET_PROBE_KEY, { ...next, source: 'durable' }, PROBE_TTL_MS);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Pull the last snapshot out of the durable store into this instance.
+ *
+ * Called by the two read paths (`/api/ai/status`, `/api/ai/fleet/probe`) before
+ * they answer, so a fresh lambda reports the probe the cron did instead of
+ * `unprobed`. It never invents a snapshot: no store, no entry, a different
+ * schema or a rejected value leaves `snapshot` null and the answer says
+ * `unprobed`.
+ */
+export async function hydrateFleetProbe({ now = Date.now() } = {}) {
+  if (snapshot) return snapshot;
+  if (!store.configured()) return null;
+  try {
+    const stored = await store.get(FLEET_PROBE_KEY);
+    if (!stored || stored.schema !== FLEET_PROBE_SCHEMA || !Array.isArray(stored.results)) return null;
+    if (!Number.isFinite(Number(stored.at))) return null;
+    snapshot = {
+      ...stored,
+      source: 'durable',
+      hydratedAt: now,
+      /* The AGE is what matters, not the timestamp: a snapshot older than the
+         cache window is still shown (it is the last thing we know) but it is
+         labelled stale so the caller does not read it as "just checked". */
+      ageMs: Math.max(0, now - Number(stored.at))
+    };
+    return snapshot;
+  } catch {
+    return null;
+  }
 }
 
 function classify(status, ok) {
@@ -235,6 +321,11 @@ export async function probeFleet({
       anyAuthorized: count('AUTHORIZED') > 0,
       probed: results.filter((r) => r.httpStatus != null || r.state === 'UNREACHABLE').length
     };
+    /* Written down before it is returned, so the answer and the stored fact
+       never disagree. A failed write is reported as `durable: false` — the
+       probe still happened. */
+    next.durable = await persistSnapshot(next);
+    next.source = next.durable ? 'durable' : 'memory';
     snapshot = next;
     return next;
   })();
