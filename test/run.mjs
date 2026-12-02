@@ -314,6 +314,11 @@ import './phase2-brain-capabilities-probe.mjs';
    window). Asserts both the strictness AND that curl, cron, localhost and
    previews still work — a security fix that breaks the app gets reverted. */
 import './phase0-edge-policy-probe.mjs';
+/* Phase 3 — Financial Intelligence: five P&L defects in the FIFO cost-basis
+   engine, each of which produced a confident number from insufficient data
+   (lost realized gains, a double-counted fee, a fabricated oversell profit,
+   and unreachable DEPOSIT/WITHDRAWAL classification). */
+import './phase3-pnl-accuracy-probe.mjs';
 
 /*
  * server/app.js reads its rate budgets at module load, and the FIRST probe

@@ -57,7 +57,19 @@ export function portfolioSnapshot(positions = [], { priceMap = null } = {}) {
   /* Concentration = share of the single largest priced position. */
   const concentrationPct = allocation.length ? allocation[0].weightPct : null;
 
-  const realized = num(positions.realizedTotal) ?? 0;
+  /*
+   * `?? 0` here would undo the fix one layer up: computePnl now returns null
+   * when a sale had no price, and coercing that to 0 at the portfolio boundary
+   * would print "you have realized nothing" instead of "we do not know what
+   * you realized". Zero and unknown are different answers.
+   *
+   * `undefined` (the caller did not pass a P&L at all) is still 0 — that is a
+   * portfolio with no sales, which IS a real zero. Only an explicit null means
+   * unknown.
+   */
+  const realized = positions.realizedTotal === undefined
+    ? 0
+    : num(positions.realizedTotal);
   const unrealized = rows.every((r) => r.valueUsd != null && r.costBasis != null)
     ? rows.reduce((s, r) => s + (r.valueUsd - r.costBasis), 0)
     : null;
@@ -77,7 +89,11 @@ export function portfolioSnapshot(positions = [], { priceMap = null } = {}) {
     costBasisTotal,
     realizedPnl: realized,
     unrealizedPnl: unrealized,
-    performancePct
+    performancePct,
+    /* True when ANY input to the totals was unknown. Carried out of the
+       snapshot so a screen cannot render a confident number that this engine
+       already knows is incomplete. */
+    incomplete: positions.incomplete === true || unrealized == null
   };
 }
 
@@ -91,8 +107,29 @@ export function concentrationRisk(concentrationPct) {
 }
 
 /** Convenience: positions + price map → full portfolio + risk in one call. */
-export function analyzePortfolio(lots = [], priceMap = {}) {
-  const pnl = computePnl(lots, priceMap);
-  const snapshot = portfolioSnapshot(pnl.positions, {});
-  return { ...snapshot, realizedPnl: pnl.realizedTotal, unrealizedPnl: pnl.unrealizedTotal, concentration: concentrationRisk(snapshot.concentrationPct) };
+export function analyzePortfolio(lots = [], priceMap = {}, realized = []) {
+  /* `realized` is the list of sale events (`applyTrade().event`). It is the
+     ONLY way realized P&L can reach a portfolio: the lots that carried the
+     gain are gone by the time this runs. Third argument, so every existing
+     two-argument call keeps working. */
+  const pnl = computePnl(lots, priceMap, realized);
+  /* `computePnl().positions` carries `marketValue` but not `priceUsd`, and
+     `portfolioSnapshot` re-derives value from `priceUsd ?? priceMap[asset]`.
+     Passing an empty price map here therefore threw away a price the caller
+     DID provide — every position came back unpriced and `unrealizedPnl` was
+     null even though P&L knew the price. The map is passed through now. */
+  const snapshot = portfolioSnapshot(
+    pnl.positions.map((p) => ({ ...p, priceUsd: p.marketValue != null && p.amount > 0 ? p.marketValue / p.amount : null })),
+    { priceMap }
+  );
+  return {
+    ...snapshot,
+    realizedPnl: pnl.realizedTotal,
+    unrealizedPnl: pnl.unrealizedTotal,
+    netPnl: pnl.netTotal,
+    realizedByAsset: pnl.realizedByAsset,
+    oversold: pnl.oversold,
+    concentration: concentrationRisk(snapshot.concentrationPct),
+    incomplete: pnl.incomplete === true || snapshot.incomplete === true
+  };
 }
