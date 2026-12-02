@@ -76,6 +76,26 @@ const ROUTE_MODULES = Object.freeze({
   '/intent': 'events', '/goals': 'goals'
 });
 
+/**
+ * The position the last answer was really about. The pipeline records it on
+ * every portfolio-carrying turn (`lastPortfolio`), so an anaphoric follow-up
+ * can resolve to the same asset the user was just looking at.
+ */
+export function largestHoldingAsset(portfolio) {
+  const rows = Array.isArray(portfolio?.holdings) ? portfolio.holdings : [];
+  let best = null;
+  let total = Number(portfolio?.totalValueUsd) || 0;
+  for (const h of rows) {
+    const value = Number(h?.valueUsd ?? h?.value ?? 0);
+    if (!(value > 0) || !h?.symbol) continue;
+    if (!best || value > best.value) best = { asset: String(h.symbol).toUpperCase(), value };
+  }
+  if (!best) return null;
+  if (!(total > 0)) total = rows.reduce((sum, h) => sum + Number(h?.valueUsd ?? h?.value ?? 0), 0);
+  const sharePct = total > 0 ? Math.round((best.value / total) * 100) : null;
+  return { asset: best.asset, sharePct };
+}
+
 export function routeToModule(route) {
   const r = String(route || '').split('?')[0];
   return ROUTE_MODULES[r] || null;
@@ -117,7 +137,20 @@ export function resolveContext({ message, entities = {}, memory, page = null }) 
   const prevIntent = memory?.lastIntent || {};
 
   if (!resolved.asset && (SELL_IT_RE.test(message) || BUY_IT_RE.test(message) || IT_RE.test(message))) {
-    if (prev.asset) { resolved.asset = prev.asset; inheritedFrom.push('asset:lastEntities'); }
+    if (prev.asset) {
+      resolved.asset = prev.asset;
+      inheritedFrom.push('asset:lastEntities');
+    } else {
+      /* "بفروشم؟" right after "پرتفوی من را بررسی کن" has no explicit asset
+         anywhere — but the answer just shown to the user named their largest
+         position. Resolving THAT is what "it" means in the conversation, and
+         the source is reported (not guessed silently). §5 */
+      const anchor = largestHoldingAsset(memory?.lastPortfolio);
+      if (anchor) {
+        resolved.asset = anchor.asset;
+        inheritedFrom.push(`asset:largestHolding(${anchor.sharePct}%)`);
+      }
+    }
   }
   if (!resolved.asset && page?.selectedAsset) {
     resolved.asset = page.selectedAsset;

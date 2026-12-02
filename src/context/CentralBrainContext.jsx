@@ -31,6 +31,7 @@ import {
   openEventStream,
   reportReceipt,
   sendIntent,
+  needsInput,
   syncPageContext,
   systemCapabilities,
   systemHealth,
@@ -136,10 +137,16 @@ export function CentralBrainProvider({ children }) {
         return out;
       }
       const res = out.response || {};
+      /* AWAITING_INPUT (§18): the brain is not refusing the order, it is
+         waiting for the rest of it. The chat shows the question and which
+         fields are outstanding; the user's next message fills them on the
+         server side (slot continuation), so nothing has to be re-typed. */
+      const pendingInput = needsInput(out);
       pushTurn({
         role: 'brain',
         ok: true,
         intentId: out.intent?.intentId || null,
+        awaitingInput: pendingInput,
         mode: res.mode || null,
         text: res.text || null,
         sections: res.sections || [],

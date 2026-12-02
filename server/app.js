@@ -10016,4 +10016,46 @@ const phaseProbeWarmup = new Promise((resolve) => {
 });
 phaseProbeWarmup.catch(() => {});
 
+/*
+ * ─── STRUCTURED ERROR DOOR (Phase 1, 2026-12-02) ──────────────────────────
+ * There was no global error handler at all. Express' default one answers a
+ * thrown route with an HTML page containing the stack — which is a broken
+ * contract for every JSON client (the central brain, the MCP server, the
+ * developer API) and a production information leak.
+ *
+ * This is the LAST middleware, so it sees anything that reached next(err):
+ *   · /api/*  → JSON { ok:false, error, requestId } — never a stack.
+ *   · other   → the same JSON shape (the SPA keeps its own routing; a
+ *               non-API path reaching here is a genuine 500, not a page).
+ * Body-parser's own failures are mapped to their real status codes instead
+ * of being flattened to 500.
+ */
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const type = String(err?.type || err?.code || '');
+  let status = Number(err?.status || err?.statusCode || 0);
+  let error = 'INTERNAL_ERROR';
+  if (type === 'entity.parse.failed' || err instanceof SyntaxError && Number(err?.status) === 400) {
+    status = 400; error = 'INVALID_JSON';
+  } else if (type === 'entity.too.large') {
+    status = 413; error = 'PAYLOAD_TOO_LARGE';
+  } else if (type === 'request.aborted') {
+    status = 400; error = 'REQUEST_ABORTED';
+  } else if (!status || status < 400 || status > 599) {
+    status = 500;
+  } else {
+    error = String(err?.code || err?.message || 'ERROR').slice(0, 80).toUpperCase().replace(/[^A-Z0-9_]/g, '_') || 'ERROR';
+  }
+  const requestId = req?.get?.('x-request-id') || req?.id || null;
+  /* The message is echoed only for 4xx (the caller's own mistake). A 5xx
+     message can contain internal detail, so it stays in the log. */
+  const detail = status < 500 ? String(err?.message || '').slice(0, 200) || null : null;
+  if (status >= 500) {
+    try {
+      console.error(`[api-error] ${status} ${req?.method} ${req?.originalUrl || req?.url} :: ${err?.stack || err}`);
+    } catch { /* logging must never mask the response */ }
+  }
+  return res.status(status).json({ ok: false, error, ...(detail ? { detail } : {}), ...(requestId ? { requestId } : {}) });
+});
+
 export default app;

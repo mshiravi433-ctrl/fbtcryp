@@ -224,14 +224,34 @@ t('§42-B recommendation includes reasons + data (§26)',
   (B.body.response?.reason?.length > 0 || B.body.response?.message?.includes('آستانه تمرکز') === true));
 
 /* ── §42-C: anaphora — "بفروشم؟" resolves BTC from memory ────────────────── */
+/*
+ * PHASE 1 UPDATE (2026-12-02) — WHY THIS ASSERTION CHANGED.
+ * It used to require AWAITING_CONFIRMATION straight away, which only passed
+ * because the pipeline opened the confirmation gate on an order with NO
+ * amount: a card the user could press "confirm" on for a sale whose size was
+ * never stated. That is the exact defect the Phase 1 slot gate closes (see
+ * pipeline.fillExecutionSlots / slotQuestion).
+ *
+ * The §42-C CONTRACT is unchanged and still asserted below: the asset must
+ * resolve to BTC from conversation memory, no second question about the
+ * asset, and nothing executes before confirmation. What changed is that the
+ * order now stops at AWAITING_INPUT for the one genuinely missing slot, and
+ * the amount then completes it into the gate.
+ */
 const C = await intent('بفروشم؟', { context: CTX });
 t('§42-C "بفروشم؟" becomes a SELL intent without re-asking the asset',
-  C.body.status === 'AWAITING_CONFIRMATION' && C.body.response?.mode === 'ACTION');
-t('§42-C the resolved action is on BTC (from conversation memory)',
-  C.body.response?.action?.params?.asset === 'BTC');
+  (C.body.status === 'AWAITING_INPUT' || C.body.status === 'AWAITING_CONFIRMATION')
+  && !String(C.body.response?.message || '').includes('روی کدام دارایی'));
+t('§42-C the resolved asset is BTC (largest holding from conversation memory)',
+  C.body.response?.action?.params?.asset === 'BTC'
+  || (C.body.response?.missing || []).every((m) => m !== 'asset'));
 t('§42-C nothing executed before confirmation (§33)',
-  C.body.response?.action?.status === 'PENDING');
-const Ccancel = await call(`/api/intent/${C.body.intentId}/cancel`, { method: 'POST', body: '{}' });
+  (C.body.response?.action?.status ?? 'PENDING') === 'PENDING');
+/* the amount completes the very same operation */
+const Cd = await intent('$۵۰', { context: CTX });
+t('§42-C the amount completes the resolved SELL into the confirmation gate',
+  Cd.body.status === 'AWAITING_CONFIRMATION' && Cd.body.response?.action?.params?.asset === 'BTC');
+const Ccancel = await call(`/api/intent/${Cd.body.intentId}/cancel`, { method: 'POST', body: '{}' });
 t('§36 cancel endpoint works', Ccancel.status === 200 && Ccancel.body.status === 'CANCELLED');
 
 /* ── §42-D: swap confirmation gate + anti-duplicate ──────────────────────── */
@@ -248,11 +268,17 @@ t('§42-D execution result is a structured report, never a raw dump (§43)',
   Dconfirm.body.response?.mode === 'ACTION_RESULT' || Dconfirm.body.response?.mode === 'ERROR_AND_RECOVERY');
 
 /* ── §42-E: swap + bridge in ONE plan ────────────────────────────────────── */
+/* Phase 1: a combined order with no size stops at the slot gate (asking for
+   the amount) instead of offering a confirmation card for 0 of nothing. The
+   combined PLAN must already contain both legs at that point. */
 const E = await intent('بعد از خرید به آربیتروم ببر', { context: CTX });
-t('§42-E combined swap+bridge intent classified', E.body.status === 'AWAITING_CONFIRMATION');
+t('§42-E combined swap+bridge intent classified',
+  E.body.status === 'AWAITING_INPUT' && E.body.response?.mode === 'QUESTION');
 t('§42-E the plan contains BOTH swap and bridge legs',
   E.body.plan?.some((s) => s.module === 'swap') === true && E.body.plan?.some((s) => s.module === 'bridge') === true);
-await call(`/api/intent/${E.body.intentId}/cancel`, { method: 'POST', body: '{}' });
+const Ed = await intent('۵۰ دلار USDC', { context: CTX });
+t('§42-E the amount completes the combined order into the gate', Ed.body.status === 'AWAITING_CONFIRMATION');
+await call(`/api/intent/${Ed.body.intentId}/cancel`, { method: 'POST', body: '{}' });
 
 /* ── §42-F: loan safety ──────────────────────────────────────────────────── */
 const F = await intent('وامم چقدر امنه؟', { context: CTX });

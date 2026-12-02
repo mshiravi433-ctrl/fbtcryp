@@ -28,7 +28,8 @@ import { handleIntent, getIntent, confirmIntent, cancelIntent, listIntents } fro
 import { assembleState, ingestClientData, getSession } from './stateStore.js';
 import { capabilityReport, capabilityOf } from './capabilities.js';
 import { runTool } from './toolRouter.js';
-import { getModule, listModules, moduleCoverage, featureCompleteness } from './registry.js';
+import { getModule, listModules, moduleCoverage, featureCompleteness, registryStatus, clearRegistry } from './registry.js';
+import { installAdapters } from './adapters.js';
 import { recentEvents, eventStats } from './eventBus.js';
 import { getAction, listActions, actionSummary } from './actionEngine.js';
 import { getMemory } from './contextEngine.js';
@@ -42,13 +43,43 @@ const DEVICE_RE = /^[A-Za-z0-9_-]{8,64}$/;
    owner across both surfaces, otherwise the two brains see two users. */
 const SALT = process.env.FINANCIAL_GOALS_SALT || process.env.CRON_SECRET || 'fbt-ai-intent-os';
 
+/**
+ * §35 — SESSION SCOPING. Three tiers, strongest first:
+ *
+ *   1. `tg:<id>`   Telegram initData (verified by telegramAuth) — a real user id.
+ *   2. `dev:<hash>` the `x-fbt-device` header — a random per-browser id the
+ *                   client stores. This is the normal path for the web app.
+ *   3. `ip:<addr>`  LAST RESORT for clients with no header at all.
+ *
+ * Tier 3 is the dangerous one on a serverless host: `req.ip` is the
+ * x-forwarded-for value, which behind a proxy / CDN / carrier NAT can be
+ * SHARED by many unrelated users. Using it as the brain session key would
+ * mix their memory and their pending confirmations. So a request that would
+ * fall to tier 3 is anonymous (`anon`): it still gets a working read-only
+ * brain, but it never inherits — or writes to — another caller's session.
+ */
 function ownerFor(req) {
   if (req?.tgUser?.id) return `tg:${req.tgUser.id}`;
   const device = String(req?.get?.(DEVICE_HEADER) || '').trim();
   if (DEVICE_RE.test(device)) {
     return `dev:${createHash('sha256').update(`${device}|${SALT}`).digest('hex').slice(0, 32)}`;
   }
-  return `ip:${String(req?.ip || 'anon').slice(0, 64)}`;
+  return 'anon';
+}
+
+/**
+ * §35 — NO CROSS-OWNER READS. Every intent read/mutate route takes an :id
+ * that the caller supplies. The record carries its owner; a mismatch must be
+ * a 404 (not a 403 — a 403 confirms the id exists, which is an enumeration
+ * oracle). The confirm/cancel paths already check this in the pipeline; this
+ * wrapper does it for the READ path too, which previously returned ANY
+ * intent to ANY caller who knew/guessed the id.
+ */
+function ownedIntent(req, res) {
+  const record = getIntent(req.params.id);
+  if (!record) { bad(res, 404, 'INTENT_NOT_FOUND'); return null; }
+  if (record.owner !== ownerFor(req)) { bad(res, 404, 'INTENT_NOT_FOUND'); return null; }
+  return record;
 }
 
 const ok = (res, body) => res.json(body);
@@ -67,8 +98,8 @@ centralRouter.post('/intent', async (req, res) => {
 });
 
 centralRouter.get('/intent/:id', (req, res) => {
-  const record = getIntent(req.params.id);
-  if (!record) return bad(res, 404, 'INTENT_NOT_FOUND');
+  const record = ownedIntent(req, res);
+  if (!record) return undefined;
   return ok(res, {
     ok: true,
     intent: {
@@ -111,6 +142,10 @@ centralRouter.post('/intent/:id/cancel', async (req, res) => {
 
 centralRouter.get('/intents', (req, res) => {
   const owner = ownerFor(req);
+  /* The anonymous bucket is shared by design (it has no session of its own),
+     so it must never be listed — that would hand one anonymous caller every
+     other anonymous caller's messages. */
+  if (owner === 'anon') return ok(res, { ok: true, intents: [], anonymous: true, note: 'send x-fbt-device to get a private session' });
   return ok(res, { ok: true, intents: listIntents({ owner }) });
 });
 
@@ -160,6 +195,10 @@ centralRouter.get('/system/health', async (req, res) => {
     version: CENTRAL_OS_VERSION,
     uptimeSec: Math.round(process.uptime()),
     moduleCoverage: coverage,
+    /* Phase 1: the §40 verdict in one field — modules / byStatus / blocked /
+       incomplete / missingCoreOf. A BLOCKED module is a lie about fund
+       movement and must be visible, not buried in a per-module dump. */
+    completeness: registryStatus(),
     modules: report,
     events: eventStats()
   });
@@ -178,6 +217,22 @@ centralRouter.get('/system/events', (req, res) => {
 });
 
 centralRouter.get('/system/modules', (_req, res) => ok(res, { ok: true, modules: listModules(), coverage: moduleCoverage() }));
+
+/**
+ * Phase 1: re-register the module adapters from scratch. This is the
+ * recovery door for a long-lived instance — if a module is stuck DEGRADED by
+ * an error ledger that outlived the provider outage, or a registration was
+ * replaced by a bad deploy, one POST restores the shipped adapters without a
+ * redeploy. It is also what the probe suite uses to assert "this boot's
+ * registry is exactly what the code defines".
+ */
+centralRouter.post('/system/registry/resync', (_req, res) => {
+  const before = registryStatus();
+  clearRegistry();
+  installAdapters();
+  const after = registryStatus();
+  return ok(res, { ok: true, before, after });
+});
 
 centralRouter.get('/system/module/:id', (req, res) => {
   const adapter = getModule(req.params.id);

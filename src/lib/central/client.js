@@ -186,6 +186,32 @@ export async function sendIntent(message, { page = null, locale = 'fa', confirm 
 
 export const intentStatus = (id) => call(`/intent/${encodeURIComponent(String(id || ''))}`);
 
+/**
+ * Phase 1 — a half-specified order must be VISIBLE to the chat surface.
+ *
+ * The server answers such a turn with status AWAITING_INPUT and a QUESTION
+ * response naming exactly the missing slots (see server/central/pipeline.js
+ * fillExecutionSlots/slotQuestion). Without this helper every caller had to
+ * know that shape; a caller that did not simply rendered an empty bubble and
+ * the user had no idea the brain was waiting for them. Pure and side-effect
+ * free so it can be unit-tested without a DOM.
+ */
+export function needsInput(out = {}) {
+  const status = String(out?.status || out?.intent?.status || '').toUpperCase();
+  const response = out?.response || {};
+  const missing = Array.isArray(response.missing) ? response.missing
+    : Array.isArray(out?.missing) ? out.missing
+      : [];
+  const awaiting = status === 'AWAITING_INPUT' || String(response.mode || '').toUpperCase() === 'QUESTION';
+  if (!awaiting && missing.length === 0) return null;
+  return {
+    awaiting,
+    missing,
+    question: String(response.message || '').slice(0, 600) || null,
+    intentId: out?.intentId || out?.intent?.intentId || null
+  };
+}
+
 /* ── the plugins a person attaches to themselves ──────────────────────────────────────────────────
  *
  * `sendIntent` carries the browser's choice; these make it the OWNER's, so a
