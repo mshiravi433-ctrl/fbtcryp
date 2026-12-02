@@ -180,6 +180,7 @@ const T = {
     phaseFalsifierThirdParty: 'اگر یک شخصِ ثالث مدرکش را بدهد و این عدد بالا نرود، اتصالِ مدرک شکسته است.',
     phaseFalsifierAttested: 'اگر تاریخِ انقضای یکی از این مدرک‌ها بگذرد و حکم پایین نیاید، خواندنِ مدرک شکسته است.',
     phaseFalsifierUnexamined: 'این خوانش {examined} فاز را می‌بیند و {unexamined} فازِ ثبت‌شده هیچ چکی ندارد (مثلاً {names}) — نبودِ چک یعنی «نمی‌دانیم»، نه «سالم».',
+    phaseFalsifierStructural: '{structural} فاز فقط «روی دیسک هست» بررسی شده‌اند، نه با import و اجرا: حضورِ فایل اثبات نیست، و اگر ادعای بیشتر از این شود، همین عدد ابطالش است.',
     phaseNotLive: '«اثبات‌شده» یعنی بررسی در این پروسه پاس شد؛ یعنی «زنده» نیست: launchAllowed عمداً false می‌ماند.',
     historyAgeMinutes: '{n} دقیقه',
     historyAgeHours: '{n} ساعت',
@@ -291,6 +292,7 @@ const T = {
     phaseFalsifierThirdParty: 'إذا قدّم طرف ثالث دليله ولم يرتفع الرقم، فوصلة الدليل مكسورة.',
     phaseFalsifierAttested: 'إذا انقضى أحد هذه الدلائل ولم ينخفض الحكم، فقراءة الدليل مكسورة.',
     phaseFalsifierUnexamined: 'هذه القراءة ترى {examined} مرحلة، و{unexamined} مرحلة مسجَّلة بلا أي فحص (مثل {names}) — غياب الفحص يعني «لا نعلم»، لا «سليم».',
+    phaseFalsifierStructural: '{structural} مرحلة فُحصت «على القرص» فقط، لا بالاستيراد والتشغيل: وجود الملف ليس إثباتاً، وأي ادعاء أكبر يُبطله هذا الرقم.',
     phaseNotLive: '«مُثبت» تعني أن الفحص نجح في هذه العملية؛ لا تعني «حيّ»: launchAllowed يبقى false عن قصد.',
     historyAgeMinutes: '{n} دقيقة',
     historyAgeHours: '{n} ساعة',
@@ -402,6 +404,7 @@ const T = {
     phaseFalsifierThirdParty: 'If a third party supplies its evidence and the number does not move, the evidence link is broken.',
     phaseFalsifierAttested: 'If one of these documents expires and the verdict does not fall back, the evidence reader is broken.',
     phaseFalsifierUnexamined: 'This reading sees {examined} phases; {unexamined} registered phases have no check at all (e.g. {names}) — no check means "we do not know", not "healthy".',
+    phaseFalsifierStructural: '{structural} phases were surveyed "on disk" only, not imported and executed: a file existing is not proof, and any larger claim is falsified by that number.',
     phaseNotLive: '"Proven" means the check passed in this process; it does not mean "live": launchAllowed stays false on purpose.',
     historyAgeMinutes: '{n} minutes',
     historyAgeHours: '{n} hours',
@@ -919,12 +922,7 @@ export function readCronRun({ job = '', facts = {}, locale = 'fa', now = Date.no
     /* A skipped step is neither clean nor broken, so it cannot live only in the
        payload: a reader of the sentence would count it as done. */
     summary: fill(t[summaryKey], vars) + (skipped.length ? fill(t.cronStepSkipped, { n: num(skipped.length) }) : ''),
-    /* A caller may add its own falsifier (the coverage gap, for instance); the
-       verdict's own line is never dropped to make room for it. */
-    falsifiers: [
-      ...(falsifierKey ? [t[falsifierKey]] : []),
-      ...(Array.isArray(extra?.falsifiers) ? extra.falsifiers : [])
-    ],
+    falsifiers: falsifierKey ? [t[falsifierKey]] : [],
     caveat: t.cronNotExecution,
     measuredAt: new Date(Number(now) || Date.now()).toISOString()
   };
@@ -1378,6 +1376,13 @@ export function readLaterPhaseSet({ report = {}, locale = 'fa', now = Date.now()
             examined: fmt(Number(coverage.examinedPhases) || 0, localeTag(locale), 0),
             unexamined: fmt(Number(coverage.unexaminedPhases) || 0, localeTag(locale), 0),
             names: Array.isArray(coverage.unexaminedSample) ? coverage.unexaminedSample.slice(0, 6).join(', ') : '—'
+          })]
+          : []),
+        /* "On disk" is a weaker fact than "imported and callable", and the
+           reading says which of the two it used. */
+        ...(coverage && Number(coverage.structuralPhases) > 0
+          ? [fill(t.phaseFalsifierStructural, {
+            structural: fmt(Number(coverage.structuralPhases) || 0, localeTag(locale), 0)
           })]
           : [])
       ]

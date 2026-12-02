@@ -21,6 +21,7 @@ import { createHash, generateKeyPairSync, sign, verify } from 'node:crypto';
 import { readLaterPhaseSet } from './ai/dataRead.js';
 import { applyPhaseEvidence, readPhaseEvidence } from './ai/phaseEvidence.js';
 import { SPEC_PHASES } from './intentSpecPhases.js';
+import { proveSpecPhases, surveySpecPhases } from './intentPhaseChecks.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -656,8 +657,15 @@ function thirdPartyStatus(checks) {
 }
 
 export async function runLaterPhaseProbe({ now = Date.now() } = {}) {
+  /* Read first, so the band checks below can already answer with the documents
+     the operator filed — one read per probe, not one per band. */
+  const evidence = await readPhaseEvidence({ now }).catch(() => null);
   const measured = [
     ...(await proveFoundations(now)),
+    /* Phases 10–30, which this probe used to skip in silence (see
+       server/intentPhaseChecks.js). Their code-side facts are measured; their
+       declared third-party evidence is what keeps them `third-party`. */
+    ...(await proveSpecPhases({ now, evidence: evidence || {} })),
     ...(await proveOps31to40(now)),
     ...(await proveOps41to50()),
     ...(await proveRuntime51to100(now))
@@ -666,7 +674,6 @@ export async function runLaterPhaseProbe({ now = Date.now() } = {}) {
      `attested` — never into `proven`. Expired documents are ignored at read
      time (see server/ai/phaseEvidence.js), so a lapsed control cannot keep
      reading as if its paperwork were still true. */
-  const evidence = await readPhaseEvidence({ now }).catch(() => null);
   const checks = applyPhaseEvidence(measured, evidence || {});
 
   const proven = checks.filter((row) => row.ok === true && row.thirdParty !== true);
@@ -685,10 +692,19 @@ export async function runLaterPhaseProbe({ now = Date.now() } = {}) {
    */
   const phaseById = new Map(SPEC_PHASES.map((x) => [x.id, Number(x.phase)]));
   const examinedIds = new Set(checks.map((c) => c.id).filter((id) => phaseById.has(id)));
-  const unexamined = SPEC_PHASES.filter((x) => !examinedIds.has(x.id)).map((x) => ({ id: x.id, phase: Number(x.phase) }));
+  /* Everything the checks do not name gets a survey — file on disk, an export,
+     and the probe the spec declares. A survey never enters the counts above; it
+     is reported beside them so "measured" and "present" are never added. */
+  const survey = surveySpecPhases({ excludeIds: [...examinedIds] });
+  const surveyed = new Set(survey.present.map((x) => x.id));
+  const unexamined = SPEC_PHASES
+    .filter((x) => !examinedIds.has(x.id) && !surveyed.has(x.id))
+    .map((x) => ({ id: x.id, phase: Number(x.phase) }));
   const coverage = {
     registeredPhases: SPEC_PHASES.length,
     examinedPhases: examinedIds.size,
+    structuralPhases: survey.present.length,
+    structuralMissing: survey.missing.length,
     unexaminedPhases: unexamined.length,
     unexaminedByBand: unexamined.reduce((acc, x) => {
       const band = `${Math.floor((x.phase - 1) / 10) * 10 + 1}`;
