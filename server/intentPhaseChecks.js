@@ -34,6 +34,7 @@ import { fileURLToPath } from 'node:url';
 
 import { SPEC_PHASES } from './intentSpecPhases.js';
 import { applyPhaseEvidence } from './ai/phaseEvidence.js';
+import { describeClosure, measureEvidence } from './ai/evidenceOwnership.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE = new Map();
@@ -192,9 +193,31 @@ export async function proveSpecPhases({
       continue;
     }
     if (requireEvidence && requiredEvidence.length) {
-      /* The code is there. The review, the provider, the signer are not ours to
-         produce — so the check is a third party's, and the document is what
-         would close it. */
+      /*
+       * BEFORE CALLING IT SOMEBODY ELSE'S FACT, ASK WHO OWES IT (2026-12-02).
+       *
+       * Every row here used to be filed as `third-party` the moment it named a
+       * piece of evidence, so a phase whose whole obligation was a drill we can
+       * run in this process sat in the same bucket as one waiting on an
+       * independent security review. `evidenceOwnership.js` splits the list: the
+       * tokens outside this repository stay ours to prove, and the ones we can
+       * measure are RUN, now. A row leaves `third-party` only when nothing
+       * external is owed and every measurement passed — a half-measured control
+       * is not a control, and an unclassified token keeps the row closed.
+       */
+      const closure = describeClosure(requiredEvidence);
+      const measured = closure.closableByCode ? await measureEvidence(requiredEvidence, { now }) : null;
+      if (measured && measured.ok) {
+        checks.push({
+          ...base,
+          ok: true,
+          code: 'CODE_PRESENT',
+          detail: `measured here: ${measured.measured.join(', ')}`,
+          evidenceMeasured: measured.results,
+          digest: detail
+        });
+        continue;
+      }
       checks.push({
         ...base,
         ok: false,
@@ -202,6 +225,10 @@ export async function proveSpecPhases({
         code: 'EVIDENCE_REQUIRED',
         detail: requiredEvidence.slice(0, 4).join(', '),
         missingEvidence: requiredEvidence,
+        closure: closure.closableByCode
+          /* Closable in principle, but the measurement did not pass: say which. */
+          ? { ...closure, failedMeasurement: measured?.results?.filter((r) => !r.ok) || [] }
+          : closure,
         digest: detail
       });
       continue;

@@ -1074,6 +1074,13 @@ console.log('▸ probing the free Upstash durable-store fallback…');
 }
 
 await import('./intent-ai/phase-status-probe.mjs');
+/* Who owes each piece of evidence: a row leaves `third-party` only when every
+   token is ours AND the measurement actually ran. */
+console.log('▸ probing phase closure (who owes each required-evidence token)…');
+{
+  const { default: rows } = await import('./phase-closure-probe.mjs');
+  if (Array.isArray(rows)) report('phase closure (evidence ownership)', rows);
+}
 await import('./intent-ai/open-mode-default-probe.mjs');
 // Other API probes have already spent requests from the *same* localhost IP
 // in this process. Isolate the multi-turn chat contract so the production
