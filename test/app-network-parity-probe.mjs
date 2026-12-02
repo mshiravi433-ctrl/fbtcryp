@@ -260,8 +260,23 @@ check('wallet: the network picker no longer slices the registry to six',
 // resulting rows. Looking for EVM_CHAIN_ORDER.map *inside Wallet.jsx* misses
 // this legitimate split and fails even when every network is represented.
 const portfolioSrc = code('src/hooks/useMultiChainPortfolio.js');
+/*
+ * THE PICKER MOVED (2026-12-02), THE INVARIANT DID NOT.
+ *
+ * The dropdown used to be inline in Wallet.jsx, so this read
+ * /chains.map(/ there. It is now `components/NetworkSelect.jsx` (shared with
+ * the rest of the app), which enumerates the registry with a for-of loop —
+ * so the old pair of regexes matched nothing and reported a picker that no
+ * longer exists. The real question is unchanged: does the wallet paint the
+ * whole registry? It does if Wallet still renders NetworkSelect and that
+ * component walks EVERY id in EVM_CHAIN_ORDER (map or for-of — the shape of
+ * the loop is not the requirement; covering the registry is).
+ */
+const networkSelectSrc = code('src/components/NetworkSelect.jsx');
 check('wallet: the network picker maps the whole registry',
-  /portfolio\.chains/.test(walletSrc) && /chains\.map\(/.test(walletSrc)
+  /portfolio\.chains/.test(walletSrc)
+  && /<NetworkSelect\b/.test(walletSrc)
+  && /EVM_CHAIN_ORDER\.map\(|for \(const cid of EVM_CHAIN_ORDER\)/.test(networkSelectSrc)
   && /EVM_CHAIN_ORDER\.map\(/.test(portfolioSrc));
 const { EVM_CHAIN_ORDER, EVM_CHAINS } = await import('../src/lib/chains.js');
 check(`wallet: the registry holds ${EVM_CHAIN_ORDER.length} chains, all resolvable`,

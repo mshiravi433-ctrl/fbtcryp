@@ -280,7 +280,11 @@ export default async function run() {
       trader: '0x1111111111111111111111111111111111111111', pairId: 5, buy: false, price: '2500',
       collateralUsd: 50, leverage: 10, orderType: 'stop', slippageBps: 99, takeProfit: '2200', stopLoss: '2600'
     });
-    const server = serverOpenTrade({
+    /* AWAITED ON PURPOSE (2026-12-02). `serverOpenTrade` is async, and an
+       unawaited call returns a Promise: `server.data` was undefined, so this
+       assertion threw instead of comparing bytes. The encoder is right — the
+       comparison was never happening. */
+    const server = await serverOpenTrade({
       trader: '0x1111111111111111111111111111111111111111', pairId: 5, buy: false, price: '2500',
       collateralUsd: 50, leverage: 10, orderType: 'stop', slippageBps: 99, takeProfit: '2200', stopLoss: '2600',
       builder: '0xaf5CE154cEfd22Da5BD1D0a54479E81963A224d6', builderFeeBps: 10
@@ -296,8 +300,11 @@ export default async function run() {
     const expected = keccak256(toUtf8Bytes('cancelOpenLimitOrder(uint16,uint8)')).slice(0, 10);
     t('cancelling an Ostium limit order calls cancelOpenLimitOrder(uint16,uint8)', tx.data.slice(0, 10) === expected);
     t('...against the Trading contract on Arbitrum One', tx.chainId === 42161 && /^0x6D0bA1f9996DBD8885827e1b2e8f6593e7702411$/i.test(tx.to));
+    /* Same async trap as the open-order pair above: `serverCancel` is async,
+       so its result has to be awaited before `.data` exists. */
+    const serverCancelTx = await serverCancel({ pairId: 5, index: 2 });
     t('the server mirror produces the identical cancel calldata',
-      serverCancel({ pairId: 5, index: 2 }).data.toLowerCase() === tx.data.toLowerCase());
+      serverCancelTx.data.toLowerCase() === tx.data.toLowerCase());
     /* A uint8 slot: the subgraph's global order counter overflows it, and
        cancelling by the wrong number would name somebody else's slot. */
     let refusedSlot = false;

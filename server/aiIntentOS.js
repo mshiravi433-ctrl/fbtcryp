@@ -1419,7 +1419,19 @@ function applyAnswerEvidencePolicy({
     nonFactualResponse,
     conceptual: conceptualQuestion
   });
-  const fallbackApplied = Boolean(required && !assessment.available);
+  /*
+   * A PLAN CARD IS NOT A MARKET CLAIM.
+   *
+   * The evidence gate guards sentences about the world — a price, a headline, a
+   * balance — and must keep firing there. It also fired on the rich-objective
+   * card, whose text is the goal read back («هدف را گرفتم: ۱٬۰۰۰ دلار، ۳۰٪ در
+   * ۳۰ روز»), and replaced it with «منبع زنده ندارم»: the user got the card and
+   * lost the number they had just typed. The capital and the horizon came from
+   * the user, so the reply is a restatement, not an unsourced claim.
+   */
+  const planCardAnswered = ['STRATEGY_PLAN_CARD', 'GOAL_PLAN_CARD'].includes(String(uiType || ''))
+    && !clarificationOnly;
+  const fallbackApplied = Boolean(required && !assessment.available && !planCardAnswered);
   const liveProviderAnswered = providerAnswered === true;
   return {
     text: fallbackApplied
@@ -3359,7 +3371,20 @@ router.post('/chat', async (req, res) => {
     || (escalation?.ok && String(escalation?.answer || '').trim())
     || orchestration?.seats?.some((seat) => seat?.ok === true)
   );
-  const evidenceFallbackApplied = Boolean(evidenceRequired && !answerEvidence.available);
+  /*
+   * A PLAN IS NOT A MARKET CLAIM.
+   *
+   * The evidence gate exists for sentences that assert something about the
+   * world — a price, a headline, a balance — and it must fire there. It was
+   * also firing on a strategy card whose text is the goal read back
+   * («هدف را گرفتم: ۱٬۰۰۰ دلار، ۳۰٪ در ۳۰ روز»), so the user got the card and a
+   * generic «منبع زنده ندارم» paragraph ON TOP of it: the number they typed
+   * disappeared from the reply that acknowledged it. A goal the user stated is
+   * evidence about the user, not a claim about the market.
+   */
+  const planCardAnswered = ['STRATEGY_PLAN_CARD', 'GOAL_PLAN_CARD'].includes(String(human.ui?.type || ''))
+    && Boolean(human.strategyRequest || human.goalRequest || human.goalDetected === true);
+  const evidenceFallbackApplied = Boolean(evidenceRequired && !answerEvidence.available && !planCardAnswered);
   if (evidenceFallbackApplied) {
     finalText = buildEvidenceLimitationReply({
       locale: deterministicLocale,

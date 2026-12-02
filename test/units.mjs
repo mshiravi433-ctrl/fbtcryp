@@ -7819,14 +7819,14 @@ export default async function run() {
       [{ from: 'swap', to: 'deposit', dependency: 'success', valueBinding: null }]
     );
     t('mixed revert policies fall back to abort-all rather than guessing',
-      await buildWorkflowBatchCalldata(mixed).policy === 'abort-all');
+      (await buildWorkflowBatchCalldata(mixed)).policy === 'abort-all');
 
     const bridged = dag(
       [node('swap'), node('bridge', { action: 'bridge', chainId: 1 })],
       [{ from: 'swap', to: 'bridge', dependency: 'success', valueBinding: null }]
     );
     t('cross-chain calldata is refused, not compiled',
-      await buildWorkflowBatchCalldata(bridged).code === 'ATOMIC_CROSS_CHAIN_UNAVAILABLE'
+      (await buildWorkflowBatchCalldata(bridged)).code === 'ATOMIC_CROSS_CHAIN_UNAVAILABLE'
         && isSingleChainWorkflow(bridged) === false);
 
     const savedWorkflowAddr = process.env.INTENT_WORKFLOW_BATCH_ADDRESS;
@@ -8444,7 +8444,7 @@ export default async function run() {
     }, counterpartyKeys.privateKey, { now: now * 1000 });
     t('a valid EIP-191 wallet proof upgrades the binding to verified wallet control',
       fromBinding.ok && toBinding.ok
-        && await verifyAccountBinding(fromBinding.binding, { state, now: now * 1000 }).ok
+        && (await verifyAccountBinding(fromBinding.binding, { state, now: now * 1000 })).ok
         && fromBinding.binding.claims.walletSignatureScheme === 'EIP-191'
         && fromBinding.binding.claims.walletSignatureVerified === true
         && fromBinding.binding.claims.addressControlSelfAttested === true
@@ -8460,7 +8460,7 @@ export default async function run() {
         && selfAttested.binding.walletProof === null
         && selfAttested.binding.claims.walletSignatureScheme === null
         && selfAttested.binding.claims.walletSignatureVerified === false
-        && await verifyAccountBinding(selfAttested.binding, { state, now: now * 1000 }).ok);
+        && (await verifyAccountBinding(selfAttested.binding, { state, now: now * 1000 })).ok);
     t('an EIP-191 signature from a different wallet (wrong recovered address) is refused',
       (await buildAccountBinding({
         state, partyId: 'p4c-initiator', chainId: 42161, address: fromWallet.address,
@@ -8481,7 +8481,7 @@ export default async function run() {
         walletProof: { scheme: 'EIP-1271', nonce: '', signature: fromProof.proof.signature }
       }, initiatorKeys.privateKey, { now: now * 1000 })).code === 'WALLET_PROOF_SCHEME_UNSUPPORTED');
     t('an expired account binding is refused',
-      await verifyAccountBinding(fromBinding.binding, { state, now: (now + 90000) * 1000 }).code
+      (await verifyAccountBinding(fromBinding.binding, { state, now: (now + 90000) * 1000 })).code
         === 'ACCOUNT_BINDING_EXPIRED');
     t('a binding issued beyond the clock-skew allowance is refused',
       (await buildAccountBinding({
@@ -8489,27 +8489,27 @@ export default async function run() {
         issuedAt: now + 1000, expiresAt: now + 86400
       }, initiatorKeys.privateKey, { now: now * 1000 })).code === 'BAD_BINDING_WINDOW');
     t('an unknown binding field fails closed',
-      await verifyAccountBinding({ ...fromBinding.binding, extra: 1 }, { state, now: now * 1000 }).code
+      (await verifyAccountBinding({ ...fromBinding.binding, extra: 1 }, { state, now: now * 1000 })).code
         === 'UNKNOWN_ACCOUNT_BINDING_FIELD');
     t('a non-canonical base64url party key is refused',
-      await verifyAccountBinding({ ...fromBinding.binding, partyPublicKey: `${fromBinding.binding.partyPublicKey}=` },
-        { state, now: now * 1000 }).code === 'BINDING_KEY_MISMATCH');
+      (await verifyAccountBinding({ ...fromBinding.binding, partyPublicKey: `${fromBinding.binding.partyPublicKey}=` },
+        { state, now: now * 1000 })).code === 'BINDING_KEY_MISMATCH');
     t('a wrong partyId is refused',
-      await verifyAccountBinding({ ...fromBinding.binding, partyId: 'p4c-nobody' }, { state, now: now * 1000 }).code
+      (await verifyAccountBinding({ ...fromBinding.binding, partyId: 'p4c-nobody' }, { state, now: now * 1000 })).code
         === 'UNKNOWN_BINDING_PARTY');
     t('a wrong stateId is refused',
-      await verifyAccountBinding({ ...fromBinding.binding, stateId: `0x${'ff'.repeat(32)}` }, { state, now: now * 1000 }).code
+      (await verifyAccountBinding({ ...fromBinding.binding, stateId: `0x${'ff'.repeat(32)}` }, { state, now: now * 1000 })).code
         === 'BAD_ACCOUNT_BINDING_BINDING');
     t('a chain outside the plan is refused',
-      await verifyAccountBinding({ ...fromBinding.binding, chainId: 8453 }, { state, now: now * 1000 }).code
+      (await verifyAccountBinding({ ...fromBinding.binding, chainId: 8453 }, { state, now: now * 1000 })).code
         === 'BAD_BINDING_CHAIN');
     t('a binding signed by a key the state does not pin is refused',
       (await buildAccountBinding({
         state, partyId: 'p4c-initiator', chainId: 42161, address: fromWallet.address, expiresAt: now + 86400
       }, strangerKeys.privateKey, { now: now * 1000 })).code === 'BINDING_KEY_MISMATCH');
     t('tampering the bound address invalidates the binding',
-      !await verifyAccountBinding({ ...fromBinding.binding, address: toWallet.address },
-        { state, now: now * 1000 }).ok);
+      !(await verifyAccountBinding({ ...fromBinding.binding, address: toWallet.address },
+        { state, now: now * 1000 })).ok);
 
     const sourceReceipt = buildCrossChainReceipt({
       state, leg: 'source-transfer', txHash: `0x${'31'.repeat(32)}`, signedAt: now
@@ -8628,38 +8628,38 @@ export default async function run() {
         now: now * 1000
       })).code === 'VERIFICATION_NOT_RECOMPUTABLE');
     t('an unregistered verifier cannot produce an acceptable report',
-      await verifyTxVerificationReport(report.report, {
+      (await verifyTxVerificationReport(report.report, {
         state, receipt: sourceReceipt, fromBinding: fromBinding.binding, toBinding: toBinding.binding,
         registry: new Map(), now: now * 1000
-      }).code === 'UNREGISTERED_VERIFIER');
+      })).code === 'UNREGISTERED_VERIFIER');
     t('a verifier key that does not match the registry is refused',
-      await verifyTxVerificationReport(report.report, {
+      (await verifyTxVerificationReport(report.report, {
         state, receipt: sourceReceipt, fromBinding: fromBinding.binding, toBinding: toBinding.binding,
         registry: new Map([['p4c-verifier', { id: 'p4c-verifier', publicKey: strangerKeys.publicKey, active: true }]]),
         now: now * 1000
-      }).code === 'UNREGISTERED_VERIFIER');
+      })).code === 'UNREGISTERED_VERIFIER');
     t('tampering the signed verdict breaks the report id',
-      !await verifyTxVerificationReport({ ...report.report, confirmations: 999 }, {
+      !(await verifyTxVerificationReport({ ...report.report, confirmations: 999 }, {
         state, receipt: sourceReceipt, fromBinding: fromBinding.binding, toBinding: toBinding.binding,
         registry, now: now * 1000
-      }).ok);
+      })).ok);
     t('tampering an observation breaks the report signature',
-      !await verifyTxVerificationReport({
+      !(await verifyTxVerificationReport({
         ...report.report,
         observations: report.report.observations.map((row, index) =>
           index === 0 ? { ...row, blockHash: `0x${'ab'.repeat(32)}` } : row)
       }, {
         state, receipt: sourceReceipt, fromBinding: fromBinding.binding, toBinding: toBinding.binding,
         registry, now: now * 1000
-      }).ok);
+      })).ok);
     t('a verification report tampering the signature fails closed',
-      await verifyTxVerificationReport({
+      (await verifyTxVerificationReport({
         ...report.report,
         signature: `${report.report.signature.slice(0, -1)}${report.report.signature.endsWith('A') ? 'B' : 'A'}`
       }, {
         state, receipt: sourceReceipt, fromBinding: fromBinding.binding, toBinding: toBinding.binding,
         registry, now: now * 1000
-      }).code === 'VERIFICATION_SIGNATURE_MISMATCH');
+      })).code === 'VERIFICATION_SIGNATURE_MISMATCH');
 
     /* Deterministic rejections: wrong token contract, malformed event, event
        from another contract, wrong sender/recipient/amount, ambiguous
@@ -8771,10 +8771,10 @@ export default async function run() {
         && outcome.report.claims.custody === false
         && outcome.report.claims.escrow === false
         && outcome.report.claims.automaticSettlement === false
-        && await verifyTxVerificationReport(outcome.report, {
+        && (await verifyTxVerificationReport(outcome.report, {
           state, receipt: sourceReceipt, fromBinding: fromBinding.binding, toBinding: toBinding.binding,
           registry, now: now * 1000
-        }).ok);
+        })).ok);
     }
     {
       /* A pending snapshot is storable only while the outcome is still
@@ -9124,11 +9124,11 @@ export default async function run() {
           && listedReports.records[0].serverRecomputedBeforeStorage === true
           && listedReports.records[0].report.verificationId === report.report.verificationId);
       t('registry rotation never deletes a historical verified report',
-        await verifyTxVerificationReport(report.report, {
+        (await verifyTxVerificationReport(report.report, {
           state, receipt: sourceReceipt, fromBinding: fromBinding.binding, toBinding: toBinding.binding,
           registry: new Map([['someone-else', { id: 'someone-else', publicKey: strangerKeys.publicKey, active: true }]]),
           now: now * 1000
-        }).code === 'UNREGISTERED_VERIFIER'
+        })).code === 'UNREGISTERED_VERIFIER'
           && listedReports.records[0].report.verdict === 'onchain-verified');
       /* Per-receipt report cap: the main report already occupies one slot,
          two more store and the third alternative refuses. */
@@ -9190,14 +9190,14 @@ export default async function run() {
       const outageToProof = await walletProofFor(toWallet, {
         partyId: 'outage-counterparty', chainId: 42161, address: toWallet.address, expiresAt: now + 86400
       }, outageState);
-      const outageFrom = await buildAccountBinding({
+      const outageFrom = (await buildAccountBinding({
         state: outageState, partyId: 'outage-initiator', chainId: 42161, address: fromWallet.address,
         issuedAt: now, expiresAt: now + 86400, walletProof: outageFromProof.proof
-      }, initiatorKeys.privateKey, { now: now * 1000 }).binding;
-      const outageTo = await buildAccountBinding({
+      }, initiatorKeys.privateKey, { now: now * 1000 })).binding;
+      const outageTo = (await buildAccountBinding({
         state: outageState, partyId: 'outage-counterparty', chainId: 42161, address: toWallet.address,
         issuedAt: now, expiresAt: now + 86400, walletProof: outageToProof.proof
-      }, counterpartyKeys.privateKey, { now: now * 1000 }).binding;
+      }, counterpartyKeys.privateKey, { now: now * 1000 })).binding;
       await storeAccountBinding(outageState.stateId, outageFrom);
       await storeAccountBinding(outageState.stateId, outageTo);
       const outageEvent = transferIface.encodeEventLog(transferIface.getEvent('Transfer'), [
@@ -9308,7 +9308,7 @@ export default async function run() {
         const cliBinding = JSON.parse(cliBindOut);
         t('the CLI builds the public challenge and binds with only the public wallet signature',
           cliChallenge.domain === 'fbt.cross-chain-account-binding.v1/wallet-challenge'
-            && await verifyAccountBinding(cliBinding, { state, now: now * 1000 }).ok
+            && (await verifyAccountBinding(cliBinding, { state, now: now * 1000 })).ok
             && cliBinding.claims.walletSignatureVerified === true
             && !challengeOut.includes(initiatorKeys.privateKey)
             && !cliBindOut.includes(initiatorKeys.privateKey)

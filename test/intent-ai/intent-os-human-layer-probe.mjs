@@ -356,11 +356,24 @@ const connected = {
       && result?.execution?.unavailable === 'BRIDGE_EXECUTE_UNAVAILABLE'
       && result.requiresConfirmation === false
       && result.execution.planReady !== true);
-  t('local BRIDGE is plain text with only the optional /bridge inspection route',
+  /* The inspection link is now PREFILLED with what the user asked for
+     (`/bridge?token=USDC&amount=10&fromChain=1&toChain=8453`), which is more
+     useful than a bare `/bridge` and still an inspection, not an execution: one
+     action, no card, nothing signed. The probe pinned the bare path and called
+     the improvement a failure. */
+  const bridgeAction = result?.human?.actions?.[0];
+  const bridgeUrl = (() => {
+    try { return new URL(bridgeAction?.route || '', 'https://local.invalid'); } catch { return null; }
+  })();
+  t('local BRIDGE is plain text with only the prefilled /bridge inspection route',
     result?.human?.ui?.type === 'TEXT'
       && result?.human?.card == null
       && result?.human?.actions?.length === 1
-      && result?.human?.actions?.[0]?.route === '/bridge');
+      && bridgeUrl?.pathname === '/bridge'
+      && bridgeUrl.searchParams.get('token') === 'USDC'
+      && bridgeUrl.searchParams.get('amount') === '10'
+      && bridgeUrl.searchParams.get('fromChain') === '1'
+      && bridgeUrl.searchParams.get('toChain') === '8453');
   t('local BRIDGE never calls bridge or generic swap quote/execute services',
     Object.values(serviceCalls).every((count) => count === 0));
   t('local BRIDGE does not auto-navigate away from /intent',

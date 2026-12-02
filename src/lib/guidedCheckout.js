@@ -155,7 +155,11 @@ export const GUIDED_CATALOG = [
   { asset: 'USDT', network: 'bsc' },
   { asset: 'BNB', network: 'bsc' },
   { asset: 'USDC', network: 'bsc' },
-  { asset: 'ETH', network: 'avalanche' },
+  /* Avalanche has no ETH in our chain registry: its wrapped ether is WETH.e
+     (0x49D5c2…bAB), exactly as Polygon is listed as WETH. An «ETH» row here
+     resolved to no token at all — the handoff offered a pair whose contract
+     the watcher could never poll — so the row names the asset we can pin. */
+  { asset: 'WETH', network: 'avalanche' },
   { asset: 'AVAX', network: 'avalanche' },
   { asset: 'USDT', network: 'avalanche' },
   { asset: 'USDC', network: 'avalanche' },

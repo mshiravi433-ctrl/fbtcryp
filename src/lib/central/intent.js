@@ -321,6 +321,20 @@ const RULES = Object.freeze([
        */
       /^\s*(?:ریسک|risk)\s*[?.!؟]*\s*$/i,
       /\brisk\s+(score|level|of my|right now|now)\b/i,
+      /* «وضعیت ریسک من چیه» / «ریسکم چیه» — THE COPULA FORM (2026-12-02).
+         Every pattern above demanded a quantity word («چقدر», «چند», «چطور»).
+         Persian asks the same question with the copula, and it was falling
+         through: «ریسک من چیه» and «ریسکش چیه» classified UNSUPPORTED (an
+         intent with no engine, so the user was told the system cannot do
+         this), and «وضعیت ریسک من چیه» drifted down to ASSET_ANALYSIS, whose
+         modules are crypto/signals/news — a portfolio-risk question answered
+         with the price of an asset.
+         THE GAP AFTER THE NOUN IS STILL THE SAFETY ARGUMENT. Only the
+         possessive may sit between the risk noun and the copula, so
+         «ریسک نقدینگی من چیه» and «ریسک تمرکز من چیه» keep their own intents
+         (checked below and in phase-213 corpus); anything that says WHICH
+         risk does not match here. */
+      /(?:وضعیت\s+)?ریسک(?:\s|\u200c)*(?:ش|من|م|ت|ی)?\s*(?:چیه|چیست|چه\s*هست|چه\s*است)/i,
       /how (much|risky) am i/i
     ], requires: ['portfolio'] },
   { intent: 'LOAN_STATUS', patterns: /وامم|وام من|وام(?:م)? (چطور|چقدر|چنده|امن|سلامت)|وضعیت وام|loan status|بدهی ?م|my loan/i, requires: ['lending'] },
@@ -537,9 +551,10 @@ const RULES = Object.freeze([
       /(مناسب\s*[\u200c\s]*(من|ما|خودم|کاربر)|تناسب\s*[\u200c\s]*(من|ما|خودم|کاربر)|متناسب\s*[\u200c\s]*(من|ما|خودم|کاربر))/i,
       /* The profile words need the FIT word with them. «وضعیت ریسک من
          چیه» is a question about the profile itself — that is
-         PORTFOLIO_ANALYSIS, and stealing it would break the risk
-         category. So this pattern only fires when the sentence also says
-         which OPPORTUNITY fits: «کدام گزینه با ریسک من». */
+         RISK_OVERVIEW (the plain risk question, no other subject named),
+         and stealing it would break the risk category. So this pattern
+         only fires when the sentence also says which OPPORTUNITY fits:
+         «کدام گزینه با ریسک من». */
       /(پروفایل|ریسک|ترجیح|شرایط|سرمایه|سبک)\s*[\u200c\s]*(من|ما|خودم|کاربر)\s*.{0,26}?(مناسب|جور|هم\s*خوان|همخوان|می\s*خوره|میخوره|فیت|سازگار|بنده|بخوره)/i,
       /(مناسب|جور|هم\s*خوان|همخوان|می\s*خوره|میخوره|فیت|سازگار)\s*.{0,26}?(پروفایل|ریسک|ترجیح|شرایط|سرمایه|سبک)\s*[\u200c\s]*(من|ما|خودم|کاربر)/i,
       /((برای|با|طبق|بر اساس)\s*)[\u200c\s]*(ریسک|پروفایل|شرایط|پروفایل|سرمایه|سبک|ترجیح)\s*[\u200c\s]*(من|ما|خودم)/i,
