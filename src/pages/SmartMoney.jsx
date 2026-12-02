@@ -803,32 +803,46 @@ export default function SmartMoney() {
           <span className="smx-hero-radar" aria-hidden="true"><i /><i /><i /><b /></span>
           <span className="smx-hero-scan" aria-hidden="true" />
           <span className="smx-hero-hairline" aria-hidden="true" />
-          <div className="smx-hero-constellation" aria-hidden="true">
-            <svg viewBox="0 0 240 160" fill="none">
+          <div className="smx-hero-whale" aria-hidden="true">
+            <svg className="smx-whale-svg" viewBox="0 0 360 180" fill="none" preserveAspectRatio="xMidYMid slice">
               <defs>
-                <linearGradient id="smx-orbit-grad" x1="0" y1="0" x2="240" y2="160" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stopColor="#818cf8" stopOpacity="0.65" />
-                  <stop offset="50%" stopColor="#38bdf8" stopOpacity="0.45" />
-                  <stop offset="100%" stopColor="#c084fc" stopOpacity="0.15" />
+                <linearGradient id="smx-whale-grad" x1="20" y1="10" x2="330" y2="165" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.42" />
+                  <stop offset="52%" stopColor="#3b82f6" stopOpacity="0.28" />
+                  <stop offset="100%" stopColor="#1d4ed8" stopOpacity="0.06" />
                 </linearGradient>
-                <radialGradient id="smx-node-glow" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.9" />
-                  <stop offset="100%" stopColor="#6366f1" stopOpacity="0" />
-                </radialGradient>
+                <linearGradient id="smx-wave-grad" x1="0" y1="120" x2="360" y2="120" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#38bdf8" stopOpacity="0" />
+                  <stop offset="35%" stopColor="#38bdf8" stopOpacity="0.38" />
+                  <stop offset="70%" stopColor="#60a5fa" stopOpacity="0.28" />
+                  <stop offset="100%" stopColor="#2563eb" stopOpacity="0" />
+                </linearGradient>
               </defs>
-              <g className="smx-orbit-ring smx-orbit-ring--outer">
-                <ellipse cx="176" cy="52" rx="74" ry="34" stroke="url(#smx-orbit-grad)" strokeWidth="1.2" strokeDasharray="4 6" />
-                <circle cx="104" cy="46" r="3.5" fill="#38bdf8" />
-                <circle cx="242" cy="62" r="2.8" fill="#c084fc" />
+              {/* Deep ocean sonar currents */}
+              <path className="smx-whale-wave" d="M-20 138 C 55 112, 130 158, 215 126 C 275 104, 325 136, 380 116" stroke="url(#smx-wave-grad)" strokeWidth="1.8" strokeLinecap="round" />
+              <path className="smx-whale-wave smx-whale-wave--sub" d="M-20 156 C 70 134, 150 168, 235 142 C 295 124, 335 148, 380 134" stroke="url(#smx-wave-grad)" strokeWidth="1.2" strokeDasharray="5 7" strokeLinecap="round" />
+              {/* Stylized Whale Tail & Fluke Silhouette in Background */}
+              <g className="smx-whale-tail">
+                <path
+                  d="M256 144 C 254 116, 264 92, 278 72 C 256 68, 230 56, 214 34 C 238 34, 264 42, 284 58 C 290 58, 296 58, 300 58 C 320 42, 344 32, 366 32 C 350 54, 326 68, 304 72 C 316 92, 324 116, 320 144"
+                  fill="url(#smx-whale-grad)"
+                  stroke="#38bdf8"
+                  strokeOpacity="0.36"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M289 62 C 288 86, 288 112, 288 140"
+                  stroke="#7dd3fc"
+                  strokeOpacity="0.28"
+                  strokeWidth="1.2"
+                  strokeDasharray="3 5"
+                />
+                <circle cx="214" cy="34" r="2.5" fill="#7dd3fc" fillOpacity="0.65" />
+                <circle cx="348" cy="36" r="2.5" fill="#38bdf8" fillOpacity="0.55" />
+                <circle cx="290" cy="24" r="1.8" fill="#bae6fd" fillOpacity="0.5" />
               </g>
-              <g className="smx-orbit-ring smx-orbit-ring--inner">
-                <ellipse cx="176" cy="52" rx="46" ry="21" stroke="url(#smx-orbit-grad)" strokeWidth="1.2" />
-                <circle cx="132" cy="58" r="3" fill="#818cf8" />
-                <circle cx="218" cy="44" r="2.5" fill="#38bdf8" />
-              </g>
-              <path className="smx-orbit-wave" d="M12 132 C 64 108, 114 146, 168 112 C 198 94, 218 104, 236 86" stroke="url(#smx-orbit-grad)" strokeWidth="1.6" strokeLinecap="round" />
-              <circle cx="176" cy="52" r="22" fill="url(#smx-node-glow)" className="smx-orbit-core" />
-              <circle cx="176" cy="52" r="5" fill="#e0e7ff" />
             </svg>
           </div>
 
@@ -2050,14 +2064,18 @@ function WatchDigest({ navigate, t }) {
       const next = { ...wallets };
       let failures = 0;
       for (const item of queue) {
+        const lowerKey = `${item.chain}:${item.chain === 'solana' ? item.address : String(item.address || '').toLowerCase()}`;
         try {
           const w = await fetchWallet(item.chain, item.address);
           next[item.key] = w;
+          next[lowerKey] = w;
           const { stampRead } = await import('../lib/smartMoneyWatch');
           stampRead(item.chain, item.address);
         } catch {
           failures += 1;
-          next[item.key] = { dataStatus: 'unavailable' };
+          const fallback = { dataStatus: 'unavailable' };
+          next[item.key] = fallback;
+          next[lowerKey] = fallback;
         }
       }
       setWallets(next);
@@ -2069,47 +2087,85 @@ function WatchDigest({ navigate, t }) {
 
   if (!read.count) return null;
 
+  const chainTag = (c) => {
+    const s = String(c ?? '');
+    if (s === '1' || s === 'eth' || s === 'ethereum') return 'ETH';
+    if (s === '56' || s === 'bsc') return 'BSC';
+    if (s === '8453' || s === 'base') return 'BASE';
+    if (s === '42161' || s === 'arbitrum') return 'ARB';
+    if (s === 'solana') return 'SOL';
+    return s.toUpperCase() || 'EVM';
+  };
+
   return (
     <div className="smx-chips smx-watchdigest" data-testid="sm-watch-digest">
-      <span className="smx-chip">
-        <SmBellGlyph width={11} height={11} />
-        {t('sm.watchDigest')} · {read.count}
-      </span>
-      {read.active > 0 && (
-        <span className="smx-chip is-mint">{t('sm.watchDigestActive', { n: read.active })}</span>
-      )}
-      {read.stillEarly > 0 && (
-        <span className="smx-chip">{t('sm.watchDigestStillEarly', { n: read.stillEarly })}</span>
-      )}
-      {read.pending > 0 && (
-        <span className="smx-chip smx-chip--note">{t('sm.watchDigestPending', { n: read.pending })}</span>
-      )}
-      {read.unavailable > 0 && (
-        <span className="smx-chip is-warn">{t('sm.watchDigestUnavailable', { n: read.unavailable })}</span>
-      )}
-      {read.quiet > 0 && (
-        <span className="smx-chip">{t('sm.watchDigestQuiet', { n: read.quiet })}</span>
-      )}
-      {queue.length > 0 && (
-        <button
-          type="button"
-          className={`smx-chip smx-chip--act ${busy ? 'is-busy' : ''}`}
-          onClick={readNow}
-          disabled={busy}
-        >
-          {busy ? <Spinner /> : null}
-          {t('sm.watchReadNow')} · {queue.length}
-        </button>
-      )}
-      {note === 'partial' && <span className="smx-chip is-warn">{t('sm.watchStatusUnavailable')}</span>}
+      <div className="smx-watch-head">
+        <span className="smx-chip">
+          <SmBellGlyph width={12} height={12} />
+          {t('sm.watchDigest')} · {read.count}
+        </span>
+        {read.active > 0 && (
+          <span className="smx-chip is-mint">{t('sm.watchDigestActive', { n: read.active })}</span>
+        )}
+        {read.stillEarly > 0 && (
+          <span className="smx-chip">{t('sm.watchDigestStillEarly', { n: read.stillEarly })}</span>
+        )}
+        {read.pending > 0 && (
+          <span className="smx-chip smx-chip--note">{t('sm.watchDigestPending', { n: read.pending })}</span>
+        )}
+        {read.unavailable > 0 && (
+          <span className="smx-chip is-warn">{t('sm.watchDigestUnavailable', { n: read.unavailable })}</span>
+        )}
+        {read.quiet > 0 && (
+          <span className="smx-chip">{t('sm.watchDigestQuiet', { n: read.quiet })}</span>
+        )}
+        {note === 'partial' && <span className="smx-chip is-warn">{t('sm.watchStatusUnavailable')}</span>}
+        <span className="smx-watch-spacer" />
+        {queue.length > 0 && (
+          <button
+            type="button"
+            className={`smx-chip smx-chip--act ${busy ? 'is-busy' : ''}`}
+            onClick={readNow}
+            disabled={busy}
+          >
+            <IconRefresh width={13} height={13} />
+            <span>{t('sm.watchReadNow')} · {queue.length}</span>
+          </button>
+        )}
+      </div>
+
       {read.rows.length > 0 && (
-        <button
-          type="button"
-          className="smx-chip smx-chip--nav"
-          onClick={() => navigate(`/smart-money/wallet/${read.rows[0].chain}/${read.rows[0].address}`)}
-        >
-          {read.rows[0].label || read.rows[0].address?.slice(0, 8)}
-        </button>
+        <div className="smx-watch-list">
+          {read.rows.map((r) => (
+            <button
+              key={`${r.chain}:${r.address}`}
+              type="button"
+              className="smx-chip smx-chip--nav smx-watch-card"
+              onClick={() => navigate(`/smart-money/wallet/${r.chain}/${r.address}`)}
+            >
+              <span className="smx-watch-ico" aria-hidden="true">
+                <SmWalletGlyph width={16} height={16} />
+              </span>
+              <span className="smx-watch-body">
+                <span className="smx-watch-title">
+                  <b>{r.label || t('sm.wallet')}</b>
+                  <span className="smx-watch-chain mono">{chainTag(r.chain)}</span>
+                </span>
+                <span className="smx-watch-addr mono" dir="ltr">
+                  {shortAddr(r.address)}
+                </span>
+              </span>
+              <span className="smx-watch-end">
+                {r.live && r.heldUsd != null ? (
+                  <b className="smx-watch-val mono" dir="ltr">{fmtUsd(r.heldUsd)}</b>
+                ) : null}
+                <span className="smx-watch-go" aria-hidden="true">
+                  <IconArrowUpRight width={14} height={14} />
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );

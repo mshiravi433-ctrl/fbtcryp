@@ -1076,28 +1076,36 @@ export default function Launch() {
 
         {/* Top-level Mode Switch: Create Token Wizard vs Live Launch & Bonding Curve Explorer */}
         {view === 'wizard' && !solanaMode && (
-          <div style={{ display: 'flex', gap: 8, marginBottom: 14 }} role="tablist" aria-label="Launchpad mode">
+          <div className="launch-mode-dock" role="tablist" aria-label="Launchpad mode">
             <button
               type="button"
               role="tab"
               aria-selected={boardTab === 'create'}
-              className={`launch-pct${boardTab === 'create' ? ' active' : ''}`}
+              className={`launch-mode-tab${boardTab === 'create' ? ' active' : ''}`}
               data-testid="launch-tab-create"
               onClick={() => setBoardTab('create')}
             >
-              <IconRocket width={13} height={13} aria-hidden />{' '}
-              {t('launch.tabs.create', { defaultValue: 'Create & Launch Token' })}
+              <span className="launch-mode-ico" aria-hidden>
+                <IconRocket width={15} height={15} />
+              </span>
+              <span className="launch-mode-label">
+                {t('launch.tabs.create', { defaultValue: 'Create & Launch Token' })}
+              </span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={boardTab === 'discover'}
-              className={`launch-pct${boardTab === 'discover' ? ' active' : ''}`}
+              className={`launch-mode-tab${boardTab === 'discover' ? ' active' : ''}`}
               data-testid="launch-tab-discover"
               onClick={() => setBoardTab('discover')}
             >
-              <IconTrophy width={13} height={13} aria-hidden />{' '}
-              {t('launch.tabs.discover', { defaultValue: 'Live Bonding Curve & Pool Explorer' })}
+              <span className="launch-mode-ico" aria-hidden>
+                <IconTrophy width={15} height={15} />
+              </span>
+              <span className="launch-mode-label">
+                {t('launch.tabs.discover', { defaultValue: 'Live Bonding Curve & Pool Explorer' })}
+              </span>
             </button>
           </div>
         )}
