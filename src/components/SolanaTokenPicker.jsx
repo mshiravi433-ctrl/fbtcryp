@@ -322,7 +322,7 @@ export default function SolanaTokenPicker({ open, onClose, tokens, onPick, onImp
       title={side === 'from' ? t('solana.picker.titleFrom') : t('solana.picker.titleTo')}
       anchor="bottom"
       size="lg"
-      className="stp-sheet"
+      className="stp-sheet stp-sheet-fullscreen"
     >
       {/*
         ─── THE 44 MINT ADDRESSES DIRECTLY UNDER THIS ROW ────────────────────
@@ -491,6 +491,24 @@ export default function SolanaTokenPicker({ open, onClose, tokens, onPick, onImp
       {!mintQuery && deferred && !searching && !localMatches.length && !remoteMatches.length && (
         <p className="stp-empty">{t('solana.picker.noResults')}</p>
       )}
+
+      <div className="swap-verify-contract-card stp-verify-card" role="note">
+        <span className="swap-verify-contract-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 3.2 4.8 6.6v5.2c0 4.5 3.1 7.4 7.2 8.9 4.1-1.5 7.2-4.4 7.2-8.9V6.6L12 3.2Z" />
+            <path d="M9.2 12.2 11.1 14l3.8-4" />
+          </svg>
+        </span>
+        <div className="swap-verify-contract-body">
+          <div className="swap-verify-contract-head">
+            <span className="swap-verify-contract-badge">
+              <i className="swap-verify-contract-dot" aria-hidden="true" />
+              <span>{t('swap.custodyTitle')}</span>
+            </span>
+          </div>
+          <p className="swap-verify-contract-text">{t('swap.verifyContracts')}</p>
+        </div>
+      </div>
     </Sheet>
   );
 }

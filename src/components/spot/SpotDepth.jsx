@@ -9,7 +9,7 @@ import '../../styles/spot-depth.css';
 import { pollWhileVisible } from '../../lib/visibilityPoll';
 
 /*
- * ─── SPOT DEPTH, AS A CARD ───────────────────────────────────────────────────
+ * ─── SPOT DEPTH, AS A MODERN COLLAPSIBLE CARD ────────────────────────────────
  * Shows how the price per unit changes with trade size, from non-binding
  * aggregator quotes. It is NOT an order book, and every view of it says so.
  * The component never sends, signs or reserves anything.
@@ -32,10 +32,12 @@ export default function SpotDepth({
   fromUsdPrice = null,
   fromAddress = null,
   getProvider,
-  fetchCurve = null
+  fetchCurve = null,
+  defaultOpen = false
 }) {
   const { t, i18n } = useTranslation();
   const reduced = useReducedMotion();
+  const [open, setOpen] = useState(defaultOpen);
   const [state, setState] = useState({ status: 'idle', curve: [], refreshedAt: null });
   const [bump, setBump] = useState(0);
   const [, setTick] = useState(0);
@@ -200,32 +202,71 @@ export default function SpotDepth({
   }
 
   return (
-    <section className="card depth-card" aria-labelledby="spot-depth-title">
+    <section
+      className={`card depth-card depth-card-modern${open ? ' is-open' : ''}`}
+      aria-labelledby="spot-depth-title"
+    >
       <div className="depth-head">
-        <div>
-          <h3 id="spot-depth-title" className="depth-title">{t('spot.depth.title')}</h3>
-          {pair && <div className="faint depth-pair" dir="ltr">{pair}</div>}
-        </div>
-        <button type="button" className="btn btn-ghost btn-sm depth-refresh" onClick={refresh} disabled={!key || state.status === 'loading'}>
+        <button
+          type="button"
+          className="depth-head-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          <span className="depth-head-lead">
+            <span className="depth-head-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 17l5-5 4 4 9-9" />
+                <path d="M15 7h6v6" />
+              </svg>
+            </span>
+            <span className="depth-head-titles">
+              <h3 id="spot-depth-title" className="depth-title">{t('spot.depth.title')}</h3>
+              {pair && <div className="faint depth-pair mono" dir="ltr">{pair}</div>}
+            </span>
+          </span>
+
+          <span className="depth-head-trail">
+            {points.length > 0 && (
+              <span className="depth-live-pill mono" dir="ltr">
+                {points.length}/{state.curve.length}
+              </span>
+            )}
+            <span className={`depth-chevron${open ? ' is-open' : ''}`} aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm depth-refresh"
+          onClick={refresh}
+          disabled={!key || state.status === 'loading'}
+        >
           {t('spot.depth.refresh')}
         </button>
       </div>
 
-      <p className="notice depth-caveat">{t('spot.depth.caveat')}</p>
+      <p className="notice depth-caveat" aria-hidden="true">{t('spot.depth.caveat')}</p>
 
-      {state.refreshedAt && (
-        <div className="depth-meta">
-          {stale ? (
-            <span className="depth-stale"><span aria-hidden="true">⟳</span> {t('spot.depth.stale')}</span>
-          ) : (
-            <span className="faint mono" dir="ltr">{t('spot.depth.updatedAt', { time: timeLabel })}</span>
-          )}
-        </div>
-      )}
+      <div className="depth-collapse-body" data-open={open ? 'true' : 'false'}>
+        {state.refreshedAt && (
+          <div className="depth-meta">
+            {stale ? (
+              <span className="depth-stale"><span aria-hidden="true">⟳</span> {t('spot.depth.stale')}</span>
+            ) : (
+              <span className="faint mono" dir="ltr">{t('spot.depth.updatedAt', { time: timeLabel })}</span>
+            )}
+          </div>
+        )}
 
-      {body}
+        {body}
 
-      <p className="faint depth-disclaimer">{t('spot.depth.disclaimer')}</p>
+        <p className="faint depth-disclaimer">{t('spot.depth.disclaimer')}</p>
+      </div>
     </section>
   );
 }
@@ -240,4 +281,3 @@ export function SpotDepthLive(props) {
   const fromUsdPrice = usdPriceFor(coins, props.fromToken?.coingeckoId);
   return <SpotDepth {...props} fromUsdPrice={fromUsdPrice} />;
 }
-
