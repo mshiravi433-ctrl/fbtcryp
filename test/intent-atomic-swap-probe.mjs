@@ -239,14 +239,18 @@ export default async function run() {
   delete process.env.INTENT_ATOMIC_SWAP_ADDRESS;
   delete process.env.INTENT_ATOMIC_SWAP_CHAIN_IDS;
   const workflow = await import('../server/intentWorkflow.js');
-  t('the workflow-batch compiler itself still refuses cross-chain (unchanged)',
-    workflow.buildWorkflowBatchCalldata({
+  /* `buildWorkflowBatchCalldata` is async; calling it without `await` compared
+     `undefined` against the code and failed for a reason that had nothing to do
+     with cross-chain refusal. */
+  const crossChainBatch = await workflow.buildWorkflowBatchCalldata({
       schema: workflow.WORKFLOW_SCHEMA,
       nodes: [
         { id: 'a', action: 'send', chainId: 56, asset: { symbol: 'BNB' }, amount: '1', allowedContracts: [ADDR_BNB], revertPolicy: 'abort-all', deadline: now + 3600 },
         { id: 'b', action: 'send', chainId: 137, asset: { symbol: 'BNB' }, amount: '1', allowedContracts: [ADDR_BNB], revertPolicy: 'abort-all', deadline: now + 3600 }
       ]
-    }).code === 'ATOMIC_CROSS_CHAIN_UNAVAILABLE');
+  });
+  t('the workflow-batch compiler itself still refuses cross-chain (unchanged)',
+    crossChainBatch.ok === false && crossChainBatch.code === 'ATOMIC_CROSS_CHAIN_UNAVAILABLE');
   const wfStatus = workflow.workflowProtocolStatus();
   t('workflow status still says crossChainAtomic:false for the batch path',
     wfStatus.crossChainAtomic === false);

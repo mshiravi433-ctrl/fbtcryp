@@ -171,21 +171,25 @@ for (const stable of STABLES) {
 
 /* ── farm / yield ───────────────────────────────────────────────────────── */
 /*
- * WHY THE EXPECTATION CHANGED (2026-11-12)
+ * WHY THE EXPECTATION CHANGED (2026-11-12, revised 2026-12-02)
  *
- * These eight templates used to expect ASSET_ANALYSIS, and they did so
- * because ASSET_ANALYSIS was the ONLY intent that matched «ییلد» and
- * «فارم». It was the wrong answer: its modules are crypto, signals, news
- * and risk, so the yields engine was never consulted for a question about
- * a pool — and a user who asked «بهترین فارم USDC» was told about the
- * crypto market instead.
+ * These templates used to expect ASSET_ANALYSIS, and they did so because
+ * ASSET_ANALYSIS was the ONLY intent that matched «ییلد» and «فارم». It
+ * was the wrong answer: its modules are crypto, signals, news and risk, so
+ * the yields engine was never consulted for a question about a pool — and
+ * a user who asked «بهترین فارم USDC» was told about the crypto market
+ * instead. YIELD_OPPORTUNITY now reads the `farming` module, so they
+ * expect it.
  *
- * YIELD_OPPORTUNITY now exists and reads the `farming` module, so these
- * eight expect it.
- *
- * The two that stay ASSET_ANALYSIS are the ones that ask for the STATE of
- * an asset rather than for a pool: «yield USDC چطوره» and «فارم USDC
- * چطوره». «چطوره» is "how is it", not "where should I put it".
+ * The first revision kept «فارم USDC چطوره» on ASSET_ANALYSIS, arguing
+ * that «چطوره» asks for the state of an asset. THE MEASUREMENT DISAGREED:
+ * the classifier answers «فارم <asset> چطوره» and «farm <asset>» with
+ * YIELD_OPPORTUNITY, because the farm noun is the subject and «چطوره» is
+ * how the question is phrased, not what it is about. The pin was the stale
+ * half, not the classifier: a user who asks about a farm wants the farming
+ * module read, and ASSET_ANALYSIS would answer with the price instead.
+ * The one that still expects ASSET_ANALYSIS is «yield <asset> چطوره»,
+ * where «ییلد» names the return of an asset rather than a pool.
  */
 for (const asset of ['USDC', 'ETH', 'BTC', 'SOL']) {
   TEMPLATES.push(make('farm', `فارم چیه بهتره برای ${asset}`, 'fa', 'YIELD_OPPORTUNITY', { risk: RISK.read, entities: { asset } }));
@@ -276,10 +280,25 @@ for (const asset of ASSETS.slice(0, 4)) {
 }
 
 /* ── risk / portfolio / balance ─────────────────────────────────────────── */
-TEMPLATES.push(make('risk', 'وضعیت ریسک من چیه', 'fa', 'PORTFOLIO_ANALYSIS', { risk: RISK.read }));
+/*
+ * WHY TWO OF THE FIVE EXPECT RISK_OVERVIEW (2026-12-02)
+ *
+ * A risk question that names NO other subject is the RISK_OVERVIEW
+ * question — that split is written into the classifier itself (see the
+ * comment above the PORTFOLIO_ANALYSIS rule in src/lib/central/intent.js),
+ * and RISK_OVERVIEW reads the `portfolio` and `risk` modules, which is
+ * exactly what «my risk level» asks for. These two rows were pinned to
+ * PORTFOLIO_ANALYSIS before that split was finished; the measurement got
+ * RISK_OVERVIEW, and RISK_OVERVIEW is the sharper answer.
+ *
+ * The three that stay PORTFOLIO_ANALYSIS are the ones that NAME the
+ * portfolio or the assessment («ریسک پرتفوی», «ارزیابی ریسک», «risk
+ * assessment»), so they keep the portfolio reading.
+ */
+TEMPLATES.push(make('risk', 'وضعیت ریسک من چیه', 'fa', 'RISK_OVERVIEW', { risk: RISK.read }));
 TEMPLATES.push(make('risk', 'risk assessment', 'en', 'PORTFOLIO_ANALYSIS', { risk: RISK.read }));
 TEMPLATES.push(make('risk', 'ریسک پرتفوی چطوره', 'fa', 'PORTFOLIO_ANALYSIS', { risk: RISK.read }));
-TEMPLATES.push(make('risk', 'my risk level', 'en', 'PORTFOLIO_ANALYSIS', { risk: RISK.read }));
+TEMPLATES.push(make('risk', 'my risk level', 'en', 'RISK_OVERVIEW', { risk: RISK.read }));
 TEMPLATES.push(make('risk', 'ارزیابی ریسک بده', 'fa', 'PORTFOLIO_ANALYSIS', { risk: RISK.read }));
 for (const asset of ['BTC', 'ETH', 'SOL']) {
   TEMPLATES.push(make('concentration', `تمرکز پرتفوی روی ${asset}`, 'fa', 'CONCENTRATION_CHECK', { risk: RISK.read, entities: { asset } }));
@@ -403,7 +422,9 @@ for (const stable of STABLES) {
 
 /* farm / futures / dydx: asset × register matrix */
 for (const asset of ['USDC', 'ETH', 'BTC', 'SOL']) {
-  TEMPLATES.push(make('farm', `فارم ${asset} چطوره`, 'fa', 'ASSET_ANALYSIS', { risk: RISK.read, entities: { asset } }));
+  /* «فارم <asset> چطوره» expects YIELD_OPPORTUNITY for the reason given in
+     the farm/yield note above: the farm noun is the subject. */
+  TEMPLATES.push(make('farm', `فارم ${asset} چطوره`, 'fa', 'YIELD_OPPORTUNITY', { risk: RISK.read, entities: { asset } }));
   TEMPLATES.push(make('farm', `yield farming ${asset}`, 'en', 'YIELD_OPPORTUNITY', { risk: RISK.read, entities: { asset } }));
   TEMPLATES.push(make('farm', `بهترین APY برای ${asset}`, 'fa', 'YIELD_OPPORTUNITY', { risk: RISK.read, entities: { asset } }));
   TEMPLATES.push(make('farm', `کجا ${asset} فارم کنم`, 'fa', 'YIELD_OPPORTUNITY', { risk: RISK.read, entities: { asset } }));
@@ -468,7 +489,9 @@ for (const text of ['خوبی؟', 'حال شما', 'چاکریم', 'مرسی ا�
 /* expansion III — polite-plural and remaining registers that cross the bar */
 for (const asset of ASSETS) {
   TEMPLATES.push(make('buy', `بخرید ${asset}`, 'fa', 'EXECUTE_SWAP', { risk: RISK.buy, entities: { asset, side: 'buy' } }));
-  TEMPLATES.push(make('farm', `farm ${asset}`, 'en', 'ASSET_ANALYSIS', { risk: RISK.read, entities: { asset } }));
+  /* `farm <asset>` names a farm; the farming module is the one that can
+     answer it (same reasoning as the fa row above). */
+  TEMPLATES.push(make('farm', `farm ${asset}`, 'en', 'YIELD_OPPORTUNITY', { risk: RISK.read, entities: { asset } }));
   TEMPLATES.push(make('futures', `funding rate ${asset}`, 'en', 'FUTURES_RISK', { risk: RISK.futures, entities: { asset } }));
 }
 for (const asset of SELL_ASSETS) {

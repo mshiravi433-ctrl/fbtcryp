@@ -182,8 +182,12 @@ export default async function run() {
       const claim = { schema: AUCTION_ANCHOR_CLAIM_SCHEMA, chainId: 8453, txHash: TX };
 
       /* -- calldata is only built for configured networks ----------------- */
+      /* `await f().code` awaits a PROPERTY of the promise, not the promise —
+         the assertion read `undefined` and failed while the product returned
+         the right code all along. */
+      const unconfigured = await buildAnchorCalldata(close, 1, networks);
       t('anchor calldata refuses an unconfigured chain',
-        await buildAnchorCalldata(close, 1, networks).code === 'ANCHOR_NETWORK_NOT_CONFIGURED');
+        unconfigured.ok === false && unconfigured.code === 'ANCHOR_NETWORK_NOT_CONFIGURED');
       await t('anchor calldata for the configured chain binds the exact contract', (async () => {
         const calldata = await buildAnchorCalldata(close, 8453, networks);
         return calldata.ok && calldata.to.toLowerCase() === CONTRACT && calldata.externallyAnchored === false;
