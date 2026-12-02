@@ -309,6 +309,11 @@ import './phase1-unified-core-probe.mjs';
 /* Phase 2 — AI Brain 2.0: the ten capabilities, read live from the deployment,
    plus the honesty rules that stop the report from overstating it. */
 import './phase2-brain-capabilities-probe.mjs';
+/* Phase 0 remedies, moved out of Phase 7 because the exposure was live: the
+   CORS allowlist (was reflective) and per-route budgets (was one shared
+   window). Asserts both the strictness AND that curl, cron, localhost and
+   previews still work — a security fix that breaks the app gets reverted. */
+import './phase0-edge-policy-probe.mjs';
 
 /*
  * server/app.js reads its rate budgets at module load, and the FIRST probe

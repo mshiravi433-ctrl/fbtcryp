@@ -11,6 +11,7 @@ import express from 'express';
 import { readFileSync } from 'node:fs';
 const { Router: ExpressRouter } = express;
 import cors from 'cors';
+import { corsOptions, routeBudget, edgeStatus, corsPolicy } from './security/edgePolicy.js';
 import { withCache, getCached, setCached, cacheStats, memoryStore } from './cache.js';
 import { blobConfigured, blobSet, upstashIncrementWindow, withPersistentCache } from './blobCache.js';
 import {
@@ -678,7 +679,35 @@ app.use(express.json({
     }
   }
 }));
-app.use(cors({ origin: process.env.CORS_ORIGIN?.split(',') ?? true }));
+/*
+ * ─── CORS: AN ALLOWLIST, NOT A MIRROR (Phase 0 remedy, moved out of Phase 7) ──
+ * `origin: true` echoed whatever Origin called us. Any page on the internet
+ * could then drive this API from a visitor's browser and read the answer, with
+ * the visitor's IP paying the rate limit and our provider keys paying the bill.
+ * `server/security/edgePolicy.js` replaces it:
+ *
+ *   · production  → the shipped allowlist + `fbtcryp*.vercel.app` previews
+ *   · development → additionally allows localhost, so a contributor needs no
+ *                   env file to run the app
+ *   · `CORS_ORIGIN=*` → reflective, but now an EXPLICIT operator decision
+ *   · no Origin header → allowed unconditionally: curl, cron, native apps and
+ *                   our own probes are not cross-origin requests, and applying
+ *                   a browser protection to them would take the API down to
+ *                   fix a problem they do not have.
+ */
+const deniedOrigins = new Set();
+
+app.use(cors(corsOptions({
+  env: process.env,
+  /* A denied origin is worth knowing about — it is either an attack or a
+     deployment someone forgot to allowlist, and the two look identical in a
+     support ticket. Logged once per origin per instance, never per request. */
+  onDenied: (origin) => {
+    if (deniedOrigins.has(origin) || deniedOrigins.size > 50) return;
+    deniedOrigins.add(origin);
+    console.warn(`[cors] denied origin: ${String(origin).slice(0, 120)}`);
+  }
+})));
 app.use(telegramAuth(BOT_TOKEN)); // optional — populates req.tgUser when present
 
 /*
@@ -8010,6 +8039,48 @@ app.use('/api/v1/missions', lazyMount('mission-control', async () => {
   const { getMissionControl } = await import('./missionControl/index.js');
   return getMissionControl().router;
 }));
+
+
+/*
+ * ─── PER-ROUTE BUDGETS (Phase 0 remedy #2) ──────────────────────────────────
+ * The single global window below (`RATE_LIMIT`, 120/min per tg-id or IP) is
+ * shared by every route, so a script hammering the free `/api/health` spends
+ * the budget the paid `/api/ai/*` needs, and a real user is throttled by
+ * something they never ran. These mounts give the money-burning groups their
+ * own buckets, keyed by the same identity rule the brain uses (telegram user →
+ * device → IP), so three colleagues behind one office NAT do not starve each
+ * other.
+ *
+ * Writes only: GETs are reads of cached state and are deliberately exempt —
+ * throttling a status poll is how a healthy deployment starts rendering as an
+ * outage. `ROUTE_BUDGETS=off` disables the whole feature for a load test, and
+ * each group is overridable with `<GROUP>_ROUTE_BUDGET`.
+ *
+ * Mounted AFTER the global limiter, so the global ceiling still applies; these
+ * are narrower, never wider.
+ */
+const ROUTE_BUDGET_MOUNTS = [
+  ['/api/ai', 'ai'],
+  ['/api/v1/ai', 'ai'],
+  ['/api/brain', 'brain'],
+  ['/api/tools', 'tools'],
+  ['/api/intent', 'intent'],
+  ['/api/system', 'central']
+];
+for (const [mount, group] of ROUTE_BUDGET_MOUNTS) {
+  app.use(mount, routeBudget(group, { env: process.env }));
+}
+
+/**
+ * What the edge policy is doing right now — for the deploy checklist, not for
+ * the attacker: it publishes the MODE and the counts, never the origin list or
+ * the keys. A CORS configuration that cannot be read back is a configuration
+ * nobody can verify after a deploy.
+ */
+app.get('/api/edge/status', (req, res) => {
+  res.set('cache-control', 'no-store');
+  res.json({ ok: true, at: Date.now(), ...edgeStatus(process.env) });
+});
 
 app.use('/api/ai', lazyMount('ai-command', () => import('./aiCommand.js')));
 
