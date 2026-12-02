@@ -616,9 +616,12 @@ const ok = (name, condition) => {
   ok('a price-threshold alert shows the price as the hero value',
     /value: a\.kind === 'price' \? formatValue\(\{ rate: a\.value \}\)/.test(signals));
 
-  /* Arming an alert was notifying even when createAlert() rejected the input. */
+  /* Arming an alert was notifying even when createAlert() rejected the input.
+     The guard now also says WHY (the sheet's refusal line), so what is pinned
+     is the order: store write → null guard that returns → confirmation. A
+     removed guard would put `showLocalNotification` straight after the write. */
   ok('the confirmation only fires when an alert was actually armed',
-    /if \(!next\) return;[^\n]*\n/.test(signals));
+    /const next = createAlert\([\s\S]{0,120}?if \(!next\) \{[\s\S]{0,160}?return;[\s\S]{0,40}?\}[\s\S]{0,600}?showLocalNotification\(/.test(signals));
   ok('the confirmation is the ready tone, not a grey info card',
     /tone: 'ready',\n\s*tag: 'fbt-sig-armed'/.test(signals));
   ok('repeated confirmations replace each other instead of stacking',

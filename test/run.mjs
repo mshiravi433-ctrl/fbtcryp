@@ -1266,6 +1266,19 @@ npx(['vite', 'build', '-c', 'test/vite.signalintel.mjs', '--logLevel', 'error'])
 }
 
 /*
+ * The alert rules the sheet now enforces. Pure Node, so no bundling: every
+ * refusal code (a zero price, a 250% rule, a negative flow, a duplicate, an
+ * already-true rule, the ceiling), the one case that needs a live reading, and
+ * the promise that each refusal resolves to a real sentence in en/fa/ar rather
+ * than to a raw `signals.intel.alert.err.*` key on a phone.
+ */
+console.log('▸ probing signal alert rules (refusals with reasons · ceiling · locale coverage)…');
+{
+  const { default: alertRuleRows } = await import('./signals-alert-rules-probe.mjs');
+  report('signal alert rules', alertRuleRows());
+}
+
+/*
  * Behaviour read + CPU contract. Pure Node, so no bundling: the engine half
  * proves «رفتارشناسی توکن» is measured and deterministic, and the second half
  * reads the page/AI-client/hook SOURCE to pin the poll clocks and the

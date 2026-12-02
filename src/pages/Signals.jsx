@@ -54,6 +54,7 @@ import {
   computePulseLocal, portfolioImpact, rankSignals, classKey
 } from '../lib/signalEngine';
 import { readTokenBehavior } from '../lib/tokenBehavior';
+import { validateAlertDraft, alertErrorKey, ALERT_MAX_ACTIVE } from '../lib/signalAlertRules';
 import {
   readWatchlist, toggleWatch, createAlert, readAlerts, deleteAlert, saveAlerts,
   evaluateSignalAlerts, recordSignal, settleHistory, readHistory, ALERT_KINDS
@@ -729,12 +730,15 @@ function WhyModal({ why, onClose }) {
   );
 }
 
-function AlertSheet({ symbol, onClose }) {
+function AlertSheet({ symbol, current = null, onClose }) {
   const { t } = useTranslation();
   const [kind, setKind] = useState('price');
   const [condition, setCondition] = useState('above');
   const [value, setValue] = useState('');
   const [alerts, setAlerts] = useState([]);
+  /* The refusal reason, kept as a CODE so the sentence comes from the locale
+     bundle and the same code can be measured without a DOM. */
+  const [errorCode, setErrorCode] = useState(null);
 
   useEffect(() => {
     if (!symbol) return undefined;
@@ -767,9 +771,35 @@ function AlertSheet({ symbol, onClose }) {
     ['riskChange', t('signals.intel.alert.riskChange')]
   ];
   const create = () => {
-    const next = createAlert({ symbol, kind, condition, value: Number(value) || 0 });
-    if (!next) return; // duplicate rule or invalid value — nothing was armed
-    setAlerts(next.filter((a) => a.symbol.toUpperCase() === symbol.toUpperCase() && a.active));
+    /*
+     * VALIDATE, THEN SAY WHY (2026-12-02).
+     *
+     * Three things were wrong here and none of them said anything:
+     * «100||0» turned an empty field into `price above 0` (true immediately),
+     * a 250% confidence rule was stored although it can never fire, and the
+     * filter below called `.toUpperCase()` on `a.symbol` — a row written by an
+     * older build without that field took the sheet down at the moment the
+     * user armed a rule.
+     */
+    /* `readAlerts()`, not the sheet's list: the list is already filtered to
+       this asset, and the ceiling counts every active rule the user has. */
+    const verdict = validateAlertDraft({ kind, condition, value, existing: readAlerts(), symbol, current });
+    if (!verdict.ok) {
+      if (verdict.code === 'DUPLICATE') {
+        setValue('');
+        setErrorCode(null);
+        return;
+      }
+      setErrorCode(verdict.code);
+      return;
+    }
+    const next = createAlert({ symbol, kind, condition, value: verdict.value, current });
+    if (!next) {
+      setErrorCode('VALUE_REQUIRED');
+      return;
+    }
+    setErrorCode(null);
+    setAlerts(next.filter((a) => String(a?.symbol || '').toUpperCase() === String(symbol).toUpperCase() && a.active));
     /*
      * «وای، ثبت شد» is good news, so it is the `ready` tone (cyan, brand) and
      * not a grey info card: it has to feel like the same product as the alert
@@ -781,7 +811,7 @@ function AlertSheet({ symbol, onClose }) {
       body: t('signals.intel.alert.created'),
       tone: 'ready',
       tag: 'fbt-sig-armed',
-      value: String(value || '').trim() ? `${condition === 'above' ? '≥' : '≤'} ${formatValue({ value })}` : '',
+      value: `${condition === 'above' ? '≥' : '≤'} ${formatValue({ value: verdict.value })}`,
       data: { url: '/signals' }
     });
     setValue('');
@@ -806,23 +836,28 @@ function AlertSheet({ symbol, onClose }) {
         <div className="stack" style={{ gap: 10, marginTop: 14 }}>
           <div>
             <div className="field-label">{t('signals.intel.alert.kind')}</div>
-            <select value={kind} onChange={(e) => setKind(e.target.value)} className="input" style={{ width: '100%', minHeight: 44, background: 'var(--bg-panel-solid)', color: 'var(--text-1)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: '0 12px' }}>
+            <select value={kind} onChange={(e) => { setKind(e.target.value); setErrorCode(null); }} className="input" style={{ width: '100%', minHeight: 44, background: 'var(--bg-panel-solid)', color: 'var(--text-1)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: '0 12px' }}>
               {kinds.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
             </select>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div>
               <div className="field-label">{t('signals.intel.alert.threshold')}</div>
-              <select value={condition} onChange={(e) => setCondition(e.target.value)} className="input" style={{ width: '100%', minHeight: 44, background: 'var(--bg-panel-solid)', color: 'var(--text-1)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: '0 12px' }}>
+              <select value={condition} onChange={(e) => { setCondition(e.target.value); setErrorCode(null); }} className="input" style={{ width: '100%', minHeight: 44, background: 'var(--bg-panel-solid)', color: 'var(--text-1)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: '0 12px' }}>
                 <option value="above">{t('signals.intel.alert.above')}</option>
                 <option value="below">{t('signals.intel.alert.below')}</option>
               </select>
             </div>
             <div>
               <div className="field-label">{t('signals.intel.alert.value')}</div>
-              <input value={value} onChange={(e) => setValue(e.target.value)} type="number" inputMode="decimal" className="input" placeholder={kind === 'price' ? '100' : '70'} style={{ width: '100%', minHeight: 44, background: 'var(--bg-panel-solid)', color: 'var(--text-1)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: '0 12px' }} />
+              <input value={value} onChange={(e) => { setValue(e.target.value); setErrorCode(null); }} type="number" inputMode="decimal" className="input" placeholder={kind === 'price' ? '100' : '70'} style={{ width: '100%', minHeight: 44, background: 'var(--bg-panel-solid)', color: 'var(--text-1)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: '0 12px' }} />
             </div>
           </div>
+          {errorCode && (
+            <p className="sic-alert-err" role="alert" style={{ margin: 0, fontSize: 11.5, color: 'var(--warn, #f5a623)' }}>
+              {t(alertErrorKey(errorCode), { n: ALERT_MAX_ACTIVE })}
+            </p>
+          )}
           <button type="button" className="btn btn-primary" style={{ minHeight: 46, borderRadius: 14 }} onClick={create}>{t('signals.intel.alert.create')}</button>
           {alerts.length > 0 && (
             <div style={{ marginTop: 4 }}>
@@ -3231,7 +3266,17 @@ export default function Signals() {
         <WhyModal why={why} onClose={() => setWhy(null)} />
       </SectionGuard>
       <SectionGuard resetKey={alertFor ? String(alertFor) : 'closed'} onError={() => setAlertFor(null)}>
-        <AlertSheet symbol={alertFor} onClose={() => setAlertFor(null)} />
+        <AlertSheet
+          symbol={alertFor}
+          current={alertFor && String(alertFor).toUpperCase() === String(coin?.symbol || '').toUpperCase()
+            ? {
+              price: Number(coin?.current_price ?? coin?.price ?? analysis?.price) || null,
+              confidence: Number(selectedSignal?.confidence) || null,
+              riskScore: Number(selectedSignal?.riskScore ?? analysis?.riskScore) || null
+            }
+            : null}
+          onClose={() => setAlertFor(null)}
+        />
       </SectionGuard>
     </PageTransition>
   );

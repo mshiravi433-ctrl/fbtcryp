@@ -20,6 +20,7 @@
  */
 
 import { localReasonFromEvidence } from './signalEngine.js';
+import { validateAlertDraft, ALERT_ERRORS } from './signalAlertRules.js';
 
 const KEYS = {
   watch: 'fbt-signal-watch-v1',
@@ -72,14 +73,26 @@ export const ALERT_KINDS = ['price', 'confidence', 'volume', 'whale', 'smartMone
  * Create an alert. `condition` is one of 'above' | 'below' and `value` the
  * threshold (price in USD, confidence in %, volume turnover %).
  */
-export function createAlert({ symbol, coinId = null, kind, condition, value, lang = 'en' }) {
+export function createAlert({ symbol, coinId = null, kind, condition, value, lang = 'en', current = null }) {
   if (!symbol || !ALERT_KINDS.includes(kind) || !['above', 'below'].includes(condition)) return null;
-  const v = Number(value);
-  if (!Number.isFinite(v)) return null;
   const alerts = readAlerts();
-  if (alerts.some((a) => a.symbol === symbol && a.kind === kind && a.condition === condition && a.value === v)) {
-    return alerts; // duplicate rule — no-op
+  /*
+   * ONE VALIDATOR, NOT THREE HALF-CHECKS (2026-12-02).
+   *
+   * This used to test `Number.isFinite` and nothing else, so «price above 0»
+   * (true the moment it is saved), a 250% confidence rule (which can never
+   * fire) and a list with no ceiling (until localStorage refuses the write)
+   * all got through. The sheet validates first and shows the reason; this is
+   * the backstop for every other caller, so it must refuse the same drafts.
+   */
+  const verdict = validateAlertDraft({ kind, condition, value, existing: alerts, symbol, current });
+  if (!verdict.ok) {
+    /* The duplicate rule keeps its old shape: a no-op that returns the list,
+       because re-arming the same rule is not an error the user must dismiss. */
+    if (verdict.code === ALERT_ERRORS.DUPLICATE) return alerts;
+    return null;
   }
+  const v = verdict.value;
   const row = {
     id: `sig-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     symbol: String(symbol).toUpperCase().slice(0, 12),

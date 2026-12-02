@@ -214,6 +214,26 @@ export default async function run() {
   t('the same alert is quiet during its cooldown',
     cooldown.fired.length === 0);
 
+  /*
+   * The SHEET validates first and shows the reason; the store is the backstop
+   * for every other caller. Both must refuse the same drafts, or a future
+   * screen can arm a rule this one would not — three of them were accepted
+   * until now: a price above zero (true immediately), a 250% confidence rule
+   * (which can never fire) and a rule today's reading already satisfies.
+   */
+  const badPrice = store.createAlert({ symbol: 'BTC', kind: 'price', condition: 'above', value: 0 });
+  const badPct = store.createAlert({ symbol: 'BTC', kind: 'confidence', condition: 'above', value: 250 });
+  const alreadyTrue = store.createAlert({ symbol: 'BTC', kind: 'price', condition: 'above', value: 1, current: { price: 65_000 } });
+  t('the store refuses a zero price, a 250% rule and an already-true rule',
+    badPrice === null && badPct === null && alreadyTrue === null);
+  const armedBefore = store.readAlerts().length;
+  const rearmed = store.createAlert({ symbol: 'BTC', kind: 'confidence', condition: 'above', value: 88 });
+  t('re-arming the same rule returns the list unchanged (a no-op, not an error)',
+    Array.isArray(rearmed) && rearmed.length === armedBefore);
+  t('a rule that can actually wait is stored and readable',
+    store.createAlert({ symbol: 'BTC', kind: 'price', condition: 'above', value: 120_000, current: { price: 65_000 } })
+      ?.some((a) => a.value === 120_000 && a.active) === true);
+
   t('watchlist toggle is idempotent (add → remove)',
     store.toggleWatch('bitcoin').includes('bitcoin') && !store.toggleWatch('bitcoin').includes('bitcoin'));
 
