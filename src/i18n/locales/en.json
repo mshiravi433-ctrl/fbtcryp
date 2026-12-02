@@ -3849,7 +3849,9 @@
           "many": "You already have {{n}} active rules. Remove one first.",
           "already": "This is already true on the current reading, so the alert would fire immediately.",
           "shape": "That rule is not one this screen can arm."
-        }
+        },
+        "now": "Now: {{v}}",
+        "away": "{{v}}% away from this rule"
       },
       "portfolio": {
         "title": "PORTFOLIO IMPACT",

@@ -54,7 +54,7 @@ import {
   computePulseLocal, portfolioImpact, rankSignals, classKey
 } from '../lib/signalEngine';
 import { readTokenBehavior } from '../lib/tokenBehavior';
-import { validateAlertDraft, alertErrorKey, ALERT_MAX_ACTIVE } from '../lib/signalAlertRules';
+import { validateAlertDraft, alertErrorKey, alertDistance, ALERT_MAX_ACTIVE } from '../lib/signalAlertRules';
 import {
   readWatchlist, toggleWatch, createAlert, readAlerts, deleteAlert, saveAlerts,
   evaluateSignalAlerts, recordSignal, settleHistory, readHistory, ALERT_KINDS
@@ -770,6 +770,28 @@ function AlertSheet({ symbol, current = null, onClose }) {
     ['smartMoney', t('signals.intel.alert.smartMoney')],
     ['riskChange', t('signals.intel.alert.riskChange')]
   ];
+  /*
+   * The threshold is typed against a number the user cannot see: the sheet
+   * used to ask «above what?» while the live price sat one screen behind it.
+   * `alertDistance` answers with the reading itself and how far the typed
+   * number is from it — and with the same `reached` flag the refusal uses, so
+   * the hint can never disagree with the sentence that appears on submit.
+   * Null when there is no reading, which prints nothing rather than «0% away»
+   * about a price we do not have.
+   */
+  const distance = alertDistance(kind, condition, value, current);
+  /*
+   * The reading wears the unit of the kind it belongs to. `formatValue({rate})`
+   * is a PRICE formatter (it returns '' for zero or a negative), so reusing it
+   * for «confidence 91» would print «Now: 91» with no unit and «Now:» for a
+   * zero — a reading with no unit is a number the user cannot check.
+   */
+  const readNow = (n) => {
+    const num = Math.abs(n) >= 1000 ? Math.round(n).toLocaleString('en-US') : String(Number(n.toFixed(2)));
+    if (kind === 'price') return num;
+    if (kind === 'whale' || kind === 'smartMoney') return `$${num}`;
+    return `${num}%`;
+  };
   const create = () => {
     /*
      * VALIDATE, THEN SAY WHY (2026-12-02).
@@ -853,6 +875,15 @@ function AlertSheet({ symbol, current = null, onClose }) {
               <input value={value} onChange={(e) => { setValue(e.target.value); setErrorCode(null); }} type="number" inputMode="decimal" className="input" placeholder={kind === 'price' ? '100' : '70'} style={{ width: '100%', minHeight: 44, background: 'var(--bg-panel-solid)', color: 'var(--text-1)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: '0 12px' }} />
             </div>
           </div>
+          {distance && (
+            <p className="sic-alert-hint" style={{ margin: 0, fontSize: 11, color: 'var(--text-2, rgba(255,255,255,0.62))' }}>
+              {t('signals.intel.alert.now', { v: readNow(distance.metric) })}
+              {' · '}
+              {distance.reached
+                ? t('signals.intel.alert.err.already')
+                : t('signals.intel.alert.away', { v: distance.gapPct.toFixed(distance.gapPct < 10 ? 1 : 0) })}
+            </p>
+          )}
           {errorCode && (
             <p className="sic-alert-err" role="alert" style={{ margin: 0, fontSize: 11.5, color: 'var(--warn, #f5a623)' }}>
               {t(alertErrorKey(errorCode), { n: ALERT_MAX_ACTIVE })}
