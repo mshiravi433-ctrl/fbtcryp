@@ -69,9 +69,9 @@ describe('Market desk chrome behavior', () => {
     expect(document.querySelector('.quick-access--centered')).toBeNull();
   });
 
-  it('keeps normal layout and footer on other routes like /', async () => {
+  it('keeps normal layout and footer on other routes like /wallet', async () => {
     const { container } = render(
-      <MemoryRouter initialEntries={['/']}>
+      <MemoryRouter initialEntries={['/wallet']}>
         <AppChrome />
       </MemoryRouter>
     );

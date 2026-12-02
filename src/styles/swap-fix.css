@@ -106,3 +106,253 @@ body.swap-input-focused .app-shell {
 .swap-ticket .skel {
   width: 70px;
 }
+
+/* ── Modern Swap Network Selector Rail (Logo + Name in Special Style) ─────── */
+.swap-net-rail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 2px 8px;
+}
+
+.swap-net-pill {
+  --net-color: #22e5f8;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-height: 38px !important;
+  padding: 5px 12px 5px 8px !important;
+  border-radius: 14px !important;
+  border: 1px solid color-mix(in srgb, var(--net-color) 32%, rgba(255, 255, 255, 0.12)) !important;
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--net-color) 14%, transparent), transparent 65%),
+    linear-gradient(155deg, rgba(18, 25, 42, 0.85), rgba(10, 14, 24, 0.92)) !important;
+  color: var(--text-2) !important;
+  font-size: 12px !important;
+  font-weight: 750 !important;
+  box-shadow:
+    0 8px 20px -14px rgba(0, 0, 0, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+  transition: transform 0.18s ease, border-color 0.2s ease, box-shadow 0.2s ease, color 0.2s ease !important;
+}
+
+.swap-net-pill:hover {
+  transform: translateY(-1px);
+  color: var(--text-1) !important;
+  border-color: color-mix(in srgb, var(--net-color) 62%, #ffffff) !important;
+}
+
+.swap-net-pill.active {
+  color: #ffffff !important;
+  border-color: color-mix(in srgb, var(--net-color) 82%, #ffffff) !important;
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--net-color) 32%, transparent), transparent 68%),
+    linear-gradient(155deg, rgba(24, 33, 56, 0.94), rgba(12, 17, 30, 0.96)) !important;
+  box-shadow:
+    0 12px 26px -14px color-mix(in srgb, var(--net-color) 65%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26) !important;
+}
+
+.swap-net-logo {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--net-color) 48%, rgba(255, 255, 255, 0.18));
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+
+.swap-net-name {
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.swap-net-live-dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: var(--net-color);
+  box-shadow: 0 0 9px var(--net-color);
+  flex: 0 0 auto;
+}
+
+:root[data-theme='light'] .swap-net-pill {
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--net-color) 12%, transparent), transparent 65%),
+    #ffffff !important;
+  color: #1e293b !important;
+  border-color: color-mix(in srgb, var(--net-color) 35%, rgba(15, 23, 42, 0.12)) !important;
+}
+
+:root[data-theme='light'] .swap-net-pill.active {
+  color: #0f172a !important;
+  border-color: var(--net-color) !important;
+}
+
+/* ── Modern Selected Token Box on Swap Ticket (Logo + Symbol + Name) ──────── */
+.swap-token-chip {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 9px !important;
+  min-height: 48px !important;
+  max-width: 58%;
+  padding: 6px 12px 6px 8px !important;
+  border-radius: 15px !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(34, 229, 248, 0.14), transparent 65%),
+    linear-gradient(145deg, rgba(22, 30, 50, 0.9), rgba(12, 17, 30, 0.94)) !important;
+  color: var(--text-1) !important;
+  text-align: start;
+  box-shadow:
+    0 10px 22px -16px rgba(0, 0, 0, 0.78),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+  transition: border-color 0.2s ease, transform 0.14s ease, box-shadow 0.2s ease !important;
+}
+
+.swap-token-chip:hover {
+  border-color: rgba(34, 229, 248, 0.52) !important;
+  box-shadow:
+    0 12px 26px -14px rgba(34, 229, 248, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+}
+
+.swap-token-chip:active {
+  transform: scale(0.98);
+}
+
+.swap-token-chip-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.swap-token-chip-sym {
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.18;
+  color: var(--text-1);
+  white-space: nowrap;
+}
+
+.swap-token-chip-name {
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 112px;
+}
+
+.swap-token-chip-caret {
+  font-size: 11px;
+  color: var(--text-3);
+  margin-inline-start: 2px;
+  flex: 0 0 auto;
+}
+
+:root[data-theme='light'] .swap-token-chip {
+  background: #f8fafc !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  color: #0f172a !important;
+  box-shadow: inset 0 1px 0 #ffffff !important;
+}
+
+/* ── Modern Contract Verification Security Shield Card in Token Picker ────── */
+.swap-verify-contract-card {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(245, 182, 81, 0.36);
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(245, 182, 81, 0.16), transparent 62%),
+    radial-gradient(110% 130% at 100% 100%, rgba(34, 229, 248, 0.1), transparent 65%),
+    linear-gradient(155deg, rgba(22, 26, 40, 0.92), rgba(11, 15, 25, 0.96));
+  box-shadow:
+    0 14px 30px -20px rgba(0, 0, 0, 0.82),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.swap-verify-contract-icon {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  border: 1px solid rgba(245, 182, 81, 0.48);
+  background:
+    radial-gradient(circle at 30% 30%, rgba(245, 182, 81, 0.32), transparent 72%),
+    rgba(255, 255, 255, 0.05);
+  color: #f5b651;
+  box-shadow:
+    0 8px 18px -10px rgba(245, 182, 81, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.swap-verify-contract-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.swap-verify-contract-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swap-verify-contract-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 182, 81, 0.42);
+  background: rgba(245, 182, 81, 0.14);
+  color: #f5b651;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.swap-verify-contract-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f5b651;
+  box-shadow: 0 0 8px #f5b651;
+}
+
+.swap-verify-contract-text {
+  margin: 0;
+  font-size: 11.8px;
+  line-height: 1.75;
+  color: var(--text-2);
+}
+
+:root[data-theme='light'] .swap-verify-contract-card {
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(217, 119, 6, 0.09), transparent 62%),
+    #ffffff;
+  border-color: rgba(217, 119, 6, 0.32);
+  box-shadow: 0 10px 24px -18px rgba(15, 23, 42, 0.14), inset 0 1px 0 #ffffff;
+}
+
+:root[data-theme='light'] .swap-verify-contract-badge {
+  color: #b45309;
+  background: rgba(217, 119, 6, 0.1);
+}
+

@@ -83,43 +83,122 @@
   75%, 100% { transform: translateX(110%); }
 }
 
-/* Coinbase Wallet Story Progress Segments */
+/* 5 Icon-Equipped Filling Progress Mini-Boxes inside the Hero Banner */
 .mx-market .mx-cb-progress {
   position: relative;
   z-index: 3;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
-  margin-bottom: 12px;
+  gap: 7px;
+  margin-bottom: 14px;
 }
 
 .mx-market .mx-cb-progress-seg {
+  --seg-acc: var(--hero-acc, #b18cfe);
+  --seg-acc-2: var(--hero-acc-2, #22e5f8);
   position: relative;
-  height: 3.5px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
+  isolation: isolate;
+  min-height: 36px;
+  padding: 5px 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--mx-muted, #9aa8be);
   overflow: hidden;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.22s ease, color 0.22s ease, transform 0.18s ease, box-shadow 0.22s ease;
+}
+
+.mx-market .mx-cb-progress-seg:hover {
+  border-color: color-mix(in srgb, var(--seg-acc) 55%, rgba(255, 255, 255, 0.22));
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.mx-market .mx-cb-progress-seg.is-active {
+  border-color: color-mix(in srgb, var(--seg-acc) 78%, #ffffff);
+  color: #ffffff;
+  box-shadow:
+    0 8px 20px -10px color-mix(in srgb, var(--seg-acc) 65%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+.mx-market .mx-cb-progress-seg.is-done {
+  border-color: color-mix(in srgb, var(--seg-acc) 42%, rgba(255, 255, 255, 0.16));
+  color: rgba(255, 255, 255, 0.9);
 }
 
 .mx-market .mx-cb-progress-fill {
-  display: block;
-  width: 100%;
-  height: 100%;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--hero-acc), var(--hero-acc-2));
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--seg-acc) 38%, transparent),
+    color-mix(in srgb, var(--seg-acc-2) 32%, transparent)
+  );
   transform-origin: inline-start center;
   transform: scaleX(0);
+  pointer-events: none;
 }
 
 .mx-market .mx-cb-progress-seg.is-done .mx-cb-progress-fill {
   transform: scaleX(1);
+  opacity: 0.55;
 }
 
 .mx-market .mx-cb-progress-seg.is-active .mx-cb-progress-fill {
   animation: mxCbProgress 5.6s linear forwards;
+}
+
+.mx-market .mx-cb-progress-content {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mx-market .mx-cb-progress-ico {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--seg-acc);
+  flex: 0 0 auto;
+  transition: transform 0.22s ease, background 0.22s ease, color 0.22s ease;
+}
+
+.mx-market .mx-cb-progress-seg.is-active .mx-cb-progress-ico {
+  background: color-mix(in srgb, var(--seg-acc) 28%, rgba(255, 255, 255, 0.14));
+  color: #ffffff;
+  transform: scale(1.06);
+}
+
+.mx-market .mx-cb-progress-label {
+  font-size: 11px;
+  font-weight: 750;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 640px) {
+  .mx-market .mx-cb-progress-label {
+    display: none;
+  }
+  .mx-market .mx-cb-progress-seg {
+    min-height: 34px;
+    padding: 4px;
+  }
 }
 
 @keyframes mxCbProgress {
@@ -283,24 +362,135 @@
 
 .mx-market .mx-cb-art-svg {
   width: 100%;
-  max-width: 210px;
-  height: 126px;
+  max-width: 215px;
+  height: 132px;
   overflow: visible;
 }
 
-.mx-market .mx-cb-art-float {
-  animation: mxCbFloat 4.2s ease-in-out infinite;
-  transform-origin: 140px 80px;
+/* Bespoke SVG Slide Animations */
+.mx-market .mx-art-aura {
+  animation: mxArtAuraPulse 4s ease-in-out infinite;
+  transform-origin: 136px 80px;
 }
 
-.mx-market .mx-cb-art-ring-a {
-  animation: mxCbSpin 18s linear infinite;
-  transform-origin: 140px 80px;
+.mx-market .mx-art-packet-flow {
+  animation: mxArtPacketFlow 2.6s linear infinite;
+}
+.mx-market .mx-art-packet-flow--d2 {
+  animation-delay: -1.3s;
 }
 
-.mx-market .mx-cb-art-ring-b {
-  animation: mxCbSpinRev 14s linear infinite;
-  transform-origin: 140px 80px;
+.mx-market .mx-art-prism-breathe {
+  animation: mxArtBreathe 3.6s ease-in-out infinite;
+  transform-origin: 136px 80px;
+}
+
+.mx-market .mx-art-eq-bar {
+  transform-origin: center 80px;
+  animation: mxArtEqPulse 1.3s ease-in-out infinite;
+}
+.mx-market .mx-art-eq-bar--1 { animation-delay: 0s; }
+.mx-market .mx-art-eq-bar--2 { animation-delay: 0.22s; }
+.mx-market .mx-art-eq-bar--3 { animation-delay: 0.44s; }
+.mx-market .mx-art-eq-bar--4 { animation-delay: 0.18s; }
+.mx-market .mx-art-eq-bar--5 { animation-delay: 0.36s; }
+
+.mx-market .mx-art-sonar-ping {
+  transform-origin: 136px 80px;
+  animation: mxArtSonarPing 2.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+.mx-market .mx-art-sonar-ping--d2 {
+  animation-delay: -1.4s;
+}
+
+.mx-market .mx-art-radar-sweep {
+  transform-origin: 136px 80px;
+  animation: mxCbSpin 4.8s linear infinite;
+}
+
+.mx-market .mx-art-target-blip {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mxArtTargetBlip 2.4s ease-in-out infinite;
+}
+.mx-market .mx-art-target-blip--d2 { animation-delay: -0.8s; }
+.mx-market .mx-art-target-blip--d3 { animation-delay: -1.6s; }
+
+.mx-market .mx-art-yield-bar {
+  transform-origin: center 126px;
+  animation: mxArtYieldGrow 2.6s ease-in-out infinite;
+}
+.mx-market .mx-art-yield-bar--1 { animation-delay: 0s; }
+.mx-market .mx-art-yield-bar--2 { animation-delay: 0.25s; }
+.mx-market .mx-art-yield-bar--3 { animation-delay: 0.5s; }
+.mx-market .mx-art-yield-bar--4 { animation-delay: 0.75s; }
+
+.mx-market .mx-art-crystal-rise {
+  animation: mxCbFloat 2.8s ease-in-out infinite;
+}
+
+.mx-market .mx-art-scanline {
+  animation: mxArtScanline 2.6s ease-in-out infinite;
+}
+
+.mx-market .mx-art-gauge-pulse {
+  animation: mxArtGaugePulse 3.2s ease-in-out infinite;
+}
+
+.mx-market .mx-art-node-blink {
+  animation: mxArtNodeBlink 2.2s ease-in-out infinite;
+}
+.mx-market .mx-art-node-blink--d2 { animation-delay: -0.7s; }
+.mx-market .mx-art-node-blink--d3 { animation-delay: -1.4s; }
+
+@keyframes mxArtAuraPulse {
+  0%, 100% { transform: scale(0.95); opacity: 0.85; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+
+@keyframes mxArtPacketFlow {
+  from { stroke-dashoffset: 158; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes mxArtBreathe {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-3px) scale(1.03); }
+}
+
+@keyframes mxArtEqPulse {
+  0%, 100% { transform: scaleY(0.55); opacity: 0.72; }
+  50% { transform: scaleY(1.12); opacity: 1; }
+}
+
+@keyframes mxArtSonarPing {
+  0% { transform: scale(0.5); opacity: 0.85; }
+  100% { transform: scale(2.85); opacity: 0; }
+}
+
+@keyframes mxArtTargetBlip {
+  0%, 100% { transform: scale(0.88); opacity: 0.68; }
+  50% { transform: scale(1.22); opacity: 1; }
+}
+
+@keyframes mxArtYieldGrow {
+  0%, 100% { transform: scaleY(0.88); opacity: 0.82; }
+  50% { transform: scaleY(1.05); opacity: 1; }
+}
+
+@keyframes mxArtScanline {
+  0%, 100% { transform: translateY(0px); opacity: 0.45; }
+  50% { transform: translateY(58px); opacity: 1; }
+}
+
+@keyframes mxArtGaugePulse {
+  0%, 100% { stroke-dashoffset: 0; opacity: 0.75; }
+  50% { stroke-dashoffset: -18; opacity: 1; }
+}
+
+@keyframes mxArtNodeBlink {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 1; }
 }
 
 @keyframes mxCbFloat {
@@ -318,10 +508,10 @@
 
 @media (max-width: 480px) {
   .mx-market .mx-cb-hero-stage {
-    grid-template-columns: minmax(0, 1fr) 104px;
+    grid-template-columns: minmax(0, 1fr) 108px;
   }
   .mx-market .mx-cb-art-svg {
-    height: 102px;
+    height: 106px;
   }
 }
 
@@ -788,19 +978,32 @@
   z-index: 0;
 }
 
+.mx-market .mx-smart-banner .mx-global-meridian,
 .mx-market .mx-launch-vector {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: 0;
-  width: min(390px, 56%);
-  height: 100%;
-  pointer-events: none;
-  z-index: 0;
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  pointer-events: none !important;
+  z-index: 0 !important;
+  opacity: 0.72;
+}
+
+.mx-market .mx-global-meridian-spin {
+  animation: mxCbSpin 24s linear infinite;
+  transform-origin: 285px 90px !important;
 }
 
 .mx-market .mx-launch-orbit-spin {
   animation: mxCbSpin 22s linear infinite;
-  transform-origin: 350px 64px;
+  transform-origin: 315px 90px !important;
+}
+
+@media (max-width: 640px) {
+  .mx-market .mx-smart-banner .mx-global-meridian,
+  .mx-market .mx-launch-vector {
+    opacity: 0.46;
+  }
 }
 
 .mx-market .mx-launch-top {

@@ -69,18 +69,18 @@ function MarketTrenches() {
 
       <svg
         className="mx-launch-vector"
-        viewBox="0 0 420 160"
+        viewBox="0 0 420 180"
         fill="none"
-        preserveAspectRatio="xMidYMid slice"
+        preserveAspectRatio="xMidYMid meet"
         aria-hidden="true"
       >
-        <circle cx="350" cy="64" r="68" stroke="#19ec9f" strokeOpacity="0.16" strokeWidth="1.2" />
-        <circle cx="350" cy="64" r="44" stroke="#b18cfe" strokeOpacity="0.24" strokeWidth="1.3" strokeDasharray="5 5" className="mx-launch-orbit-spin" />
-        <path d="M250 138 C292 94, 336 52, 398 20" stroke="#19ec9f" strokeOpacity="0.35" strokeWidth="2" strokeLinecap="round" />
-        <path d="M230 148 C280 112, 330 78, 406 46" stroke="#b18cfe" strokeOpacity="0.22" strokeWidth="1.5" strokeDasharray="4 4" />
-        <circle cx="350" cy="48" r="5" fill="#19ec9f" />
-        <circle cx="312" cy="84" r="4" fill="#b18cfe" />
-        <circle cx="382" cy="28" r="4" fill="#22e5f8" />
+        <circle cx="315" cy="90" r="62" stroke="#19ec9f" strokeOpacity="0.14" strokeWidth="1.2" />
+        <circle cx="315" cy="90" r="42" stroke="#b18cfe" strokeOpacity="0.22" strokeWidth="1.3" strokeDasharray="5 5" className="mx-launch-orbit-spin" />
+        <path d="M235 142 C272 104, 310 68, 368 38" stroke="#19ec9f" strokeOpacity="0.32" strokeWidth="2" strokeLinecap="round" />
+        <path d="M222 152 C264 118, 308 88, 376 58" stroke="#b18cfe" strokeOpacity="0.2" strokeWidth="1.5" strokeDasharray="4 4" />
+        <circle cx="315" cy="48" r="4.5" fill="#19ec9f" />
+        <circle cx="282" cy="98" r="3.8" fill="#b18cfe" />
+        <circle cx="352" cy="48" r="3.8" fill="#22e5f8" />
       </svg>
 
       <div className="mx-launch-top">
