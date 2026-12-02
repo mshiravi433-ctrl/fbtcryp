@@ -267,9 +267,17 @@ export const EVIDENCE_OWNERSHIP = Object.freeze({
   'browser-wallet': { owner: 'external', why: 'a real wallet extension in a real browser' }
 });
 
-/** The operator command that files a document for a check, verbatim. */
-export const CLOSURE_COMMAND = 'node scripts/record-phase-evidence.mjs --check <id> --hash <sha256> '
-  + '--issuer <who> --issued <iso> --expires <iso>';
+/**
+ * The operator command that files a document for a check, verbatim.
+ *
+ * NO ANGLE BRACKETS (2026-12-02): the placeholders were written `<id>`,
+ * `<hash>`, and the first deployment showed the public reading publishing
+ * `--check  --hash  --issuer` — the tags were stripped somewhere between the
+ * JSON and the reader, leaving a command that cannot be run. Bare upper-case
+ * words survive any sanitiser and still read as placeholders.
+ */
+export const CLOSURE_COMMAND = 'node scripts/record-phase-evidence.mjs --check CHECK_ID --hash SHA256_HEX '
+  + '--issuer ISSUER_ID --issued ISO_TIME --expires ISO_TIME';
 
 /** Split a required-evidence list into who owes what. */
 export function classifyEvidence(tokens) {

@@ -151,6 +151,9 @@ t('no moved row grants authority',
   specRow[0]?.launchAllowed === false && specRow[0]?.live === false && specRow[0]?.operational === false);
 t('the closure command is the one the operator script takes',
   CLOSURE_COMMAND.includes('scripts/record-phase-evidence.mjs') && CLOSURE_COMMAND.includes('--hash'));
+t('the closure command survives a sanitiser (no angle brackets)',
+  !/[<>]/.test(CLOSURE_COMMAND) && CLOSURE_COMMAND.includes('CHECK_ID') && CLOSURE_COMMAND.includes('SHA256_HEX'),
+  CLOSURE_COMMAND);
 t('the ownership summary declares its schema and counts every token',
   (() => {
     const summary = evidenceOwnershipSummary(Object.keys(EVIDENCE_OWNERSHIP));
