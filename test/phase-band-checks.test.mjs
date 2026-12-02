@@ -41,19 +41,57 @@ test('every phase from 10 to 30 produces a check that names the phase', async ()
   }
 });
 
-test('a phase whose code is present is EVIDENCE_REQUIRED, never proven', async () => {
+/*
+ * THE INVARIANT, SHARPENED (2026-12-02)
+ *
+ * This used to assert that all 21 phases read EVIDENCE_REQUIRED. Since
+ * `server/ai/evidenceOwnership.js` splits the required-evidence list into who
+ * owes what, one row (audit-dr-ops: append-only audit + backup/restore drill)
+ * is now MEASURED here and reads CODE_PRESENT — and the assertion that "all 21
+ * are third-party" would have to be relaxed to a number that hides which row
+ * moved and why.
+ *
+ * So the rule is stated as the thing that actually protects the reader:
+ *   · every phase is either third-party (and names non-empty evidence) or
+ *     proven with EVERY required token measured in this process;
+ *   · no phase is proven because one measurable token carried a list of
+ *     unmeasured ones;
+ *   · the count of third-party rows is what the board reports, not a constant.
+ */
+test('a phase is third-party unless every required token was measured here', async () => {
   const checks = await proveSpecPhases();
-  const codePresent = checks.filter((c) => c.code === 'EVIDENCE_REQUIRED');
-  assert.equal(codePresent.length, 21, 'all 21 declare third-party evidence');
-  for (const check of codePresent) {
+  assert.equal(checks.length, 21);
+  const thirdParty = checks.filter((c) => c.thirdParty === true);
+  const proven = checks.filter((c) => c.ok === true);
+  assert.equal(thirdParty.length + proven.length, 21, 'every row is one or the other');
+  assert.ok(thirdParty.length >= 20, 'almost every row still needs somebody else');
+  for (const check of thirdParty) {
     assert.equal(check.ok, false, 'the code existing is not the control existing');
-    assert.equal(check.thirdParty, true);
     assert.ok(Array.isArray(check.missingEvidence) && check.missingEvidence.length > 0);
     assert.equal(classifyPhaseCheck(check), 'third-party');
+    assert.equal(check.closure?.closableByCode, false, 'it would not be third-party if we could prove it');
+    /* A row stays third-party for one of three named reasons: somebody else
+       owes it, the token is unclassified, or it is ours but not measurable
+       yet. Silence is not one of them. */
+    const unmeasured = check.closure.ours.length - check.closure.measurable.length;
+    assert.ok(check.closure.external.length + check.closure.unknown.length + unmeasured > 0,
+      'name what is missing');
+    assert.equal(check.launchAllowed, false);
   }
-  /* Every one of them names at least a callable entry point, so the check is
-     measuring something and not just failing open. */
-  assert.ok(codePresent.every((c) => c.digest.functions > 0));
+  for (const check of proven) {
+    /* Proven means measured: a digest per token, and the tokens ARE the
+       required-evidence list — not a subset of it. */
+    assert.equal(check.code, 'CODE_PRESENT');
+    /** Every token the spec names was measured — the digest carries that count,
+        and a proven row has no `missingEvidence` left to compare against. */
+    assert.equal(check.evidenceMeasured.length, check.digest.evidenceRequired);
+    assert.ok(check.evidenceMeasured.every((r) => r.ok === true && /^[0-9a-f]{64}$/.test(String(r.digest || ''))));
+    assert.equal(check.launchAllowed, false);
+    assert.equal(check.live, false);
+  }
+  /* Every row names at least a callable entry point, so the check is measuring
+     something and not just failing open. */
+  assert.ok(checks.every((c) => c.digest.functions > 0));
 });
 
 test('the code-side facts alone are visible when evidence is not demanded', async () => {
@@ -172,7 +210,10 @@ test('the probe now reads the band it used to skip, and says how much is left', 
   const band = probe.reading.bands['10-30'];
   assert.ok(band, 'the 10–30 band is in the reading');
   assert.equal(band.total, 21);
-  assert.equal(band.proven, 0, 'none of these is ours to prove');
+  /* One row (audit-dr-ops) is now measured in-process; the rest still wait on
+     a third party. The band reports what the checks said, not a constant. */
+  assert.ok(band.proven >= 0 && band.proven < 21, 'the band does not prove itself');
+  assert.equal(Number(band.proven) + Number(band.thirdParty ?? 0) + Number(band.blocked ?? 0), band.total);
   assert.ok(probe.reading.coverage.examinedPhases >= 32, '11 before, 32 now');
   const c = probe.reading.coverage;
   assert.equal(c.examinedPhases + c.structuralPhases + c.unexaminedPhases, c.registeredPhases);

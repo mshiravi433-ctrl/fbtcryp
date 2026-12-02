@@ -28,6 +28,7 @@
  */
 import { applyPhaseEvidence, readPhaseEvidence, recordPhaseEvidence, VALIDATION_CODES } from '../server/ai/phaseEvidence.js';
 import { runLaterPhaseProbe } from '../server/intentLaterPhaseProbe.js';
+import { describeClosure } from '../server/ai/evidenceOwnership.js';
 
 const args = process.argv.slice(2);
 const flag = (name, fallback = null) => {
@@ -46,10 +47,32 @@ const thirdPartyIds = probe.checks.filter((c) => c.thirdParty === true).map((c) 
 
 if (args.includes('--list') || args.length === 0) {
   console.log('checks only a third party can move (the rest are ours):');
+  let owedByOthers = 0;
+  let owedByUs = 0;
   for (const id of thirdPartyIds) {
     const row = probe.reading.thirdParty.find((r) => r.id === id);
-    console.log(`  ${id.padEnd(28)} ${row ? 'awaiting document' : 'document on file / attested'}`);
+    /* WHO OWES IT — printed, not implied. A row we could measure ourselves is a
+       backlog item; a row that needs a reviewer is somebody else's document, and
+       the two must not look the same in a list an operator acts on. */
+    const check = probe.checks.find((c) => c.id === id);
+    /* The probe's own rows carry a required-evidence list but no closure object;
+       derive it here so every third-party row says who owes it. */
+    const closure = check?.closure || describeClosure(check?.missingEvidence || []);
+    const external = closure?.external?.length || 0;
+    const unmeasured = closure ? closure.ours.length - closure.measurable.length : 0;
+    let note = row ? 'awaiting document' : 'document on file / attested';
+    if (external) {
+      owedByOthers += 1;
+      note += `  · third party: ${closure.external.slice(0, 2).join(', ')}${external > 2 ? ` +${external - 2}` : ''}`;
+    } else if (unmeasured) {
+      owedByUs += 1;
+      note += `  · ours, not measured yet: ${closure.ours.slice(0, 2).join(', ')}`;
+    } else {
+      owedByOthers += 1;
+    }
+    console.log(`  ${id.padEnd(28)} ${note}`);
   }
+  console.log(`\n  ${owedByOthers} need somebody else's document · ${owedByUs} are ours but not measured yet`);
   const evidence = await readPhaseEvidence();
   console.log(`\nevidence store: durable=${evidence.durable} total=${evidence.total} valid=${evidence.valid} expired=${evidence.expired}`);
   if (!evidence.durable) console.log('  (no durable backend configured — a recorded row will not survive this process)');

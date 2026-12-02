@@ -112,7 +112,10 @@ function envId(name) {
   return raw && raw.length <= 64 ? raw : null;
 }
 
-function checkRow(id, band, { ok, code, digest = null, detail = null, operate = null, thirdParty = false }) {
+function checkRow(id, band, {
+  ok, code, digest = null, detail = null, operate = null, thirdParty = false, missingEvidence = null
+}) {
+  const evidence = Array.isArray(missingEvidence) && missingEvidence.length ? missingEvidence : null;
   return {
     id,
     band,
@@ -120,10 +123,16 @@ function checkRow(id, band, { ok, code, digest = null, detail = null, operate = 
     code: ok === true ? (code || 'PROVEN') : (code || 'MISSING'),
     digest,
     detail,
-    thirdParty: thirdParty === true,
+    /* A row that PASSED is never third-party, whatever it lists as future
+       evidence — the list describes what would close it if it had not. */
+    thirdParty: thirdParty === true || (Boolean(evidence) && ok !== true),
     operational: operate?.operational === true,
     live: operate?.live === true,
-    launchAllowed: false
+    launchAllowed: false,
+    /* WHAT WOULD CLOSE IT (2026-12-02). A row that says `third-party` without
+       naming the document is a dead end the operator cannot act on; naming the
+       tokens lets server/ai/evidenceOwnership.js say who owes each one. */
+    ...(evidence ? { missingEvidence: evidence } : {})
   };
 }
 
@@ -188,7 +197,7 @@ async function proveOps31to40(now) {
     commander: commanderId ? { id: commanderId, independent: true } : null,
     freeze: true
   });
-  rows.push(checkRow('incident-command', '31-40', {
+  rows.push(checkRow('incident-command', '31-40', { missingEvidence: ['incident-operator'],
     ok: declared.ok === true && declared.operational === false && declared.resolved === false,
     code: declared.code || (declared.ok ? 'PROVEN' : 'INCIDENT_COMMANDER_REQUIRED'),
     operate: declared,
@@ -212,7 +221,7 @@ async function proveOps31to40(now) {
     rotation: { completed: true, rotatedAt: now, dualControl: false },
     now
   });
-  rows.push(checkRow('secret-manager', '31-40', {
+  rows.push(checkRow('secret-manager', '31-40', { missingEvidence: ['production-signer', 'operator'],
     ok: rotation.ok === false && rotation.code === 'SECRET_MANAGER_NOT_VERIFIED',
     code: rotation.code || 'SECRET_MANAGER_NOT_VERIFIED',
     operate: rotation,
@@ -224,7 +233,7 @@ async function proveOps31to40(now) {
     secondary: { ready: false, attested: false },
     drill: { completed: false }
   });
-  rows.push(checkRow('failover-secondary', '31-40', {
+  rows.push(checkRow('failover-secondary', '31-40', { missingEvidence: ['operator'],
     ok: failover.ok === false && failover.code === 'SECONDARY_REGION_UNREADY',
     code: failover.code || 'SECONDARY_REGION_UNREADY',
     operate: failover,
@@ -294,7 +303,7 @@ async function proveOps31to40(now) {
     sbom: { attested: false, digest: lockDigest },
     suppliers: []
   });
-  rows.push(checkRow('dependency-sbom', '31-40', {
+  rows.push(checkRow('dependency-sbom', '31-40', { missingEvidence: ['sbom-attestation'],
     ok: sbom.ok === false && sbom.code === 'SBOM_ATTESTATION_MISSING',
     code: sbom.code || 'SBOM_ATTESTATION_MISSING',
     digest: lockDigest,
@@ -348,7 +357,7 @@ async function proveOps31to40(now) {
     reviewCadence: { scheduled: true },
     budget: { unlimited: false }
   });
-  rows.push(checkRow('sustainment-owner', '31-40', {
+  rows.push(checkRow('sustainment-owner', '31-40', { missingEvidence: ['operator'],
     ok: Boolean(ownerId) && sustainment.ok === true && sustainment.operational === false,
     code: sustainment.code || (ownerId ? 'PROVEN' : 'SUSTAINMENT_OWNER_REQUIRED'),
     operate: sustainment,
@@ -407,7 +416,7 @@ async function proveOps41to50() {
   }));
 
   const sso = operateWorkforceAccess({ sso: null, role: { leastPrivilege: true } });
-  rows.push(checkRow('workforce-sso', '41-50', {
+  rows.push(checkRow('workforce-sso', '41-50', { missingEvidence: ['workforce-sso-identity-provider'],
     ok: sso.ok === false && sso.code === 'WORKFORCE_SSO_UNATTESTED',
     code: sso.code || 'WORKFORCE_SSO_UNATTESTED',
     operate: sso,
@@ -434,7 +443,7 @@ async function proveOps41to50() {
     prompt: { pinned: true }
   });
   const model = operateModelSupplyChain({ model: null, prompt: null });
-  rows.push(checkRow('model-supply', '41-50', {
+  rows.push(checkRow('model-supply', '41-50', { missingEvidence: ['model-provider-attestation'],
     ok: modelAuth.code === 'MODEL_MUST_NOT_AUTHORIZE_EXECUTION'
       && model.code === 'MODEL_ATTESTATION_MISSING',
     code: 'MODEL_ATTESTATION_MISSING',
@@ -447,7 +456,7 @@ async function proveOps41to50() {
     sandbox: { isolated: true }
   });
   const fleet = operateAgentFleet({ fleet: null, sandbox: null });
-  rows.push(checkRow('agent-fleet', '41-50', {
+  rows.push(checkRow('agent-fleet', '41-50', { missingEvidence: ['agent-fleet-operator'],
     ok: liveFleet.code === 'FLEET_MUST_NOT_CLAIM_LIVE_EXECUTION'
       && fleet.code === 'FLEET_UNATTESTED',
     code: 'FLEET_UNATTESTED',
@@ -470,7 +479,7 @@ async function proveOps41to50() {
   }));
 
   const counsel = operateRegulatoryReporting({ filing: null, counsel: null });
-  rows.push(checkRow('regulatory-counsel', '41-50', {
+  rows.push(checkRow('regulatory-counsel', '41-50', { missingEvidence: ['regulatory-review'],
     ok: counsel.ok === false && counsel.code === 'REGULATORY_FILING_MISSING',
     code: counsel.code || 'REGULATORY_FILING_MISSING',
     operate: counsel,
@@ -634,7 +643,7 @@ async function proveRuntime51to100(now) {
   }));
 
   const wallet = describeWalletRuntime({});
-  rows.push(checkRow('browser-wallet-e2e', '51-100', {
+  rows.push(checkRow('browser-wallet-e2e', '51-100', { missingEvidence: ['browser-wallet'],
     ok: wallet.hasSigner === false,
     code: 'BROWSER_WALLET_REQUIRED',
     thirdParty: true
