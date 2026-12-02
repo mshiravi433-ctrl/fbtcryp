@@ -216,9 +216,35 @@ test('the counts still add up with 57 checks', async () => {
   const c = probe.reading.counts;
   const n = (v) => Number(String(v).replace(/[^0-9۰-۹]/g, '').replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))));
   assert.equal(n(c.total), 57);
-  assert.equal(n(c.proven) + n(c.blocked) + n(c.thirdParty) + n(c.attested) + n(c.missingInput), n(c.total));
+  assert.equal(n(c.proven) + n(c.blocked) + n(c.thirdParty) + n(c.attested)
+    + n(c.missingInput) + n(c.unverifiable || '0'), n(c.total));
   assert.equal(probe.reading.verdict, 'third-party');
   assert.equal(probe.reading.authority.launchAllowed, false);
+});
+
+test('a check the runtime cannot look at is unverifiable, never blocked', async () => {
+  /* The first deployment of these checks read every unshipped file as
+     MODULE_MISSING — i.e. as our break — when the truth was "this machine does
+     not have the file". This locks the difference. */
+  const checks = [
+    { id: 'a', ok: true },
+    { id: 'smart-wallet-policy-guardian', ok: false, unverifiable: true, code: 'NOT_SHIPPED' }
+  ];
+  const reading = readPhaseChecks({ source: 'later-phase-probe', checks, locale: 'en' });
+  assert.equal(reading.verdict, 'unverifiable');
+  assert.equal(classifyPhaseCheck(checks[1]), 'unverifiable');
+  assert.equal(reading.counts.blocked, '0');
+  assert.equal(reading.counts.unverifiable, '1');
+  assert.equal(reading.authority.launchAllowed, false);
+  assert.match(reading.summary, /cannot be looked at/);
+
+  /* …and one real break still outranks it. */
+  const withBreak = readPhaseChecks({
+    source: 'x',
+    checks: [...checks, { id: 'b', ok: false }],
+    locale: 'en'
+  });
+  assert.equal(withBreak.verdict, 'partial');
 });
 
 test('a reading over the band still cannot grant authority', () => {

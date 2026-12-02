@@ -21,7 +21,7 @@ import { createHash, generateKeyPairSync, sign, verify } from 'node:crypto';
 import { readLaterPhaseSet } from './ai/dataRead.js';
 import { applyPhaseEvidence, readPhaseEvidence } from './ai/phaseEvidence.js';
 import { SPEC_PHASES } from './intentSpecPhases.js';
-import { proveSpecPhases, surveySpecPhases } from './intentPhaseChecks.js';
+import { proveSpecPhases, runtimeHasRepoTree, surveySpecPhases } from './intentPhaseChecks.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -702,6 +702,11 @@ export async function runLaterPhaseProbe({ now = Date.now() } = {}) {
     .map((x) => ({ id: x.id, phase: Number(x.phase) }));
   const coverage = {
     registeredPhases: SPEC_PHASES.length,
+    /* Where this ran decides how much of the board can be seen at all: a
+       packaged lambda has no `test/` and no untraced `src/lib` module, so a
+       survey there finds nothing — which is a fact about the machine, and the
+       reader is told which machine it was. */
+    runtime: runtimeHasRepoTree() ? 'repo' : 'packaged',
     examinedPhases: examinedIds.size,
     structuralPhases: survey.present.length,
     structuralMissing: survey.missing.length,

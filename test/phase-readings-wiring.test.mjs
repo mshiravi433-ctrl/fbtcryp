@@ -82,8 +82,9 @@ const noAuthority = (reading) => {
   const digits = (v) => Number(String(v).replace(/[^0-9۰-۹]/g, '')
     .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))));
   const c = probe.reading.counts;
-  t('the reading adds up: proven + blocked + third-party + needs-input = total',
-    digits(c.proven) + digits(c.blocked) + digits(c.thirdParty) + digits(c.missingInput) === digits(c.total));
+  t('the reading adds up: proven + blocked + third-party + needs-input + unverifiable = total',
+    digits(c.proven) + digits(c.blocked) + digits(c.thirdParty) + digits(c.missingInput)
+      + digits(c.unverifiable || '0') === digits(c.total));
   const bandTotals = Object.values(probe.reading.bands)
     .reduce((acc, b) => ({ total: acc.total + b.total, proven: acc.proven + b.proven,
       thirdParty: acc.thirdParty + b.thirdParty, blocked: acc.blocked + b.blocked }),
