@@ -33,7 +33,8 @@ import assert from 'node:assert/strict';
 
 import {
   probeFleet, fleetProbeSnapshot, __resetFleetProbeForTests,
-  probeTargetFor, PROBE_STATES, FLEET_PROBE_SCHEMA
+  probeTargetFor, PROBE_STATES, FLEET_PROBE_SCHEMA,
+  FLEET_PROBE_KEY, fleetProbeSnapshotSource, hydrateFleetProbe, __setFleetProbeStoreForTests
 } from '../server/aiFleetProbe.js';
 import { readProviderFleet } from '../server/ai/dataRead.js';
 
@@ -286,4 +287,168 @@ test('an unknown state degrades to the honest default instead of throwing', () =
   const empty = readProviderFleet({});
   assert.equal(empty.state, 'unconfigured');
   assert.equal(empty.schema, 'fbt.ai.data-read.v1');
+});
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * DURABILITY — the probe has to outlive the instance that ran it
+ * --------------------------------------------------------------------------
+ * On production the daily cron probes one lambda; the operator opens
+ * `/api/ai/status` on another and read `state: "unprobed", probe: null`. The
+ * work was done and none of it was visible. These tests are the round trip: a
+ * snapshot written to a store is readable by a fresh instance, and every way
+ * the store can fail is reported instead of being rounded up to "ok".
+ * ══════════════════════════════════════════════════════════════════════════ */
+
+const fakeStore = (overrides = {}) => {
+  const written = [];
+  return {
+    written,
+    configured: () => true,
+    set: async (key, value, ttlMs) => { written.push({ key, value, ttlMs }); return true; },
+    get: async (key) => written.findLast((w) => w.key === key)?.value ?? null,
+    ...overrides
+  };
+};
+
+const seat = (id, configured = true) => ({ id, configured, envVar: `${id.toUpperCase()}_KEY`, inFleet: true });
+
+test('a successful probe is written down, with a TTL and no key material', async () => {
+  __resetFleetProbeForTests();
+  const store = fakeStore();
+  __setFleetProbeStoreForTests(store);
+  const probe = await probeFleet({
+    providers: [seat('groq')],
+    resolveKey: () => 'sk-secret-value',
+    fetchImpl: async () => ({ ok: true, status: 200 }),
+    now: 1_700_000_000_000
+  });
+  assert.equal(probe.durable, true);
+  assert.equal(store.written.length, 1);
+  assert.equal(store.written[0].key, FLEET_PROBE_KEY);
+  assert.ok(store.written[0].ttlMs >= 60_000, 'the snapshot expires');
+  const serialized = JSON.stringify(store.written[0].value);
+  assert.ok(!serialized.includes('sk-secret-value'), 'the key is never stored');
+});
+
+test('a fresh instance reads the snapshot the cron left behind', async () => {
+  __resetFleetProbeForTests();
+  const store = fakeStore();
+  __setFleetProbeStoreForTests(store);
+  await probeFleet({
+    providers: [seat('groq')],
+    resolveKey: () => 'k',
+    fetchImpl: async () => ({ ok: true, status: 200 }),
+    now: 1_700_000_000_000
+  });
+  /* The instance dies here: forgetting the memory is the cold start. */
+  __resetFleetProbeForTests();
+  __setFleetProbeStoreForTests(store);
+  assert.equal(fleetProbeSnapshotSource(), 'none', 'a cold instance knows nothing yet');
+
+  const hydrated = await hydrateFleetProbe({ now: 1_700_000_060_000 });
+  assert.ok(hydrated, 'the stored snapshot is found');
+  assert.equal(hydrated.source, 'durable');
+  assert.equal(hydrated.counts.authorized, 1);
+  assert.equal(hydrated.ageMs, 60_000, 'the age is computed against the caller clock');
+  assert.equal(fleetProbeSnapshotSource(), 'durable');
+});
+
+test('a durable snapshot younger than the window answers without touching a provider', async () => {
+  __resetFleetProbeForTests();
+  const store = fakeStore();
+  __setFleetProbeStoreForTests(store);
+  await probeFleet({
+    providers: [seat('groq')],
+    resolveKey: () => 'k',
+    fetchImpl: async () => ({ ok: true, status: 200 }),
+    now: 1_700_000_000_000
+  });
+  __resetFleetProbeForTests();
+  __setFleetProbeStoreForTests(store);
+  await hydrateFleetProbe({ now: 1_700_000_060_000 });
+  let calls = 0;
+  const again = await probeFleet({
+    providers: [seat('groq')],
+    resolveKey: () => 'k',
+    fetchImpl: async () => { calls += 1; return { ok: true, status: 200 }; },
+    now: 1_700_000_060_000
+  });
+  assert.equal(calls, 0, 'a fresh instance must not re-probe a minute-old snapshot');
+  assert.equal(again.cached, true);
+});
+
+test('an expired entry is not resurrected as a fresh fact', async () => {
+  __resetFleetProbeForTests();
+  __setFleetProbeStoreForTests(fakeStore({ get: async () => null }));
+  assert.equal(await hydrateFleetProbe(), null);
+  assert.equal(fleetProbeSnapshotSource(), 'none');
+});
+
+test('a store that throws leaves the probe reporting durable:false, not failed', async () => {
+  __resetFleetProbeForTests();
+  __setFleetProbeStoreForTests(fakeStore({ set: async () => { throw new Error('blob down'); } }));
+  const probe = await probeFleet({
+    providers: [seat('groq')],
+    resolveKey: () => 'k',
+    fetchImpl: async () => ({ ok: true, status: 200 }),
+    now: 1_700_000_000_000
+  });
+  assert.equal(probe.durable, false);
+  assert.equal(probe.counts.authorized, 1, 'the probe itself still happened');
+  assert.equal(fleetProbeSnapshotSource(), 'memory');
+});
+
+test('a corrupted or foreign record is refused instead of read', async () => {
+  const bad = [
+    { schema: 'something-else', results: [], at: 1 },
+    { schema: FLEET_PROBE_SCHEMA, at: 1 },                    // no results
+    { schema: FLEET_PROBE_SCHEMA, results: [], at: 'yesterday' } // no clock
+  ];
+  for (const value of bad) {
+    __resetFleetProbeForTests();
+    __setFleetProbeStoreForTests(fakeStore({ get: async () => value }));
+    assert.equal(await hydrateFleetProbe(), null, `refused: ${JSON.stringify(value).slice(0, 60)}`);
+    assert.equal(fleetProbeSnapshotSource(), 'none');
+  }
+});
+
+test('with no durable backend the answer says memory, never durable', async () => {
+  __resetFleetProbeForTests();
+  __setFleetProbeStoreForTests({ configured: () => false, get: async () => null, set: async () => true });
+  const probe = await probeFleet({
+    providers: [seat('groq')],
+    resolveKey: () => 'k',
+    fetchImpl: async () => ({ ok: true, status: 200 }),
+    now: 1_700_000_000_000
+  });
+  assert.equal(probe.durable, false);
+  assert.equal(fleetProbeSnapshotSource(), 'memory');
+  const hydrated = await hydrateFleetProbe();
+  assert.equal(hydrated.source, 'memory', 'without a backend the only snapshot is this instance\'s');
+  assert.equal(hydrated.durable, false);
+});
+
+/* ── the sentence must not borrow the present from an old snapshot ───────── */
+test('a stale durable snapshot is spoken about in the past, in all three languages', () => {
+  const at = new Date(Date.now() - 45 * 60_000).toISOString();
+  const fleet = { state: 'keys-accepted', configured: 3, healthy: 0, probeSource: 'durable', probe: { at, counts: { authorized: 2 }, probed: 3 } };
+  const fa = readProviderFleet({ fleet, locale: 'fa' });
+  const ar = readProviderFleet({ fleet, locale: 'ar' });
+  const en = readProviderFleet({ fleet, locale: 'en' });
+  assert.equal(fa.probeStale, true);
+  assert.equal(fa.probeSource, 'durable');
+  assert.match(en.summary, /45 minutes ago/);
+  assert.ok(!/just accepted/.test(en.summary), 'an old snapshot never says «just now»');
+  assert.match(fa.summary, /۴۵ دقیقه پیش/);
+  assert.equal(new Set([fa.summary, ar.summary, en.summary]).size, 3);
+});
+
+test('a fresh snapshot keeps the present tense, a memory one is never called durable', () => {
+  const fresh = readProviderFleet({
+    fleet: { state: 'keys-accepted', configured: 3, healthy: 0, probe: { at: new Date().toISOString(), counts: { authorized: 2 }, probed: 3 } },
+    locale: 'en'
+  });
+  assert.equal(fresh.probeStale, false);
+  assert.equal(fresh.probeSource, 'memory');
+  assert.match(fresh.summary, /just accepted/);
 });

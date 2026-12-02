@@ -19,6 +19,8 @@ import { createHash, generateKeyPairSync, sign, verify } from 'node:crypto';
  * never asserted: if a check's `ok` flips, the sentence changes with it.
  */
 import { readLaterPhaseSet } from './ai/dataRead.js';
+import { applyPhaseEvidence, readPhaseEvidence } from './ai/phaseEvidence.js';
+import { SPEC_PHASES } from './intentSpecPhases.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -654,12 +656,18 @@ function thirdPartyStatus(checks) {
 }
 
 export async function runLaterPhaseProbe({ now = Date.now() } = {}) {
-  const checks = [
+  const measured = [
     ...(await proveFoundations(now)),
     ...(await proveOps31to40(now)),
     ...(await proveOps41to50()),
     ...(await proveRuntime51to100(now))
   ];
+  /* A third party's document, if the operator filed one, turns the check into
+     `attested` — never into `proven`. Expired documents are ignored at read
+     time (see server/ai/phaseEvidence.js), so a lapsed control cannot keep
+     reading as if its paperwork were still true. */
+  const evidence = await readPhaseEvidence({ now }).catch(() => null);
+  const checks = applyPhaseEvidence(measured, evidence || {});
 
   const proven = checks.filter((row) => row.ok === true && row.thirdParty !== true);
   const missing = checks.filter((row) => row.ok !== true || row.thirdParty === true);
@@ -667,9 +675,33 @@ export async function runLaterPhaseProbe({ now = Date.now() } = {}) {
   const launchAllowed = false;
   const claimedLive = checks.some((row) => row.live === true || row.launchAllowed === true || row.operational === true);
 
+  /*
+   * ─── THE PART OF THE BOARD THIS PROBE DOES NOT LOOK AT ────────────────────
+   * 36 checks over four bands is not 100 phases. Before this, the reading
+   * printed its bands and said nothing about phases 11–30 and 101+, so a reader
+   * could reasonably conclude the rest were covered. It now counts the
+   * registered phases against the ones a check names — and says the gap out
+   * loud, in the falsifier line, instead of leaving it to be inferred.
+   */
+  const phaseById = new Map(SPEC_PHASES.map((x) => [x.id, Number(x.phase)]));
+  const examinedIds = new Set(checks.map((c) => c.id).filter((id) => phaseById.has(id)));
+  const unexamined = SPEC_PHASES.filter((x) => !examinedIds.has(x.id)).map((x) => ({ id: x.id, phase: Number(x.phase) }));
+  const coverage = {
+    registeredPhases: SPEC_PHASES.length,
+    examinedPhases: examinedIds.size,
+    unexaminedPhases: unexamined.length,
+    unexaminedByBand: unexamined.reduce((acc, x) => {
+      const band = `${Math.floor((x.phase - 1) / 10) * 10 + 1}`;
+      acc[band] = (acc[band] || 0) + 1;
+      return acc;
+    }, {}),
+    unexaminedSample: unexamined.slice(0, 6).map((x) => x.id)
+  };
+
   const reading = readLaterPhaseSet({
     report: { checks, totalChecks: checks.length, launchAllowed, live: false, operational: false, claimedLive },
-    now
+    now,
+    coverage
   });
 
   return {

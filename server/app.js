@@ -329,7 +329,7 @@ import {
 import { aiConfigured, aiProvider, aiSelfTest, answerSupportQuestion, generateMarketBrief, generateOutlook, ignoredAiEnvVarsPresent, newsConfigured } from './ai.js';
 import { getAvailableProviders, getFleetSummary, getProviderHealth, getProviderKey, normalizeSecretValue } from './aiGateway.js';
 import { AI_COVERAGE } from './ai/coverageSnapshot.js';
-import { probeFleet } from './aiFleetProbe.js';
+import { hydrateFleetProbe, probeFleet } from './aiFleetProbe.js';
 import { readArchiveFreshness, readCloseSeries, readCronRun, readForecastCone, readForecastReadiness, readLocaleCoverage, readNotificationChannels, readProfitPlan, readCronHistory, readProviderFleet, readScenarioCoverage } from './ai/dataRead.js';
 import { recentCronReadings, recordCronReading } from './ai/cronRunLog.js';
 /*
@@ -5320,7 +5320,12 @@ const AI_TTL = Number(process.env.AI_CACHE_TTL_MS || 6 * 3600_000); // 6h
 const AI_DEGRADED_TTL = Number(process.env.AI_DEGRADED_CACHE_TTL_MS || 5 * 60_000); // 5m
 const aiTtlFor = (value) => (value?.degraded ? AI_DEGRADED_TTL : AI_TTL);
 
-app.get('/api/ai/status', (req, res) => {
+app.get('/api/ai/status', async (req, res) => {
+  /* A cold instance has no probe snapshot of its own, and the daily cron probed
+     a different lambda. Reading the stored one first is what turns
+     `state: "unprobed"` into the fact the cron actually established — once per
+     instance, never per request. */
+  await hydrateFleetProbe().catch(() => null);
   const fleet = getFleetSummary();
   /*
    * ─── ONE CACHEABLE, TRUTHFUL ANSWER ABOUT WHETHER AI CAN ANSWER ───────────
@@ -5437,6 +5442,10 @@ app.get('/api/ai/fleet/probe', async (req, res) => {
   }
   res.set('cache-control', 'no-store');
   try {
+    /* A snapshot younger than the cache window — even one taken by another
+       instance — answers this call without touching a provider. `force=1`
+       still bypasses it. */
+    if (!wantsForce) await hydrateFleetProbe().catch(() => null);
     const probe = await probeFleet({
       providers: getAvailableProviders(),
       resolveKey: getProviderKey,

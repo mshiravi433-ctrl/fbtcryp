@@ -432,6 +432,8 @@
     "test:cron-runs": "node test/cron-runs-surface.test.mjs",
     "test:phase-wiring": "node test/phase-wiring-measure.test.mjs",
     "test:phase-readings": "node test/phase-readings-wiring.test.mjs",
+    "test:phase-evidence": "node --test --test-force-exit test/phase-evidence.test.mjs",
+    "evidence:list": "node scripts/record-phase-evidence.mjs --list",
     "test:kronos-server": "node --test --test-force-exit test/kronos-server-onnx.test.mjs",
     "test:ai-cron-readings": "node test/ai-cron-readings.test.mjs"
   },

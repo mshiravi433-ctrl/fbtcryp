@@ -26,7 +26,7 @@
  *
  * MEASURED, NOT ASSERTED. Every number below came out of
  * `node scripts/measure-phase-wiring.mjs --json` against the real import graph —
- * 2039 server modules and 398 routes were walked to produce it.
+ * 2040 server modules and 398 routes were walked to produce it.
  *
  * WHY A SNAPSHOT AND NOT A LIVE COUNT. That walk parses the whole server tree;
  * running it inside a request would cost seconds of Active CPU on every call,
@@ -47,7 +47,7 @@ export const AI_COVERAGE_SCHEMA = 'fbt.ai-coverage.v1';
 
 export const AI_COVERAGE = Object.freeze({
   schema: AI_COVERAGE_SCHEMA,
-  measuredAt: '2026-12-02T00:04:18Z',
+  measuredAt: '2026-12-02T06:04:56Z',
   measuredBy: 'scripts/measure-phase-wiring.mjs',
   counts: Object.freeze({
     phases: 206,
@@ -84,7 +84,7 @@ export const AI_COVERAGE = Object.freeze({
    * calls a model so the metric looks better is a cost with no reader.
    */
   actuatorAiRoutes: Object.freeze([]),
-  server: Object.freeze({ modulesScanned: 2039, routesFound: 398 }),
+  server: Object.freeze({ modulesScanned: 2040, routesFound: 398 }),
   /*
    * The external seats this deployment may call. Declared, not discovered —
    * see server/aiProviderFleet.js — so the pair (declared fleet, measured

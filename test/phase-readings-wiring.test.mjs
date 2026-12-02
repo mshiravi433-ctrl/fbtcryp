@@ -95,6 +95,16 @@ const noAuthority = (reading) => {
     && bandTotals.blocked === digits(c.blocked)
     && bandNeeds === digits(c.missingInput));
   t('the later-phase probe still grants no launch', probe.reading.authority.launchAllowed === false);
+  /* 36 checks are not 100 phases. The reading has to SAY how much of the board
+     it sees, or a reader will assume the rest is covered. */
+  const cov = probe.reading.coverage;
+  t('the reading reports how many registered phases it sees',
+    cov && cov.examinedPhases > 0 && cov.registeredPhases >= cov.examinedPhases);
+  t('examined + unexamined accounts for every registered phase',
+    cov.examinedPhases + cov.unexaminedPhases === cov.registeredPhases);
+  t('the gap is a falsifier line, not an inference',
+    probe.reading.falsifiers.some((f) => /agent-marketplace-trust|فاز|phase/i.test(f)));
+  t('the verdict falsifier is still there alongside it', probe.reading.falsifiers.length >= 2);
 }
 
 /* ------------------------------------------------------------- plane inputs */
