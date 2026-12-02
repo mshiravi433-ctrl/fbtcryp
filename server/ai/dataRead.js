@@ -164,6 +164,19 @@ const T = {
     historyCaveat: 'این خوانش فقط اجراهایی را می‌بیند که خودشان را ثبت کرده‌اند؛ اجرایی که چیزی ننوشت «ناموفق» نیست، «خوانده‌نشده» است.',
     historyDurable: 'تاریخچه روی ذخیره‌سازِ پایدار نوشته می‌شود و از راه‌اندازیِ سرد جان سالم می‌برد.',
     historyVolatile: 'تاریخچه فقط در حافظهٔ همین نمونه است: با راه‌اندازیِ سرد پاک می‌شود.',
+    /* ── phase checks: 34 later-phase probes, read instead of listed ── */
+    phaseAllProven: '«{source}»: هر {total} بررسی اثبات شد؛ هیچ گلوگاهِ خودی نمانده.',
+    phasePartial: '«{source}»: {proven} از {total} بررسی اثبات شد؛ {blocked} گلوگاهِ خودی: {names}.',
+    phaseBlocked: '«{source}»: هیچ‌یک از {total} بررسی اثبات نشد — این یک شکست است، نه «در انتظار».',
+    phaseThirdParty: '«{source}»: {proven} از {total} اثبات شد؛ بقیه واقعیت‌های شخصِ ثالث است ({names}) که این پروسه نمی‌تواند خودش اثبات کند.',
+    phaseUnmeasured: '«{source}»: هیچ بررسی‌ای گزارش نشد؛ وضعیت «اندازه‌گیری‌نشده» است، نه سالم.',
+    phaseNeedsInput: '«{source}»: {proven} از {total} آماده است؛ بقیه ورودیِ کاربر است که هنوز نرسیده ({names}) — نبودِ ورودی خرابی نیست، انتظار است.',
+    phaseAllReady: '«{source}»: هر {total} مورد آماده است — این «آماده‌بودن» است، نه «اثبات‌شدن».',
+    phasePartialReady: '«{source}»: {proven} از {total} آماده است؛ نبودِ {names} مانعِ ادامه است.',
+    phaseFalsifierProven: 'اگر یکی از این بررسی‌ها در اجرای بعدی بشکند، جملهٔ «همه اثبات شد» باطل می‌شود.',
+    phaseFalsifierPartial: 'اگر همان گلوگاه در اجرای بعدی هم باز بماند، این عدد یک عددِ ثابت است نه پیشرفت.',
+    phaseFalsifierThirdParty: 'اگر یک شخصِ ثالث مدرکش را بدهد و این عدد بالا نرود، اتصالِ مدرک شکسته است.',
+    phaseNotLive: '«اثبات‌شده» یعنی بررسی در این پروسه پاس شد؛ یعنی «زنده» نیست: launchAllowed عمداً false می‌ماند.',
     historyAgeMinutes: '{n} دقیقه',
     historyAgeHours: '{n} ساعت',
     historyAgeDays: '{n} روز',
@@ -259,6 +272,18 @@ const T = {
     historyCaveat: 'هذه القراءة ترى فقط التشغيلات التي سجّلت نفسها؛ تشغيل لم يكتب شيئاً ليس «فاشلاً» بل «غير مقروء».',
     historyDurable: 'السجل مكتوب على مخزن دائم وينجو من البدء البارد.',
     historyVolatile: 'السجل في ذاكرة هذه النسخة فقط: يُمحى بالبدء البارد.',
+    phaseAllProven: '«{source}»: أُثبتت كل الفحوص ({total})؛ لا عائق داخلي.',
+    phasePartial: '«{source}»: أُثبت {proven} من {total}؛ {blocked} عائق داخلي: {names}.',
+    phaseBlocked: '«{source}»: لم يُثبت أي فحص من {total} — هذا فشل، لا «انتظار».',
+    phaseThirdParty: '«{source}»: أُثبت {proven} من {total}؛ الباقي وقائع طرف ثالث ({names}) لا تستطيع هذه العملية إثباتها بنفسها.',
+    phaseUnmeasured: '«{source}»: لم يُبلَّغ عن أي فحص؛ الحالة «غير مقيسة»، لا سليمة.',
+    phaseNeedsInput: '«{source}»: {proven} من {total} جاهز؛ الباقي مدخلات من المستخدم لم تصل ({names}) — غياب المدخل ليس عطلاً بل انتظار.',
+    phaseAllReady: '«{source}»: كل {total} جاهز — «جاهزية» لا «إثبات».',
+    phasePartialReady: '«{source}»: {proven} من {total} جاهز؛ غياب {names} يمنع المتابعة.',
+    phaseFalsifierProven: 'إذا انكسر أحد هذه الفحوص في التشغيل التالي، بطلت جملة «أُثبت الكل».',
+    phaseFalsifierPartial: 'إذا بقي العائق نفسه مفتوحاً غداً، فهذا الرقم ثابت لا تقدّم.',
+    phaseFalsifierThirdParty: 'إذا قدّم طرف ثالث دليله ولم يرتفع الرقم، فوصلة الدليل مكسورة.',
+    phaseNotLive: '«مُثبت» تعني أن الفحص نجح في هذه العملية؛ لا تعني «حيّ»: launchAllowed يبقى false عن قصد.',
     historyAgeMinutes: '{n} دقيقة',
     historyAgeHours: '{n} ساعة',
     historyAgeDays: '{n} يوم',
@@ -354,6 +379,18 @@ const T = {
     historyCaveat: 'This reading sees only the runs that recorded themselves; a run that wrote nothing is "unread", not "failed".',
     historyDurable: 'The history is written to durable storage and survives a cold start.',
     historyVolatile: 'The history lives in this instance\'s memory only: a cold start clears it.',
+    phaseAllProven: '"{source}": all {total} checks are proven; no own-side blocker is left.',
+    phasePartial: '"{source}": {proven} of {total} proven; {blocked} own-side blocker(s): {names}.',
+    phaseBlocked: '"{source}": none of the {total} checks is proven — that is a failure, not a wait.',
+    phaseThirdParty: '"{source}": {proven} of {total} proven; the rest are third-party facts ({names}) this process cannot prove for itself.',
+    phaseUnmeasured: '"{source}": no check was reported; the state is "unmeasured", not healthy.',
+    phaseNeedsInput: '"{source}": {proven} of {total} ready; the rest are inputs only the user can supply ({names}) — a missing input is a wait, not a failure.',
+    phaseAllReady: '"{source}": all {total} present — that is READINESS, not proof.',
+    phasePartialReady: '"{source}": {proven} of {total} present; the missing {names} blocks the rest.',
+    phaseFalsifierProven: 'If one of these checks breaks on the next run, "all proven" is void.',
+    phaseFalsifierPartial: 'If the same blocker is still open tomorrow, this number is a constant, not progress.',
+    phaseFalsifierThirdParty: 'If a third party supplies its evidence and the number does not move, the evidence link is broken.',
+    phaseNotLive: '"Proven" means the check passed in this process; it does not mean "live": launchAllowed stays false on purpose.',
     historyAgeMinutes: '{n} minutes',
     historyAgeHours: '{n} hours',
     historyAgeDays: '{n} days',
@@ -1083,6 +1120,222 @@ function humanAge(ms, t) {
   if (hours < 1) return fill(t.historyAgeMinutes, { n: fmt(Math.max(1, Math.round(Number(ms) / 60_000)), tag, 0) });
   if (hours < 48) return fill(t.historyAgeHours, { n: fmt(hours, tag, 0) });
   return fill(t.historyAgeDays, { n: fmt(Math.round(hours / 24), tag, 0) });
+}
+
+
+/**
+ * READ A SET OF PHASE CHECKS — the difference between a board and a judgment.
+ * ---------------------------------------------------------------------------
+ * The later-phase probe answers with a list: `{id, ok, code, thirdParty}` for
+ * every check, plus two counts. A list is not a reading. `provenCount: 27,
+ * missingCount: 9` cannot tell an operator which nine, whether any of them is
+ * OUR fault, or whether "missing" means broken or means "a third party has not
+ * sent its paperwork". Those are three different mornings.
+ *
+ * So the checks become a verdict:
+ *
+ *   proven      — every check passed in this process;
+ *   partial     — some passed, and at least one OWN-side check failed (named);
+ *   blocked     — nothing passed: that is a failure, not a wait;
+ *   third-party — every failure is a fact only a third party can supply, so the
+ *                 process is not broken, it is un-supplied. Named all the same.
+ *   unmeasured  — no checks were reported. Not healthy: unmeasured.
+ *
+ * `proven` and `live` are deliberately NOT the same word here. The probe's own
+ * contract keeps `launchAllowed: false` no matter how many checks pass, and a
+ * reading that blurred that would be the most expensive kind of mistake on this
+ * platform.
+ */
+/**
+ * What ONE check is, decided once. A third party's fact stays third party even
+ * when its paperwork checks out — we witnessed it, we did not prove it.
+ */
+export function classifyPhaseCheck(c) {
+  if (!c) return 'blocked';
+  if (c.ok !== true && c.input === true) return 'needs-input';
+  if (c.thirdParty === true) return 'third-party';
+  return c.ok === true ? 'proven' : 'blocked';
+}
+
+export function readPhaseChecks({
+  source = '', checks = [], locale = 'fa', now = Date.now(), total = null, extra = {},
+  /*
+   * `semantics` renames what a passing check MEANS. The default is 'proven':
+   * the check ran and succeeded, which is the later-phase probe's contract.
+   * 'ready' is for adapters whose check is only "this input is present" — a
+   * plane that has inputs, a strategy frame that has capital and weights. Saying
+   * "proven" about those would be the exact over-claim this layer exists to stop.
+   */
+  semantics = 'proven'
+} = {}) {
+  const t = T[lang(locale)];
+  const tag = localeTag(locale);
+  const rows = (Array.isArray(checks) ? checks : []).filter((c) => c && (c.id || c.kind));
+  /* `Number(null)` is 0 — a caller that passes no total must not get "0 checks". */
+  const totalN = total !== null && total !== undefined && Number.isFinite(Number(total))
+    ? Number(total)
+    : rows.length;
+  if (!rows.length) {
+    return {
+      schema: DATA_READ_SCHEMA,
+      ok: false,
+      kind: 'phase-checks',
+      source,
+      locale: lang(locale),
+      verdict: 'unmeasured',
+      counts: { total: fmt(totalN, tag, 0), proven: '—', blocked: '—', thirdParty: '—', missingInput: '—' },
+      blocked: [],
+      thirdParty: [],
+      missingInput: [],
+      proven: [],
+      summary: fill(t.phaseUnmeasured, { source }),
+      falsifiers: [],
+      semantics,
+      caveat: t.phaseNotLive,
+      /* An unmeasured set grants no authority either — and it is the one most
+         likely to be read as "nothing is wrong". */
+      authority: {
+        launchAllowed: false,
+        live: false,
+        operational: false,
+        claimedLive: false,
+        ...(extra && extra.authority ? extra.authority : {})
+      },
+      measuredAt: new Date(now).toISOString()
+    };
+  }
+  /* ONE classification, used by the counts, the verdict, the bands and the
+     sentences. Two overlapping filters produced a reading whose parts did not
+     add up (26 proven + 2 third-party out of 36 checks): a check can be `ok`
+     AND be a third party's fact, and it must land in exactly one bucket. */
+  const proven = rows.filter((c) => classifyPhaseCheck(c) === 'proven');
+  const thirdPartyRows = rows.filter((c) => classifyPhaseCheck(c) === 'third-party');
+  const inputRows = rows.filter((c) => classifyPhaseCheck(c) === 'needs-input');
+  const blocked = rows.filter((c) => classifyPhaseCheck(c) === 'blocked');
+
+  const verdict = blocked.length === 0 && proven.length === rows.length
+    ? 'proven'
+    /* Nothing is OUR fault and something is missing: un-supplied, not broken —
+       "proven: 1 of 5" with four third-party facts is not "partial failure". */
+    : blocked.length === 0 && thirdPartyRows.length > 0 && inputRows.length === 0
+      ? 'third-party'
+      : blocked.length === 0 && inputRows.length > 0 && thirdPartyRows.length === 0
+        ? 'needs-input'
+        : blocked.length === 0
+          ? 'third-party'
+          : proven.length === 0
+            ? 'blocked'
+            : 'partial';
+
+  const names = (list) => (list.length ? list.map((c) => c.id || c.kind).slice(0, 6).join(', ') : '—');
+  const missingLabel = (v) => (v === 'third-party' ? names(thirdPartyRows) : v === 'needs-input' ? names(inputRows) : names(blocked));
+  const vars = {
+    source,
+    total: fmt(totalN, tag, 0),
+    proven: fmt(proven.length, tag, 0),
+    blocked: fmt(blocked.length, tag, 0),
+    names: missingLabel(verdict)
+  };
+  const summaryKey = {
+    proven: semantics === 'ready' ? 'phaseAllReady' : 'phaseAllProven',
+    partial: semantics === 'ready' ? 'phasePartialReady' : 'phasePartial',
+    blocked: 'phaseBlocked',
+    'third-party': 'phaseThirdParty',
+    'needs-input': 'phaseNeedsInput',
+    unmeasured: 'phaseUnmeasured'
+  }[verdict];
+  const falsifierKey = {
+    proven: 'phaseFalsifierProven',
+    partial: 'phaseFalsifierPartial',
+    blocked: 'phaseFalsifierPartial',
+    'third-party': 'phaseFalsifierThirdParty',
+    'needs-input': 'phaseFalsifierPartial',
+    unmeasured: null
+  }[verdict];
+
+  return {
+    schema: DATA_READ_SCHEMA,
+    ok: true,
+    kind: 'phase-checks',
+    source,
+    locale: lang(locale),
+    verdict,
+    counts: {
+      total: fmt(totalN, tag, 0),
+      proven: fmt(proven.length, tag, 0),
+      blocked: fmt(blocked.length, tag, 0),
+      thirdParty: fmt(thirdPartyRows.length, tag, 0),
+      missingInput: fmt(inputRows.length, tag, 0)
+    },
+    blocked: blocked.map((c) => ({ id: c.id || c.kind, code: c.code || null })),
+    thirdParty: thirdPartyRows.map((c) => ({ id: c.id || c.kind, code: c.code || null })),
+    missingInput: inputRows.map((c) => ({ id: c.id || c.kind })),
+    proven: proven.map((c) => c.id || c.kind),
+    summary: fill(t[summaryKey], vars),
+    falsifiers: falsifierKey ? [t[falsifierKey]] : [],
+    semantics,
+    caveat: t.phaseNotLive,
+    /* Every reading states authority on its own terms. A caller may pass a
+       stronger claim in `extra.authority`, but the default has to be "nothing
+       here grants permission", because a passed check never does. */
+    authority: {
+      launchAllowed: false,
+      live: false,
+      operational: false,
+      claimedLive: false,
+      ...(extra && extra.authority ? extra.authority : {})
+    },
+    measuredAt: new Date(now).toISOString(),
+    ...(extra
+      ? Object.fromEntries(Object.entries(extra).filter(([k]) => k !== 'authority'))
+      : {})
+  };
+}
+
+/**
+ * THE LATER PHASES (31–100), READ.
+ *
+ * The probe's own contract — `launchAllowed: false`, `live: false`,
+ * `operational: false` — is a fact about authority, not about the checks, and it
+ * is passed through untouched. This adds the judgment the counts were missing:
+ * which band is stuck, whose fault it is, and what would falsify the claim.
+ */
+export function readLaterPhaseSet({ report = {}, locale = 'fa', now = Date.now() } = {}) {
+  const r = report && typeof report === 'object' ? report : {};
+  const checks = Array.isArray(r.checks) ? r.checks : [];
+  const reading = readPhaseChecks({
+    source: 'later-phase-probe',
+    checks,
+    locale,
+    now,
+    total: Number.isFinite(Number(r.totalChecks)) ? Number(r.totalChecks) : checks.length,
+    extra: {
+      authority: {
+        launchAllowed: r.launchAllowed === true,
+        live: r.live === true,
+        operational: r.operational === true,
+        claimedLive: r.claimedLive === true
+      },
+      bands: bands(checks)
+    }
+  });
+  return reading;
+}
+
+/** Proven/blocked per band, so "the ops band is stuck" is a sentence, not a scan. */
+function bands(checks) {
+  const out = {};
+  for (const c of Array.isArray(checks) ? checks : []) {
+    const band = String(c.band || 'ungrouped');
+    if (!out[band]) out[band] = { total: 0, proven: 0, blocked: 0, thirdParty: 0, needsInput: 0 };
+    out[band].total += 1;
+    const kind = classifyPhaseCheck(c);
+    if (kind === 'proven') out[band].proven += 1;
+    else if (kind === 'third-party') out[band].thirdParty += 1;
+    else if (kind === 'needs-input') out[band].needsInput += 1;
+    else out[band].blocked += 1;
+  }
+  return out;
 }
 
 /**

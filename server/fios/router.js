@@ -30,7 +30,33 @@ import { INSTRUMENTS, instrumentsInClass, CROSS_ASSET_CLASSES } from '../../src/
 import { monitorDraftFor } from './conditionalAllocation.js';
 import { createMonitor } from '../intentMonitoring.js';
 
+/*
+ * The adapter list answered with what EXISTS; a caller still had to decide
+ * whether lending is usable on this deployment. The reading answers that from
+ * the same lists — and says "not bound" instead of "broken" when a provider is
+ * simply not configured.
+ */
+import { readPhaseChecks } from '../ai/dataRead.js';
+
 export const FI_ROUTES_SCHEMA = 'fbt.fi.routes.v1';
+
+/**
+ * Lending readiness as a reading over the adapter list this deployment ships.
+ * An adapter with no protocol name cannot answer a quote, so it is not "ready";
+ * an empty list is `unmeasured`, never "no lending gaps".
+ */
+export function readLendingAdapters(adapters = []) {
+  const list = Array.isArray(adapters) ? adapters : [];
+  return readPhaseChecks({
+    source: 'lending-adapters',
+    checks: list.map((a) => ({
+      id: String(a?.protocol || a?.name || 'adapter'),
+      ok: a?.registered !== false && Boolean(a?.protocol || a?.name)
+    })),
+    total: list.length,
+    semantics: 'ready'
+  });
+}
 
 const MAX_TEXT = 2000;
 const MAX_AMOUNT = 100_000_000;
@@ -1678,6 +1704,7 @@ export function createFiRouter({ fi, ownerFor, log = () => {} } = {}) {
     const { listAdapters, PROTOCOL_ALLOWLIST, listSolanaLendingPools } = await import('../../src/lib/lending-engine/index.js');
     const { enabledNetworks, isNetworkEnabled } = await import('../../src/lib/lending-engine/networkConfig.js');
     const adapters = listAdapters();
+    const reading = readLendingAdapters(adapters);
     const networks = enabledNetworks().map((n) => ({
       chainId: n.chainId, name: n.name, enabled: isNetworkEnabled(n.chainId),
       protocols: n.protocols, rpcs: n.rpcs.length
@@ -1685,6 +1712,7 @@ export function createFiRouter({ fi, ownerFor, log = () => {} } = {}) {
     return {
       ok: true,
       adapters,
+      reading,
       allowlist: PROTOCOL_ALLOWLIST,
       networks,
       solanaPools: listSolanaLendingPools(),

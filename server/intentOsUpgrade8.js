@@ -16,6 +16,12 @@ import {
   nowMs
 } from '../src/lib/intent-ai/os/upgrade8/contracts.js';
 import { bindAnswerToState } from '../src/lib/intent-ai/os/upgrade8/questionEngine.js';
+/*
+ * The orchestration endpoint answered with the raw owner state. A caller had to
+ * count tasks and questions themselves to know whether anything is RUNNING or
+ * merely stored — so the state is read here, from its own collections.
+ */
+import { readPhaseChecks } from './ai/dataRead.js';
 
 const router = Router();
 
@@ -149,6 +155,25 @@ function findRecord(state, collection, idField, id) {
   return (state?.[collection] || []).find((item) => String(item?.[idField] || '') === String(id || '')) || null;
 }
 
+/**
+ * The OS state as a reading. Every check is a fact about the owner's own record,
+ * so the sentence changes the moment the record does.
+ */
+export function readUpgrade8State(state = {}) {
+  const s = state && typeof state === 'object' ? state : {};
+  const count = (v) => (Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 0);
+  const checks = [
+    { id: 'conversations', ok: count(s.conversations) > 0, input: true },
+    { id: 'intents', ok: count(s.intents) > 0, input: true },
+    { id: 'goals', ok: count(s.goals) > 0, input: true },
+    /* A goal with no task is stored, not orchestrated — the distinction the raw
+       state cannot make. */
+    { id: 'tasks', ok: count(s.tasks) > 0, input: true },
+    { id: 'pending-questions', ok: count(s.questions) === 0, input: true }
+  ];
+  return readPhaseChecks({ source: 'upgrade8-os', checks, semantics: 'ready' });
+}
+
 function sendError(res, status, code, detail = null) {
   return res.status(status).json({ ok: false, error: code, detail });
 }
@@ -162,6 +187,9 @@ router.get('/state', async (req, res) => {
     owner,
     durable: record.durable,
     state: record.state,
+    /* What the state MEANS, computed from its own lists — and honest when it is
+       empty: an owner with no conversations yet is "needs-input", not "broken". */
+    reading: readUpgrade8State(record.state),
     updatedAt: record.updatedAt
   });
 });

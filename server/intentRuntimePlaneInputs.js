@@ -31,6 +31,15 @@ import { EVIDENCE_KINDS } from '../src/lib/intent-ai/operationalActivation.js';
 
 const REPOSITORY_ROOT = fileURLToPath(new URL('../', import.meta.url));
 
+/*
+ * The collector answers with `{inputs, meta}`: which planes got an input, what
+ * the provenance of those inputs is. That is the raw material of a judgment —
+ * "8 of 12 planes have inputs, and the inputs came from this process rather
+ * than from an operator's assertion" — and it is computed here, from these very
+ * planes, so it cannot drift from them.
+ */
+import { readPhaseChecks } from './ai/dataRead.js';
+
 export const ACTIVATION_INPUTS_SCHEMA = 'fbt.activation-plane-inputs.v1';
 
 /* ── Real digests ─────────────────────────────────────────────────── */
@@ -572,7 +581,11 @@ export function collectPlaneInputs({
   now = Date.now()
 } = {}) {
   if (mode !== 'owner' && mode !== 'sandbox') {
-    return { inputs: {}, meta: { schema: ACTIVATION_INPUTS_SCHEMA, mode: 'off', provenance: 'none', planes: [] } };
+    return {
+      inputs: {},
+      reading: readPhaseChecks({ source: 'plane-inputs:off', checks: [], total: 0 }),
+      meta: { schema: ACTIVATION_INPUTS_SCHEMA, mode: 'off', provenance: 'none', planes: [] }
+    };
   }
   /*
    * The REAL facts are the ones measured by `buildRealPlaneFacts()`. They
@@ -763,8 +776,23 @@ export function collectPlaneInputs({
     41: f41, 42: f42, 43: f43, 44: f44, 45: f45, 46: f46, 47: f47, 48: f48, 49: f49, 50: f50
   }).filter(([, facts]) => facts !== null).map(([plane]) => Number(plane));
 
+  /* A plane is "supplied" when it has at least one non-empty input. The ids in
+     `meta.planes` are the planes CONSIDERED; `inputs` holds the ones supplied, so
+     reading `inputs` is the measurement and `planes` is the denominator. */
+  const supplied = Object.entries(inputs || {}).filter(([, value]) => (
+    value && typeof value === 'object' ? Object.keys(value).length > 0 : Boolean(value)
+  ));
+  const considered = Array.isArray(planes) && planes.length ? planes.length : Object.keys(inputs || {}).length;
+  const reading = readPhaseChecks({
+    source: `plane-inputs:${provenance}`,
+    checks: supplied.map(([id]) => ({ id: `plane-${id}`, ok: true })),
+    total: Math.max(considered, supplied.length),
+    semantics: 'ready'
+  });
+
   return {
     inputs,
+    reading,
     meta: {
       schema: ACTIVATION_INPUTS_SCHEMA,
       mode,

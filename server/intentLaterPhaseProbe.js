@@ -9,6 +9,16 @@
  * real blocker code.
  */
 import { createHash, generateKeyPairSync, sign, verify } from 'node:crypto';
+/*
+ * ─── THE BOARD IS NOT A READING ────────────────────────────────────────────
+ * This file answers with a list of checks and two counts. `provenCount: 27,
+ * missingCount: 9` cannot tell an operator WHICH nine, whether any of them is
+ * our fault, or whether "missing" means broken or means "a third party has not
+ * sent its paperwork". So the checks are passed through the reading layer, and
+ * the report now carries a verdict beside them — derived from these very rows,
+ * never asserted: if a check's `ok` flips, the sentence changes with it.
+ */
+import { readLaterPhaseSet } from './ai/dataRead.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -657,10 +667,19 @@ export async function runLaterPhaseProbe({ now = Date.now() } = {}) {
   const launchAllowed = false;
   const claimedLive = checks.some((row) => row.live === true || row.launchAllowed === true || row.operational === true);
 
+  const reading = readLaterPhaseSet({
+    report: { checks, totalChecks: checks.length, launchAllowed, live: false, operational: false, claimedLive },
+    now
+  });
+
   return {
     ok: true,
     schema: LATER_PHASE_SCHEMA,
     checkedAt: now,
+    /* The judgment over the same rows, in the caller's language, with its own
+       falsifier. `launchAllowed` below stays false: a reading never confers
+       authority. */
+    reading,
     launchAllowed,
     goLive: false,
     live: false,
