@@ -2206,3 +2206,403 @@
 @media (prefers-reduced-motion: reduce) {
   .smi-feed-row { transition: none; }
 }
+
+/* ==========================================================================
+   2026 QUANTUM INDIGO REDESIGN — VERIFIED INTELLIGENCE HERO, TEASER,
+   DASH ON ZERO QUALIFIED WALLETS, EMPTY SECTION HIDING & 4 HORIZONTAL RAILS
+   ========================================================================== */
+
+/* 1 · Verified Intelligence Top Box (.smi-teaser on Overview & .smi-hero on Tab) */
+.smi-teaser {
+  position: relative;
+  overflow: hidden;
+  padding: 15px 16px;
+  border-radius: 22px;
+  border: 1px solid rgba(129, 140, 248, 0.34);
+  background:
+    radial-gradient(120% 140% at 95% -30%, rgba(99, 102, 241, 0.28), transparent 58%),
+    radial-gradient(100% 130% at 0% 120%, rgba(56, 189, 248, 0.18), transparent 58%),
+    linear-gradient(155deg, rgba(19, 24, 54, 0.92), rgba(10, 14, 32, 0.95));
+  color: #f1f5f9;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 20px 44px -28px rgba(8, 11, 32, 0.9);
+  gap: 13px;
+}
+
+.smi-teaser-mark {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  color: #c7d2fe;
+  border: 1px solid rgba(129, 140, 248, 0.36);
+  background: linear-gradient(145deg, rgba(99, 102, 241, 0.28), rgba(56, 189, 248, 0.12));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.smi-teaser-copy strong {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #ffffff;
+}
+
+.smi-teaser-copy span {
+  font-size: 11px;
+  line-height: 1.65;
+  color: #94a3b8;
+}
+
+.smi-teaser button {
+  padding: 8px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(129, 140, 248, 0.40);
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.24), rgba(56, 189, 248, 0.12));
+  color: #e0e7ff;
+  font-size: 11px;
+  font-weight: 850;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+:root[data-theme='light'] .smi-teaser {
+  border-color: rgba(79, 70, 229, 0.22);
+  background:
+    radial-gradient(120% 140% at 95% -30%, rgba(79, 70, 229, 0.12), transparent 58%),
+    linear-gradient(155deg, #ffffff, #f5f7ff);
+  color: #0f172a;
+}
+:root[data-theme='light'] .smi-teaser-copy strong { color: #0f172a; }
+:root[data-theme='light'] .smi-teaser-copy span { color: #475569; }
+:root[data-theme='light'] .smi-teaser-mark {
+  color: #4338ca;
+  border-color: rgba(79, 70, 229, 0.25);
+  background: linear-gradient(145deg, rgba(79, 70, 229, 0.14), rgba(2, 132, 199, 0.06));
+}
+:root[data-theme='light'] .smi-teaser button {
+  color: #3730a3;
+  border-color: rgba(79, 70, 229, 0.28);
+  background: rgba(79, 70, 229, 0.10);
+}
+
+.smi-hero {
+  padding: 20px 18px 16px;
+  border-radius: 26px;
+  border: 1px solid rgba(129, 140, 248, 0.34);
+  background:
+    radial-gradient(125% 135% at 88% -24%, rgba(99, 102, 241, 0.34), transparent 56%),
+    radial-gradient(120% 140% at -8% 116%, rgba(56, 189, 248, 0.22), transparent 58%),
+    radial-gradient(90% 90% at 50% 0%, rgba(192, 132, 252, 0.14), transparent 64%),
+    linear-gradient(158deg, #131836 0%, #0b1026 58%, #060916 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 28px 64px -34px rgba(8, 11, 32, 0.95);
+}
+
+:root[data-theme='light'] .smi-hero {
+  border-color: rgba(79, 70, 229, 0.22);
+  background:
+    radial-gradient(125% 135% at 88% -24%, rgba(79, 70, 229, 0.14), transparent 56%),
+    radial-gradient(120% 140% at -8% 116%, rgba(2, 132, 199, 0.10), transparent 58%),
+    linear-gradient(158deg, #ffffff 0%, #f5f7ff 58%, #eef2ff 100%);
+  color: #0f172a;
+  box-shadow: inset 0 1px 0 #ffffff, 0 20px 44px -28px rgba(30, 27, 75, 0.20);
+}
+
+.smi-hero-glow {
+  border-color: rgba(129, 140, 248, 0.22);
+  box-shadow: 0 0 0 24px rgba(99, 102, 241, 0.06), 0 0 0 54px rgba(56, 189, 248, 0.04);
+}
+
+.smi-hero .smi-eyebrow {
+  color: #c7d2fe;
+  border-color: rgba(129, 140, 248, 0.34);
+  background: rgba(99, 102, 241, 0.16);
+}
+:root[data-theme='light'] .smi-hero .smi-eyebrow {
+  color: #4338ca;
+  border-color: rgba(79, 70, 229, 0.26);
+  background: rgba(79, 70, 229, 0.09);
+}
+
+.smi-signal-dot {
+  background: #818cf8;
+  box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.22);
+}
+
+.smi-hero h2 {
+  background: linear-gradient(100deg, #ffffff 6%, #e0e7ff 48%, #7dd3fc 98%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+:root[data-theme='light'] .smi-hero h2 {
+  background: linear-gradient(100deg, #0f172a 6%, #4338ca 54%, #0284c7 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+:root[data-theme='light'] .smi-hero p,
+:root[data-theme='light'] .smi-stamp {
+  color: #475569;
+}
+
+.smi-hero-stats {
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.smi-hero-stats > div {
+  padding: 12px 12px 10px;
+  border-radius: 16px;
+  border: 1px solid rgba(129, 140, 248, 0.24);
+  background: linear-gradient(145deg, rgba(99, 102, 241, 0.12), rgba(56, 189, 248, 0.05));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.smi-hero-stat-qualified {
+  position: relative;
+}
+
+.smi-stat-raw,
+.smi-stat-dash {
+  font-variant-numeric: tabular-nums;
+}
+
+.smi-hero-stat-qualified[data-zero="true"] .smi-stat-raw {
+  display: none !important;
+}
+
+/* 2 · Hide empty «سرمایه واقعاً کجا جابه‌جا شد؟» section when there are no consensus rows */
+.smi-section--where {
+  position: relative;
+}
+
+.smi-section--where-empty {
+  display: none !important;
+}
+
+/* 3 · Four Horizontal Scrolling Rails with Proper Card Proportions */
+/* 3a · معاملات جفت‌شدهٔ کیف‌پول‌های تحلیل‌شده (Observed Flow Rail) */
+[data-testid="sm-observed-flow"] .smi-consensus-list {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  gap: 12px;
+  padding-bottom: 6px;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+[data-testid="sm-observed-flow"] .smi-consensus-list::-webkit-scrollbar {
+  display: none;
+}
+[data-testid="sm-observed-flow"] .smi-consensus {
+  flex: 0 0 clamp(265px, 78vw, 310px);
+  width: clamp(265px, 78vw, 310px);
+  min-width: 265px;
+  min-height: 112px;
+  padding: 14px;
+  border-radius: 16px;
+  scroll-snap-align: start;
+  border: 1px solid var(--sm-line);
+  background: linear-gradient(155deg, rgba(99, 102, 241, 0.09), rgba(15, 23, 42, 0.55));
+}
+:root[data-theme='light'] [data-testid="sm-observed-flow"] .smi-consensus {
+  background: linear-gradient(155deg, #ffffff, #f5f7ff);
+  border-color: rgba(79, 70, 229, 0.16);
+}
+
+/* 3b · کیف‌پول‌های در حال ارزیابی (Under Evaluation Rail) */
+.smi-candidates-grid {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  gap: 12px;
+  padding-bottom: 6px;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.smi-candidates-grid::-webkit-scrollbar {
+  display: none;
+}
+.smi-candidate-box {
+  flex: 0 0 clamp(255px, 76vw, 295px);
+  width: clamp(255px, 76vw, 295px);
+  min-width: 255px;
+  min-height: 108px;
+  padding: 14px;
+  border-radius: 16px;
+  justify-content: space-between;
+  scroll-snap-align: start;
+  border: 1px solid var(--sm-line);
+  background: linear-gradient(155deg, rgba(99, 102, 241, 0.09), rgba(15, 23, 42, 0.55));
+}
+:root[data-theme='light'] .smi-candidate-box {
+  background: linear-gradient(155deg, #ffffff, #f5f7ff);
+  border-color: rgba(79, 70, 229, 0.16);
+}
+
+/* 3c · قیمت ورود در برابر قیمت فعلی (Early Entries Rail) */
+.smi-early-entries-grid {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  gap: 12px;
+  padding-bottom: 6px;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.smi-early-entries-grid::-webkit-scrollbar {
+  display: none;
+}
+.smi-early-entry-card {
+  flex: 0 0 clamp(255px, 76vw, 295px);
+  width: clamp(255px, 76vw, 295px);
+  min-width: 255px;
+  min-height: 118px;
+  padding: 14px;
+  border-radius: 16px;
+  justify-content: space-between;
+  scroll-snap-align: start;
+  border: 1px solid var(--sm-line);
+  background: linear-gradient(155deg, rgba(99, 102, 241, 0.09), rgba(15, 23, 42, 0.55));
+}
+:root[data-theme='light'] .smi-early-entry-card {
+  background: linear-gradient(155deg, #ffffff, #f5f7ff);
+  border-color: rgba(79, 70, 229, 0.16);
+}
+
+/* 3d · از رسید تا سیگنال قابل‌پیگیری (Pipeline & Method Rail) */
+.smi-pipeline-rail {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  gap: 10px;
+  padding-bottom: 6px;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.smi-pipe-btn {
+  flex: 0 0 148px;
+  width: 148px;
+  min-width: 148px;
+  min-height: 78px;
+  padding: 12px 10px;
+  border-radius: 15px;
+  justify-content: center;
+  scroll-snap-align: start;
+  border: 1px solid var(--sm-line);
+  background: rgba(99, 102, 241, 0.07);
+}
+.smi-pipe-btn.active {
+  background: linear-gradient(145deg, rgba(99, 102, 241, 0.24), rgba(56, 189, 248, 0.12));
+  border-color: #818cf8;
+  box-shadow: 0 6px 20px -10px rgba(99, 102, 241, 0.5);
+}
+.smi-pipe-btn.active .smi-pipe-num,
+.smi-pipe-detail-title small {
+  color: #a5b4fc;
+}
+.smi-pipe-icon,
+.smi-pipe-detail-icon {
+  color: #a5b4fc;
+}
+.smi-pipe-detail {
+  border-radius: 16px;
+  background: linear-gradient(155deg, rgba(99, 102, 241, 0.11), rgba(56, 189, 248, 0.04));
+  border-color: rgba(129, 140, 248, 0.28);
+}
+:root[data-theme='light'] .smi-pipe-btn.active {
+  background: #eef2ff;
+  border-color: #4f46e5;
+  color: #3730a3;
+}
+:root[data-theme='light'] .smi-pipe-detail {
+  background: #f5f7ff;
+  border-color: rgba(79, 70, 229, 0.22);
+}
+:root[data-theme='light'] .smi-pipe-icon,
+:root[data-theme='light'] .smi-pipe-detail-icon,
+:root[data-theme='light'] .smi-pipe-detail-title small {
+  color: #4f46e5;
+}
+
+.smi-method-pills {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 8px;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+}
+.smi-method-pills::-webkit-scrollbar {
+  display: none;
+}
+.smi-method-pills span {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 7px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--sm-line);
+  background: var(--sm-surface-2);
+}
+
+/* 4 · Non-Green Indigo/Cyan Accents Across Verified Intelligence */
+.smi-head-ico,
+.smi-wcard-rank,
+.smi-wcard-badge,
+.smi-count {
+  color: #c7d2fe;
+  border-color: rgba(129, 140, 248, 0.32);
+  background: rgba(99, 102, 241, 0.14);
+}
+.smi-wcard-score-val,
+.smi-cand-score b,
+.smi-cand-exp,
+.smi-link,
+.smi-proof,
+.smi-feed-row .smi-proof {
+  color: #a5b4fc;
+  border-bottom-color: rgba(129, 140, 248, 0.45);
+}
+.smi-btn-analyze {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.24), rgba(56, 189, 248, 0.12));
+  border-color: rgba(129, 140, 248, 0.42);
+  color: #e0e7ff;
+}
+.smi-window button.active,
+.smi-signal-filter button.active {
+  color: #ffffff;
+  background: linear-gradient(96deg, #6366f1, #38bdf8 58%, #a855f7);
+}
+:root[data-theme='light'] .smi-head-ico,
+:root[data-theme='light'] .smi-wcard-rank,
+:root[data-theme='light'] .smi-wcard-badge,
+:root[data-theme='light'] .smi-count {
+  color: #4338ca;
+  border-color: rgba(79, 70, 229, 0.24);
+  background: rgba(79, 70, 229, 0.09);
+}
+:root[data-theme='light'] .smi-wcard-score-val,
+:root[data-theme='light'] .smi-cand-score b,
+:root[data-theme='light'] .smi-cand-exp,
+:root[data-theme='light'] .smi-link,
+:root[data-theme='light'] .smi-proof,
+:root[data-theme='light'] .smi-feed-row .smi-proof {
+  color: #4338ca;
+  border-bottom-color: rgba(79, 70, 229, 0.40);
+}
+:root[data-theme='light'] .smi-btn-analyze {
+  color: #3730a3;
+  border-color: rgba(79, 70, 229, 0.28);
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.12), rgba(2, 132, 199, 0.06));
+}
+

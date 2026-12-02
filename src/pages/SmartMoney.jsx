@@ -596,6 +596,7 @@ export default function SmartMoney() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [query, setQuery] = useState('');
+  const [earlyOpen, setEarlyOpen] = useState(false);
   const abortRef = useRef(null);
 
   const load = useCallback(async (win) => {
@@ -802,6 +803,34 @@ export default function SmartMoney() {
           <span className="smx-hero-radar" aria-hidden="true"><i /><i /><i /><b /></span>
           <span className="smx-hero-scan" aria-hidden="true" />
           <span className="smx-hero-hairline" aria-hidden="true" />
+          <div className="smx-hero-constellation" aria-hidden="true">
+            <svg viewBox="0 0 240 160" fill="none">
+              <defs>
+                <linearGradient id="smx-orbit-grad" x1="0" y1="0" x2="240" y2="160" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#818cf8" stopOpacity="0.65" />
+                  <stop offset="50%" stopColor="#38bdf8" stopOpacity="0.45" />
+                  <stop offset="100%" stopColor="#c084fc" stopOpacity="0.15" />
+                </linearGradient>
+                <radialGradient id="smx-node-glow" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.9" />
+                  <stop offset="100%" stopColor="#6366f1" stopOpacity="0" />
+                </radialGradient>
+              </defs>
+              <g className="smx-orbit-ring smx-orbit-ring--outer">
+                <ellipse cx="176" cy="52" rx="74" ry="34" stroke="url(#smx-orbit-grad)" strokeWidth="1.2" strokeDasharray="4 6" />
+                <circle cx="104" cy="46" r="3.5" fill="#38bdf8" />
+                <circle cx="242" cy="62" r="2.8" fill="#c084fc" />
+              </g>
+              <g className="smx-orbit-ring smx-orbit-ring--inner">
+                <ellipse cx="176" cy="52" rx="46" ry="21" stroke="url(#smx-orbit-grad)" strokeWidth="1.2" />
+                <circle cx="132" cy="58" r="3" fill="#818cf8" />
+                <circle cx="218" cy="44" r="2.5" fill="#38bdf8" />
+              </g>
+              <path className="smx-orbit-wave" d="M12 132 C 64 108, 114 146, 168 112 C 198 94, 218 104, 236 86" stroke="url(#smx-orbit-grad)" strokeWidth="1.6" strokeLinecap="round" />
+              <circle cx="176" cy="52" r="22" fill="url(#smx-node-glow)" className="smx-orbit-core" />
+              <circle cx="176" cy="52" r="5" fill="#e0e7ff" />
+            </svg>
+          </div>
 
           <header className="smx-hero-top">
             <span className="smx-kicker">
@@ -1042,15 +1071,27 @@ export default function SmartMoney() {
                   <TokenActivityRows rows={data.tokenActivity} navigate={navigate} t={t} />
                 </section>
 
-                {/* Early detection */}
-                <section className="sm-section">
-                  <SectionHead
-                    icon={<SmSparkGlyph width={16} height={16} />}
-                    title={t('sm.earlyDetection')}
-                    meta={data.earlyTokens?.tokens?.length ? String(data.earlyTokens.tokens.length) : null}
-                  />
-                  <EarlyGrid tokens={data.earlyTokens?.tokens || []} loading={!data.earlyTokens} navigate={navigate} t={t} />
-                  <p className="smx-disclaimer">{data.earlyTokens?.note}</p>
+                {/* Early detection (collapsible, closed by default) */}
+                <section className={`sm-section smx-collapsible ${earlyOpen ? 'is-open' : ''}`} data-testid="sm-overview-early-collapse">
+                  <button
+                    type="button"
+                    className="smx-collapse-head"
+                    aria-expanded={earlyOpen}
+                    onClick={() => setEarlyOpen((v) => !v)}
+                  >
+                    <SectionHead
+                      icon={<SmSparkGlyph width={16} height={16} />}
+                      title={t('sm.earlyDetection')}
+                      meta={data.earlyTokens?.tokens?.length ? String(data.earlyTokens.tokens.length) : null}
+                    />
+                    <span className={`smx-collapse-caret ${earlyOpen ? 'is-open' : ''}`} aria-hidden="true">
+                      <IconChevronLeft width={15} height={15} />
+                    </span>
+                  </button>
+                  <div className="smx-collapse-body">
+                    <EarlyGrid tokens={data.earlyTokens?.tokens || []} loading={!data.earlyTokens} navigate={navigate} t={t} />
+                    <p className="smx-disclaimer">{data.earlyTokens?.note}</p>
+                  </div>
                 </section>
 
                 {/* Fresh wallets */}
@@ -1773,7 +1814,7 @@ function TokensTab({ navigate, t, query, setQuery, winKey, activity }) {
         </section>
       )}
 
-      <section className="sm-section">
+      <section className="sm-section smx-tokens-dup">
         <SectionHead
           icon={<SmSparkGlyph width={16} height={16} />}
           title={t('sm.earlyDetection')}
@@ -1784,7 +1825,7 @@ function TokensTab({ navigate, t, query, setQuery, winKey, activity }) {
       </section>
 
       {verifiedRows.length > 0 && (
-        <section className="sm-section">
+        <section className="sm-section smx-tokens-dup">
           <SectionHead icon={<SmFreshGlyph width={16} height={16} />} title={t('sm.freshWallets')} meta={String(verifiedRows.length)} />
           {/*
             * «کیف پول‌های تازه» as a READING, not a row of cards. Three things

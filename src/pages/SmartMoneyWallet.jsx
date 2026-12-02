@@ -15,6 +15,7 @@ import { explorerTx } from '../lib/chains';
 import { useTelegram } from '../context/TelegramContext';
 import { openUrl } from '../lib/browser';
 import CopyTradeButton from '../components/smart-money/CopyTradeButton';
+import '../styles/smart-money.css';
 import '../styles/smart-money-intelligence.css';
 
 function ScoreRing({ value, color = '#7c7dff', label }) {
@@ -40,7 +41,7 @@ function ScoreRing({ value, color = '#7c7dff', label }) {
   );
 }
 
-const RISK_COLORS = { LOW: '#2ee6a8', MEDIUM: '#ffc24b', HIGH: '#ff5c7a' };
+const RISK_COLORS = { LOW: '#818cf8', MEDIUM: '#fbbf24', HIGH: '#fb7185' };
 
 export default function SmartMoneyWallet({ embedded = false, onBack, chainProp, addressProp }) {
   const { t, i18n } = useTranslation();
@@ -220,7 +221,7 @@ export default function SmartMoneyWallet({ embedded = false, onBack, chainProp, 
               </div>
             )}
 
-            <motion.div variants={riseIn} initial="hidden" animate="show">
+            <motion.div className="smx-wallet-body" variants={riseIn} initial="hidden" animate="show">
               <section className="sm-section smi-wallet-identity" aria-label={t('sm.engine.walletVerdict')}>
                 <span className="smi-eyebrow">{t('sm.engine.verifiedBoard')}</span>
                 <h3>{data.smartMoney?.qualified ? t('sm.engine.walletQualified') : t('sm.engine.walletUnqualified')}</h3>
