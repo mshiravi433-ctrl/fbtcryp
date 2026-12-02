@@ -39,6 +39,14 @@ import { bindBrokerHandle, brokerSubmit } from '../src/lib/intent-ai/brokerAdapt
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
 
+/*
+ * The evidence board answers with earned/missing rows. That is a list, and a
+ * list of six kinds with two counts cannot say whether the process is broken or
+ * merely un-supplied — every one of these six is a fact only a third party can
+ * hand over. The reading says which, in the caller's language.
+ */
+import { readPhaseChecks } from './ai/dataRead.js';
+
 export const STAGE3_DIGEST_SCHEMA = 'fbt.stage3-digest.v1';
 export const STAGE3_PROBE_SCHEMA = 'fbt.stage3-probe.v1';
 export const STAGE3_SCHEMA = STAGE3_DIGEST_SCHEMA;
@@ -805,9 +813,27 @@ export async function runStage3Probe({ now = Date.now(), store = true } = {}) {
   };
 }
 
-export async function runStage3Digest({ now = Date.now() } = {}) {
+export async function runStage3Digest({ now = Date.now(), locale = 'fa' } = {}) {
   const report = await runStage3Probe({ now, store: false });
-  return { ...report, schema: STAGE3_DIGEST_SCHEMA };
+  /* Every kind here is third-party evidence by construction (a review, a KMS
+     binding, a broker, a bridge). A missing kind is therefore UN-SUPPLIED, not
+     a failure of this process — and the reading says so instead of implying
+     that six of six checks "failed". */
+  const checks = STAGE3_KINDS.map((kind) => {
+    const earned = (report.earned || []).find((e) => e.kind === kind);
+    return earned
+      ? { id: kind, ok: true }
+      : { id: kind, ok: false, thirdParty: true, code: (report.missing || []).find((m) => m.kind === kind)?.code || 'UNAVAILABLE' };
+  });
+  const reading = readPhaseChecks({
+    source: 'stage3-evidence',
+    checks,
+    locale,
+    now,
+    total: STAGE3_KINDS.length,
+    extra: { authority: { productionSigner: false, selfIssuedReview: false } }
+  });
+  return { ...report, schema: STAGE3_DIGEST_SCHEMA, reading };
 }
 
 export async function stage3ProbeReport({ now = Date.now(), force = false } = {}) {

@@ -55,3 +55,36 @@ node scripts/measure-phase-wiring.mjs --json   # ~۱۲ ثانیه (قبلاً ~�
 npm run measure:coverage                       # snapshot را بازتولید می‌کند
 npm run test:phase-wiring                      # خودِ سنجه را می‌سنجد
 ```
+
+## ۴۱ فازِ بی‌استدلال → ۰ (۲۰۲۶-۱۲-۰۲)
+
+backlog با نام ۴۱ فاز بود، اما **۴۱ مشکل نبود: ۶ فایل بود.** هر فاز از یک ماژول import می‌شد:
+
+| import‌کننده | فازها | چه چیزی خوانده می‌شود |
+|---|---|---|
+| `server/intentLaterPhaseProbe.js` | ۳۴ | ۳۶ چکِ خودِ probe (۲۶ اثبات‌شده، ۱۰ ثالث) |
+| `server/intentStage3Probe.js` | ۲ | `STAGE3_KINDS` × earned/missing |
+| `server/aiStrategyFrame.js` | ۲ | capital/weights/live_prices/risk_band/horizon/goal |
+| `server/intentRuntimePlaneInputs.js` | ۱ | planeهای تأمین‌شده در برابر planeهای در نظر گرفته‌شده |
+| `server/intentOsUpgrade8.js` | ۱ | conversations/intents/goals/tasks/questions |
+| `server/fios/router.js` | ۱ | آداپترهای lending که این deployment دارد |
+
+هر شش، `readPhaseChecks()` را روی **ردیف‌های خودشان** صدا می‌زنند؛ هیچ جمله‌ای hard-code نشده. عدد `reachingReasoning` از ۴۲ به ۸۳ رفت، `backendWithoutReasoning` خالی شد، و `test/phase-readings-wiring.test.mjs` (۴۲ چک) ورودی را عوض می‌کند و می‌سنجد که حکم و جمله **همراه** تغییر می‌کنند.
+
+### «آماده» با «اثبات‌شده» یکی نیست
+
+`semantics: 'ready'` برای آداپترهایی است که چکشان فقط یعنی «این ورودی هست» (plane، فیلدِ استراتژی، آداپتر، state مالک). جمله‌شان «آماده است — این آماده‌بودن است، نه اثبات‌شدن» است. اگر همان را «اثبات شد» بنویسیم، دقیقاً همان over-claim را کرده‌ایم که این لایه برای جلوگیری از آن ساخته شد.
+
+### اختیار هرگز بالا نمی‌رود
+
+هر reading — حتی `unmeasured` — یک بلوکِ `authority` دارد که `launchAllowed/live/operational/claimedLive` را false نگه می‌دارد. یک چکِ پاس‌شده مجوزِ رفتن به production نیست.
+
+### سه اَسِرشنِ از قبل قرمز
+
+`npm test` روی `main` هم قرمز بود: `coverage.json total` با تعداد واقعی برگ‌های `en.json` نمی‌خواند (۱۵۵۷۴ در برابر ۱۵۵۸۰) و همین باعث می‌شد بقیهٔ suite زودتر تمام شود. با اصلاحِ total، سه اَسِرشنِ **قدیمی** دیده شد که به این کار مربوط نیستند و دست‌نخورده می‌مانند:
+
+- `intent-anchor-probe` → «anchor calldata refuses an unconfigured chain»
+- `intent-atomic-swap-probe` → «the workflow-batch compiler itself still refuses cross-chain (unchanged)»
+- `intent-os-human-layer-probe` → «local BRIDGE is plain text with only the optional /bridge inspection route»
+
+سومی یک انتظارِ کهنه است، نه باگ: اکشنِ `/bridge` امروز با کوئریِ پیش‌پر (`/bridge?token=USDC&amount=10&fromChain=1&toChain=8453`) برمی‌گردد. تا وقتی کسی آن سه را جدا تعمیر نکند، این فایل‌ها قرمز می‌مانند و پنهان نمی‌شوند.

@@ -7,7 +7,7 @@
  * and collapsing them into one number is how a coverage metric starts lying:
  *
  *   · 83 of 206 phases are on the BACKEND path (a server module a route uses imports them);
- *     42 of those reach a reasoning module.
+ *     83 of those reach a reasoning module.
  *   · 91 are on the CLIENT path (a module the app entry actually reaches imports them).
  *   · 13 reach a reasoning module through the browser's graph
  *     (78 more are on the client path without reaching one).
@@ -47,14 +47,14 @@ export const AI_COVERAGE_SCHEMA = 'fbt.ai-coverage.v1';
 
 export const AI_COVERAGE = Object.freeze({
   schema: AI_COVERAGE_SCHEMA,
-  measuredAt: '2026-12-01T22:24:59Z',
+  measuredAt: '2026-12-02T00:04:18Z',
   measuredBy: 'scripts/measure-phase-wiring.mjs',
   counts: Object.freeze({
     phases: 206,
     importedBySomething: 206,
     live: 117,
     onBackendPath: 83,
-    reachingReasoning: 42,
+    reachingReasoning: 83,
     importedByNothing: 0,
     /* Wired in the BROWSER: a module the app entry reaches imports them. */
     onClientPath: 91,
@@ -78,7 +78,7 @@ export const AI_COVERAGE = Object.freeze({
    * is what "connect every part of the app to the AI" has left to do on the
    * backend, as ids rather than as a subtraction the reader has to perform.
    */
-  backendWithoutReasoning: Object.freeze(["abuse-rate-limits","agent-fleet-gov","assurance-network","break-glass-support","capital-bond-ops","continuous-verification","cost-kill-spend","data-lifecycle","dependency-attestation","failover-capacity","fee-integrity","gameday-rehearsal","honest-backtest","incident-command","intent-chaos","lending-adapters","live-dca","live-quote-lock","mev-shield","model-supply-chain","onchain-receipt","program-control","public-api","public-disclosure","receipt-error-taxonomy","regulatory-reporting","release-train","residency-legal-hold","secret-rotation","session-persistence","signer-guardian-ops","simulation-gate","smart-wallet-policy-guardian","sustainment-governance","telemetry-integrity","terms-diff","third-party-verification","upgrade8-orchestration","user-sovereignty","wallet-signing-runtime","workforce-access"]),
+  backendWithoutReasoning: Object.freeze([]),
   /*
    * Schedulers among the unwired routes. Not wired on purpose: a cron job that
    * calls a model so the metric looks better is a cost with no reader.

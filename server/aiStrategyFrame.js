@@ -32,6 +32,16 @@ import { FEE_BPS } from '../src/lib/feeBps.js';
 import { normalizeDigits } from './aiEvidenceAudit.js';
 import { DEFAULT_POLICY_CAPS } from '../src/lib/intent-ai/permissions.js';
 
+/*
+ * ─── A FRAME WITH GAPS IS NOT A FRAME ──────────────────────────────────────
+ * `buildStrategyFrame` answers with `gaps: ['capital','live_prices']` and a
+ * boolean `complete`. Neither says what the user is missing or what the plan is
+ * worth without it — so the frame now carries a reading over its OWN fields, and
+ * the sentence changes when they do (fill in capital, and it stops saying the
+ * plan has no size).
+ */
+import { readPhaseChecks } from './ai/dataRead.js';
+
 export const STRATEGY_FRAME_SCHEMA = 'fbt.ai-strategy-frame.v1';
 
 /* The eight sections. Six are mandatory; monitoring is strongly expected. */
@@ -182,8 +192,28 @@ export function buildStrategyFrame({ context = {}, message = '' } = {}) {
   if (!goal) gaps.push('goal');
   if (goal) delete goal.gaps;
 
+  /*
+   * The frame's own fields, read back as checks — never a separate opinion.
+   * Each one is a fact this function just computed, so the reading cannot drift
+   * away from the frame it describes.
+   */
+  const reading = readPhaseChecks({
+    source: 'strategy-frame',
+    locale: 'en',
+    checks: [
+      { id: 'capital', ok: capitalUsd != null, input: true },
+      { id: 'weights', ok: weights.length > 0, input: true },
+      { id: 'live_prices', ok: priceMap.length > 0 && context?.market?.dataStatus === 'live', input: true },
+      { id: 'risk_band', ok: riskBand != null, input: true },
+      { id: 'horizon', ok: !gaps.includes('horizon'), input: true },
+      { id: 'goal', ok: goal != null, input: true }
+    ],
+    semantics: 'ready'
+  });
+
   return {
     schema: STRATEGY_FRAME_SCHEMA,
+    reading,
     capitalUsd,
     weights,
     topWeightPct,
