@@ -21,6 +21,8 @@
  * write). Do not reuse this for anything where a lost write costs money.
  */
 
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { blobGet, blobSet, blobConfigured } from './blobCache.js';
 
 const mem = new Map();
@@ -28,6 +30,67 @@ const mem = new Map();
 export const storeDurable = () => blobConfigured();
 
 const YEAR = 365 * 24 * 3600_000;
+
+/* -------------------------------------------------------------------------- */
+/* the /tmp tier                                                              */
+/* -------------------------------------------------------------------------- */
+/*
+ * WHY THIS EXISTS
+ * On Vercel the only writable path is /tmp, and it is NOT shared between
+ * lambdas — but it DOES survive across invocations of the SAME instance, which
+ * the process memory does not guarantee (the container can be reused for a
+ * different request with the module state intact, and it can also be frozen
+ * and thawed). More importantly it survives a re-require of the module, which
+ * happens during a "soft" cold start.
+ *
+ * WHAT IT IS NOT
+ * /tmp is NOT durable storage. It is per-container, it disappears when the
+ * container is recycled, and two concurrent lambdas never see each other's
+ * files. So this tier makes a confirmation survive a soft restart on the same
+ * container — a real improvement — and it does NOT make orders durable across
+ * instances. `storeDurable()` still answers `false` without a token, and
+ * /api/system/health keeps saying so. If you need cross-instance orders,
+ * configure BLOB_READ_WRITE_TOKEN or Upstash; nothing here substitutes for it.
+ *
+ * Writing is best-effort and synchronous-ish: a failed write must never break
+ * the request that is being served.
+ */
+const TMP_DIR = (() => {
+  /* Only inside a known serverless runtime: a shared /tmp between two local
+     dev processes would silently couple tests that must stay isolated. */
+  const serverless = Boolean(process.env.VERCEL) || Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME);
+  return serverless ? '/tmp/fbt-kv' : null;
+})();
+
+const tmpPath = (key) => `${TMP_DIR}/${createHash('sha1').update(String(key)).digest('hex')}.json`;
+
+function tmpGet(key) {
+  if (!TMP_DIR) return undefined;
+  try {
+    const raw = readFileSync(tmpPath(key), 'utf8');
+    const row = JSON.parse(raw);
+    if (!row || typeof row !== 'object') return undefined;
+    if (Number(row.expires || 0) && Date.now() > Number(row.expires)) return undefined;
+    return row.value;
+  } catch {
+    return undefined;
+  }
+}
+
+function tmpSet(key, value, ttlMs) {
+  if (!TMP_DIR) return false;
+  try {
+    mkdirSync(TMP_DIR, { recursive: true });
+    const body = JSON.stringify({ value, expires: Date.now() + ttlMs });
+    /* Write-then-rename so a concurrent read never sees a half-written file. */
+    const tmp = `${tmpPath(key)}.${process.pid}.tmp`;
+    writeFileSync(tmp, body);
+    renameSync(tmp, tmpPath(key));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export async function storeGet(key, fallback = null) {
   const local = mem.get(key);
@@ -38,6 +101,11 @@ export async function storeGet(key, fallback = null) {
       mem.set(key, v);
       return v;
     }
+  }
+  const fromTmp = tmpGet(key);
+  if (fromTmp !== undefined) {
+    mem.set(key, fromTmp);
+    return fromTmp;
   }
   return fallback;
 }
@@ -74,6 +142,9 @@ export async function storeGetFresh(key, fallback = null) {
  */
 export async function storeSet(key, value, ttlMs = YEAR) {
   mem.set(key, value);
+  /* Best-effort container-local copy FIRST, so a soft restart on this container
+     can still read it even if the durable write below throws. */
+  tmpSet(key, value, ttlMs);
   if (blobConfigured()) {
     const persisted = await blobSet(`kv:${key}`, value, ttlMs);
     // A configured provider is a durability contract, not a best-effort cache.
