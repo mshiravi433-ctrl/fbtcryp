@@ -24,7 +24,7 @@
  */
 import { Router } from 'express';
 import { createHash } from 'node:crypto';
-import { handleIntent, getIntent, confirmIntent, cancelIntent, listIntents } from './pipeline.js';
+import { handleIntent, getIntent, getIntentAsync, confirmIntent, cancelIntent, listIntents, intentMemoryNotice } from './pipeline.js';
 import { assembleState, ingestClientData, getSession } from './stateStore.js';
 import { capabilityReport, capabilityOf } from './capabilities.js';
 import { runTool } from './toolRouter.js';
@@ -68,20 +68,6 @@ function ownerFor(req) {
   return 'anon';
 }
 
-/**
- * §35 — NO CROSS-OWNER READS. Every intent read/mutate route takes an :id
- * that the caller supplies. The record carries its owner; a mismatch must be
- * a 404 (not a 403 — a 403 confirms the id exists, which is an enumeration
- * oracle). The confirm/cancel paths already check this in the pipeline; this
- * wrapper does it for the READ path too, which previously returned ANY
- * intent to ANY caller who knew/guessed the id.
- */
-function ownedIntent(req, res) {
-  const record = getIntent(req.params.id);
-  if (!record) { bad(res, 404, 'INTENT_NOT_FOUND'); return null; }
-  if (record.owner !== ownerFor(req)) { bad(res, 404, 'INTENT_NOT_FOUND'); return null; }
-  return record;
-}
 
 const ok = (res, body) => res.json(body);
 const bad = (res, status, error, extra = {}) => res.status(status).json({ ok: false, error, ...extra });
@@ -98,9 +84,13 @@ centralRouter.post('/intent', async (req, res) => {
   return ok(res, { ok: true, version: CENTRAL_OS_VERSION, owner, ...out });
 });
 
-centralRouter.get('/intent/:id', (req, res) => {
-  const record = ownedIntent(req, res);
-  if (!record) return undefined;
+centralRouter.get('/intent/:id', async (req, res) => {
+  /* Durable read — the proposal and the poll may be different instances. */
+  const owner = ownerFor(req);
+  const record = await getIntentAsync(req.params.id);
+  /* Same rule as before: another owner's intent is a 404, never a 403, so the
+     id cannot be used as an oracle for what exists. */
+  if (!record || record.owner !== owner) return bad(res, 404, 'INTENT_NOT_FOUND');
   return ok(res, {
     ok: true,
     intent: {
@@ -200,6 +190,22 @@ centralRouter.get('/system/health', async (req, res) => {
        incomplete / missingCoreOf. A BLOCKED module is a lie about fund
        movement and must be visible, not buried in a per-module dump. */
     completeness: registryStatus(),
+    /*
+     * ─── SERVERLESS LIMITS, STATED RATHER THAN DISCOVERED ───────────────────
+     * Vercel runs this app in lambdas: no process outlives its request, the
+     * filesystem is read-only except /tmp, and memory is per-instance. Anything
+     * this OS keeps in a Map is therefore per-instance unless a blob token is
+     * configured. Reporting that here means an operator can see it in one GET
+     * instead of finding out when a user's confirmation 404s.
+     */
+    runtime: {
+      serverless: Boolean(process.env.VERCEL) || Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME),
+      region: process.env.VERCEL_REGION || null,
+      deployment: process.env.VERCEL_ENV || null,
+      intents: intentMemoryNotice(),
+      /* What is expected to be lost on a cold start, in plain terms. */
+      volatile: ['module health cache', 'capability error ledger', 'cart/action dedupe window', 'event ring buffer']
+    },
     modules: report,
     events: eventStats()
   });

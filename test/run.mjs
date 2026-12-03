@@ -324,6 +324,8 @@ import './phase3-pnl-accuracy-probe.mjs';
 import './phase3-pnl-disclosure-probe.mjs';
 /* Phase 3: the UI_ONLY gaps state their own limits and the brain mirrors them. */
 import './phase3-production-gaps-probe.mjs';
+/* Serverless contract: what Vercel's lambda model does to this app. */
+import './serverless-contract-probe.mjs';
 
 /*
  * server/app.js reads its rate budgets at module load, and the FIRST probe

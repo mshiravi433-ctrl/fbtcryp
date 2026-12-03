@@ -27,6 +27,7 @@ import { concentrationRecommendation, loanSafetyRecommendation, whatIfRecommenda
 import { publish } from './eventBus.js';
 import { CENTRAL_OS_VERSION, FORBIDDEN_GENERIC_PHRASES, INTENT_STATUS } from './constants.js';
 import { getModule } from './registry.js';
+import { storeGet, storeSet, storeDurable } from '../store.js';
 
 /* §7 — the app's own default network (src/lib/chains.js DEFAULT_CHAIN = 56).
    Kept as a number here because the server never imports the browser bundle. */
@@ -38,7 +39,125 @@ const byRequestId = new Map(); // requestId -> intentId
 const nowMs = () => Date.now();
 const fmtUsd = (n) => (Number.isFinite(Number(n)) ? `$${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}` : '—');
 
+/*
+ * ─── AN INTENT MUST OUTLIVE ONE REQUEST ─────────────────────────────────────
+ * Every order that asks for confirmation spans at least TWO HTTP requests:
+ * the one that proposes it and the one that confirms it. In a serverless
+ * deployment (Vercel) those are not guaranteed to reach the same instance — a
+ * cold start, a second lambda, or simply a different region all discard this
+ * Map. The measured consequence was `POST /intent/:id/confirm` → 404
+ * INTENT_NOT_FOUND on a fresh process, i.e. the user pressed «تأیید» on a real
+ * order and was told it never existed.
+ *
+ * So the record is written through to the shared store, and `getIntent` reads
+ * it back when this instance has never seen it. The Map stays as the hot path:
+ * a warm instance answers from memory, which is the common case.
+ *
+ * What is NOT solved here: `byRequestId` (anti-duplicate) is still per-instance.
+ * See `intentMemoryNotice()` — the honest consequence is reported rather than
+ * papered over.
+ */
+const INTENT_TTL_MS = 6 * 3600_000;
+const intentKey = (id) => `central:intent:v1:${id}`;
+
+/* Fields that can be large and are not needed to resume or confirm an order.
+   `trace` is kept (bounded) because the UI renders it; tool payloads can be
+   hundreds of KB and are dropped. */
+const PERSIST_MAX_BYTES = 24_000;
+
+function persistableRecord(record) {
+  const out = { ...record };
+  delete out.durabilityHint;
+  /* Trim the two unbounded parts before serialising. */
+  if (Array.isArray(out.trace) && out.trace.length > 80) out.trace = out.trace.slice(-80);
+  let json = JSON.stringify(out);
+  if (json.length > PERSIST_MAX_BYTES) {
+    /* Re-trim the biggest bounded things first, then give up on the rest. */
+    out.trace = (out.trace || []).slice(-20);
+    delete out.toolResults;
+    json = JSON.stringify(out);
+    if (json.length > PERSIST_MAX_BYTES) return null;
+  }
+  return out;
+}
+
 export function getIntent(intentId) { return intents.get(String(intentId || '')) || null; }
+
+/**
+ * Persist an intent after every state change that a later request depends on.
+ * Best-effort by design: a failed write must never fail the order the user is
+ * watching. `durable` is returned so the caller can tell the client the truth.
+ */
+async function saveIntent(record) {
+  if (!record?.intentId) return false;
+  const row = persistableRecord(record);
+  if (!row) return false;
+  try {
+    await storeSet(intentKey(record.intentId), { ...row, at: nowMs() });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Read an intent this instance has never seen. Returns null when the store has
+ * nothing (expired TTL, or a non-durable deployment) — the caller then answers
+ * 404 exactly as before, which is the correct answer for an intent that really
+ * does not exist on this deployment.
+ */
+export async function getIntentAsync(intentId) {
+  const local = getIntent(intentId);
+  if (local) return local;
+  const id = String(intentId || '');
+  if (!id) return null;
+  let row = null;
+  try { row = await storeGet(intentKey(id), null); } catch { row = null; }
+  if (!row || typeof row !== 'object') return null;
+  if (nowMs() - Number(row.at || 0) > INTENT_TTL_MS) return null;
+  intents.set(id, row);                       // warm this instance
+  if (row.requestId) byRequestId.set(row.requestId, id);
+  return row;
+}
+
+/**
+ * Test hook: exercise the real write path without running a whole intent.
+ * Exported because the persistence boundary is the thing the serverless probe
+ * has to assert, and re-implementing the trim logic in the test would prove
+ * only that the test agrees with itself.
+ */
+export const saveIntentForTest = (record) => saveIntent(record);
+
+/**
+ * What a caller should be told about resume-ability on THIS deployment.
+ * A confirmation card on an instance-local store is not wrong, but it is
+ * fragile in a specific way the UI can state instead of discovering later.
+ */
+export function intentMemoryNotice() {
+  const durable = storeDurable();
+  /*
+   * Three tiers, and the distinction matters to an operator reading health:
+   *   durable      — a shared store: any instance can read the order.
+   *   container    — /tmp on a serverless host: survives a soft restart of the
+   *                  SAME container, never reaches another one.
+   *   memory       — a Map: gone the moment the invocation ends.
+   * Reporting "durable: false" alone would leave the middle tier invisible and
+   * make the improvement look like it did not happen.
+   */
+  const containerTier = Boolean(process.env.VERCEL) || Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME);
+  const tier = durable ? 'shared-store' : containerTier ? 'container-tmp' : 'process-memory';
+  return {
+    durable,
+    tier,
+    canResumeAcrossInstances: durable,
+    canResumeAfterSoftRestart: durable || containerTier,
+    note: durable
+      ? 'orders are readable from any instance'
+      : containerTier
+        ? 'orders survive a soft restart of this container but NOT a move to another instance — set BLOB_READ_WRITE_TOKEN (or Upstash) for orders confirmable anywhere'
+        : 'this deployment keeps orders in process memory; confirm before the instance is recycled (set BLOB_READ_WRITE_TOKEN for durable orders)'
+  };
+}
 
 function createIntentRecord({ owner, message, requestId }) {
   const intentId = `intent_${randomUUID()}`;
@@ -588,6 +707,10 @@ async function executionIntent(record, results, state, entities, page) {
     /* Persist it too, so a follow-up that lands on another instance still
        continues the same order; handleIntent uses the durable copy. */
     await updateMemory(record.owner, { awaitingSlots: record.awaitingSlots });
+    /* The intent record itself must be persisted as well: this branch RETURNS,
+       so the write at the end of handleIntent never runs for the single most
+       common serverless case (a question the user has not answered yet). */
+    await saveIntent(record).catch(() => {});
     return slotQuestion(record.intentType, blocking);
   }
   await updateMemory(record.owner, { awaitingSlots: null });
@@ -613,6 +736,9 @@ async function executionIntent(record, results, state, entities, page) {
   record.status = INTENT_STATUS.AWAITING_CONFIRMATION;
   record.risk = quote?.quote?.estimate ? { estGasUsd: quote.quote.estimate.gasCosts?.[0]?.amount?.usd ?? null } : {};
   recordPendingAction(record.owner, actionSummary(action));
+  /* The confirmation card is about to be shown. THIS is the state a follow-up
+     request must be able to read on another instance. */
+  await saveIntent(record).catch(() => {});
 
   const amountTxt = actionParams.amountUsd ? `${fmtUsd(actionParams.amountUsd)} ` : '';
   const assetTxt = actionParams.asset || 'دارایی انتخابی';
@@ -777,6 +903,7 @@ export async function handleIntent({ message, owner, requestId = null, page = nu
          Cheap (memory + at most one durable write) and makes the ordering
          between the two writers irrelevant. */
       await updateMemory(owner, { ...turn, awaitingSlots: record.awaitingSlots });
+      await saveIntent(record).catch(() => {});
       return { intentId: record.intentId, status: record.status, response: resp, state: record.state };
     }
 
@@ -892,6 +1019,12 @@ export async function handleIntent({ message, owner, requestId = null, page = nu
     } else {
       trace.push({ stage: 'CONFIRMATION_GATE', at: nowMs(), actionId: record.pendingActionId });
     }
+    /* Persist BOTH non-terminal outcomes. AWAITING_INPUT is the one the slot
+       gate produces, and it is precisely the state a follow-up word
+       («۵۰ دلار USDC») must find — on whatever instance serves that word. */
+    if ([INTENT_STATUS.AWAITING_CONFIRMATION, INTENT_STATUS.AWAITING_INPUT].includes(record.status)) {
+      await saveIntent(record).catch(() => {});
+    }
     await rememberTurn(owner, record, response);
     return {
       intentId: record.intentId,
@@ -915,7 +1048,9 @@ export async function handleIntent({ message, owner, requestId = null, page = nu
 /* ------------------------- confirmation & cancellation --------------------- */
 
 export async function confirmIntent(owner, intentId, { viaMessage = false } = {}) {
-  const record = getIntent(intentId);
+  /* Durable read: on a serverless deploy the instance that proposed this order
+     is frequently NOT the one confirming it. */
+  const record = await getIntentAsync(intentId);
   if (!record) return { ok: false, status: 404, error: 'INTENT_NOT_FOUND' };
   if (record.owner !== owner) return { ok: false, status: 403, error: 'OWNER_MISMATCH' };
   if (record.status !== INTENT_STATUS.AWAITING_CONFIRMATION) {
@@ -940,6 +1075,7 @@ export async function confirmIntent(owner, intentId, { viaMessage = false } = {}
     });
     mark(record, policy.safeStop ? 'SAFE_STOP' : 'ERROR');
     publish('SECURITY_STOP', { intentId, code: policy.stopCode }, { source: 'pipeline' });
+    await saveIntent(record).catch(() => {});
     await rememberTurn(owner, record, record.response);
     return { ok: true, intentId, status: record.status, response: record.response };
   }
@@ -1032,7 +1168,7 @@ export async function confirmIntent(owner, intentId, { viaMessage = false } = {}
 }
 
 export async function cancelIntent(owner, intentId) {
-  const record = getIntent(intentId);
+  const record = await getIntentAsync(intentId);
   if (!record) return { ok: false, status: 404, error: 'INTENT_NOT_FOUND' };
   if (record.owner !== owner) return { ok: false, status: 403, error: 'OWNER_MISMATCH' };
   if (record.pendingActionId) {
@@ -1043,6 +1179,9 @@ export async function cancelIntent(owner, intentId) {
   record.response = { mode: 'ANSWER', intentType: record.intentType, message: 'عملیات لغو شد. هیچ تراکنشی اجرا نشد.' };
   mark(record, 'CANCELLED');
   await updateMemory(owner, { pendingConfirmation: null, awaitingSlots: null });
+  /* Persist the terminal state so a retried confirm on another instance sees
+     CANCELLED (409) instead of resurrecting an order the user killed. */
+  await saveIntent(record).catch(() => {});
   return { ok: true, intentId, status: record.status, response: record.response };
 }
 
