@@ -97,6 +97,17 @@ jobs:
       - name: Serverless contract (Vercel lambda limits)
         run: node test/serverless-contract-probe.mjs
 
+      # The denominator every language percentage is printed against. A stale
+      # total mis-scores every locale at once and silently, so this fails the
+      # build and names the fix rather than waiting for someone to notice.
+      - name: i18n coverage is in sync
+        run: node scripts/sync-coverage.mjs --check
+
+      # Anti-duplicate and health-cache durability across serverless instances,
+      # including the honest non-durable path when no atomic backend exists.
+      - name: Durable central state across instances
+        run: node test/durable-central-state-probe.mjs
+
       - name: Phase 0 remedies — CORS allowlist + per-route budgets
         run: node test/phase0-edge-policy-probe.mjs
 

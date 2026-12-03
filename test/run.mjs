@@ -104,6 +104,12 @@ import './smart-money-copy-trade-probe.mjs';
  * hub and discover probes.
  */
 import './signals-copy-trade-flow-probe.mjs';
+/* i18n coverage can no longer drift: the repo owns a generator for
+   `coverage.json` (scripts/sync-coverage.mjs) and CI runs its --check. This
+   probe asserts the generator's math equals the shipped guard's, that drift is
+   DETECTED with the exact numbers, and that a repair touches one file only.
+   Placed above the Business import because that probe exits the process. */
+import './i18n-coverage-sync-probe.mjs';
 /* The /business B2B console: every string it paints resolves in Persian and
    English, the tab and sub-tab labels resolve in all twelve locales, and the
    keys test/wiring.mjs also demands everywhere exist everywhere. It is the
@@ -326,6 +332,10 @@ import './phase3-pnl-disclosure-probe.mjs';
 import './phase3-production-gaps-probe.mjs';
 /* Serverless contract: what Vercel's lambda model does to this app. */
 import './serverless-contract-probe.mjs';
+/* Durability across those lambdas: an anti-duplicate lease on Upstash SET NX,
+   a health cache every instance shares, and — just as strictly — the honest
+   `durable: false` both return when there is no atomic backend to lean on. */
+import './durable-central-state-probe.mjs';
 
 /*
  * server/app.js reads its rate budgets at module load, and the FIRST probe

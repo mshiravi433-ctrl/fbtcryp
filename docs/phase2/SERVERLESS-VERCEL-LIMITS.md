@@ -127,13 +127,24 @@ out when a user's confirmation 404s.
 
 These are honest gaps, not oversights:
 
-- **Anti-duplicate (`byRequestId`) is per-instance.** Two identical requests
-  landing on different lambdas concurrently can both proceed. The dedupe window
-  is bounded and in memory. Fixing it properly needs an atomic lease
-  (`upstashSetIfAbsent`) and is a separate piece of work.
-- **The capability health cache and error ledger are per-instance.** A module
-  that failed on one lambda reports healthy on another. `/api/system/health`
-  lists these under `volatile` rather than pretending otherwise.
+- **Anti-duplicate is atomic WITH Upstash, and says so when it is not.**
+  `createAction` now claims a request id with `SET NX` (`upstashTrySetIfAbsent`,
+  90 s lease covering the creation window only). A duplicate that lands on
+  another lambda is refused and the user is told, instead of a second action
+  being proposed. With no `UPSTASH_REDIS_REST_*` configured there is no atomic
+  primitive available, so it returns `durable: false` with a named reason
+  (`NO_ATOMIC_BACKEND`, or `LEASE_BACKEND_UNREACHABLE` if Redis is down).
+  Blob storage is deliberately never used here: it is last-writer-wins and must
+  not become a payment lock. Proven by `test/durable-central-state-probe.mjs`
+  §D-1/§D-2.
+- **The capability health cache is shared WITH Upstash; the error ledger is
+  still local.** `healthCache` reads and writes Redis first, so two lambdas in
+  the same 30 s window return one answer and upstream is probed once (§D-3
+  counts the upstream hits). `/api/system/modules` reports which world it is in
+  under `healthCache: { shared, backend, scope, caveat }` rather than implying a
+  global truth it cannot see. `errorLedger` remains in-memory on purpose: it is
+  a local observation, and sharing it needs Redis counters plus a window policy
+  that this change does not claim to have.
 - **Unpriced/underspecified behaviour under a cold start is unchanged.** If the
   memory tier is lost, «بفروشم؟» re-resolves the asset from the request context
   or asks — it does not guess. That is correct, but it does mean the first

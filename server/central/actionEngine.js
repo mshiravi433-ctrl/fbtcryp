@@ -22,11 +22,62 @@ const dedupe = new Map();  // dedupeKey -> actionId
 const dedupeKeyOf = ({ requestId, intentId, executionId }) =>
   [requestId, intentId, executionId].map((v) => String(v ?? '')).join('|');
 
-export function createAction({ intentId, module, operation, params = {}, requiresConfirmation = true, verificationRequired = true, requestId = null, executionId = null, owner = null }) {
+/**
+ * ─── ANTI-DUPLICATE ACROSS INSTANCES ────────────────────────────────────────
+ * `dedupe` is a Map, so it only stops a duplicate that arrives at the SAME
+ * process. On Vercel two identical requests routinely land on two lambdas at
+ * once, and both would create an action — i.e. the user taps «تأیید» twice on a
+ * flaky connection and two orders are proposed.
+ *
+ * `claimRequest()` closes that with an atomic lease when a Redis backend is
+ * configured (Upstash `SET NX`, which is a real compare-and-set). Without one
+ * there is NO correct answer available — a blob write is last-writer-wins and
+ * must never be used as a payment lock — so the code does not pretend: it
+ * returns `durable: false` and the caller reports it.
+ *
+ * The lease is deliberately short. It guards the creation window, not the life
+ * of the action; a stale lease expiring lets a genuinely new request through,
+ * which is the failure direction we want (a duplicate order is annoying, a
+ * permanently blocked user is not).
+ */
+const REQUEST_LEASE_MS = 90_000;
+const requestLeaseKey = (requestId) => `central:reqlease:v1:${String(requestId)}`;
+
+async function claimRequest(requestId, owner) {
+  if (!requestId) return { claimed: true, durable: false, reason: 'NO_REQUEST_ID' };
+  try {
+    const { upstashTrySetIfAbsent, upstashConfigured } = await import('../blobCache.js');
+    if (!upstashConfigured()) return { claimed: true, durable: false, reason: 'NO_ATOMIC_BACKEND' };
+    const outcome = await upstashTrySetIfAbsent(
+      requestLeaseKey(requestId),
+      { owner: owner || null, at: Date.now() },
+      REQUEST_LEASE_MS
+    );
+    if (outcome === 'acquired') return { claimed: true, durable: true, reason: null };
+    if (outcome === 'held') return { claimed: false, durable: true, reason: 'DUPLICATE_IN_FLIGHT' };
+    /* Configured but unreachable. A Redis outage must not become a product
+       outage — ordering continues — but the durability claim is withdrawn. */
+    return { claimed: true, durable: false, reason: 'LEASE_BACKEND_UNREACHABLE' };
+  } catch {
+    return { claimed: true, durable: false, reason: 'LEASE_BACKEND_UNREACHABLE' };
+  }
+}
+
+export async function createAction({ intentId, module, operation, params = {}, requiresConfirmation = true, verificationRequired = true, requestId = null, executionId = null, owner = null }) {
   const key = dedupeKeyOf({ requestId, intentId, executionId });
   const existingId = dedupe.get(key);
   if (existingId && actions.has(existingId)) {
-    return { action: actions.get(existingId), deduplicated: true };
+    /* The duplicate WAS blocked — by this process's own table. `durable` means
+       "the decision is shared with every instance", which a local hit is not;
+       `lease: 'LOCAL_HIT'` says exactly which protection applied. */
+    return { action: actions.get(existingId), deduplicated: true, durable: false, lease: 'LOCAL_HIT' };
+  }
+
+  /* A request id that this process has never seen may still have been claimed
+     by another instance a moment ago. */
+  const lease = await claimRequest(requestId, owner);
+  if (!lease.claimed) {
+    return { action: null, deduplicated: true, durable: true, lease: lease.reason };
   }
   const action = {
     actionId: `act_${randomUUID()}`,
@@ -48,7 +99,7 @@ export function createAction({ intentId, module, operation, params = {}, require
   dedupe.set(key, action.actionId);
   if (requestId) dedupe.set(`req|${requestId}`, action.actionId);
   if (executionId) dedupe.set(`exec|${executionId}`, action.actionId);
-  return { action, deduplicated: false };
+  return { action, deduplicated: false, durable: lease.durable, lease: lease.reason };
 }
 
 export const getAction = (actionId) => actions.get(String(actionId || '')) || null;
