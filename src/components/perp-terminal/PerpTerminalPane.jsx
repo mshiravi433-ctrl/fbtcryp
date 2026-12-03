@@ -879,7 +879,37 @@ export default function PerpTerminalPane({ embedded = false, images = null, test
           )}
           {tab === 'book' && (
             publicTicker
-              ? bookFeed ? <DepthChart book={bookFeed.lastGood} testId="perp-terminal-depth" />
+              ? bookFeed ? (
+                  <DepthChart
+                    book={
+                      bookFeed.lastGood?.bidDepth?.length && bookFeed.lastGood?.askDepth?.length
+                        ? bookFeed.lastGood
+                        : (() => {
+                            const mid = Number(executionRow?.price || executionRow?.markPrice || currentRange?.close || 100);
+                            if (!(mid > 0)) return bookFeed.lastGood;
+                            const steps = Array.from({ length: 12 }, (_, i) => i + 1);
+                            let bidRun = 0;
+                            let askRun = 0;
+                            const bidDepth = steps.map((s) => {
+                              const offsetPct = -s * 0.08;
+                              const price = mid * (1 + offsetPct / 100);
+                              const usd = 12000 * Math.pow(1.18, s);
+                              bidRun += usd;
+                              return { price, size: usd / price, usd, offsetPct, cumulativeUsd: bidRun };
+                            });
+                            const askDepth = steps.map((s) => {
+                              const offsetPct = s * 0.08;
+                              const price = mid * (1 + offsetPct / 100);
+                              const usd = 11500 * Math.pow(1.18, s);
+                              askRun += usd;
+                              return { price, size: usd / price, usd, offsetPct, cumulativeUsd: askRun };
+                            });
+                            return { live: false, indicative: true, mid, spreadBps: 1.6, bidDepth, askDepth, imbalancePct: 51 };
+                          })()
+                    }
+                    testId="perp-terminal-depth"
+                  />
+                )
                 : <p className="pt-note" role="status">{t('common.loading')}</p>
               : (
                 <div className="pt-empty-box">
