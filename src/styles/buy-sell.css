@@ -1583,3 +1583,61 @@
   .buy-sell-surface-switch > button { min-height: 58px; }
   .buy-sell-switch > button { min-height: 48px; font-size: 12.5px; }
 }
+
+/* ── Blue Galaxy Theme (Dark & Light) ── */
+.buy-sell-page {
+  --bs-galaxy-primary: #38bdf8;
+  --bs-galaxy-accent: #2563eb;
+  --bs-galaxy-indigo: #6366f1;
+  --bs-galaxy-surface: rgba(11, 20, 42, 0.84);
+  --bs-galaxy-border: rgba(56, 189, 248, 0.24);
+  --bs-galaxy-glow: 0 18px 42px -18px rgba(37, 99, 235, 0.45);
+}
+.buy-sell-page .buy-sell-hero,
+.buy-sell-page .bsw-card,
+.buy-sell-page .iran-buy-card,
+.buy-sell-page .buy-sell-panel {
+  background:
+    radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.14), transparent 52%),
+    radial-gradient(circle at 88% 100%, rgba(99, 102, 241, 0.14), transparent 55%),
+    var(--bs-galaxy-surface);
+  border-color: var(--bs-galaxy-border);
+  box-shadow: var(--bs-galaxy-glow);
+}
+.buy-sell-page .segmented > button[aria-selected="true"],
+.buy-sell-page .segmented > button.active,
+.buy-sell-page .bsw-next,
+.buy-sell-page .iran-buy-referral-btn {
+  background: linear-gradient(135deg, #2563eb 0%, #38bdf8 100%);
+  color: #ffffff;
+  border-color: rgba(125, 211, 252, 0.55);
+  box-shadow: 0 10px 24px -10px rgba(37, 99, 235, 0.72);
+}
+.buy-sell-page .buy-sell-hero-chip {
+  background: rgba(37, 99, 235, 0.14);
+  border-color: rgba(56, 189, 248, 0.28);
+  color: #bae6fd;
+}
+
+[data-theme="light"] .buy-sell-page {
+  --bs-galaxy-surface: rgba(255, 255, 255, 0.96);
+  --bs-galaxy-border: rgba(37, 99, 235, 0.2);
+  --bs-galaxy-glow: 0 14px 32px -18px rgba(37, 99, 235, 0.24);
+  color: #0f172a;
+}
+[data-theme="light"] .buy-sell-page .buy-sell-hero,
+[data-theme="light"] .buy-sell-page .bsw-card,
+[data-theme="light"] .buy-sell-page .iran-buy-card,
+[data-theme="light"] .buy-sell-page .buy-sell-panel {
+  background:
+    radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.12), transparent 52%),
+    radial-gradient(circle at 88% 100%, rgba(99, 102, 241, 0.1), transparent 55%),
+    var(--bs-galaxy-surface);
+  color: #0f172a;
+}
+[data-theme="light"] .buy-sell-page .buy-sell-hero-chip {
+  background: rgba(37, 99, 235, 0.08);
+  border-color: rgba(37, 99, 235, 0.22);
+  color: #1d4ed8;
+}
+

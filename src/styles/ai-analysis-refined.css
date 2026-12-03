@@ -703,3 +703,31 @@
 .aix-coin-label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .aix-mover-sym { gap: 6px; }
 .aix-page .aix-change { direction: ltr; unicode-bidi: isolate; }
+
+/* ── Sticky header, transparent suggested moves, and iOS Safari input stability ── */
+.aix-page .aix-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  padding: 10px 0;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.aix-page .aix-suggestions,
+.aix-page .aix-suggestion {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.aix-page .aix-suggestion {
+  border-color: rgba(148, 163, 184, 0.22);
+}
+.aix-page {
+  min-height: 100dvh;
+  overscroll-behavior-y: contain;
+}
+.aix-page input,
+.aix-page textarea,
+.aix-page select {
+  font-size: 16px;
+}
+

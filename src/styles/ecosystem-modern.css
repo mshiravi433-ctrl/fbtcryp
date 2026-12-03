@@ -294,3 +294,34 @@
   .eco2-core-halo, .eco2-node-halo, .eco2-hero-live-dot { animation: none !important; }
   .eco2-health-bar > span, .eco-new-card { transition: none !important; }
 }
+
+/* ── Modern Ecosystem 2026 Polish ── */
+.eco2-hero {
+  border-radius: 22px;
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  background:
+    radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.14), transparent 50%),
+    radial-gradient(circle at 88% 100%, rgba(99, 102, 241, 0.14), transparent 55%),
+    rgba(11, 20, 42, 0.78);
+  box-shadow: 0 20px 44px -22px rgba(37, 99, 235, 0.48);
+}
+.eco-new-card,
+.eco2-health-tile {
+  border-radius: 18px;
+  border: 1px solid rgba(56, 189, 248, 0.18);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.eco-new-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(56, 189, 248, 0.42);
+  box-shadow: 0 14px 32px -18px rgba(37, 99, 235, 0.45);
+}
+:root[data-theme='light'] .eco2-hero {
+  background:
+    radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.12), transparent 50%),
+    radial-gradient(circle at 88% 100%, rgba(99, 102, 241, 0.1), transparent 55%),
+    #ffffff;
+  border-color: rgba(37, 99, 235, 0.18);
+  box-shadow: 0 14px 32px -20px rgba(37, 99, 235, 0.22);
+}
+

@@ -190,3 +190,38 @@
   background: rgba(15, 23, 42, 0.04);
   border-color: rgba(15, 23, 42, 0.08);
 }
+
+/* ── Animated RGB Circular Border for Quick Access Center Button ── */
+@keyframes quickAccessRgbSpin {
+  0% { filter: hue-rotate(0deg); }
+  100% { filter: hue-rotate(360deg); }
+}
+.quick-access--centered .quick-access__toggle,
+.quick-access--footer .quick-access__toggle {
+  position: relative;
+  border-radius: 999px !important;
+  border: 2px solid transparent !important;
+  background-clip: padding-box;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.35);
+}
+.quick-access--centered .quick-access__toggle::before,
+.quick-access--footer .quick-access__toggle::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 999px;
+  padding: 2.5px;
+  background: conic-gradient(from 0deg, #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #38bdf8, #5856d6, #af52de, #ff2d55, #ff3b30);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: quickAccessRgbSpin 3.6s linear infinite;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .quick-access--centered .quick-access__toggle::before,
+  .quick-access--footer .quick-access__toggle::before {
+    animation: none;
+  }
+}
+
