@@ -36,9 +36,8 @@
 - توکن‌های تیرهٔ `p2p-modern.css` نوسازی شد: مجموعهٔ accent فیروزه‌ای/نعنایی/بنفش/کهربایی/رز (`--p2p-cyan` …) روی شیشهٔ اندیگو- tinted، هیرو با gradient اندیگو و شفق فیروزه‌ای، و پرکنندهٔ gradient برای تب‌ها (`#67e8f9 → #60a5fa → #a78bfa`). تم روشن دست‌نخورده ماند.
 
 ## ۸ · سواپ → سولانا — جعبهٔ تبدیل EVM→Solana به‌روز نمی‌شد
-- بررسی نشان داد هیچ «جعبهٔ تبدیل EVM→Solana» در اپ وجود ندارد: `/swap` فقط دو زبانه EVM/Solana دارد و `SolanaBridgePanel` فقط مبدأ سولانایی است (در `/bridge`). نزدیک‌ترین نقص واقعی — handoff دوپارامتری — رفع شد:
+- کاربر تأیید کرد منظور همان صفحهٔ `/swap` است. در اپ هیچ «جعبهٔ تبدیل جداگانه» وجود ندارد؛ `/swap` دو زبانهٔ EVM/Solana دارد و مسیر سولانا `<SolanaSwap embedded>` است. نقص واقعی «به‌روز نمی‌شود» که رفع شد — handoff دوپارامتری:
 - در `SolanaSwap.jsx`، وقتی `?toMint=<mint>&to=<symbol>` هر دو می‌رسیدند (خروج یک action هوش مصنوعی)، افکت `to` بعد از انتخاب مینت، جفت را بی‌صدا به `<symbol>→USDC` بازنویسی می‌کرد. حالا `to` فقط وقتی مصرف می‌شود که `toMint`/`fromMint` حضور نداشته باشند.
-- اگر منظور کاربر پنل خاص دیگری است (مثلاًIntentOS یا Bridge)، لطفاً صفحه را مشخص کنید.
 
 ## ۹ · دکمهٔ دسترسی سریع بازار — حاشیهٔ RGB متحرک
 - `quick-access.css`: دکمهٔ دایره‌ای حالا یک حلقهٔ conic-gradient چرخان دارد (۲ پیکسل ماسک‌شده، `qa-rgb-ring` 4.2s؛ روی hover به 1.6s). محافظ‌های تم روشن و `prefers-reduced-motion`.
@@ -50,4 +49,5 @@
 - `npx vitest run test/quick-access.test.jsx test/news-headlines-modern.test.jsx test/news-cats.test.js test/rewards-tier-artwork.test.jsx test/rewards-v2-ui.test.jsx` — ۵۷/۵۷.
 - `node test/intent-ai/minimal-navigation.test.mjs` — ۴/۴.
 - `npx vitest run test/farm-greenhouse-hero.test.jsx test/bridge-solana-ui.test.jsx` — ۱۰/۱۰.
+- `node --test test/coin-venue-batch.test.mjs` — ۹/۹ (مسیر venue/prefill سولانا).
 - `npm run build` — موفق.
