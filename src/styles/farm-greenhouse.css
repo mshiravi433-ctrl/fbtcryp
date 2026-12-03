@@ -2663,3 +2663,35 @@
   color: #475569;
 }
 
+/* ── Light Theme Sweep 2026-12-03 ───────────────────────────────────────────
+   The block above fixed the reported white-ink-on-white-glass collisions.
+   These six were found the same way — a dark-only rule left with no light
+   counterpart while its container became white:
+     · .farm-hot-card kept farm-modern's translucent dark glass → a dark
+       card strip inside the now-white .farm-hot band, with --text-1 light
+       ink (barely visible) and a cyan→rose hairline that read as debris.
+     · the active tab pill is lime→leaf (dark-ink text by design, see the
+       1223 rule) but the light override above had turned its label white.
+     · the active-tab icon tile kept `rgba(255,255,255,.28)` — a white tile
+       on the white card, invisible. */
+:root[data-theme='light'] .farm-page .farm-hot {
+  background: linear-gradient(180deg, #ffffff, #f4faf6);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 12px 30px -20px rgba(15, 23, 42, 0.25);
+}
+:root[data-theme='light'] .farm-page .farm-hot-card {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #0f172a;
+  box-shadow: 0 8px 20px -14px rgba(15, 23, 42, 0.28);
+}
+:root[data-theme='light'] .farm-page .farm-hot-card:hover { border-color: rgba(15, 23, 42, 0.2); }
+:root[data-theme='light'].farm-page .farm-tabs button.active { color: #04140f; }
+:root[data-theme='light'] .farm-page .farm-tabs button.active .farm-tab-icon {
+  background: rgba(4, 20, 15, 0.14);
+  border-color: transparent;
+  color: #04140f;
+}
+:root[data-theme='light'] .farm-page .farm-hot::before,
+:root[data-theme='light'] .farm-page .farm-hot-card::before { opacity: 0; }
+
