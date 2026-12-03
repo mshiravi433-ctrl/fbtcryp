@@ -1999,22 +1999,42 @@ export default function SolanaSwap({ embedded = false }) {
           paste-a-mint that resolves as you type). This card stays for the one
           flow it does better: pasting an address copied from somewhere else,
           without opening a sheet first. Same importMint, same chain reads. */}
-      <motion.section className="card solswap-import" variants={riseIn} initial="hidden" animate="show">
-        <p className="section-label" style={{ marginBottom: 8 }}>{t('solana.importTitle')}</p>
-        <p className="muted" style={{ fontSize: 12.3, marginBottom: 10 }}>{t('solana.importBody')}</p>
-        <div className="row" style={{ gap: 8 }}>
+      <motion.section className="card solswap-import solswap-import-modern" variants={riseIn} initial="hidden" animate="show">
+        <div className="solswap-import-head">
+          <span className="solswap-import-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 8v8M8 12h8" />
+            </svg>
+          </span>
+          <div className="solswap-import-copy">
+            <div className="solswap-import-title-row">
+              <p className="section-label solswap-import-title" style={{ margin: 0 }}>{t('solana.importTitle')}</p>
+              <span className="solswap-import-tag mono">SPL · MINT</span>
+            </div>
+            <p className="muted solswap-import-sub" style={{ margin: 0 }}>{t('solana.importBody')}</p>
+          </div>
+        </div>
+        <div className="solswap-import-bar">
+          <span className="solswap-import-bar-ico" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+            </svg>
+          </span>
           <input
             type="text"
+            className="solswap-import-input mono"
+            dir="ltr"
             value={customMint}
             onChange={(e) => {
               setCustomMint(e.target.value);
               setCustomErr(null);
             }}
             placeholder={t('solana.mintPlaceholder')}
-            style={{ flex: 1, fontSize: 12 }}
           />
-          <button className="btn btn-ghost btn-sm" onClick={() => importMint()}>
-            {t('swap.importAction')}
+          <button type="button" className="btn btn-primary btn-sm solswap-import-btn" onClick={() => importMint()}>
+            <span>{t('swap.importAction')}</span>
           </button>
         </div>
         {customErr && (

@@ -1,35 +1,3 @@
-/**
- * THE FORECAST READING — the one thing the projection was missing.
- * ---------------------------------------------------------------------------
- * `POST /api/forecast` has existed for a long time and returned a cone of
- * predicted candles. Nothing in the app ever called it: `postTokenForecast` was
- * exported from `lib/api.js` and imported by no screen, so a model that ran on
- * a worker, cost seconds of CPU per call and carried a documented provider
- * honesty rule ("baseline is NOT the model, say so") was reachable only by
- * someone typing a POST by hand.
- *
- * Then the server learned to READ its own cone (`server/ai/dataRead.js`):
- * bias, a confidence, and the price at which the reading is wrong. This card is
- * where that reading finally meets a person.
- *
- * ─── WHY IT IS A BUTTON AND NOT A PANEL THAT LOADS ──────────────────────────
- * A projection costs a real inference — an autoregressive model on CPU, seconds
- * per call, cached server-side per new bar. A coin page opens far more often
- * than anyone needs a projection, and on this deployment Active CPU is the
- * scarcest resource there is (4 h/month). So nothing happens until the user
- * asks, and then exactly one request is made, kept in sessionStorage for ten
- * minutes per coin and language.
- *
- * ─── WHAT IT REFUSES TO DO ──────────────────────────────────────────────────
- * · It never prints a number the server did not send. When the reading is
- *   absent (`reading: null` because the cone had no anchor price or too few
- *   steps) the card shows «—» and says the data was not enough.
- * · It never calls the baseline "the model". `provider: 'baseline'` renders a
- *   visibly different badge with its own sentence, because a drift-volatility
- *   extrapolation presented as a Kronos projection is a lie about evidence.
- * · It never calls the output a target. The falsifier and the "not a price
- *   target" line travel with every reading, in the reader's language.
- */
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiBase } from '../lib/apiBase';
@@ -126,9 +94,11 @@ export default function ForecastReadingCard({ coinId, symbol }) {
 
   const [phase, setPhase] = useState('idle'); // idle | loading | done | error
   const [result, setResult] = useState(null);
+  const [expanded, setExpanded] = useState(false);
 
   const run = useCallback(async () => {
     if (!coinId || phase === 'loading') return;
+    setExpanded(true);
     const cached = readCache(coinId, lang);
     if (cached) {
       setResult(cached);
@@ -137,13 +107,6 @@ export default function ForecastReadingCard({ coinId, symbol }) {
     }
     setPhase('loading');
     try {
-      /* GET, not POST: the server already knows how to fetch this coin's OHLC,
-         so the browser does not have to ship the candles it is drawing just to
-         get a reading about them.
-         `days=30` is measured, not guessed: on the live deployment this window
-         returns 180 four-hour candles and a complete reading, while `days=90`
-         failed to answer — a wider window is a heavier upstream read for a
-         projection that is already the model's weakest claim. */
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 40_000);
       const res = await fetch(`${apiBase()}/forecast/${encodeURIComponent(coinId)}?days=30&lang=${lang}`, {
@@ -163,9 +126,6 @@ export default function ForecastReadingCard({ coinId, symbol }) {
     }
   }, [coinId, lang, phase]);
 
-  /* Everything below is derived from the payload, never invented. A missing
-     field renders «—», which is the product's dash for "this read did not
-     happen". */
   const view = useMemo(() => {
     const reading = result?.reading || null;
     const provider = result?.provider || null;
@@ -184,57 +144,105 @@ export default function ForecastReadingCard({ coinId, symbol }) {
     };
   }, [result, L]);
 
+  const actionLabel = phase === 'loading' ? L.running : phase === 'done' ? L.again : L.run;
+
   return (
-    <section className="card fbt-forecast-read" data-testid="forecast-reading" aria-live="polite">
+    <section
+      className={`card fbt-forecast-read${expanded ? ' is-open' : ''}`}
+      data-testid="forecast-reading"
+      data-open={expanded ? 'true' : 'false'}
+      aria-live="polite"
+    >
       <header className="fbt-fr-head">
-        <div>
-          <h3 className="fbt-fr-title">{symbol ? `${L.title} · ${String(symbol).toUpperCase()}` : L.title}</h3>
-          <p className="fbt-fr-sub">{L.sub}</p>
-        </div>
         <button
           type="button"
-          className="btn btn-ghost fbt-fr-run"
+          className="fbt-fr-toggle"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+        >
+          <span className="fbt-fr-mark" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 3v3m0 12v3M3 12h3m12 0h3" />
+              <circle cx="12" cy="12" r="4" />
+              <path d="m6.3 6.3 2.2 2.2m7 7 2.2 2.2m0-11.4-2.2 2.2m-7 7-2.2 2.2" />
+            </svg>
+          </span>
+
+          <span className="fbt-fr-head-copy">
+            <span className="fbt-fr-title-row">
+              <span className="fbt-fr-title">{symbol ? `${L.title} · ${String(symbol).toUpperCase()}` : L.title}</span>
+              {phase === 'done' && view.reading?.bias && (
+                <span className={`fbt-fr-mini-bias fbt-fr-bias-${view.reading.bias}`}>
+                  {view.bias}
+                </span>
+              )}
+            </span>
+            <span className="fbt-fr-sub">{L.sub}</span>
+          </span>
+
+          <span className={`fbt-fr-chev${expanded ? ' is-open' : ''}`} aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className={`fbt-fr-run fbt-fr-icon-btn${phase === 'loading' ? ' is-loading' : ''}`}
           onClick={run}
           disabled={phase === 'loading'}
+          aria-label={actionLabel}
+          title={actionLabel}
           data-testid="forecast-read-run"
         >
-          {phase === 'loading' ? L.running : phase === 'done' ? L.again : L.run}
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 0 0-15.5-6.36L3 8" />
+            <path d="M3 3v5h5" />
+            <path d="M3 12a9 9 0 0 0 15.5 6.36L21 16" />
+            <path d="M16 16h5v5" />
+          </svg>
+          <span className="fbt-fr-sr">{actionLabel}</span>
         </button>
       </header>
 
-      {phase === 'error' && (
-        <p className="fbt-fr-error" role="alert">{L.failed}</p>
-      )}
-
-      {phase === 'done' && result && (
-        <div className="fbt-fr-body">
-          <div className="fbt-fr-chips">
-            <span className={`fbt-fr-chip fbt-fr-bias-${view.reading?.bias || 'none'}`} data-testid="forecast-read-bias">
-              {view.bias}
-            </span>
-            <span className="fbt-fr-chip" title={L.confidence}>{L.confidence}: {view.confidence}</span>
-            <span className="fbt-fr-chip" title={L.band}>{L.band}: {view.band}</span>
-            <span className="fbt-fr-chip" title={L.move}>{L.move}: {view.move}</span>
-            <span className={`fbt-fr-chip fbt-fr-provider ${view.isBaseline ? 'is-baseline' : 'is-model'}`} data-testid="forecast-read-provider">
-              {L.model}: {view.modelLabel}
-            </span>
-          </div>
-
-          {view.summary ? (
-            <p className="fbt-fr-summary" data-testid="forecast-read-summary">{view.summary}</p>
-          ) : (
-            <p className="fbt-fr-summary is-dash" data-testid="forecast-read-summary">{L.noReading}</p>
+      {expanded && (
+        <div className="fbt-fr-collapse">
+          {phase === 'error' && (
+            <p className="fbt-fr-error" role="alert">{L.failed}</p>
           )}
 
-          <p className="fbt-fr-falsifier">
-            <b>{L.falsifier}:</b> {view.falsifier}
-          </p>
-          <p className="fbt-fr-foot">{L.notAdvice} · {L.budget}</p>
-        </div>
-      )}
+          {phase === 'done' && result && (
+            <div className="fbt-fr-body">
+              <div className="fbt-fr-chips">
+                <span className={`fbt-fr-chip fbt-fr-bias-${view.reading?.bias || 'none'}`} data-testid="forecast-read-bias">
+                  {view.bias}
+                </span>
+                <span className="fbt-fr-chip" title={L.confidence}>{L.confidence}: <b className="mono">{view.confidence}</b></span>
+                <span className="fbt-fr-chip" title={L.band}>{L.band}: <b className="mono">{view.band}</b></span>
+                <span className="fbt-fr-chip" title={L.move}>{L.move}: <b className="mono">{view.move}</b></span>
+                <span className={`fbt-fr-chip fbt-fr-provider ${view.isBaseline ? 'is-baseline' : 'is-model'}`} data-testid="forecast-read-provider">
+                  {L.model}: {view.modelLabel}
+                </span>
+              </div>
 
-      {phase !== 'done' && phase !== 'error' && (
-        <p className="fbt-fr-foot">{L.budget}</p>
+              {view.summary ? (
+                <p className="fbt-fr-summary" data-testid="forecast-read-summary">{view.summary}</p>
+              ) : (
+                <p className="fbt-fr-summary is-dash" data-testid="forecast-read-summary">{L.noReading}</p>
+              )}
+
+              <p className="fbt-fr-falsifier">
+                <b>{L.falsifier}:</b> {view.falsifier}
+              </p>
+              <p className="fbt-fr-foot">{L.notAdvice} · {L.budget}</p>
+            </div>
+          )}
+
+          {phase !== 'done' && phase !== 'error' && (
+            <p className="fbt-fr-foot">{L.budget}</p>
+          )}
+        </div>
       )}
     </section>
   );

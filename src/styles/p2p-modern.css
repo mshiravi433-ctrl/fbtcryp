@@ -1281,3 +1281,31 @@
 .p2p-page.is-still .p2p-back:hover,
 .p2p-page.is-still .p2p-main-tabs.segmented button:hover,
 .p2p-page.is-still .p2pm-card:not(.skel):hover { transform: none; }
+
+/* ── Modern P2P Color Scheme (Dark & Light) ── */
+.p2p-page .p2p-hero,
+.p2p-page .p2pm-card {
+  border-color: rgba(56, 189, 248, 0.22);
+  background:
+    radial-gradient(circle at 10% 0%, rgba(56, 189, 248, 0.12), transparent 52%),
+    radial-gradient(circle at 90% 100%, rgba(16, 185, 129, 0.1), transparent 55%),
+    rgba(11, 20, 42, 0.8);
+  box-shadow: 0 16px 36px -20px rgba(37, 99, 235, 0.42);
+}
+.p2p-page .p2p-main-tabs.segmented button.active,
+.p2p-page .p2p-main-tabs.segmented button[aria-selected="true"],
+.p2p-page .btn-primary {
+  background: linear-gradient(135deg, #2563eb 0%, #06b6d4 100%);
+  color: #ffffff;
+  border-color: rgba(125, 211, 252, 0.45);
+}
+:root[data-theme='light'] .p2p-page .p2p-hero,
+:root[data-theme='light'] .p2p-page .p2pm-card {
+  background:
+    radial-gradient(circle at 10% 0%, rgba(56, 189, 248, 0.09), transparent 52%),
+    radial-gradient(circle at 90% 100%, rgba(16, 185, 129, 0.08), transparent 55%),
+    #ffffff;
+  border-color: rgba(37, 99, 235, 0.16);
+  color: #0f172a;
+}
+

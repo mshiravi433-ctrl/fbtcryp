@@ -640,7 +640,7 @@ export default function CoinDetail() {
               chainId={realSwap.chainId}
               address={realSwap.token.address}
               symbol={realSwap.token.symbol}
-              collapsible={false}
+              collapsible
             />
           )}
 

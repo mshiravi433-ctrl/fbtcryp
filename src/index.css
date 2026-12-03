@@ -16151,13 +16151,18 @@ button.settings-quick-action {
    the class for EVERY route, so the rule that can HIDE the nav has to ship
    with every route — otherwise a screen that mounts a dock without the route
    stylesheet would leave the user with no way to navigate. */
-.bottom-nav {
-  transition: opacity .22s ease, translate .22s ease;
+.bottom-nav,
+.nav-centre {
+  transition: opacity .22s ease, translate .22s ease, visibility .22s ease;
 }
-.app-shell--dock-active .bottom-nav {
-  opacity: 0;
+.app-shell--dock-active .bottom-nav,
+.app-shell--dock-active .nav-centre,
+.app-shell:has(.swap-dock) .bottom-nav,
+.app-shell:has(.swap-dock) .nav-centre {
+  opacity: 0 !important;
+  visibility: hidden !important;
   translate: -50% 26px;
-  pointer-events: none;
+  pointer-events: none !important;
 }
 
 /* Conversation feed v2 */

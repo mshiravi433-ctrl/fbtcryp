@@ -17,6 +17,39 @@ function plainText(value) {
   return doc.body.textContent.trim();
 }
 
+/**
+ * Splits description text into sequential readable lines so the dossier
+ * writes line-by-line (خط به خط) over time while keeping the full text in DOM.
+ */
+function splitIntoLines(rawText) {
+  const clean = String(rawText || '').trim();
+  if (!clean) return [];
+  const sentences = clean
+    .split(/(?<=[.!?؟؛])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const lines = [];
+  for (const sentence of sentences) {
+    if (sentence.length <= 105) {
+      lines.push(sentence);
+    } else {
+      const words = sentence.split(/\s+/);
+      let current = '';
+      for (const word of words) {
+        if (current && (current.length + 1 + word.length) > 92) {
+          lines.push(current);
+          current = word;
+        } else {
+          current = current ? `${current} ${word}` : word;
+        }
+      }
+      if (current) lines.push(current);
+    }
+  }
+  return lines.length ? lines : [clean];
+}
+
 /** A single project profile; descriptions are source text, never generated claims. */
 export default function TokenIdentity({ coin }) {
   const { t, i18n } = useTranslation();
@@ -39,6 +72,27 @@ export default function TokenIdentity({ coin }) {
   const english = plainText(detail?.descriptions?.en || coin?.description);
   const description = localized || english;
   const descriptionLanguage = localized ? language : 'en';
+  const lines = useMemo(() => splitIntoLines(description), [description]);
+  const [activeLine, setActiveLine] = useState(0);
+
+  useEffect(() => {
+    if (lines.length <= 1) {
+      setActiveLine(lines.length);
+      return undefined;
+    }
+    setActiveLine(0);
+    const timer = setInterval(() => {
+      setActiveLine((prev) => {
+        if (prev >= lines.length - 1) {
+          clearInterval(timer);
+          return lines.length - 1;
+        }
+        return prev + 1;
+      });
+    }, 520);
+    return () => clearInterval(timer);
+  }, [lines]);
+
   const homepage = safeHref(detail?.homepage || coin?.homepage);
   const whitepaper = safeHref(detail?.whitepaper);
   const facts = useMemo(() => [
@@ -48,26 +102,103 @@ export default function TokenIdentity({ coin }) {
   ].filter(Boolean), [detail, t]);
 
   return (
-    <article className="coin-identity coin-id-profile" data-testid="coin-identity">
-      <header className="coin-id-profile-head">
-        <span className="coin-id-eyebrow">{t('coin.identity.identity')}</span>
-        <h3>{coin?.name} <span>{coin?.symbol}</span></h3>
+    <article className="coin-identity coin-id-profile coin-id-glass-card" data-testid="coin-identity">
+      <header className="coin-id-profile-head coin-id-head">
+        <div className="coin-id-head-main">
+          <span className="coin-id-head-orb" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 2 4 6v6c0 5.2 3.4 9.9 8 11 4.6-1.1 8-5.8 8-11V6l-8-4Z" />
+              <path d="M9 12h6M12 9v6" />
+            </svg>
+          </span>
+          <div>
+            <span className="coin-id-eyebrow">{t('coin.identity.identity')}</span>
+            <h3>{coin?.name} <span>{coin?.symbol}</span></h3>
+          </div>
+        </div>
+        {detail && <span className="coin-id-source coin-id-rank-pill" data-testid="coin-identity-source">CoinGecko</span>}
       </header>
+
       {loading && !description && <p className="coin-id-note" role="status">{t('common.loading')}</p>}
+
       {description && (
-        <details className="coin-id-description" open>
+        <details className="coin-id-description coin-id-terminal" open>
           <summary>{t('coin.identity.aboutTitle')}</summary>
-          <p className="coin-id-copy coin-id-typing" lang={descriptionLanguage} dir="auto" data-testid="coin-identity-description">{description}</p>
+          <p
+            className="coin-id-copy coin-id-typing coin-id-line-writer"
+            lang={descriptionLanguage}
+            dir="auto"
+            data-testid="coin-identity-description"
+            data-line-count={lines.length}
+          >
+            {lines.map((line, idx) => {
+              const state = idx < activeLine ? 'is-done' : idx === activeLine ? 'is-typing' : 'is-queued';
+              return (
+                <span
+                  key={`${idx}-${line.slice(0, 12)}`}
+                  className={`coin-id-line ${state}`}
+                  style={{ '--line-idx': idx }}
+                >
+                  {line}
+                  {idx < lines.length - 1 ? ' ' : ''}
+                </span>
+              );
+            })}
+          </p>
         </details>
       )}
-      {facts.length > 0 && <dl className="coin-id-facts">
-        {facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd dir="auto">{value}</dd></div>)}
-      </dl>}
-      {(homepage || whitepaper) && <div className="coin-id-links">
-        {homepage && <a className="coin-id-link" href={homepage} target="_blank" rel="noopener noreferrer nofollow" data-testid="coin-identity-homepage">{t('coin.identity.officialSite')}</a>}
-        {whitepaper && <a className="coin-id-link" href={whitepaper} target="_blank" rel="noopener noreferrer nofollow">{t('coin.identity.whitepaper')}</a>}
-      </div>}
-      {detail && <span className="coin-id-source" data-testid="coin-identity-source">CoinGecko</span>}
+
+      {facts.length > 0 && (
+        <dl className="coin-id-facts">
+          {facts.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd dir="auto">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
+      {(homepage || whitepaper) && (
+        <div className="coin-id-links" data-testid="coin-identity-links">
+          {homepage && (
+            <a
+              className="coin-id-link coin-id-action-btn coin-id-action-btn--site"
+              href={homepage}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              data-testid="coin-identity-homepage"
+            >
+              <span className="coin-id-action-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M3.6 9h16.8M3.6 15h16.8" />
+                  <path d="M12 3a14.5 14.5 0 0 0 0 18 14.5 14.5 0 0 0 0-18Z" />
+                </svg>
+              </span>
+              {t('coin.identity.officialSite')}
+              <span className="coin-id-action-ext" aria-hidden="true">↗</span>
+            </a>
+          )}
+          {whitepaper && (
+            <a
+              className="coin-id-link coin-id-action-btn coin-id-action-btn--paper"
+              href={whitepaper}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+            >
+              <span className="coin-id-action-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <path d="M14 2v6h6M8 13h8M8 17h5" />
+                </svg>
+              </span>
+              {t('coin.identity.whitepaper')}
+              <span className="coin-id-action-ext" aria-hidden="true">↗</span>
+            </a>
+          )}
+        </div>
+      )}
     </article>
   );
 }

@@ -58,9 +58,6 @@ export default function RewardsEarnPanel({ onOpenRewards }) {
           <TierTotem tier={tier.id} size={104} />
         </div>
         <div className="rwd-earn-bridge-copy">
-          <div className="rwd-kicker">{t('rewards.v2.earn.kicker')}</div>
-          <h3 className="rwd-sec-title">{t('rewards.v2.earn.title')}</h3>
-          <p className="rwd-prose">{t('rewards.v2.earn.sub')}</p>
           <div className="rwd-earn-bridge-stats">
             <span><b>{fmtNum(points, 0)}</b> {t('rewards.points')}</span>
             <span><b>{fmtNum(fbt, 0)}</b> FBT</span>

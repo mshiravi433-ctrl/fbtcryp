@@ -59,7 +59,8 @@ const STRATEGY_WORD = {
  */
 export default function OpportunityCard({
   opportunity, locale = 'fa', excluded = false,
-  onOpen, onExternal, onDetails, now = Date.now()
+  onOpen, onExternal, onDetails, now = Date.now(),
+  isFavorite = false, onToggleFavorite = null
 }) {
   const fa = isFa(locale);
   const o = opportunity;
@@ -137,7 +138,26 @@ export default function OpportunityCard({
             {validFor ? <Tag tone={expired ? 'warn' : ''}><IconClock width={9} height={9} /> {validFor}</Tag> : null}
           </div>
         </div>
-        <ScoreDial score={o.score} tone={tone} />
+        <div className="oep-card-head-end">
+          {typeof onToggleFavorite === 'function' && o.opportunityId ? (
+            <button
+              type="button"
+              className={`oep-fav-btn${isFavorite ? ' is-active' : ''}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleFavorite(o.opportunityId);
+              }}
+              aria-pressed={isFavorite}
+              aria-label={fa ? (isFavorite ? 'حذف از مورد علاقه' : 'افزودن به مورد علاقه') : (isFavorite ? 'Remove favorite' : 'Add to favorites')}
+              title={fa ? 'مورد علاقه' : 'Favorite'}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill={isFavorite ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+              </svg>
+            </button>
+          ) : null}
+          <ScoreDial score={o.score} tone={tone} />
+        </div>
       </header>
 
       {/* headline number: gross estimate, or an explicit refusal to invent one */}

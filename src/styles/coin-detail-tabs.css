@@ -528,3 +528,287 @@
 .coin-id-facts > div { display: grid; grid-template-columns: minmax(90px, 32%) 1fr; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
 .coin-id-facts dt { color: var(--text-2); font-size: 12px; }
 .coin-id-facts dd { margin: 0; color: var(--text-1); font-size: 12px; overflow-wrap: anywhere; }
+
+/* ==========================================================================
+   MODERN GLASSMORPHIC DOSSIER («شناسنامه») + TIMED LINE-BY-LINE WRITER
+   ========================================================================== */
+.coin-identity.coin-id-glass-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px !important;
+  border-radius: 22px !important;
+  border: 1px solid rgba(34, 229, 248, 0.34) !important;
+  background:
+    radial-gradient(95% 130% at 0% 0%, rgba(34, 229, 248, 0.14), transparent 62%),
+    radial-gradient(90% 130% at 100% 100%, rgba(177, 140, 254, 0.14), transparent 64%),
+    linear-gradient(155deg, rgba(16, 22, 36, 0.94), rgba(9, 13, 22, 0.97)) !important;
+  box-shadow:
+    0 20px 46px -26px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+}
+
+.coin-id-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.coin-id-head-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.coin-id-head-orb {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  border: 1px solid rgba(34, 229, 248, 0.44);
+  background:
+    radial-gradient(circle at 30% 30%, rgba(34, 229, 248, 0.28), transparent 70%),
+    rgba(177, 140, 254, 0.15);
+  color: #22e5f8;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.coin-id-kicker {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #22e5f8;
+  letter-spacing: 0.03em;
+  margin-bottom: 2px;
+}
+
+.coin-id-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 850;
+  color: #f3f6fc;
+}
+
+.coin-id-title span.mono {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #9aa8be;
+  text-transform: uppercase;
+}
+
+.coin-id-rank-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(177, 140, 254, 0.42);
+  background: rgba(177, 140, 254, 0.15);
+  color: #e4d4ff;
+  font-weight: 800;
+}
+
+.coin-id-terminal {
+  padding: 13px 15px;
+  border-radius: 16px;
+  border: 1px solid rgba(164, 184, 218, 0.18);
+  background: rgba(7, 11, 20, 0.62);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.coin-id-copy.coin-id-line-writer {
+  animation: none !important;
+  clip-path: none !important;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  color: #e2ecf8;
+  font-size: 13px;
+  line-height: 1.85;
+}
+
+.coin-id-line {
+  display: block;
+  position: relative;
+  transform-origin: right center;
+  animation: coinIdLineSequential 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--line-idx, 0) * 0.52s);
+}
+
+.coin-id-line.is-queued {
+  opacity: 0;
+  max-height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.coin-id-line.is-typing {
+  opacity: 1;
+  color: #ffffff;
+}
+
+.coin-id-line.is-typing::after {
+  content: '▍';
+  display: inline-block;
+  margin-inline-start: 4px;
+  color: #22e5f8;
+  font-size: 11px;
+  animation: coinIdCursorBlink 0.65s steps(2, start) infinite;
+}
+
+.coin-id-line.is-done {
+  opacity: 1;
+  color: #dbe6f5;
+}
+
+@keyframes coinIdLineSequential {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+    clip-path: inset(0 0 0 100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes coinIdCursorBlink {
+  to { opacity: 0; }
+}
+
+.coin-identity.coin-id-glass-card .coin-id-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.coin-identity.coin-id-glass-card .coin-id-facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(164, 184, 218, 0.16);
+  background: rgba(14, 20, 34, 0.66);
+}
+
+.coin-identity.coin-id-glass-card .coin-id-facts dt {
+  font-size: 11px;
+  font-weight: 650;
+  color: #8fa0b8;
+}
+
+.coin-identity.coin-id-glass-card .coin-id-facts dd {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #f3f6fc;
+}
+
+/* Modern Website & Whitepaper Action Buttons */
+.coin-identity.coin-id-glass-card .coin-id-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.coin-id-action-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  min-height: 46px !important;
+  padding: 10px 14px !important;
+  border-radius: 15px !important;
+  text-decoration: none !important;
+  font-size: 12.5px !important;
+  font-weight: 800 !important;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+.coin-id-action-btn--site {
+  border: 1px solid rgba(34, 229, 248, 0.48) !important;
+  background:
+    radial-gradient(90% 130% at 0% 0%, rgba(34, 229, 248, 0.22), transparent 65%),
+    rgba(13, 20, 34, 0.86) !important;
+  color: #f3f6fc !important;
+  box-shadow:
+    0 12px 26px -18px rgba(34, 229, 248, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+
+.coin-id-action-btn--paper {
+  border: 1px solid rgba(177, 140, 254, 0.48) !important;
+  background:
+    radial-gradient(90% 130% at 0% 0%, rgba(177, 140, 254, 0.24), transparent 65%),
+    rgba(13, 20, 34, 0.86) !important;
+  color: #f3f6fc !important;
+  box-shadow:
+    0 12px 26px -18px rgba(177, 140, 254, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+
+.coin-id-action-btn:hover {
+  transform: translateY(-1.5px);
+}
+
+.coin-id-action-icon {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #22e5f8;
+}
+
+.coin-id-action-btn--paper .coin-id-action-icon {
+  color: #b18cfe;
+}
+
+.coin-id-action-label {
+  flex: 1 1 auto;
+  text-align: start;
+}
+
+.coin-id-action-ext {
+  flex: 0 0 auto;
+  font-size: 13px;
+  opacity: 0.78;
+}
+
+:root[data-theme='light'] .coin-identity.coin-id-glass-card {
+  background:
+    radial-gradient(95% 130% at 0% 0%, rgba(8, 114, 133, 0.09), transparent 62%),
+    radial-gradient(90% 130% at 100% 100%, rgba(96, 61, 194, 0.09), transparent 64%),
+    linear-gradient(155deg, #ffffff, #faf9f6) !important;
+  border-color: rgba(8, 114, 133, 0.28) !important;
+  box-shadow: 0 14px 30px -22px rgba(15, 23, 42, 0.14), inset 0 1px 0 #ffffff !important;
+}
+
+:root[data-theme='light'] .coin-id-title,
+:root[data-theme='light'] .coin-identity.coin-id-glass-card .coin-id-facts dd,
+:root[data-theme='light'] .coin-id-action-btn {
+  color: #0d131c !important;
+}
+
+:root[data-theme='light'] .coin-id-terminal,
+:root[data-theme='light'] .coin-identity.coin-id-glass-card .coin-id-facts > div {
+  background: #f6f5f0;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+:root[data-theme='light'] .coin-id-line.is-done,
+:root[data-theme='light'] .coin-id-line.is-typing {
+  color: #0d131c;
+}
+
