@@ -23,7 +23,7 @@ import { fetchNews } from '../news.js';
 import { listGoals } from '../financialGoals.js';
 import { crossChainHealth, getQuote as ccGetQuote, supportedChains } from '../crossChain.js';
 import { getTransaction as ccGetTransaction, listTransactions as ccListTransactions, crossChainStoreHealth } from '../crossChainStore.js';
-import { registerModule } from './registry.js';
+import { registerModule, getModule } from './registry.js';
 import { listCoverages, getCoverage as insuranceGetCoverage, dashboard as insuranceDashboard } from '../insurance/coverage.js';
 import { aggregateQuotes as insuranceAggregateQuotes } from '../insurance/service.js';
 import { listProviders as insuranceProviders } from '../insurance/provider-registry.js';
@@ -31,6 +31,48 @@ import { publish } from './eventBus.js';
 import { withTimeout } from './errorEngine.js';
 
 const live = (data, extra = {}) => ({ ok: true, dataStatus: 'live', ...data, ...extra });
+
+/* §7 — the app's default lending network (Arbitrum, where the Aave V3 pool
+   the BFF is pinned to lives). Overridable per call and per environment. */
+const DEFAULT_LENDING_CHAIN = Number(process.env.CENTRAL_LENDING_CHAIN || 42161);
+
+/**
+ * Call the lending BFF in-process. The BFF is an Express router, and the brain
+ * runs inside the same process, so this goes through a tiny in-memory
+ * request/response pair instead of a network hop that would fail on Vercel's
+ * read-only filesystem-less edge and would double the latency.
+ */
+async function lendingBffBuild(action, body) {
+  const { lendingRouter: makeLendingRouter } = await import('../lending.js');
+  const router = makeLendingRouter();
+  return new Promise((resolve) => {
+    const req = {
+      method: 'POST',
+      url: `/transaction/${action}`,
+      body,
+      headers: { 'content-type': 'application/json', 'idempotency-key': `central-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` },
+      get(name) { return this.headers[String(name).toLowerCase()] || null; },
+      query: {},
+      params: {}
+    };
+    let settled = false;
+    const done = (value) => { if (!settled) { settled = true; resolve(value); } };
+    const res = {
+      statusCode: 200,
+      headersSent: false,
+      setHeader() {},
+      status(code) { this.statusCode = code; return this; },
+      json(payload) { done({ ok: this.statusCode < 400, status: this.statusCode, ...(payload || {}) }); return this; },
+      send(payload) { return this.json(payload); },
+      end() { done({ ok: this.statusCode < 400, status: this.statusCode }); return this; }
+    };
+    try {
+      router(req, res, (err) => done({ ok: false, status: 500, error: { code: 'LENDING_ROUTER_ERROR', message: String(err?.message || err).slice(0, 160) } }));
+    } catch (err) {
+      done({ ok: false, status: 500, error: { code: 'LENDING_ROUTER_THROW', message: String(err?.message || err).slice(0, 160) } });
+    }
+  });
+}
 const unavailable = (reason, extra = {}) => ({ ok: false, dataStatus: 'unavailable', reason, ...extra });
 
 /* -------------------------------------------------------------------------- */
@@ -209,12 +251,49 @@ export function installAdapters() {
   };
   const lendingHealth = async () => ({ ok: true, status: 'AVAILABLE', reason: 'position data is client-sourced; oracle spot-check only' });
   registerModule({
-    id: 'lending', label: 'Lending', permissionLevel: 'EXECUTE', dependsOn: ['wallet', 'markets'],
+    id: 'lending', label: 'Lending', permissionLevel: 'EXECUTE', executionModel: 'HAND_OFF', dependsOn: ['wallet', 'markets'],
     declares: ['capability', 'tool', 'state', 'health', 'read', 'quote', 'prepare', 'execute', 'verify', 'error', 'recovery', 'events', 'permissions'],
     operations: {
       read: (i, ctx) => lendingRead(i, ctx, 'lend'),
       quote: async (_i, ctx) => live({ position: ctx?.clientData?.lendingPositions?.[0] || null }),
-      prepare: async () => ({ ok: false, status: 'READ_ONLY', error: 'OPERATION_NOT_SUPPORTED', detail: 'lending calldata is built by /api/lending/* (BFF); the central brain verifies and routes' }),
+      /*
+       * PREPARE IS A REAL HAND-OFF, NOT A REFUSAL (Phase 1, 2026-12-02).
+       * The BFF at POST /api/lending/transaction/:action has built the exact
+       * unsigned Aave calldata (approve + supply/borrow/repay/withdraw) with
+       * idempotency, RPC failover and a gas estimate since the lending work
+       * landed; the brain simply was not calling it. It does now, so the
+       * confirmation card can hand the user a real transaction instead of
+       * telling them to go and build it themselves.
+       * The server still never signs (signed:false, broadcast:false).
+       */
+      prepare: async (input, ctx) => {
+        const action = String(input?.action || 'supply').toLowerCase();
+        const allowed = ['supply', 'borrow', 'repay', 'withdraw'];
+        if (!allowed.includes(action)) return { ok: false, status: 'POLICY', error: 'BAD_ACTION', detail: `action must be one of ${allowed.join('|')}` };
+        const wallet = input?.wallet || input?.fromAddress || ctx?.clientData?.wallet?.evmAddresses?.[0] || null;
+        if (!wallet) return { ok: false, status: 'POLICY', error: 'WALLET_REQUIRED', detail: 'connect a wallet first; the transaction must be signed by the user' };
+        const amountUsd = Number(input?.amountUsd);
+        if (!Number.isFinite(amountUsd) || amountUsd <= 0) return { ok: false, status: 'POLICY', error: 'AMOUNT_REQUIRED', detail: 'a positive amountUsd is required' };
+        const network = Number(input?.network || input?.chainId || DEFAULT_LENDING_CHAIN);
+        const body = {
+          network,
+          asset: input?.asset || 'USDC',
+          amount: amountUsd,
+          wallet
+        };
+        const res = await withTimeout(lendingBffBuild(action, body), 14_000, 'lending.prepare');
+        if (!res.ok) return { ok: false, status: 'PROVIDER_ERROR', error: res.error?.code || 'LENDING_BUILD_FAILED', detail: res.error?.message || null };
+        const data = res.data || {};
+        return live({
+          prepared: true,
+          handOff: true,
+          signer: 'user-wallet',
+          action,
+          unsignedTx: (data.transactions || []).map((tx) => ({ ...tx, signed: false, broadcast: false })),
+          warnings: data.warnings || [],
+          requestId: data.requestId || null
+        });
+      },
       execute: async () => ({ ok: false, status: 'POLICY', error: 'UNSIGNED_EXECUTION_ATTEMPT', detail: 'on-chain lending ops are signed by the user wallet' }),
       verify: async (_i, ctx) => live({ verified: ctx?.clientData?.lendingPositions?.length > 0, positions: ctx?.clientData?.lendingPositions?.length || 0 }),
       healthCheck: lendingHealth,
@@ -222,8 +301,8 @@ export function installAdapters() {
     }
   });
   registerModule({
-    id: 'borrowing', label: 'Borrowing', permissionLevel: 'EXECUTE', dependsOn: ['lending'],
-    declares: ['capability', 'tool', 'state', 'health', 'read', 'quote', 'verify', 'error', 'recovery', 'events', 'permissions'],
+    id: 'borrowing', label: 'Borrowing', permissionLevel: 'EXECUTE', executionModel: 'HAND_OFF', dependsOn: ['lending'],
+    declares: ['capability', 'tool', 'state', 'health', 'read', 'quote', 'prepare', 'simulate', 'verify', 'error', 'recovery', 'events', 'permissions'],
     operations: {
       read: (i, ctx) => lendingRead(i, ctx, 'borrow'),
       quote: async (_i, ctx) => {
@@ -231,9 +310,26 @@ export function installAdapters() {
         if (!p) return unavailable('NO_BORROW_POSITION');
         return live({ borrowAprPct: Number(p.borrowAprPct) ?? null, maxAdditionalBorrowUsd: p.maxAdditionalBorrowUsd ?? null });
       },
+      prepare: (input, ctx) => {
+        /* Borrowing IS lending from the other side; the same real BFF builder
+           serves it, with the borrow-specific validation (borrow limit,
+           projected health factor) already inside the BFF. */
+        const lending = getModule('lending');
+        return lending ? lending.prepare({ ...input, action: 'borrow' }, ctx) : { ok: false, status: 'UNAVAILABLE', error: 'LENDING_NOT_REGISTERED' };
+      },
+      simulate: async (input, ctx) => {
+        const p = ctx?.clientData?.lendingPositions?.[0];
+        const requested = Number(input?.amountUsd);
+        if (!p) return unavailable('NO_BORROW_POSITION');
+        const projectedDebt = Number(p.borrowedUsd || 0) + (Number.isFinite(requested) ? requested : 0);
+        const collateral = Number(p.totalCollateralUsd || 0);
+        const threshold = Number(p.liquidationThresholdPct || 0);
+        const healthFactor = projectedDebt > 0 && collateral > 0 && threshold > 0 ? (collateral * (threshold / 100)) / projectedDebt : null;
+        return live({ simulated: true, basis: 'client-positions', projectedDebtUsd: projectedDebt, projectedHealthFactor: healthFactor, safe: healthFactor == null ? null : healthFactor > 1.5 });
+      },
       verify: async (_i, ctx) => live({ verified: ctx?.clientData?.lendingPositions?.some((p) => Number(p.borrowedUsd) > 0) === true }),
       healthCheck: lendingHealth,
-      capabilities: () => ({ status: 'AVAILABLE', operations: ['read', 'quote'] })
+      capabilities: () => ({ status: 'AVAILABLE', operations: ['read', 'quote', 'prepare', 'simulate'] })
     }
   });
 
@@ -298,7 +394,7 @@ export function installAdapters() {
 
   /* ── dYdX ──────────────────────────────────────────────────────────────── */
   registerModule({
-    id: 'dydx', label: 'dYdX', permissionLevel: 'EXECUTE', dependsOn: ['markets'],
+    id: 'dydx', label: 'dYdX', permissionLevel: 'EXECUTE', executionModel: 'HAND_OFF', dependsOn: ['markets'],
     declares: ['capability', 'tool', 'state', 'health', 'read', 'quote', 'verify', 'error', 'recovery', 'events', 'permissions'],
     operations: {
       read: async (input) => {
@@ -317,6 +413,28 @@ export function installAdapters() {
         } catch (err) { return unavailable(String(err?.message || 'DYDX_FAILED').slice(0, 120)); }
       },
       quote: async (input) => live({ market: input?.market || null, side: input?.side || null, note: 'order building happens in the dYdX UI flow' }),
+      /*
+       * PREPARE — the honest hand-off. dYdX V4 orders are signed by the
+       * user's own dYdX wallet (the indexer never sees a key), so this server
+       * cannot and must not build the signature. What it CAN do is refuse
+       * with the exact steps and the account facts, instead of a generic
+       * "unsupported" that told the user nothing.
+       */
+      prepare: async (input) => {
+        const market = input?.market || input?.asset || null;
+        const account = await fetchDydxAccount(String(input?.address || '')).catch(() => null);
+        return {
+          ok: false,
+          status: 'HAND_OFF',
+          error: 'WALLET_SIGNS_DYDX',
+          detail: 'dYdX V4 orders are signed by your dYdX wallet. Open the dYdX tab, choose the market and size there — the server never holds a key.',
+          handOff: { surface: '/dydx', market, accountKnown: Boolean(account), signer: 'user-wallet' }
+        };
+      },
+      simulate: async (input) => {
+        const fees = Number(input?.feesUsd);
+        return live({ simulated: true, basis: 'venue-fee-model', estimatedFeesUsd: Number.isFinite(fees) ? fees : null, note: 'full margin simulation happens inside the dYdX client' });
+      },
       verify: async () => live({ verified: false, note: 'account verification requires an address' }),
       healthCheck: async () => {
         try { const m = await withTimeout(fetchDydxMarkets(), 8000, 'dydx-health'); return m?.markets?.length ? { ok: true, status: 'AVAILABLE' } : { ok: false, status: 'DEGRADED' }; }
@@ -408,7 +526,7 @@ export function installAdapters() {
 
   /* ── goals ─────────────────────────────────────────────────────────────── */
   registerModule({
-    id: 'goals', label: 'Financial Goals', permissionLevel: 'EXECUTE', dependsOn: ['portfolio'],
+    id: 'goals', label: 'Financial Goals', permissionLevel: 'EXECUTE', executionModel: 'HAND_OFF', dependsOn: ['portfolio'],
     declares: ['capability', 'tool', 'state', 'health', 'read', 'events', 'permissions', 'error', 'recovery'],
     operations: {
       read: async (_i, ctx) => {

@@ -28,6 +28,10 @@ import { publish } from './eventBus.js';
 import { CENTRAL_OS_VERSION, FORBIDDEN_GENERIC_PHRASES, INTENT_STATUS } from './constants.js';
 import { getModule } from './registry.js';
 
+/* §7 — the app's own default network (src/lib/chains.js DEFAULT_CHAIN = 56).
+   Kept as a number here because the server never imports the browser bundle. */
+const DEFAULT_NETWORK_CHAIN_ID = Number(process.env.CENTRAL_DEFAULT_CHAIN || 56);
+
 const intents = new Map();     // intentId -> record
 const byRequestId = new Map(); // requestId -> intentId
 
@@ -104,12 +108,13 @@ const liveResult = (r) => (r?.ok && r.result && r.result.dataStatus !== 'unavail
 /* response builders (§43): result + reason + data + risk + confidence        */
 /* -------------------------------------------------------------------------- */
 
-function analysisResponse({ intentType, message, risk = {}, confidence = 0.7, recommendation = null, rows = [], data = [], suggestions = [], card = null }) {
+function analysisResponse({ intentType, message, risk = {}, confidence = 0.7, recommendation = null, rows = [], data = [], suggestions = [], card = null, holdings = null, totalValueUsd = null }) {
   return {
     mode: 'ANSWER',
     intentType,
     message,
-    result: { rows, card },
+    result: { rows, card, ...(holdings ? { holdings } : {}) },
+    ...(holdings ? { holdings, totalValueUsd } : {}),
     reason: recommendation?.reason?.length ? recommendation.reason : undefined,
     data: data.length || recommendation?.data?.length ? [...data, ...(recommendation?.data || [])] : undefined,
     risk,
@@ -179,6 +184,10 @@ async function analyzePortfolio(record, results, state) {
     risk: risk.dataStatus === 'live' ? { hhi: risk.hhi, concentrated: risk.concentrated, topAsset: risk.topAsset } : {},
     confidence: markets ? 0.85 : 0.7,
     rows,
+    /* The rows ARE the holdings; keep the raw list so the turn can be
+       remembered as the anchor for anaphora ("بفروشم؟"). */
+    holdings: priced,
+    totalValueUsd: Number(portfolio.totalValueUsd) || null,
     data: [
       { source: 'wallet', metric: 'connected', value: Boolean(state.wallet?.connected) },
       { source: 'portfolio', metric: 'totalValueUsd', value: portfolio.totalValueUsd },
@@ -379,6 +388,113 @@ async function analyzeGoals(record, results, state, entities) {
 /* -------------------------------------------------------------------------- */
 
 /**
+ * §18/§13 — SLOT FILLING, THE MISSING HALF OF THE CONFIRMATION GATE.
+ * -------------------------------------------------------------------------
+ * `executionIntent` used to open the confirmation gate on whatever it had.
+ * A message of just "سواپ کن" therefore produced an ACTION card for
+ * `{asset:null, targetAsset:null, amountUsd:null}` — the user could press
+ * "تایید و ادامه" on an operation with no asset, no amount and no network.
+ * Policy passed it because nothing in it was *invalid*, only absent.
+ *
+ * This gate runs BEFORE quote/prepare and turns "parameter missing" into a
+ * QUESTION that keeps the intent alive (status AWAITING_INPUT + the missing
+ * slots stored on the record), so a follow-up message such as "USDC" or
+ * "۵۰ دلار" fills the gap instead of starting from zero.
+ */
+const EXECUTION_SLOTS = Object.freeze({
+  SWAP: ['asset', 'targetAsset', 'amountUsd'],
+  SELL: ['asset', 'targetAsset', 'amountUsd'],
+  BUY: ['asset', 'targetAsset', 'amountUsd'],
+  BRIDGE: ['asset', 'amountUsd', 'toChain'],
+  SWAP_AND_BRIDGE: ['asset', 'targetAsset', 'amountUsd', 'toChain'],
+  FUTURES_OPEN: ['asset', 'amountUsd', 'leverage'],
+  FUTURES_CLOSE: ['asset'],
+  DYDX_ORDER: ['asset', 'amountUsd']
+});
+
+/**
+ * §7 — DEFAULTS THE USER MAY NOT KNOW THEY NEEDED.
+ * The quote build returned `BAD_FROM_CHAIN` for every chat order that did not
+ * name a network, because `fromChain`/`toChain` reached the cross-chain engine
+ * as null. Nothing about the user's request was wrong: the chain simply has a
+ * default (the app's own default network, BSC) and the SAME chain is the
+ * obvious destination for a same-chain swap. Resolved here and REPORTED in
+ * params.assumed so the confirmation card can say what was assumed rather
+ * than pretending the user said it.
+ */
+export function resolveExecutionDefaults({ intentType, params = {} }) {
+  const assumed = [];
+  let network = params.network;
+  if (!network) { network = DEFAULT_NETWORK_CHAIN_ID; assumed.push('network'); }
+  let toChain = params.toChain;
+  if (intentType === 'SWAP' || intentType === 'SELL' || intentType === 'BUY') {
+    const chain = Number(network);
+    if (Number.isFinite(chain) && chain > 0) toChain = chain;
+  }
+  if (intentType === 'BRIDGE' || intentType === 'SWAP_AND_BRIDGE') {
+    /* understanding.js files a spoken bridge destination under `network`
+       ("به آربیتروم ببر" → network:'arbitrum'), not `toChain`. Falling back
+       to it here keeps the user's own words instead of reporting a missing
+       destination they already said. */
+    if (toChain == null) toChain = params.network || null;
+    if (toChain == null) { assumed.push('toChain'); }
+  }
+  return { params: { ...params, network, fromChain: network, toChain }, assumed };
+}
+
+const SLOT_LABEL_FA = Object.freeze({
+  asset: 'دارایی مبدأ',
+  targetAsset: 'دارایی مقصد',
+  amountUsd: 'مبلغ (دلار)',
+  network: 'شبکه',
+  toChain: 'شبکه مقصد',
+  leverage: 'اهرم'
+});
+
+/**
+ * @returns {{missing: string[], params: object}|{complete: true, params: object}}
+ * `entities` is what understanding/resolveContext produced; `page` is the
+ * page context. A symbol the user is looking at (page.selectedAsset) fills
+ * the source asset, exactly like §7 page awareness does elsewhere.
+ */
+export function fillExecutionSlots({ intentType, entities = {}, page = null }) {
+  const slots = EXECUTION_SLOTS[intentType] || [];
+  const BROADCAST_TO = ['BRIDGE', 'SWAP_AND_BRIDGE'];
+  const spokenNetwork = entities.network || page?.selectedNetwork || null;
+  const params = {
+    asset: entities.asset || page?.selectedAsset || null,
+    targetAsset: entities.targetAsset || null,
+    amountUsd: entities.amountUsd ?? null,
+    network: BROADCAST_TO.includes(intentType) ? (entities.fromNetwork || page?.selectedNetwork || null) : spokenNetwork,
+    /* For a bridge the destination is what the user names; a same-chain
+       swap's destination is derived (resolveExecutionDefaults). */
+    toChain: entities.toChain || entities.newNetwork || (BROADCAST_TO.includes(intentType) ? spokenNetwork : null),
+    leverage: entities.leverage ?? null,
+    side: entities.side || null
+  };
+  const filled = (slot) => {
+    if (slot === 'amountUsd') return Number.isFinite(Number(params.amountUsd)) && Number(params.amountUsd) > 0;
+    if (slot === 'leverage') return Number.isFinite(Number(params.leverage)) && Number(params.leverage) > 0;
+    return params[slot] != null && String(params[slot]).trim() !== '';
+  };
+  return { missing: slots.filter((s) => !filled(s)), params };
+}
+
+/** The Persian question that names EXACTLY the slots the operation needs. */
+export function slotQuestion(intentType, missing) {
+  const labels = missing.map((m) => SLOT_LABEL_FA[m] || m);
+  const example = intentType === 'BRIDGE'
+    ? '«۵۰ دلار USDC را به Arbitrum ببر»'
+    : intentType === 'FUTURES_OPEN'
+      ? '«۵۰ دلار BTC با اهرم ۵»'
+      : '«۵۰ دلار USDC را به ETH تبدیل کن»';
+  return questionResponse(
+    `برای ساخت این ${intentType === 'BRIDGE' ? 'بریج' : intentType === 'FUTURES_OPEN' ? 'پوزیشن' : 'معامله'}، این موارد لازم است: ${labels.join('، ')}. هیچ تراکنشی ساخته نشد. مثال: ${example}`,
+    missing
+  );
+}
+
+/**
  * Futures Engine v3 (§18): a leveraged order is never created from an
  * ambiguous sentence. Missing market or size → QUESTION. Provider read-only or
  * unavailable → the honest Persian fallback, no action. Otherwise the preview
@@ -421,13 +537,16 @@ async function executionIntent(record, results, state, entities, page) {
     : record.intentType === 'DYDX_ORDER' ? 'dydx'
     : 'swap';
   const operation = 'prepare';
+  const filled = fillExecutionSlots({ intentType: record.intentType, entities, page }).params;
+  const { params: slotParams, assumed } = resolveExecutionDefaults({ intentType: record.intentType, params: filled });
   const actionParams = {
-    asset: entities.asset || page?.selectedAsset || null,
-    targetAsset: entities.targetAsset || null,
-    amountUsd: entities.amountUsd ?? null,
-    network: entities.network || page?.selectedNetwork || null,
-    fromChain: page?.selectedNetwork || null,
-    toChain: entities.network || null,
+    asset: slotParams.asset,
+    targetAsset: slotParams.targetAsset,
+    amountUsd: slotParams.amountUsd,
+    network: slotParams.network,
+    fromChain: slotParams.fromChain,
+    toChain: slotParams.toChain,
+    assumed,
     ...(module === 'futures' ? { leverage: entities.leverage ?? null, side: entities.side || 'long', provider: 'ostium' } : {})
   };
   let futuresPreview = null;
@@ -440,6 +559,39 @@ async function executionIntent(record, results, state, entities, page) {
     }
     futuresPreview = gate.quote;
   }
+  /* §18 — DO NOT OPEN THE GATE ON AN INCOMPLETE ORDER. */
+  const slots = fillExecutionSlots({ intentType: record.intentType, entities, page });
+  /* Network has a safe, DISCLOSED default (§7): when this very message
+     supplied assets + amount (or is continuing a slot conversation), a
+     missing network must not keep the order stuck in a question loop —
+     resolveExecutionDefaults records the assumption on the action instead. */
+  const suppliedNow = Array.isArray(record.slotsFilledNow) ? record.slotsFilledNow : [];
+  const completedByMessage = suppliedNow.includes('amountUsd')
+    && suppliedNow.some((k) => ['asset', 'targetAsset', 'toChain'].includes(k));
+  /* A SELL/BUY sells/buys INTO a quote asset or the network's native token,
+     so `targetAsset` is optional there by definition — requiring it asked the
+     user for a destination a market order does not have. */
+  const optionalForSide = ['SELL', 'BUY'].includes(record.intentType) ? ['targetAsset'] : [];
+  /* "۵۰ دلار USDC" + a spoken destination is a complete instruction even
+     when the crypto leg's destination token was not named: any DEX route
+     picks it. Requiring a targetAsset here refused a request the user had
+     fully expressed. */
+  if (record.intentType === 'SWAP_AND_BRIDGE' && suppliedNow.includes('asset') && suppliedNow.includes('amountUsd')) {
+    optionalForSide.push('targetAsset');
+  }
+  const blocking = (completedByMessage ? slots.missing.filter((m) => m !== 'network') : slots.missing)
+    .filter((m) => !optionalForSide.includes(m));
+  if (blocking.length) {
+    record.missingSlots = slots.missing;
+    record.status = INTENT_STATUS.AWAITING_INPUT;
+    record.awaitingSlots = { intentType: record.intentType, filled: slots.params, at: nowMs() };
+    /* Persist it too, so a follow-up that lands on another instance still
+       continues the same order; handleIntent uses the durable copy. */
+    await updateMemory(record.owner, { awaitingSlots: record.awaitingSlots });
+    return slotQuestion(record.intentType, blocking);
+  }
+  await updateMemory(record.owner, { awaitingSlots: null });
+
   const quoteRes = stepResult(results, module, 'quote');
   const quote = liveResult(quoteRes) || null;
 
@@ -485,9 +637,14 @@ async function executionIntent(record, results, state, entities, page) {
     });
   }
 
+  /* Say what was ASSUMED, never let a default masquerade as user input. */
+  const assumedBits = [];
+  if (assumed.includes('network')) assumedBits.push('شبکه پیش‌فرض FBT (BSC)');
+  if (assumed.includes('toChain')) assumedBits.push('شبکه مقصد');
+  const assumedTxt = assumedBits.length ? ` (${assumedBits.join(' و ')} در نظر گرفته شد.)` : '';
   return actionResponse({
     intentType: record.intentType,
-    message: `آماده اجرا: ${module === 'swap' ? 'سواپ' : module === 'bridge' ? 'بریج' : module === 'futures' ? 'پوزیشن فیوچرز' : 'سفارش dYdX'} — ${amountTxt}${assetTxt}${targetTxt}.${quoteTxt}${dedupeTxt} برای اجرا تایید کنید؛ هیچ تراکنشی بدون تایید شما امضا نمی‌شود.`,
+    message: `آماده اجرا: ${module === 'swap' ? 'سواپ' : module === 'bridge' ? 'بریج' : module === 'futures' ? 'پوزیشن فیوچرز' : 'سفارش dYdX'} — ${amountTxt}${assetTxt}${targetTxt}.${quoteTxt}${assumedTxt}${dedupeTxt} برای اجرا تایید کنید؛ هیچ تراکنشی بدون تایید شما امضا نمی‌شود.`,
     action,
     quote,
     plan: record.plan
@@ -526,24 +683,100 @@ export async function handleIntent({ message, owner, requestId = null, page = nu
     }
     const memory = await getMemory(owner);
     const resolvedCtx = resolveContext({ message, entities, memory, page: pageCtx });
+    /* A resolved CLARIFICATION must not be overridden by the remembered
+       "which asset?" question from an earlier turn: resolveContext has just
+       given the intent its asset back (§42-C), and inheriting slots on top
+       would re-open the question the user already answered. */
+    const resolvedByContext = Boolean(resolvedCtx.intentHint?.kind);
+    /* §18 SLOT CONTINUATION: if the previous turn asked for parameters, a
+       short follow-up ("۵۰ دلار", "USDC") must fill them instead of being
+       re-planned from zero — otherwise the user can never complete an order
+       that started with a bare verb. Only slots the user did NOT supply this
+       turn are inherited, so nothing overrides a fresh value. */
+    /* The answer to "where did my half-finished order go?" is the previous
+       intent record itself: a QUESTION turn returns before rememberTurn, so
+       the durable memory may not carry awaitingSlots yet. Both sources are
+       consulted; durable memory first, then the last intent of this owner. */
+    const pending = !resolvedByContext && (memory.awaitingSlots
+      || (memory.lastIntent?.status === INTENT_STATUS.AWAITING_INPUT
+        ? getIntent(memory.lastIntent.intentId)?.awaitingSlots || null
+        : null));
+    if (pending && pending.intentType) {
+      const slotTypes = Object.keys(EXECUTION_SLOTS);
+      /* A message that clearly starts a NEW operation replaces the pending
+         one; anything else (a bare "USDC", "۵۰ دلار", "بله") continues it. */
+      const continues = type === 'GENERIC'
+        || (type === pending.intentType && slotTypes.includes(type))
+        || type === 'PORTFOLIO_ANALYSIS'; /* "بفروشم؟"-style anaphora keeps its own path */
+      if (continues) {
+        const carried = { ...resolvedCtx.resolved };
+        /* Three layers, weakest last: this turn's message → what the slot
+           question already captured (`filled`) → the entities the PREVIOUS
+           turn resolved (e.g. "BTC" inherited by "بفروشم؟"). Without the
+           third layer the answer "۵۰ دلار" dropped the asset the user had
+           just been shown, and the order re-asked for it. */
+        for (const [k, v] of Object.entries(pending.filled || {})) {
+          if (carried[k] == null || carried[k] === '') carried[k] = v;
+        }
+        for (const [k, v] of Object.entries(memory.lastEntities || {})) {
+          if (carried[k] == null || carried[k] === '') carried[k] = v;
+        }
+        resolvedCtx.resolved = carried;
+        record.intentType = pending.intentType;
+        resolvedCtx.inheritedFrom.push('slots:lastIntent');
+      } else {
+        await updateMemory(owner, { awaitingSlots: null });
+      }
+    }
     record.entities = resolvedCtx.resolved;
     record.context = { page: pageCtx, inheritedFrom: resolvedCtx.inheritedFrom, memoryHint: resolvedCtx.intentHint };
     trace.push({ stage: 'CONTEXT_RESOLUTION', at: nowMs(), inherited: resolvedCtx.inheritedFrom });
 
     /* "انجامش بده" with a pending confirmation → resume, don't re-plan. */
     if (resolvedCtx.intentHint?.kind === 'CONFIRM_PENDING') {
-      const pending = memory.pendingConfirmation;
-      const target = pending?.intentId ? getIntent(pending.intentId) : null;
+      const pendingConfirm = memory.pendingConfirmation;
+      const target = pendingConfirm?.intentId ? getIntent(pendingConfirm.intentId) : null;
       if (target && target.status === INTENT_STATUS.AWAITING_CONFIRMATION) {
         return confirmIntent(owner, target.intentId, { viaMessage: true });
       }
     }
-    if (resolvedCtx.needsClarification) {
+    /* How many slots the CURRENT message filled on its own — the slot gate
+       treats "the user just completed this order" as sufficient even when a
+       parameter with a safe default (the network) is still unset. */
+    record.slotsFilledNow = Object.keys(entities || {}).filter((k) => {
+      const v = entities[k];
+      if (k === 'amountUsd' || k === 'leverage' || k === 'percent') return Number(v) > 0;
+      return v != null && String(v).trim() !== '';
+    });
+    if (resolvedCtx.needsClarification && !resolvedCtx.resolved.asset) {
       const resp = questionResponse('روی کدام دارایی؟ نام دارایی را بگویید یا اول صفحه آن را باز کنید.', ['asset']);
       record.response = resp;
-      record.status = INTENT_STATUS.COMPLETED;
-      mark(record, 'COMPLETED');
-      await rememberTurn(owner, record, resp);
+      record.status = INTENT_STATUS.AWAITING_INPUT;
+      record.awaitingSlots = {
+        intentType: record.intentType,
+        /* Whatever was resolved is already known; only the rest is asked. */
+        filled: {
+          asset: resolvedCtx.resolved.asset ?? null,
+          targetAsset: resolvedCtx.resolved.targetAsset ?? null,
+          amountUsd: resolvedCtx.resolved.amountUsd ?? null,
+          network: resolvedCtx.resolved.network ?? null,
+          toChain: resolvedCtx.resolved.toChain ?? null,
+          leverage: resolvedCtx.resolved.leverage ?? null,
+          side: resolvedCtx.resolved.side ?? null
+        },
+        at: nowMs()
+      };
+      /* Also put the question on the conversation memory so the answer can
+         resume THIS operation instead of being re-planned as a generic
+         message (see the slot-continuation block in handleIntent). */
+      await updateMemory(owner, { awaitingSlots: record.awaitingSlots });
+      mark(record, 'AWAITING_INPUT');
+      const turn = await rememberTurn(owner, record, resp);
+      /* Re-assert after rememberTurn: that call is also what writes
+         lastIntent, and its patch must not be able to drop awaitingSlots.
+         Cheap (memory + at most one durable write) and makes the ordering
+         between the two writers irrelevant. */
+      await updateMemory(owner, { ...turn, awaitingSlots: record.awaitingSlots });
       return { intentId: record.intentId, status: record.status, response: resp, state: record.state };
     }
 
@@ -646,7 +879,14 @@ export async function handleIntent({ message, owner, requestId = null, page = nu
     }
 
     record.response = response;
-    if (record.status !== INTENT_STATUS.AWAITING_CONFIRMATION) {
+    /* Clear the pending slots ONLY on a terminal state. The order is still
+       alive in two non-terminal ones, and clearing there was a real bug:
+         · AWAITING_CONFIRMATION — waiting for the user to confirm
+         · AWAITING_INPUT        — waiting for the user to answer the question
+       Leaving them behind after COMPLETED/ERROR made the NEXT, unrelated
+       message inherit an order from ten minutes ago. */
+    if (![INTENT_STATUS.AWAITING_CONFIRMATION, INTENT_STATUS.AWAITING_INPUT].includes(record.status)) {
+      await updateMemory(owner, { awaitingSlots: null });
       mark(record, 'COMPLETED');
       publish('INTENT_COMPLETED', { intentId: record.intentId, type: record.intentType }, { source: 'pipeline' });
     } else {
@@ -802,15 +1042,26 @@ export async function cancelIntent(owner, intentId) {
   record.status = INTENT_STATUS.CANCELLED;
   record.response = { mode: 'ANSWER', intentType: record.intentType, message: 'عملیات لغو شد. هیچ تراکنشی اجرا نشد.' };
   mark(record, 'CANCELLED');
-  await updateMemory(owner, { pendingConfirmation: null });
+  await updateMemory(owner, { pendingConfirmation: null, awaitingSlots: null });
   return { ok: true, intentId, status: record.status, response: record.response };
 }
 
 /* ------------------------------ memory of turns ---------------------------- */
 
 async function rememberTurn(owner, record, response) {
+  const portfolioAnchor = (() => {
+    const rows = Array.isArray(response?.rows) ? response.rows : [];
+    const card = response?.result?.card || null;
+    const holdings = Array.isArray(response?.result?.holdings) ? response.result.holdings
+      : Array.isArray(card?.holdings) ? card.holdings
+      : Array.isArray(record?.toolResults?.portfolio?.result?.holdings) ? record.toolResults.portfolio.result.holdings
+      : [];
+    const total = Number(response?.totalValueUsd ?? record?.toolResults?.portfolio?.result?.totalValueUsd ?? 0);
+    if (!holdings.length) return null;
+    return { holdings: holdings.slice(0, 40), totalValueUsd: total, at: nowMs() };
+  })();
   await updateMemory(owner, {
-    lastIntent: { type: record.intentType, at: nowMs(), pendingAmount: record.entities?.amountUsd ?? null, intentId: record.intentId },
+    lastIntent: { type: record.intentType, status: record.status, at: nowMs(), pendingAmount: record.entities?.amountUsd ?? null, intentId: record.intentId },
     lastEntities: record.entities || null,
     lastTool: record.requiredTools?.length ? record.requiredTools[record.requiredTools.length - 1] : null,
     lastResult: response?.mode === 'ANSWER' ? { mode: response.mode, confidence: response.confidence } : null,
@@ -819,7 +1070,10 @@ async function rememberTurn(owner, record, response) {
     pendingConfirmation: record.status === INTENT_STATUS.AWAITING_CONFIRMATION
       ? { intentId: record.intentId, actionId: record.pendingActionId, at: nowMs() }
       : null,
-    conversationTurn: { at: nowMs(), intentType: record.intentType, entities: record.entities, mode: response?.mode || null }
+    conversationTurn: { at: nowMs(), intentType: record.intentType, entities: record.entities, mode: response?.mode || null },
+    /* §5 — the anchor for anaphora: what the answer was actually about.
+       Only recorded when the turn really carried a portfolio read. */
+    ...(portfolioAnchor ? { lastPortfolio: portfolioAnchor } : {})
   });
 }
 

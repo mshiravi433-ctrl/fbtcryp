@@ -973,6 +973,24 @@ function validateAction(shaped, context = {}) {
     return { ok: false, reason: 'CHAIN_UNSUPPORTED', detail: `chain ${chainId}` };
   }
   const amount = num(shaped?.amount);
+  /*
+   * PHASE 1 — SLOT GATE ON THE BROWSER PATH TOO (2026-12-02).
+   * This validator was the last place where an order could reach the
+   * confirmation card with no size: it checked the amount only when one was
+   * PRESENT, so "سواپ کن" or "بفروشم؟" produced requiresConfirmation:true with
+   * amount:null. A confirmation card for an unstated amount is not a
+   * confirmation of anything. Every value-moving type below now needs a
+   * positive amount AND an asset before a card exists; the caller turns this
+   * into a question ("what size?") instead (see the missingInformation path).
+   * CHAIN is deliberately NOT required: 56 (BSC) is the app's own default
+   * network, and demanding a chain the UI itself assumes would block every
+   * normal order. The card shows the chain it will use.
+   */
+  const NEEDS_SIZE = ['SWAP', 'BUY', 'SELL', 'SEND', 'BRIDGE', 'FARM', 'LEND'];
+  if (NEEDS_SIZE.includes(type)) {
+    if (amount == null && amountUsd == null) return { ok: false, reason: 'AMOUNT_REQUIRED' };
+    if (!shaped?.asset) return { ok: false, reason: 'ASSET_REQUIRED' };
+  }
   /* `num(null)` is 0, so an ABSENT USD value must be recognised before it is
      coerced: an amount whose USD value could not be proven (no live price)
      carries `amountUsd: null` and is not "a zero-dollar amount". */

@@ -12,6 +12,7 @@
  *   GET  /api/brain/system/state            the unified state (§4)
  *   POST /api/brain/system/context          page awareness (§7)
  *   GET  /api/brain/system/health           module + provider health
+ *   GET  /api/brain/system/brain-capabilities  Phase 2 — the ten brain capabilities, read live
  *   GET  /api/brain/system/capabilities     capability matrix + §40 audit
  *   GET  /api/brain/system/events           recent events (§15)
  *   GET  /api/brain/system/stream           SSE (§17)
@@ -38,6 +39,7 @@ import { createEventBus, attachSse } from './eventBus.js';
 import { createCentralBrain } from './brain.js';
 import { createKernel } from './kernel.js';
 import { mountKernelRoutes } from './kernelRoutes.js';
+import { brainCapabilityReport, BRAIN_SCHEMA } from '../ai/brainCapabilities.js';
 import { setCiSource, resetCiSources, healthSnapshot } from './sources.js';
 import { listPluginsForOwner, attachPluginForOwner } from './pluginBridge.js';
 
@@ -254,6 +256,53 @@ export function createCentralIntelligence({ ioOverride = null, log = () => {}, e
       contract: brain.moduleContract,
       actions: ACTION_TYPES,
       events: EVENT_TYPES
+    });
+  }));
+
+  /*
+   * ─── PHASE 2 · AI BRAIN 2.0 — THE TEN CAPABILITIES, READ LIVE ─────────────
+   * `/system/capabilities` above answers "which MODULES does the brain have".
+   * This route answers the question the roadmap's Phase 2 actually asks:
+   * "which ABILITIES does this DEPLOYMENT have, right now, with the keys it
+   * has" — confidence, consensus, tools, cost control, failover,
+   * collaboration, learning, memory, multilingual output.
+   *
+   * It is a GET because it is a reading; it costs nothing because it calls no
+   * provider (see the module header). The 200-with-reasons contract is the
+   * point: a cold deployment with no keys is not a 500 and not a lie, it is
+   * ten capabilities each with the reason it is not AVAILABLE and the fix.
+   *
+   * `?capability=CONSENSUS` narrows the payload to one entry, for a client that
+   * wants one badge; an unknown id is a 404 that NAMES the ten — never an
+   * empty object that reads as "no such ability and also no abilities".
+   */
+  router.get('/system/brain-capabilities', route(async (req, res) => {
+    const owner = ownerFor(req);
+    /* Same one-minute CDN cache as /api/ai/status: the fleet and the counter
+       move on a scale of minutes, and this route is meant to be polled. */
+    res.set('cache-control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=300');
+    const report = await brainCapabilityReport({ owner });
+    const want = String(req.query.capability || '').trim().toUpperCase();
+    if (!want) return res.json({ ...report, brain: CI_SCHEMA });
+    if (!report.capabilities[want]) {
+      return res.status(404).json({
+        ok: false,
+        code: 'UNKNOWN_CAPABILITY',
+        error: `no capability named ${want}`,
+        available: Object.keys(report.capabilities),
+        schema: BRAIN_SCHEMA
+      });
+    }
+    return res.json({
+      ok: report.ok,
+      schema: BRAIN_SCHEMA,
+      version: report.version,
+      at: report.at,
+      phase: report.phase,
+      capability: want,
+      result: report.capabilities[want],
+      summary: report.summary,
+      brain: CI_SCHEMA
     });
   }));
 

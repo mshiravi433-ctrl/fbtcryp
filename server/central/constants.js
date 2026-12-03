@@ -92,12 +92,52 @@ export const FORBIDDEN_GENERIC_PHRASES = Object.freeze([
 /**
  * §40 — what a COMPLETE feature must register. A module missing any of these
  * is reported INCOMPLETE by the registry, never silently "good enough".
+ *
+ * PHASE 1 COMPLETION NOTE (2026-12-02): the list above describes a FULL
+ * execution feature (quote → prepare → simulate → execute → verify). Most
+ * modules legitimately do not execute anything — markets, news, signals and
+ * lab are read-only by design. Judging them against the execute list marked
+ * 29 of 32 modules INCOMPLETE forever, which is a permanently red dashboard
+ * nobody can act on.
+ *
+ * A module is therefore now judged on two axes, both enforced by
+ * `featureCompleteness()` in registry.js:
+ *
+ *   CORE_REQUIREMENTS  — every module must have these, no exceptions.
+ *                        (What §40 actually protects: a module the brain
+ *                        cannot describe, call, health-check or permission-check.)
+ *   CAPABILITY_<op>    — if a module's permissionLevel is EXECUTE it must
+ *                        either provide `execute` (real or an explicit,
+ *                        documented refusal) or declare `executionModel:
+ *                        'HAND_OFF'` (the wallet signs; the adapter refuses
+ *                        by design and says so). Anything else is BLOCKED.
+ *
+ * FEATURE_REQUIREMENTS stays exported unchanged — nothing that already
+ * imports it changes behaviour.
  */
+export const CORE_REQUIREMENTS = Object.freeze([
+  'capability', 'tool', 'state', 'health', 'read', 'permissions',
+  /* Error intelligence and recovery are applied to EVERY tool call by the
+     tool router (§22/§39 — retry, classify, recover), so every module really
+     does have them; they are not per-module features. `fallback` is NOT core:
+     only a module with a genuine alternate provider can fail over. */
+  'error', 'recovery', 'events'
+]);
+
 export const FEATURE_REQUIREMENTS = Object.freeze([
   'capability', 'tool', 'state', 'health', 'read', 'quote', 'prepare',
   'simulate', 'execute', 'verify', 'error', 'recovery', 'fallback',
   'events', 'permissions'
 ]);
+
+/** §33 — how a module reaches the chain. `HAND_OFF` = the user wallet signs. */
+export const EXECUTION_MODELS = Object.freeze(['NONE', 'HAND_OFF', 'SERVER_SIGN']);
+
+/**
+ * §40 — completeness verdicts. BLOCKED is new: a module that declares it can
+ * move funds but has no execution path is refused, not merely "incomplete".
+ */
+export const COMPLETENESS_STATUSES = Object.freeze(['COMPLETE', 'INCOMPLETE', 'BLOCKED', 'NOT_REGISTERED']);
 
 /** §11 — the adapter interface every module implements. */
 export const ADAPTER_METHODS = Object.freeze([
@@ -111,6 +151,9 @@ export const ADAPTER_METHODS = Object.freeze([
  */
 export const INTENT_STATUS = Object.freeze({
   PLANNING: 'PLANNING',
+  /* §18 — the order is understood but slots are missing; the intent stays
+     alive and a follow-up message fills them (slot filling). */
+  AWAITING_INPUT: 'AWAITING_INPUT',
   AWAITING_CONFIRMATION: 'AWAITING_CONFIRMATION',
   EXECUTING: 'EXECUTING',
   COMPLETED: 'COMPLETED',

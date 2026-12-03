@@ -186,6 +186,32 @@ export async function sendIntent(message, { page = null, locale = 'fa', confirm 
 
 export const intentStatus = (id) => call(`/intent/${encodeURIComponent(String(id || ''))}`);
 
+/**
+ * Phase 1 — a half-specified order must be VISIBLE to the chat surface.
+ *
+ * The server answers such a turn with status AWAITING_INPUT and a QUESTION
+ * response naming exactly the missing slots (see server/central/pipeline.js
+ * fillExecutionSlots/slotQuestion). Without this helper every caller had to
+ * know that shape; a caller that did not simply rendered an empty bubble and
+ * the user had no idea the brain was waiting for them. Pure and side-effect
+ * free so it can be unit-tested without a DOM.
+ */
+export function needsInput(out = {}) {
+  const status = String(out?.status || out?.intent?.status || '').toUpperCase();
+  const response = out?.response || {};
+  const missing = Array.isArray(response.missing) ? response.missing
+    : Array.isArray(out?.missing) ? out.missing
+      : [];
+  const awaiting = status === 'AWAITING_INPUT' || String(response.mode || '').toUpperCase() === 'QUESTION';
+  if (!awaiting && missing.length === 0) return null;
+  return {
+    awaiting,
+    missing,
+    question: String(response.message || '').slice(0, 600) || null,
+    intentId: out?.intentId || out?.intent?.intentId || null
+  };
+}
+
 /* ── the plugins a person attaches to themselves ──────────────────────────────────────────────────
  *
  * `sendIntent` carries the browser's choice; these make it the OWNER's, so a
@@ -269,6 +295,52 @@ export const transactionStatus = (id) => call(`/transactions/${encodeURIComponen
 export const systemState = ({ includeData = false } = {}) => call(`/system/state${includeData ? '?includeData=1' : ''}`);
 export const systemHealth = () => call('/system/health');
 export const systemCapabilities = () => call('/system/capabilities');
+
+/* ── Phase 2 · AI Brain 2.0 ───────────────────────────────────────────────
+ * `systemCapabilities()` answers "which MODULES are registered"; this answers
+ * "which ABILITIES does this deployment have right now" — confidence,
+ * consensus, tools, cost control, failover, collaboration, learning, memory,
+ * multilingual. Same gateway, one extra read.
+ *
+ * The server caches it for a minute, so a screen may call it on mount without
+ * spending anything: it never touches a provider (asserted in
+ * test/phase2-brain-capabilities-probe.mjs §P2-D). */
+export const brainCapabilities = () => call('/system/brain-capabilities');
+
+/** One capability, for a single badge. The server 404s an unknown id and lists
+    the ten it knows, so the caller never gets an empty object that reads as
+    "no such ability" and "no abilities" at the same time. */
+export const brainCapability = (id) =>
+  call(`/system/brain-capabilities?capability=${encodeURIComponent(String(id || '').toUpperCase())}`);
+
+/**
+ * The one-line honest sentence for a capability, in the user's language.
+ *
+ * A status object is for the panel; a person needs the sentence. The rule is
+ * the same one the server applies: never upgrade a verdict. DEGRADED does not
+ * become "fine" and EMPTY does not become "zero results because nothing
+ * matched" — it means "nothing has happened yet", which is a different thing.
+ */
+export function describeBrainCapability(capability = {}, { locale = 'fa' } = {}) {
+  const fa = locale !== 'en';
+  const status = String(capability.status || '').toUpperCase();
+  const copy = {
+    AVAILABLE: fa ? 'فعال' : 'available',
+    DEGRADED: fa ? 'محدود' : 'degraded',
+    EMPTY: fa ? 'هنوز داده‌ای ندارد' : 'no data yet',
+    BLOCKED: fa ? 'مسدود' : 'blocked'
+  };
+  const sentence = copy[status] || (fa ? 'نامشخص' : 'unknown');
+  return {
+    status,
+    label: sentence,
+    /* The reason is the server's own code, never a re-worded guess. A client
+       that re-words it will eventually contradict the server. */
+    reason: capability.reason || null,
+    fix: capability.fix || null,
+    ok: status === 'AVAILABLE'
+  };
+}
 export const recentEvents = (limit = 30) => call(`/system/events?limit=${Math.max(1, Math.min(120, Number(limit) || 30))}`);
 
 /** Push the page/tab/wallet facts the brain cannot see by itself (§7). */

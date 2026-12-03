@@ -46,10 +46,10 @@ export function installCentralOS() {
 
 export { centralRouter } from './router.js';
 export { publish, subscribe, recentEvents } from './eventBus.js';
-export { getModule, listModules, moduleCoverage, featureCompleteness } from './registry.js';
+export { getModule, listModules, moduleCoverage, featureCompleteness, registryStatus, executionVerdict } from './registry.js';
 export { assembleState, ingestClientData } from './stateStore.js';
 export { capabilityReport } from './capabilities.js';
 export { runTool } from './toolRouter.js';
-export { handleIntent, getIntent, confirmIntent, cancelIntent } from './pipeline.js';
+export { handleIntent, getIntent, confirmIntent, cancelIntent, fillExecutionSlots, slotQuestion, resolveExecutionDefaults } from './pipeline.js';
 export { classifyError, withRetryFallback } from './errorEngine.js';
 export { CENTRAL_OS_VERSION };

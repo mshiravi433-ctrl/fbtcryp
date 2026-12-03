@@ -298,6 +298,27 @@ import './intent-ai/autonomy-drivers-probe.mjs';
    half is its own script (`npm run test:upgrade10-http`) since it boots a
    server. */
 import './intent-ai/upgrade10-financial-os-probe.mjs';
+/* PHASE 1 — UNIFIED CORE COMPLETION (2026-12-02).
+   The central OS probe already proves the pipeline, registry, confirmation
+   gate and SAFE_STOP. This one covers the gaps found against the RUNNING
+   server: §40 completeness that is both honest and achievable, §18 slot
+   filling ("سواپ کن" → asks for amount, the next message completes the same
+   order), §7 disclosed defaults, §35 owner isolation on intent reads, and the
+   lending HAND-OFF reaching the real BFF builder. */
+import './phase1-unified-core-probe.mjs';
+/* Phase 2 — AI Brain 2.0: the ten capabilities, read live from the deployment,
+   plus the honesty rules that stop the report from overstating it. */
+import './phase2-brain-capabilities-probe.mjs';
+/* Phase 0 remedies, moved out of Phase 7 because the exposure was live: the
+   CORS allowlist (was reflective) and per-route budgets (was one shared
+   window). Asserts both the strictness AND that curl, cron, localhost and
+   previews still work — a security fix that breaks the app gets reverted. */
+import './phase0-edge-policy-probe.mjs';
+/* Phase 3 — Financial Intelligence: five P&L defects in the FIFO cost-basis
+   engine, each of which produced a confident number from insufficient data
+   (lost realized gains, a double-counted fee, a fabricated oversell profit,
+   and unreachable DEPOSIT/WITHDRAWAL classification). */
+import './phase3-pnl-accuracy-probe.mjs';
 
 /*
  * server/app.js reads its rate budgets at module load, and the FIRST probe

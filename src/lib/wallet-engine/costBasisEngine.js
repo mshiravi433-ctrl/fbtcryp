@@ -39,11 +39,30 @@ const num = (v) => (v === null || v === undefined || v === '' || typeof v === 'b
  * Accepts explicit `kind`, or infers from `direction` + `self`-ness.
  */
 export function classifyTrade(tx = {}) {
+  /* ─── ORDER MATTERS, AND IT WAS WRONG ─────────────────────────────────────
+   * `type: 'TRANSFER'` is not a TRADE_KINDS member, so the old first branch
+   * never caught it — but the SECOND branch did, and it answered before the
+   * external/self distinction was ever consulted. Result: a transfer INTO the
+   * wallet from an exchange (`fromExternal: true`) was classified TRANSFER_IN
+   * instead of DEPOSIT, and an outbound one to an exchange was TRANSFER_OUT
+   * instead of WITHDRAWAL.
+   *
+   * That is not cosmetic. Both maps realize zero P&L, so the two are equally
+   * silent — but DEPOSIT vs TRANSFER_IN is the difference between "new money
+   * entered this portfolio" and "my own coins moved between my accounts", and a
+   * portfolio that cannot tell them apart double-counts deposits in any total
+   * that adds inflows. The TRANSFER case is therefore resolved FIRST.
+   */
   const kind = String(tx.kind || tx.type || '').toUpperCase();
-  if (TRADE_KINDS.includes(kind)) return kind;
   if (kind === 'TRANSFER') {
-    return tx.direction === 'in' ? 'TRANSFER_IN' : 'TRANSFER_OUT';
+    const dir = String(tx.direction || '').toLowerCase();
+    if (dir === 'in') return tx.fromExternal === true ? 'DEPOSIT' : 'TRANSFER_IN';
+    if (dir === 'out') return tx.toExternal === true ? 'WITHDRAWAL' : 'TRANSFER_OUT';
+    /* No direction is not a coin flip: an unstated direction is unclassifiable,
+       and guessing one would file money movement under the wrong heading. */
+    return null;
   }
+  if (TRADE_KINDS.includes(kind)) return kind;
   const dir = String(tx.direction || '').toLowerCase();
   if (dir === 'in' || tx.toSelf === true) return tx.fromExternal ? 'DEPOSIT' : 'TRANSFER_IN';
   if (dir === 'out' || tx.fromSelf === true) return tx.toExternal ? 'WITHDRAWAL' : 'TRANSFER_OUT';
@@ -73,6 +92,8 @@ export function makeLot({ asset, amount, priceUsd, feeUsd = 0, ts = Date.now() }
  *
  *   trades that increase a position: BUY, SWAP (output side), TRANSFER_IN, DEPOSIT
  *   trades that decrease a position: SELL, SWAP (input side), TRANSFER_OUT, WITHDRAWAL
+ *   `realizedPnl` is null when the sale price is unknown — never 0, which
+ *   would read as "sold at exactly cost".
  */
 export function applyTrade(lots = [], trade = {}) {
   const kind = classifyTrade(trade);
@@ -98,24 +119,42 @@ export function applyTrade(lots = [], trade = {}) {
     };
   }
 
-  /* Decreasing: reduce FIFO. */
+  /* ─── Decreasing: reduce FIFO, and never invent units ────────────────────
+   * `fee` on this trade is a SALE fee: it reduces proceeds. The fee that was
+   * paid when the lot was ACQUIRED is already inside `costPerUnit` (see
+   * makeLot), so subtracting it again here would charge the same money twice.
+   * The quantities are kept in separate variables for exactly that reason —
+   * they were one variable before, and the double count was invisible.
+   */
+  const sellFee = fee;
   let toSell = qty;
-  let proceeds = 0;
+  let soldQty = 0;
   let costOfSold = 0;
   let overSold = false;
   const assetLots = list.filter((l) => l.asset === asset);
   for (const lot of assetLots) {
-    if (toSell <= 0) break;
+    if (toSell <= 1e-12) break;
     const take = Math.min(lot.remaining, toSell);
     costOfSold += take * lot.costPerUnit;
     lot.remaining -= take;
+    soldQty += take;
     toSell -= take;
   }
-  if (toSell > 0) overSold = true;
-  if (price != null) proceeds = qty * price - fee;
+  if (toSell > 1e-12) overSold = true;
+  /*
+   * An oversell used to keep the WHOLE requested quantity in the proceeds
+   * (`qty * price`) while only costing the units actually held, producing a
+   * profit out of units that never existed — selling 5 SOL with 1 held
+   * reported +900 instead of +100. Proceeds are now computed on `soldQty`,
+   * the units matched to real lots, and the attempt is named in `oversoldBy`
+   * so a caller can surface it instead of displaying a fabricated win.
+   */
+  const pricedQty = overSold ? soldQty : qty;
+  let proceeds = 0;
+  if (price != null && soldQty > 0) proceeds = pricedQty * price - sellFee;
   const realizedPnl = kind === 'TRANSFER_OUT' || kind === 'WITHDRAWAL'
     ? 0
-    : proceeds - costOfSold;
+    : (price != null ? proceeds - costOfSold : null);
   /* Keep other assets' lots untouched; return only the surviving units. */
   const other = list.filter((l) => l.asset !== asset);
   const updated = assetLots.map((l) => ({ ...l })).filter((l) => l.remaining > 1e-12);
@@ -135,6 +174,13 @@ export function applyTrade(lots = [], trade = {}) {
       proceeds,
       realizedPnl,
       overSold,
+      /* Units that were asked for and not held. Zero for an honest trade; a
+         positive number means the caller's ledger and the chain disagree, and
+         the CALLER should say so — the engine will not average it away. */
+      oversoldBy: overSold ? Number(toSell.toFixed(12)) : 0,
+      soldQty,
+      requestedQty: qty,
+      reauthorizeRequired: false,
       ts
     }
   };
@@ -149,7 +195,22 @@ export function applySwapOutput(lots = [], { asset = null, amount = null, priceU
  * Compute realized + unrealized P&L for every asset with lots.
  * `priceMap` is `{ [ASSET]: currentPriceUsd }`.
  */
-export function computePnl(lots = [], priceMap = {}) {
+export function computePnl(lots = [], priceMap = {}, realized = []) {
+  /*
+   * ─── REALIZED P&L CANNOT BE DERIVED FROM THE SURVIVING LOTS ───────────────
+   * This function used to take only `(lots, priceMap)` and hardcode
+   * `realizedTotal = 0`. That is not a rounding error — it is the engine
+   * forgetting every sale it ever processed. A user who bought BTC at 100 and
+   * sold at 150 was told they had made 0, because the lot that carried the
+   * profit no longer exists once it is sold. `applyTrade()` returns the
+   * realized figure on each sale; this argument is where those get summed.
+   *
+   * A sale of `qty` at `priceUsd` against a cost of `costOfSold` produces
+   * exactly `proceeds - costOfSold`; not netting fees twice, not marking to
+   * market. `priceUsd: null` (an unknown sale price) contributes 0 and is
+   * NAMED in `unpricedRealizations`, because a missing number is not a zero.
+   */
+  const realizations = Array.isArray(realized) ? realized.filter(Boolean) : (realized ? [realized] : []);
   const byAsset = new Map();
   for (const l of Array.isArray(lots) ? lots : []) {
     if (!byAsset.has(l.asset)) byAsset.set(l.asset, []);
@@ -157,6 +218,20 @@ export function computePnl(lots = [], priceMap = {}) {
   }
   const positions = [];
   let realizedTotal = 0;
+  let realizedPriced = 0;
+  const unpricedRealizations = [];
+  const realizedByAsset = {};
+  for (const r of realizations) {
+    const pnl = num(r.realizedPnl);
+    const asset = String(r.asset || '').toUpperCase();
+    if (pnl == null) {
+      unpricedRealizations.push({ asset: asset || null, at: r.ts ?? null, reason: 'NO_SALE_PRICE' });
+      continue;
+    }
+    realizedTotal += pnl;
+    realizedPriced += 1;
+    if (asset) realizedByAsset[asset] = (realizedByAsset[asset] || 0) + pnl;
+  }
   let unrealizedTotal = 0;
   for (const [asset, assetLots] of byAsset.entries()) {
     const amount = assetLots.reduce((s, l) => s + l.remaining, 0);
@@ -175,11 +250,29 @@ export function computePnl(lots = [], priceMap = {}) {
       lots: assetLots.length
     });
   }
+  const oversold = realizations.filter((r) => r.overSold === true).map((r) => ({ asset: String(r.asset || '').toUpperCase(), at: r.ts ?? null, amount: num(r.amount) }));
+  const fullyUnrealized = positions.every((p) => p.unrealizedPnl != null);
   return {
     schema: 'fbt.pnl.v1',
     positions: positions.sort((a, b) => (b.marketValue ?? 0) - (a.marketValue ?? 0)),
-    realizedTotal,
-    unrealizedTotal: positions.every((p) => p.unrealizedPnl != null) ? unrealizedTotal : null,
-    partial: positions.some((p) => p.unrealizedPnl != null) && positions.some((p) => p.unrealizedPnl == null)
+    /* Realized is the sum of what was actually sold. It is a NUMBER whenever
+       every sale carried a price, and null when one did not — a partial total
+       printed as a total is the same lie as a missing number printed as zero. */
+    realizedTotal: unpricedRealizations.length ? null : realizedTotal,
+    realizedPriced: unpricedRealizations.length ? realizedTotal : null,
+    realizedByAsset,
+    unpricedRealizations,
+    realizedCount: realizedPriced,
+    unrealizedTotal: fullyUnrealized ? unrealizedTotal : null,
+    /* What the position is worth if it were closed now — realized (banked) plus
+       unrealized (on paper). Only stated when both halves are known. */
+    netTotal: (unpricedRealizations.length === 0 && fullyUnrealized)
+      ? realizedTotal + unrealizedTotal
+      : null,
+    oversold,
+    /* `partial` keeps its original meaning (some positions priced, some not)
+       and `incomplete` is the stronger statement: ANY unknown input. */
+    partial: positions.some((p) => p.unrealizedPnl != null) && positions.some((p) => p.unrealizedPnl == null),
+    incomplete: !fullyUnrealized || unpricedRealizations.length > 0 || oversold.length > 0
   };
 }
