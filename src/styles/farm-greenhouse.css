@@ -2553,3 +2553,55 @@
     transform: none;
   }
 }
+
+/* ── Light Theme High-Contrast Visibility Fix ── */
+:root[data-theme='light'] .farm-page,
+:root[data-theme='light'] .farm-page .farm-hero-premium,
+:root[data-theme='light'] .farm-page .farm-pool,
+:root[data-theme='light'] .farm-page .farm-venue-box,
+:root[data-theme='light'] .farm-page .farm-venue-card,
+:root[data-theme='light'] .farm-page .farm-hot,
+:root[data-theme='light'] .farm-page .farm-hot-card,
+:root[data-theme='light'] .farm-page .farm-unified-bar,
+:root[data-theme='light'] .farm-page .farm-positions,
+:root[data-theme='light'] .farm-page .farm-rate-alert-v2 {
+  color: #0f172a;
+}
+:root[data-theme='light'] .farm-page .farm-hero-title,
+:root[data-theme='light'] .farm-page .farm-pool-name,
+:root[data-theme='light'] .farm-page .farm-hot-name,
+:root[data-theme='light'] .farm-page .farm-venue-card-name,
+:root[data-theme='light'] .farm-page h1,
+:root[data-theme='light'] .farm-page h2,
+:root[data-theme='light'] .farm-page h3,
+:root[data-theme='light'] .farm-page strong {
+  color: #0f172a;
+}
+:root[data-theme='light'] .farm-page .farm-hero-sub,
+:root[data-theme='light'] .farm-page .farm-pool-sub,
+:root[data-theme='light'] .farm-page .farm-pool-meta,
+:root[data-theme='light'] .farm-page .farm-muted,
+:root[data-theme='light'] .farm-page small {
+  color: #475569;
+}
+:root[data-theme='light'] .farm-page .farm-pool,
+:root[data-theme='light'] .farm-page .farm-venue-box,
+:root[data-theme='light'] .farm-page .farm-hot,
+:root[data-theme='light'] .farm-page .farm-unified-bar {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 10px 26px -18px rgba(15, 23, 42, 0.22);
+}
+:root[data-theme='light'] .farm-page .farm-tabs button:not(.active),
+:root[data-theme='light'] .farm-page .farm-secondary-filters .tag:not(.active) {
+  background: #f1f5f9;
+  color: #1e293b;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+:root[data-theme='light'] .farm-page input,
+:root[data-theme='light'] .farm-page select {
+  background: #f8fafc;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+

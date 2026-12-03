@@ -177,7 +177,19 @@ export async function getDydxCandles(ticker, resolution = '1HOUR', limit = 96) {
 export async function getDydxOrderbook(ticker) {
   if (!/^[A-Z0-9]+-[A-Z0-9]+$/.test(String(ticker || ''))) return { live: false };
   try {
-    const body = await timeoutFetch(`${API_BASE}/dydx/orderbook/${encodeURIComponent(ticker)}`);
+    let body = null;
+    try {
+      body = await timeoutFetch(`${API_BASE}/dydx/orderbook/${encodeURIComponent(ticker)}`);
+    } catch {
+      body = null;
+    }
+    if (!Array.isArray(body?.bids) || !body.bids.length || !Array.isArray(body?.asks) || !body.asks.length) {
+      try {
+        body = await timeoutFetch(`https://indexer.dydx.trade/v4/orderbooks/perpetualMarket/${encodeURIComponent(ticker)}`);
+      } catch {
+        // ignore fallback failure
+      }
+    }
     const bids = Array.isArray(body?.bids) ? body.bids : [];
     const asks = Array.isArray(body?.asks) ? body.asks : [];
     const bestBid = Number(bids[0]?.price);
