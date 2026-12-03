@@ -34,6 +34,7 @@ import { useTelegram } from '../context/TelegramContext';
 import { useAppStore } from '../store/useAppStore';
 import { NETWORK_REGISTRY } from '../lib/ecosystemData';
 import { FEE_BPS } from '../lib/feeBps.js';
+import { gapNotice } from '../lib/central/productionGaps.js';
 import '../styles/docs-modern.css';
 import '../styles/business-modern.css';
 
@@ -160,6 +161,14 @@ export default function Business() {
 
   const subTabs = SUBTABS[activeTab] || [];
   const activeOffer = OFFERS.find((o) => o.id === interest) || OFFERS[0];
+  /*
+   * This screen states its own limitation instead of leaving it to a doc.
+   * The enquiry desk is real; business SETTLEMENT is not built. A partner who
+   * reads four offers and a form will reasonably assume they can also be
+   * invoiced and credited, so the missing half is said out loud, at the top,
+   * in the reader's own language.
+   */
+  const gap = gapNotice('business-finance', { locale: i18n.language });
 
   const pickTab = useCallback((tab) => {
     setActiveTab(tab.id);
@@ -449,6 +458,24 @@ export default function Business() {
                     </motion.article>
                   ))}
                 </motion.div>
+
+                {/* --- What this desk does NOT do (the honest half) --- */}
+                {gap && (
+                  <motion.div
+                    className="biz-card biz-gap"
+                    role="note"
+                    variants={riseIn}
+                    initial="hidden"
+                    animate="show"
+                    style={{
+                      borderColor: 'rgba(255,180,60,0.35)',
+                      background: 'rgba(255,180,60,0.07)'
+                    }}
+                  >
+                    <p className="biz-label biz-label--card">{t('biz.gapTitle')}</p>
+                    <p className="biz-cond-text" style={{ margin: 0 }}>{gap.text}</p>
+                  </motion.div>
+                )}
 
                 {/* --- Conditions & method --- */}
                 <div className="biz-card biz-conditions">

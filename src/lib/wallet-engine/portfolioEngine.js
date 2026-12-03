@@ -16,6 +16,7 @@
  */
 
 import { computePnl } from './costBasisEngine.js';
+import { describePnlDisclosure } from './pnlDisclosure.js';
 
 export const PORTFOLIO_SCHEMA = 'fbt.portfolio.v1';
 
@@ -130,6 +131,16 @@ export function analyzePortfolio(lots = [], priceMap = {}, realized = []) {
     realizedByAsset: pnl.realizedByAsset,
     oversold: pnl.oversold,
     concentration: concentrationRisk(snapshot.concentrationPct),
-    incomplete: pnl.incomplete === true || snapshot.incomplete === true
+    incomplete: pnl.incomplete === true || snapshot.incomplete === true,
+    /*
+     * ─── THE CAVEATS TRAVEL WITH THE NUMBER ──────────────────────────────────
+     * Phase 3 taught the engine to SAY what is missing (`oversold[]`,
+     * `unpricedRealizations[]`, `incomplete`), but every surface downstream had
+     * to re-derive the sentences from those fields — so in practice none did,
+     * and the wallet showed a P&L with no caveat. Attaching the disclosure to
+     * the result makes the honest reading part of the value rather than
+     * something a caller has to remember to ask for.
+     */
+    disclosure: describePnlDisclosure({ ...pnl, incomplete: pnl.incomplete === true || snapshot.incomplete === true })
   };
 }

@@ -88,6 +88,12 @@ jobs:
       - name: Phase 3 — financial intelligence (FIFO P&L accuracy)
         run: node test/phase3-pnl-accuracy-probe.mjs
 
+      - name: Phase 3 — the P&L caveats reach the surfaces
+        run: node test/phase3-pnl-disclosure-probe.mjs
+
+      - name: Phase 3 — the UI_ONLY gaps state their own limits
+        run: node test/phase3-production-gaps-probe.mjs
+
       - name: Phase 0 remedies — CORS allowlist + per-route budgets
         run: node test/phase0-edge-policy-probe.mjs
 

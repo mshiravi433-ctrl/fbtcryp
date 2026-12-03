@@ -967,7 +967,8 @@
       "title": "P&L",
       "unrealized": "Unrealized",
       "realized": "Realized",
-      "partialNote": "Some holdings have no cost basis — their P&L is blank, not zero."
+      "partialNote": "Some holdings have no cost basis — their P&L is blank, not zero.",
+      "unknownSalePrice": "unknown — a sale has no recorded price"
     },
     "intel": {
       "tile": "Intelligence",
@@ -5332,7 +5333,8 @@
       "no": "We do not guarantee listing, volume, price or profit. Market data is information, not financial advice."
     },
     "requestsIntroLabel": "In plain language",
-    "heroTitle": "Financial infrastructure for your business"
+    "heroTitle": "Financial infrastructure for your business",
+    "gapTitle": "What this desk does not do yet"
   },
   "ads": {
     "swap": {
