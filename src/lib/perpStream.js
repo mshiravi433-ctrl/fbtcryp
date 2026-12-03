@@ -38,20 +38,72 @@ function normaliseDydxBookLevels(rawLevels = [], side = 'bids') {
   return sorted.map(([price, size]) => ({ price, size, usd: price * size }));
 }
 
-function buildBookSnapshot(bids, asks) {
+/*
+ * ─── ONE BOOK SHAPE, TWO TRANSPORTS ────────────────────────────────────────
+ *   «در فیوچرز ترمینال دفتر سفارش مثل قبل اطلاعات تب‌ها را نمی‌آورد و
+ *    می‌زند «ونو دفتر سفارشی برای این بازار برنگرداند»»
+ *
+ * The streamed snapshot used to carry `{ bids, asks }` while every consumer of
+ * a book — `DepthChart` via `depthLevels`, and the terminal's own
+ * `lastGood.bidDepth?.length` guard — reads the POLL shape
+ * (`getDydxOrderbook`): a `bidDepth`/`askDepth` ladder of
+ * `{ price, size, usd, offsetPct, cumulativeUsd }` plus `mid`, `spreadBps`
+ * and `imbalancePct`. A streamed book therefore failed the guard and was
+ * thrown away in favour of a fallback, which is how a working live book
+ * turned into «the venue did not return a book». The ladder is now built
+ * here from the same arithmetic `lib/dydx.js` uses, so WebSocket frames and
+ * polls are interchangeable and the mid comes from the book itself.
+ */
+function ladderRows(rows, mid, sign) {
+  if (!(mid > 0) || !Array.isArray(rows)) return [];
+  const out = [];
+  for (const r of rows) {
+    const price = Number(r?.price);
+    const size = Number(r?.size);
+    if (!Number.isFinite(price) || !Number.isFinite(size) || price <= 0 || size <= 0) continue;
+    out.push({
+      price,
+      size,
+      usd: price * size,
+      /* distance from the mid, signed toward the side's own touch */
+      offsetPct: ((price - mid) / mid) * 100 * sign
+    });
+  }
+  /* Bids walk DOWN from the touch, asks UP — sort by distance so the
+     cumulative run is monotonically outward on both sides. */
+  out.sort((a, b) => (sign < 0 ? b.offsetPct - a.offsetPct : a.offsetPct - b.offsetPct));
+  let run = 0;
+  return out.map((r) => { run += r.usd; return { ...r, cumulativeUsd: run }; });
+}
+
+function buildBookSnapshot(bids, asks, ticker = null) {
   const bestBid = bids[0]?.price ?? null;
   const bestAsk = asks[0]?.price ?? null;
   const mid = bestBid && bestAsk ? (bestBid + bestAsk) / 2 : bestBid || bestAsk || null;
   const spread = bestBid && bestAsk && bestAsk >= bestBid ? bestAsk - bestBid : null;
+  const bidDepth = ladderRows(bids, mid, -1);
+  const askDepth = ladderRows(asks, mid, 1);
+  const bidUsd1Pct = bidDepth.filter((r) => Math.abs(r.offsetPct) <= 1).reduce((n, r) => n + r.usd, 0);
+  const askUsd1Pct = askDepth.filter((r) => Math.abs(r.offsetPct) <= 1).reduce((n, r) => n + r.usd, 0);
+  const total1Pct = bidUsd1Pct + askUsd1Pct;
   return {
     live: Boolean(bids.length || asks.length),
     streamed: true,
+    /* the raw sides, kept for any consumer that reads them directly … */
     bids,
     asks,
+    /* … and the SAME ladder the poll delivers, so one consumer shape rules. */
+    bidDepth,
+    askDepth,
     bestBid,
     bestAsk,
-    mid,
+    mid: Number.isFinite(mid) && mid > 0 ? mid : null,
     spread,
+    spreadBps: mid > 0 && spread != null ? (spread / mid) * 10_000 : null,
+    bidDepth1Pct: bidUsd1Pct,
+    askDepth1Pct: askUsd1Pct,
+    imbalancePct: total1Pct > 0 ? (bidUsd1Pct / total1Pct) * 100 : null,
+    ticker: ticker ? String(ticker).toUpperCase() : null,
     updatedAt: Date.now()
   };
 }
@@ -81,7 +133,7 @@ export function subscribePerpOrderbook(ticker, onSnapshot, { venue = 'dydx' } = 
       .sort((a, b) => a[0] - b[0])
       .slice(0, 25)
       .map(([price, size]) => ({ price, size, usd: price * size }));
-    if (bids.length || asks.length) onSnapshot(buildBookSnapshot(bids, asks));
+    if (bids.length || asks.length) onSnapshot(buildBookSnapshot(bids, asks, ticker));
   };
 
   const applySide = (target, rows) => {
@@ -191,7 +243,15 @@ export function subscribePerpTrades(ticker, onTrades, { venue = 'dydx', maxRows 
       const price = Number(t?.price ?? t?.px);
       const size = Number(t?.size ?? t?.sz);
       if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(size) || size <= 0) continue;
-      const side = String(t?.side || '').toUpperCase().startsWith('S') || t?.side === 'A' ? 'SELL' : 'BUY';
+      /* ONE TRADE SHAPE FOR BOTH TRANSPORTS. `getDydxTrades` (poll) delivers
+         `side: 'buy'|'sell'` lowercase and `atMs`; `tapeRows`/`Tape` read
+         exactly those. The stream used to emit 'BUY'/'SELL' + `createdAt`
+         only, so every live print fell to side 'unknown' — grey, arrow-less,
+         with «—» for the time — the same disease the book just lost. */
+      const rawSide = String(t?.side ?? '');
+      const side = rawSide.toUpperCase().startsWith('S') || rawSide === 'A'
+        ? 'sell'
+        : rawSide.toUpperCase().startsWith('B') ? 'buy' : 'unknown';
       const createdAt = t?.createdAt || (t?.time ? new Date(Number(t.time)).toISOString() : new Date().toISOString());
       norm.push({
         id: String(t?.id || `${createdAt}-${price}-${size}-${norm.length}`),
@@ -199,12 +259,14 @@ export function subscribePerpTrades(ticker, onTrades, { venue = 'dydx', maxRows 
         size,
         usd: price * size,
         side,
-        createdAt
+        at: createdAt,
+        atMs: Date.parse(createdAt) || null,
+        type: t?.type || null
       });
     }
     if (!norm.length && !replace) return;
     buffer = (replace ? norm : [...norm, ...buffer]).slice(0, maxRows);
-    if (buffer.length) onTrades({ live: true, streamed: true, trades: buffer });
+    if (buffer.length) onTrades({ live: true, streamed: true, trades: buffer, ticker: String(ticker || '').toUpperCase() || null });
   };
 
   const cleanupSocket = () => {

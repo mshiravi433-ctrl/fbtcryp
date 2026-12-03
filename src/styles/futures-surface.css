@@ -37,6 +37,22 @@
 }
 .futures-info-tabs [aria-selected='true'] { background:var(--futures-glass); color:var(--futures-accent); border-color:var(--futures-line); }
 .futures-info-content { min-width:0; }
+/* «تب‌ها بالا بیایند» — on a phone the four tabs used to stack as four
+   full-width buttons ABOVE the panel, pushing the order book a screen down.
+   Below 720px they are now one horizontally scrollable chip row pinned to the
+   top of the sheet; from 720px they return to the sticky side column. */
+@media (max-width:719px) {
+  .futures-info-tabs {
+    position:sticky; top:0; z-index:2;
+    grid-auto-flow:column; grid-auto-columns:max-content;
+    gap:6px; overflow-x:auto; overscroll-behavior-x:contain;
+    padding-block:6px; margin-block-end:-2px;
+    scrollbar-width:none;
+    background:linear-gradient(180deg, var(--futures-bg) 72%, transparent);
+  }
+  .futures-info-tabs::-webkit-scrollbar { display:none; }
+  .futures-info-tabs [role='tab'] { min-height:38px; padding:7px 12px; white-space:nowrap; border-radius:999px; }
+}
 @media (min-width:720px) {
   .futures-full-sheet .futures-info-layout { grid-template-columns:minmax(145px,220px) minmax(0,1fr); }
   .futures-info-tabs { position:sticky; top:0; }

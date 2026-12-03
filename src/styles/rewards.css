@@ -779,6 +779,36 @@
   display: grid;
   place-items: center;
 }
+/* The medallion is a real button now («جعبه حیوان کار کند»): tap opens the
+   badge shelf. The reset keeps the animal's own frame untouched — only the
+   focus ring and a gentle press are added here. */
+.rwd-hero-medal {
+  appearance: none;
+  -webkit-appearance: none;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease;
+}
+.rwd-hero-medal:hover { transform: scale(1.03); filter: brightness(1.06); }
+.rwd-hero-medal:active { transform: scale(0.97); }
+.rwd-hero-medal:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent, #67e8f9) 70%, #ffffff 30%);
+  outline-offset: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rwd-hero-medal { transition: none; }
+  .rwd-hero-medal:hover, .rwd-hero-medal:active { transform: none; }
+}
 .rwd-ring-tier {
   position: absolute;
   left: 50%;

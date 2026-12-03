@@ -7322,7 +7322,8 @@
         "entries": "{{n}} entries",
         "noPrice": "No price today · tradable later",
         "fbtHint": "FBT is a loyalty balance, not a coin. It has no price today and cannot be withdrawn or traded yet — it becomes tradable once the token is issued.",
-        "ladder": "The animal ladder"
+        "ladder": "The animal ladder",
+        "medalOpen": "Open the badge shelf"
       },
       "wheel": {
         "kicker": "Daily ritual",

@@ -2554,7 +2554,16 @@
   }
 }
 
-/* ── Light Theme High-Contrast Visibility Fix ── */
+/* ── Light Theme High-Contrast Visibility Fix ────────────────────────────────
+   «تم روشن فارم خرابه و خوانده نمیشه» — the reported breakage was specificity
+   order, not a missing rule. farm-modern.css (which loads BEFORE this file)
+   ends with rules like `.farm-page .farm-pool { … background: … }`; a blanket
+   `:root[data-theme='light'] .farm-page .farm-pool { background: #fff }` here
+   has the SAME specificity (0,3,0) and used to sit in the middle of the file,
+   so every later dark-surface rule in farm-modern.css overwrote it and the
+   page rendered white ink on white glass. Everything below now lives at the
+   END of the last-loaded farm sheet, and each override carries two classes
+   (0,4,0) so it also beats `:root[data-theme='light'].farm-page …` shapes. */
 :root[data-theme='light'] .farm-page,
 :root[data-theme='light'] .farm-page .farm-hero-premium,
 :root[data-theme='light'] .farm-page .farm-pool,
@@ -2603,5 +2612,54 @@
   background: #f8fafc;
   color: #0f172a;
   border-color: rgba(15, 23, 42, 0.16);
+}
+/* ── the late overrides (0,4,0): these MUST stay last in the file ──────────
+   Each one answers a concrete light-mode collision where a dark rule won:
+   white cards under dark glass, dark ink under dark ink. */
+:root[data-theme='light'].farm-page .farm-hero-premium,
+:root[data-theme='light'].farm-page .farm-venue-box,
+:root[data-theme='light'].farm-page .farm-pool,
+:root[data-theme='light'].farm-page .farm-venue-card,
+:root[data-theme='light'].farm-page .farm-hot,
+:root[data-theme='light'].farm-page .farm-hot-card,
+:root[data-theme='light'].farm-page .farm-protocol-card,
+:root[data-theme='light'].farm-page .farm-positions,
+:root[data-theme='light'].farm-page .farm-unified-bar {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 12px 30px -20px rgba(15, 23, 42, 0.25);
+}
+:root[data-theme='light'].farm-page .farm-venue-detail,
+:root[data-theme='light'].farm-page .farm-venue-analysis,
+:root[data-theme='light'].farm-page .farm-venue-range-cell,
+:root[data-theme='light'].farm-page .farm-hero-field,
+:root[data-theme='light'].farm-page .farm-hero-stat {
+  background: #f7faf8;
+  border-color: rgba(15, 23, 42, 0.1);
+}
+:root[data-theme='light'].farm-page .farm-hero-title {
+  background: linear-gradient(172deg, #0d1020 46%, #006e46 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+:root[data-theme='light'].farm-page .farm-tabs button:not(.active) {
+  background: #eef2f7;
+  color: #1e293b;
+  border-color: rgba(15, 23, 42, 0.1);
+}
+:root[data-theme='light'].farm-page .farm-tabs button.active {
+  color: #ffffff;
+  background: transparent;
+}
+:root[data-theme='light'].farm-page .farm-secondary-filters .tag:not(.active) {
+  background: #eef2f7;
+  color: #1e293b;
+  border-color: rgba(15, 23, 42, 0.1);
+}
+:root[data-theme='light'].farm-page .farm-pool-meta,
+:root[data-theme='light'].farm-page .farm-venue-detail-sub,
+:root[data-theme='light'].farm-page .farm-hero-mix-legend,
+:root[data-theme='light'].farm-page .farm-venue-note {
+  color: #475569;
 }
 

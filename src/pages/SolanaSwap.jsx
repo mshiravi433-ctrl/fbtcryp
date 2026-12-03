@@ -434,7 +434,15 @@ export default function SolanaSwap({ embedded = false }) {
     next.delete('amount');
     next.delete('side');
     next.delete('chain');
-    if (fromMint || toMint) next.delete('to');
+    /*
+     * `?to=` was ALWAYS consumed here, even when `?toMint` carried the real
+     * instruction. The handoff order that broke is `?toMint=<mint>&to=<symbol>`
+     * (an AI action can emit both): this effect selects the mint, then deletes
+     * `to`, and the `?to=` effect above re-applies the symbol with USDC as the
+     * payer — silently rewriting the pair the user asked for. The symbol handoff
+     * only wins when it is the ONLY token instruction present.
+     */
+    if (!fromMint && !toMint) next.delete('to');
     setSearchParams(next, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

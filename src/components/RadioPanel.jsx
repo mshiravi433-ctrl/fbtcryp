@@ -168,33 +168,27 @@ export default function RadioPanel() {
       {!items.length ? (
         <div className="empty">{t('radio.emptyStation')}</div>
       ) : (
-        <motion.div className="stack" style={{ gap: 9 }} variants={stagger} initial="hidden" animate="show">
+        <motion.div className="stack radio-pod-list" variants={stagger} initial="hidden" animate="show">
           {items.slice(0, 12).map((item) => {
             const isCurrent = current?.id === item.id;
             const dur = fmtDuration(item.durationSec);
             return (
+              /* «پادکست‌ها قشنگ‌تر شوند» — the episode rows were plain
+                 `card card-tight` with inline tint styles. They are now
+                 .radio-pod plates (see fbt-radio.css): a gradient rail on the
+                 leading edge, a ringed play button, hover lift, and the
+                 current-episode state moved out of inline style into a class
+                 so both themes can answer it. */
               <motion.article
                 key={item.id}
-                className="card card-tight"
+                className={`card card-tight radio-pod${isCurrent ? ' is-current' : ''}`}
                 variants={riseIn}
-                style={
-                  isCurrent
-                    ? { borderColor: 'var(--rgb-4)', background: 'rgba(0, 255, 157, 0.045)' }
-                    : undefined
-                }
               >
-                <div className="row" style={{ gap: 11, alignItems: 'flex-start' }}>
+                <div className="row radio-pod-row" style={{ gap: 11, alignItems: 'flex-start' }}>
                   <button
-                    className="icon-btn"
+                    className={`icon-btn radio-pod-play${isCurrent ? ' is-current' : ''}`}
                     onClick={() => toggleTrack(item, queue)}
                     aria-label={isCurrent ? t('radio.stop') : t('radio.play')}
-                    style={{
-                      flexShrink: 0,
-                      width: 38,
-                      height: 38,
-                      color: isCurrent ? 'var(--rgb-4)' : 'var(--rgb-1)',
-                      borderColor: isCurrent ? 'var(--rgb-4)' : undefined
-                    }}
                   >
                     {isCurrent ? (
                       /*

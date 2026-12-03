@@ -1,29 +1,66 @@
-/* Obsidian / Pearl — scoped to the fiat desk and its portaled screens. */
+/* Blue Galaxy — scoped to the fiat desk and its portaled screens.
+   «رنگ‌بندی صفحه خرید و فروش زشت است؛ از بلوگلکسی با تم درست استفاده کن»
+   The mint-on-obsidian palette is replaced by a deep-space blue: one nebula
+   gradient stack + a static star layer (painted once, no animation cost),
+   ice-cyan → periwinkle accents for BUY and indigo → violet for SELL, and a
+   matching LIGHT theme where the same galaxy runs in daylight — pale blue
+   sky, deep-blue ink, readable white-on-indigo buttons. Every surface on the
+   desk reads its colour from the seven `--desk-*` tokens, so the whole screen
+   (amount plate, keypad, pickers, portaled dialogs) re-skins from this block
+   alone. */
 .buy-sell-landing,
 .bsland-screen {
-  --desk-bg: #0a0b10;
-  --desk-fg: #f6f7fb;
-  --desk-muted: #a9afbf;
-  --desk-edge: #ffffff20;
-  --desk-glass: linear-gradient(155deg, #ffffff12, #ffffff04);
-  --desk-accent: #a3efde;
-  --desk-accent-end: #9bb9ff;
-  --desk-ink: #102523;
+  --desk-bg: #040a1e;
+  --desk-fg: #eaf1ff;
+  --desk-muted: #93a4c8;
+  --desk-edge: #7ea2ff2e;
+  --desk-glass: linear-gradient(155deg, #6fa8ff1f, #2b3f7a14);
+  --desk-accent: #67e8f9;
+  --desk-accent-end: #818cf8;
+  --desk-ink: #061226;
   --desk-gutter: clamp(16px, 5vw, 36px);
   color: var(--desk-fg);
-  background: radial-gradient(ellipse at 75% 0%, color-mix(in srgb, var(--desk-accent) 15%, transparent), transparent 57%), var(--desk-bg);
+  background:
+    /* stars — static 1px points, cheap to paint, they never twitch */
+    radial-gradient(1.3px 1.3px at 14% 18%, #dce9ff99, transparent 60%),
+    radial-gradient(1.1px 1.1px at 68% 9%, #bcd4ff80, transparent 60%),
+    radial-gradient(1.5px 1.5px at 86% 31%, #e6f1ff73, transparent 60%),
+    radial-gradient(1.1px 1.1px at 31% 44%, #cfe0ff66, transparent 60%),
+    radial-gradient(1.4px 1.4px at 52% 63%, #dce9ff5c, transparent 60%),
+    radial-gradient(1.1px 1.1px at 8% 72%, #bcd4ff66, transparent 60%),
+    radial-gradient(1.3px 1.3px at 77% 84%, #cfe0ff57, transparent 60%),
+    radial-gradient(1.1px 1.1px at 41% 92%, #dce9ff4d, transparent 60%),
+    /* nebula — the blue galaxy itself */
+    radial-gradient(ellipse 95% 58% at 78% -10%, #2563eb38, transparent 62%),
+    radial-gradient(ellipse 72% 46% at 4% 10%, #06b6d426, transparent 60%),
+    radial-gradient(ellipse 85% 52% at 50% 112%, #4338ca33, transparent 64%),
+    linear-gradient(180deg, #040a1e 0%, #071030 55%, #030819 100%);
 }
 :is(.buy-sell-landing,.bsland-screen).is-sell {
-  --desk-accent: #ffc1d5;
-  --desk-accent-end: #c6b6ff;
-  --desk-ink: #381626;
+  /* SELL keeps the same galaxy, shifted to its violet arm so the two sides
+     stay distinguishable at a glance without leaving the blue family. */
+  --desk-accent: #a5b4fc;
+  --desk-accent-end: #c084fc;
+  --desk-ink: #160d33;
 }
 :root[data-theme='light'] :is(.buy-sell-landing,.bsland-screen) {
-  --desk-bg: #f6f7fb;
-  --desk-fg: #171c29;
-  --desk-muted: #535e71;
-  --desk-edge: #253b602d;
-  --desk-glass: linear-gradient(155deg, #fffffff0, #ffffff40);
+  --desk-bg: #edf2fd;
+  --desk-fg: #101c38;
+  --desk-muted: #4a5b7d;
+  --desk-edge: #2b4a8638;
+  --desk-glass: linear-gradient(155deg, #ffffffef, #ffffff73);
+  --desk-accent: #0e7490;
+  --desk-accent-end: #4f46e5;
+  --desk-ink: #ffffff;
+  background:
+    radial-gradient(ellipse 95% 58% at 78% -10%, #93b4fd59, transparent 62%),
+    radial-gradient(ellipse 72% 46% at 4% 10%, #67e8f94d, transparent 60%),
+    radial-gradient(ellipse 85% 52% at 50% 112%, #a5b4fc5c, transparent 64%),
+    linear-gradient(180deg, #eef3fe 0%, #e6edfc 55%, #f2f6ff 100%);
+}
+:root[data-theme='light'] :is(.buy-sell-landing,.bsland-screen).is-sell {
+  --desk-accent: #6d28d9;
+  --desk-accent-end: #4f46e5;
 }
 .buy-sell-landing {
   display: flex;
@@ -180,8 +217,8 @@
 
 /* Bare toolbar marks; the flag uses the actual emblem, not a font glyph. */
 .bsland-iran-flag { display: block; flex: none; border-radius: 5px; box-shadow: 0 0 0 1px var(--desk-edge); }
-.bsland-transfer-pulse { display: block; color: #79edd7; }
-:root[data-theme='light'] .bsland-transfer-pulse { color: #007762; }
+.bsland-transfer-pulse { display: block; color: #67e8f9; }
+:root[data-theme='light'] .bsland-transfer-pulse { color: #0e7490; }
 
 /* The dialog is already the surface. Keep the report and referral in the
    document flow, using whitespace and dividers instead of nested shells. */

@@ -1179,6 +1179,18 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       document.documentElement.style.removeProperty('--vv-height');
     };
   }, []);
+  /* iPhone keyboard repair: when the soft keyboard shrinks the layout while
+     typing, the thread keeps its old scroll offset and the newest message can
+     end up hidden UNDER the keyboard — the «چیدمان کیبورد به‌هم می‌ریزد»
+     report. Re-pin the thread to the bottom on every keyboard transition so
+     the conversation always ends where the eyes are. */
+  useEffect(() => {
+    if (!keyboardOpen) return undefined;
+    const node = threadRef.current;
+    if (!node) return undefined;
+    const raf = requestAnimationFrame(() => { node.scrollTop = node.scrollHeight; });
+    return () => cancelAnimationFrame(raf);
+  }, [keyboardOpen]);
   const still = useStill();
   const [thinkingState, setThinkingState] = useState('idle'); // §28 smart thinking state
   const [thinking, setThinking] = useState([]); // legacy for fallback
@@ -7721,34 +7733,56 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
   /* Multiline composer autosize (capped; reset when the draft clears). */
   return (
     <div className={`iaos-page iaos-page-v6 tag-page nc-page fbt-neural ${keyboardOpen ? 'keyboard-open' : ''}`} data-ai-tab={aiTab} data-rail-collapsed={railCollapsed ? 'true' : 'false'} data-sidebar={sidebarOpen ? 'open' : 'closed'}>
+      {/* THE COMMAND BAR — a direct child of the page (not of the shell), so it
+          spans the full viewport width and sticks to the top edge on every tab.
+          «هدر باید فیکس و تمام‌عرض بشه» — inside the 760px shell it could only
+          ever be a floating card; outside it, `position: sticky; top: 0` is a
+          real full-width bar. The mobile chat layout subtracts its height from
+          the shell (see fbt-neural-command.css §14.5). */}
+      <header className="iaos-header" data-hidden={headerHidden ? 'true' : 'false'}>
+        <div className="iaos-title"><NeuralCore state={coreState} size={40} label={fa ? 'هسته عصبی FBT' : 'FBT Neural Core'} /></div>
+        <div className="iaos-header-actions">
+        <button type="button" className="iaos-nav-toggle iaos-new-chat" onClick={newSeason} aria-label={fa ? 'شروع گفتگوی جدید' : 'Start a new conversation'} title={fa ? 'گفتگوی جدید' : 'New conversation'} data-testid="intent-ai-new-season"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
+        <button type="button" className="iaos-nav-toggle" onClick={() => setNavOpen(true)} aria-label={fa ? 'باز کردن منو' : 'Open menu'} aria-expanded={navOpen} aria-controls="iaos-navigation" data-testid="intent-ai-nav-toggle">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+        </button>
+        </div>
+      </header>
+      {/* THE FULL-SCREEN MENU — «منو یک پاپ‌آپ تمام‌صفحهٔ مدرن با آیکون باشد».
+          Every entry is an icon tile: the glyph carries the meaning, the label
+          confirms it. The surface covers the whole viewport (a centered column
+          on wide screens) over a blurred scrim, so the menu reads as a place,
+          not a sidebar. Escape and the scrim close it; the status pills at the
+          bottom stay honest (serverReachable drives the first one). */}
+      {navOpen ? (
+        <div className="iaos-nav-overlay" onClick={() => setNavOpen(false)}>
+          <aside id="iaos-navigation" className="iaos-nav-drawer" role="dialog" aria-modal="true" aria-label={fa ? 'منوی دستیار' : 'Assistant menu'} onClick={(event) => event.stopPropagation()}>
+            <div className="iaos-nav-head"><div><strong>FBT AGENT</strong><small>{fa ? 'فرماندهی عصبی' : 'NEURAL COMMAND'}</small></div><button type="button" className="iaos-nav-close" onClick={() => setNavOpen(false)} aria-label={fa ? 'بستن منو' : 'Close menu'}>✕</button></div>
+            <nav className="iaos-nav-links" aria-label={fa ? 'بخش‌ها' : 'Sections'}>
+              {[[ 'chat', fa ? 'چت' : 'Chat', <svg key="c" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.6 0-3-.4-4.2-1L3 21l2-5.3A8.5 8.5 0 1 1 21 11.5Z" /></svg> ], [ 'agents', fa ? 'ایجنت‌ها' : 'Agents', <svg key="a" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3.5" /><path d="M12 8V4.5M9.5 4.5h5" /><circle cx="9.2" cy="13.2" r="1.1" fill="currentColor" stroke="none" /><circle cx="14.8" cy="13.2" r="1.1" fill="currentColor" stroke="none" /></svg> ], [ 'activity', fa ? 'فعالیت' : 'Activity', <svg key="v" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12h4l3-7.5L14 19l3-7h4" /></svg> ], [ 'more', fa ? 'بیشتر' : 'More', <svg key="m" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2" /><rect x="13" y="4" width="7" height="7" rx="2" /><rect x="4" y="13" width="7" height="7" rx="2" /><rect x="13" y="13" width="7" height="7" rx="2" /></svg> ]].map(([tab, label, icon]) => (
+                <button type="button" key={tab} className="iaos-nav-tile" aria-current={aiTab === tab ? 'page' : undefined} onClick={() => { setAiTab(tab); setNavOpen(false); }}>
+                  <span className="iaos-nav-tile-icon" aria-hidden="true">{icon}</span>
+                  <span className="iaos-nav-tile-label">{label}</span>
+                </button>
+              ))}
+              <button type="button" className="iaos-nav-tile" onClick={() => { setNavOpen(false); openPanel('neuromorphic'); }}>
+                <span className="iaos-nav-tile-icon" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 13 9 5 9-5" /><path d="m3 17.5 9 5 9-5" /></svg></span>
+                <span className="iaos-nav-tile-label">{fa ? 'کورتکس' : 'Cortex'}</span>
+              </button>
+              <button type="button" className="iaos-nav-tile" onClick={() => { setNavOpen(false); setDrawerOpen(true); }}>
+                <span className="iaos-nav-tile-icon" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2Z" /></svg></span>
+                <span className="iaos-nav-tile-label">{fa ? 'ابزارها' : 'Actions'}</span>
+              </button>
+            </nav>
+            <div className="iaos-nav-info" role="status">
+              <span data-testid="intent-ai-status-pill">{serverReachable == null ? (fa ? 'وضعیت سرور نامشخص' : 'Server status unknown') : serverReachable ? (fa ? 'سرور آنلاین' : 'Server online') : (fa ? 'سرور آفلاین' : 'Server offline')}</span>
+              <span data-testid="neural-intelligence-chip">{fa ? 'عمق پاسخ: خودکار' : 'Answer depth: Auto'}</span>
+            </div>
+          </aside>
+        </div>
+      ) : null}
+
       <div className="iaos-shell">
-        <header className="iaos-header" data-hidden={headerHidden ? 'true' : 'false'}>
-          <div className="iaos-title"><NeuralCore state={coreState} size={40} label={fa ? 'هسته عصبی FBT' : 'FBT Neural Core'} /></div>
-          <div className="iaos-header-actions">
-          <button type="button" className="iaos-nav-toggle iaos-new-chat" onClick={newSeason} aria-label={fa ? 'شروع گفتگوی جدید' : 'Start a new conversation'} title={fa ? 'گفتگوی جدید' : 'New conversation'} data-testid="intent-ai-new-season"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
-          <button type="button" className="iaos-nav-toggle" onClick={() => setNavOpen(true)} aria-label={fa ? 'باز کردن منو' : 'Open menu'} aria-expanded={navOpen} aria-controls="iaos-navigation" data-testid="intent-ai-nav-toggle">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
-          </button>
-          </div>
-        </header>
-        {navOpen ? (
-          <div className="iaos-nav-overlay" onClick={() => setNavOpen(false)}>
-            <aside id="iaos-navigation" className="iaos-nav-drawer" role="dialog" aria-modal="true" aria-label={fa ? 'منوی دستیار' : 'Assistant menu'} onClick={(event) => event.stopPropagation()}>
-              <div className="iaos-nav-head"><div><strong>FBT AGENT</strong><small>{fa ? 'فرماندهی عصبی' : 'NEURAL COMMAND'}</small></div><button type="button" className="iaos-nav-close" onClick={() => setNavOpen(false)} aria-label={fa ? 'بستن منو' : 'Close menu'}>✕</button></div>
-              <nav className="iaos-nav-links" aria-label={fa ? 'بخش‌ها' : 'Sections'}>
-                {[[ 'chat', fa ? 'چت' : 'Chat' ], [ 'agents', fa ? 'ایجنت‌ها' : 'Agents' ], [ 'activity', fa ? 'فعالیت' : 'Activity' ], [ 'more', fa ? 'بیشتر' : 'More' ]].map(([tab, label]) => (
-                  <button type="button" key={tab} aria-current={aiTab === tab ? 'page' : undefined} onClick={() => { setAiTab(tab); setNavOpen(false); }}>{label}</button>
-                ))}
-                <button type="button" onClick={() => { setNavOpen(false); openPanel('neuromorphic'); }}>{fa ? 'کورتکس' : 'Cortex'}</button>
-                <button type="button" onClick={() => { setNavOpen(false); setDrawerOpen(true); }}>{fa ? 'ابزارها' : 'Actions'}</button>
-              </nav>
-              <div className="iaos-nav-info" role="status">
-                <span data-testid="intent-ai-status-pill">{serverReachable == null ? (fa ? 'وضعیت سرور نامشخص' : 'Server status unknown') : serverReachable ? (fa ? 'سرور آنلاین' : 'Server online') : (fa ? 'سرور آفلاین' : 'Server offline')}</span>
-                <span data-testid="neural-intelligence-chip">{fa ? 'عمق پاسخ: خودکار' : 'Answer depth: Auto'}</span>
-              </div>
-            </aside>
-          </div>
-        ) : null}
 
         {aiTab === 'chat' && (
         <>

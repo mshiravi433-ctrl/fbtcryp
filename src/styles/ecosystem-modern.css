@@ -325,3 +325,237 @@
   box-shadow: 0 14px 32px -20px rgba(37, 99, 235, 0.22);
 }
 
+
+/* ══════════════════════════════════════════════════════════════════════════
+   2026-12-03 — «صفحه اکوسیستم باید بازطراحی و مدرن بشه» (second redesign pass)
+   ---------------------------------------------------------------------------
+   The eco2 layer above gave the page a mesh hero; this pass modernises the
+   WHOLE surface around it, in the visual language the rest of the app now
+   speaks: deep-space canvas tints, glass panels with a hairline rim, gradient
+   display type, pill filters with live counts, and cards that lift on hover
+   instead of sitting flat. Same rules everywhere; same data honesty — every
+   number on this page still comes from /api/providers/status.
+   Motion budget unchanged: transform/opacity only, parked under reduced-motion.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── display type: the title and the hero heading read as one voice ─────── */
+.eco-new-title,
+.eco-hero-heading {
+  background: linear-gradient(100deg, var(--text-1) 10%, color-mix(in srgb, var(--rgb-1) 80%, var(--text-1)) 55%, color-mix(in srgb, var(--rgb-2) 70%, var(--text-1)) 95%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  letter-spacing: -0.02em;
+}
+.eco-new-header { align-items: center; }
+.eco-new-header .icon-btn {
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--rgb-1) 22%, var(--line));
+  background: color-mix(in srgb, var(--bg-panel) 82%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.eco-new-header .icon-btn:hover {
+  transform: translateX(2px);
+  border-color: color-mix(in srgb, var(--rgb-1) 45%, var(--line));
+  box-shadow: 0 8px 22px -14px color-mix(in srgb, var(--rgb-1) 70%, transparent);
+}
+:root[data-theme='rtl'] .eco-new-header .icon-btn:hover,
+[dir='rtl'] .eco-new-header .icon-btn:hover { transform: translateX(-2px); }
+
+/* ── hero: aurora corners + a conic rim that replaces the flat border ───── */
+.eco2-hero {
+  border-color: color-mix(in srgb, var(--rgb-1) 26%, var(--line));
+  background:
+    radial-gradient(90% 60% at 8% -12%, color-mix(in srgb, var(--rgb-1) 16%, transparent), transparent 60%),
+    radial-gradient(70% 50% at 96% 8%, color-mix(in srgb, var(--rgb-3) 12%, transparent), transparent 58%),
+    radial-gradient(80% 55% at 50% 118%, color-mix(in srgb, var(--rgb-2) 14%, transparent), transparent 62%),
+    var(--bg-panel);
+}
+.eco2-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.2px;
+  background: conic-gradient(from 210deg,
+    color-mix(in srgb, var(--rgb-1) 70%, transparent),
+    color-mix(in srgb, var(--rgb-2) 55%, transparent),
+    color-mix(in srgb, var(--rgb-3) 50%, transparent),
+    color-mix(in srgb, var(--rgb-1) 70%, transparent));
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  opacity: 0.5;
+  pointer-events: none;
+  z-index: 2;
+}
+.eco2-hero-stat {
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--line) 90%, transparent);
+  background: color-mix(in srgb, var(--bg-panel-solid) 55%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.eco2-hero-stat strong { font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.eco2-hero-stat--active strong { color: color-mix(in srgb, var(--rgb-4) 82%, var(--text-1)); }
+.eco2-hero-stat--health strong { color: color-mix(in srgb, var(--rgb-1) 78%, var(--text-1)); }
+
+/* ── status card: one glass slab, mono title, chip timestamp ────────────── */
+.eco-status-card {
+  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--rgb-2) 18%, var(--line));
+  background:
+    linear-gradient(165deg, color-mix(in srgb, var(--rgb-2) 7%, transparent), transparent 46%),
+    color-mix(in srgb, var(--bg-panel-solid) 72%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: 0 22px 52px -40px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.eco-status-card-title { letter-spacing: 0.16em; }
+.eco-status-timestamp {
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--rgb-1) 20%, var(--line));
+  background: color-mix(in srgb, var(--rgb-1) 7%, transparent);
+  padding: 3px 10px;
+}
+
+/* ── filters: pills with a live underline of colour, not a box ──────────── */
+.eco-filter-chip {
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--line) 92%, transparent);
+  background: color-mix(in srgb, var(--bg-panel) 70%, transparent);
+  font-weight: 700;
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.eco-filter-chip:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--rgb-1) 40%, var(--line)); }
+.eco-filter-chip--active {
+  border-color: color-mix(in srgb, var(--rgb-1) 55%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--rgb-1) 16%, transparent), color-mix(in srgb, var(--rgb-2) 12%, transparent));
+  color: var(--text-1);
+  box-shadow: 0 10px 24px -16px color-mix(in srgb, var(--rgb-1) 80%, transparent);
+}
+
+/* ── section headers: kicker rule + count chip ──────────────────────────── */
+.eco-section-header { align-items: center; }
+.eco-section-title { letter-spacing: -0.01em; }
+.eco-section-count {
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--rgb-1) 22%, var(--line));
+  background: color-mix(in srgb, var(--rgb-1) 8%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── cards: glass plates that lift; the monogram gets a rim ring ────────── */
+.eco-new-card,
+.eco-card {
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--line) 92%, transparent);
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--rgb-2) 8%, transparent), transparent 55%),
+    color-mix(in srgb, var(--bg-panel-solid) 68%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 18px 44px -34px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.eco-new-card:hover,
+.eco-card:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--rgb-1) 38%, var(--line));
+  box-shadow: 0 26px 56px -38px color-mix(in srgb, var(--rgb-1) 55%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+.eco-new-logo,
+.eco-logo {
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--line) 80%, transparent), 0 8px 18px -12px rgba(0, 0, 0, 0.7);
+}
+.eco-new-card-type,
+.eco-cap-tag {
+  border-radius: 999px;
+  font-weight: 750;
+}
+.eco-new-card-networks { font-variant-numeric: tabular-nums; }
+
+/* ── flow timeline: numbered plates, connector line in accent ───────────── */
+.eco-flow-step {
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--line) 90%, transparent);
+  background: color-mix(in srgb, var(--bg-panel-solid) 62%, transparent);
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+.eco-flow-step:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--rgb-2) 40%, var(--line)); }
+.eco-flow-step-number {
+  border-radius: 10px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--rgb-1) 22%, transparent), color-mix(in srgb, var(--rgb-2) 16%, transparent));
+  border: 1px solid color-mix(in srgb, var(--rgb-1) 30%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── empty / error / retry: same glass family ───────────────────────────── */
+.eco-empty-state,
+.eco-error-state {
+  border-radius: 20px;
+  border: 1px dashed color-mix(in srgb, var(--rgb-1) 26%, var(--line));
+  background: color-mix(in srgb, var(--bg-panel-solid) 55%, transparent);
+}
+.eco-retry-btn {
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--rgb-1) 34%, transparent);
+  background: color-mix(in srgb, var(--rgb-1) 10%, transparent);
+  transition: background 0.16s ease, transform 0.16s ease;
+}
+.eco-retry-btn:hover { background: color-mix(in srgb, var(--rgb-1) 18%, transparent); transform: translateY(-1px); }
+
+/* ── search: one rounded field with an accent caret ring ────────────────── */
+.eco-new-search input,
+.eco-search input {
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--line) 92%, transparent);
+  background: color-mix(in srgb, var(--bg-panel-solid) 60%, transparent);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.eco-new-search input:focus,
+.eco-search input:focus {
+  border-color: color-mix(in srgb, var(--rgb-1) 48%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--rgb-1) 14%, transparent);
+  outline: none;
+}
+
+/* ── light theme: the same shapes, paper inks ───────────────────────────── */
+:root[data-theme='light'] .eco2-hero {
+  border-color: rgba(37, 99, 235, 0.16);
+  background:
+    radial-gradient(90% 60% at 8% -12%, rgba(56, 189, 248, 0.14), transparent 60%),
+    radial-gradient(70% 50% at 96% 8%, rgba(167, 139, 250, 0.12), transparent 58%),
+    radial-gradient(80% 55% at 50% 118%, rgba(37, 99, 235, 0.1), transparent 62%),
+    rgba(255, 255, 255, 0.9);
+}
+:root[data-theme='light'] .eco2-hero::before { opacity: 0.35; }
+:root[data-theme='light'] .eco-status-card,
+:root[data-theme='light'] .eco-new-card,
+:root[data-theme='light'] .eco-card,
+:root[data-theme='light'] .eco-flow-step {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(15, 23, 42, 0.1);
+  box-shadow: 0 16px 38px -30px rgba(15, 23, 42, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+:root[data-theme='light'] .eco-new-title,
+:root[data-theme='light'] .eco-hero-heading {
+  background: linear-gradient(100deg, #0b1a33 10%, #0e7490 60%, #4f46e5 95%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+:root[data-theme='light'] .eco-filter-chip { background: rgba(255, 255, 255, 0.85); border-color: rgba(15, 23, 42, 0.12); }
+:root[data-theme='light'] .eco-filter-chip--active {
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.12), rgba(79, 70, 229, 0.1));
+  border-color: rgba(14, 116, 144, 0.4);
+  color: #0f172a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eco-new-card, .eco-card, .eco-flow-step, .eco-filter-chip, .eco-retry-btn, .eco-new-header .icon-btn { transition: none; }
+  .eco-new-card:hover, .eco-card:hover, .eco-flow-step:hover, .eco-filter-chip:hover, .eco-retry-btn:hover { transform: none; }
+}

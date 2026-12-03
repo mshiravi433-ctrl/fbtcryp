@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TIERS } from '../../lib/ranks';
 
@@ -50,13 +50,18 @@ export const TIER_ANIMALS = Object.freeze({
  * The transparent artwork. Every file is 400×400 with the figure already
  * optically sized inside it, so `object-fit: contain` in a shared square is
  * all the alignment needed — no per-tier scale hacks at render time.
- * Platinum keeps the hand-built SVG eagle because no artwork was supplied for
- * it; the shared frame still makes it sit correctly in the row.
+ *
+ * 2026-12-03 «حیوان مدرن»: all six animals were re-rendered as modern badge
+ * mascots and keyed to transparent WebP by scripts/key-rewards-art.mjs —
+ * platinum's eagle is now real artwork too. The hand-built SVG eagle below
+ * survives as the onError fallback, so a missing or broken file degrades to
+ * the medal instead of a broken-image icon.
  */
 export const ARTWORK = Object.freeze({
   turtle: '/images/rewards/turtle.webp',
   wolf: '/images/rewards/wolf.webp',
   lion: '/images/rewards/lion.webp',
+  eagle: '/images/rewards/eagle.webp',
   dragon: '/images/rewards/dragon.webp',
   phoenix: '/images/rewards/phoenix.webp'
 });
@@ -157,6 +162,10 @@ export default function TierTotem({
   const { t } = useTranslation();
   const rawId = useId().replace(/[^a-zA-Z0-9]/g, '');
   const ref = useRef(null);
+  /* If the WebP ever fails to load (bad deploy, stripped public/), fall back
+     to the drawn SVG eagle rather than showing a broken-image icon inside
+     the medal. One flag per totem instance; never retries in a loop. */
+  const [artFailed, setArtFailed] = useState(false);
   const meta = TIERS.find((row) => row.id === tier) || TIERS[0];
   const animal = TIER_ANIMALS[meta.id] || 'turtle';
   const artwork = ARTWORK[animal] || null;
@@ -237,7 +246,7 @@ export default function TierTotem({
         )}
 
         <span className="rwd-totem-float">
-          {artwork ? (
+          {artwork && !artFailed ? (
             <img
               className="rwd-totem-artwork"
               src={artwork}
@@ -247,8 +256,9 @@ export default function TierTotem({
               loading={compact ? 'lazy' : 'eager'}
               decoding="async"
               draggable={false}
+              onError={() => setArtFailed(true)}
             />
-          ) : (
+          ) : animal === 'eagle' ? (
             <svg viewBox="0 0 120 120" className="rwd-totem-svg" role="img" aria-label={label}>
               <defs>
                 <radialGradient id={g.aura} cx="50%" cy="42%" r="58%">
@@ -268,6 +278,21 @@ export default function TierTotem({
               </defs>
               <circle cx="60" cy="60" r="52" fill={`url(#${g.aura})`} />
               <Eagle c={c} g={g} />
+            </svg>
+          ) : (
+            /* No artwork file AND no drawn alternative for this animal: an
+               empty glass plate with a dashed ring is still an honest medal —
+               better than a broken-image icon inside the rim. */
+            <svg viewBox="0 0 120 120" className="rwd-totem-svg" role="img" aria-label={label}>
+              <defs>
+                <radialGradient id={`${g.aura}-b`} cx="50%" cy="42%" r="58%">
+                  <stop offset="0" stopColor={c.light} stopOpacity=".5" />
+                  <stop offset=".55" stopColor={c.base} stopOpacity=".16" />
+                  <stop offset="1" stopColor={c.base} stopOpacity="0" />
+                </radialGradient>
+              </defs>
+              <circle cx="60" cy="60" r="52" fill={`url(#${g.aura}-b)`} />
+              <circle cx="60" cy="60" r="30" fill="none" stroke={c.light} strokeOpacity=".45" strokeWidth="2" strokeDasharray="3 7" strokeLinecap="round" />
             </svg>
           )}
         </span>

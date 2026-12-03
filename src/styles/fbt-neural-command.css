@@ -551,7 +551,10 @@
 }
 .fbt-neural.tag-page .iaos-suggestion {
   border: 1px solid var(--fbt-line);
-  background: var(--fbt-glass);
+  /* «پیشنهادها بدون پس‌زمینهٔ سیاه» — the chip is an OUTLINE, not a pill of
+     glass. Transparent keeps the suggestion rail readable over any bubble
+     behind it and matches the Grok-style minimalism the owner asked for. */
+  background: transparent;
   border-radius: var(--fbt-r-pill);
   color: var(--fbt-text-2);
   font-size: 12px;
@@ -563,6 +566,17 @@
   border-color: var(--fbt-line-bright);
   color: var(--fbt-text);
   transform: translateY(-1px);
+}
+/* Light theme keeps the same law: outline chips, no filled background — this
+   rule sits in the last-loaded sheet so it beats the near-white fills the
+   earlier sheets apply to .iaos-suggestion in light mode. */
+:root[data-theme='light'] .fbt-neural.tag-page .iaos-suggestion {
+  background: transparent;
+  color: #24406b;
+}
+:root[data-theme='light'] .fbt-neural.tag-page .iaos-suggestion:hover {
+  background: rgba(14, 116, 144, .07);
+  color: #0e7490;
 }
 /* pending-question + multislot bars */
 .fbt-neural.tag-page .iaos-qbar,
@@ -641,7 +655,9 @@
   padding: 11px 12px;
   border-radius: var(--fbt-r-md);
   border: 1px solid var(--fbt-line);
-  background: rgba(8, 14, 30, 0.55);
+  /* Same law as the suggestion chips: no black background. The tile is an
+     outline with a glyph — the page canvas shows through, Grok-style. */
+  background: transparent;
   color: var(--fbt-text-2);
   font-size: 12px;
   font-weight: 700;
@@ -1596,6 +1612,26 @@ button.fbt-neural .tag-row, .fbt-neural button.tag-row { font-family: inherit; f
   }
 }
 
+/* ── 14.5 The mobile chat column now shares the page with the header ───────
+   «چیدمان کیبورد آیفون به‌هم می‌ریزد» had two causes. (1) neural-command.css
+   gives the chat shell `height: 100%` of the page — true when the header was
+   INSIDE the shell, an overflow by the header's height once it moved out.
+   (2) When the iPhone keyboard opens, --vv-height shrinks; with (1) unfixed
+   the shell kept the stale full height and the composer was pushed under the
+   keyboard. The page is a fixed-height flex column, so the shell simply takes
+   the remaining space: `flex: 1 1 auto; min-height: 0` — which re-measures
+   itself against --vv-height on every keyboard transition. */
+@media (max-width: 768px) {
+  .iaos-page.fbt-neural.nc-page[data-ai-tab='chat'] .iaos-shell {
+    height: auto !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+  .iaos-page.fbt-neural.nc-page[data-ai-tab='chat'] > .iaos-header { flex: none; }
+}
+
 /* ── 14.3 Suggestions: one full-width line, every chip visible ───────────── */
 .fbt-neural.tag-page .iaos-suggestions {
   flex: none;
@@ -1635,26 +1671,72 @@ button.fbt-neural .tag-row, .fbt-neural button.tag-row { font-family: inherit; f
   margin-inline: auto;
   padding-bottom: calc(18px + env(safe-area-inset-bottom)) !important;
 }
+/* ── THE FULL-SCREEN MENU («پاپ‌آپ تمام‌صفحهٔ مدرن با آیکون») ──────────────
+   The old side drawer (320px, slide-in-from-edge) is gone. The overlay now
+   covers the WHOLE viewport over a blurred scrim; the surface itself is the
+   menu — a centered column on wide screens, edge-to-edge on phones. Every
+   entry is an icon tile (glyph + label) in a two-column grid, so the menu
+   reads as a launcher rather than a list of text links. The class name
+   `iaos-nav-drawer` stays: test/intent-ai/minimal-navigation.test.mjs pins it. */
 .iaos-nav-toggle, .iaos-nav-close { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 10px; border-radius: 10px; }
 .iaos-nav-toggle:hover, .iaos-nav-close:hover { background: rgba(148,163,184,.15); }
-.iaos-nav-overlay { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.5); display: flex; justify-content: flex-end; }
-.iaos-nav-drawer { width: min(320px, 88vw); height: 100%; overflow-y: auto; background: #111827; color: #f1f5f9; padding: 24px; box-shadow: 0 0 32px rgba(0,0,0,.3); animation: iaos-slide-in .2s ease-out; }
-.iaos-nav-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
-.iaos-nav-head small { display: block; color: #94a3b8; margin-top: 6px; }
-.iaos-nav-links { display: grid; gap: 4px; }
-.iaos-nav-links button { border: 0; border-radius: 10px; background: transparent; color: inherit; padding: 13px; text-align: start; font: inherit; cursor: pointer; }
-.iaos-nav-links button:hover, .iaos-nav-links button[aria-current='page'] { background: rgba(148,163,184,.14); }
-.iaos-nav-info { display: grid; gap: 12px; border-top: 1px solid rgba(148,163,184,.2); padding: 22px 13px; color: #aab7ca; font-size: .85rem; }
+.iaos-nav-overlay { position: fixed; inset: 0; z-index: 1000; background: rgba(2, 5, 14, .6); display: flex; justify-content: center; align-items: stretch; animation: iaos-fade-in 180ms ease-out; }
+.iaos-nav-drawer {
+  width: 100%; height: 100%; overflow-y: auto; overscroll-behavior: contain;
+  box-sizing: border-box;
+  color: #f1f5f9;
+  padding: max(16px, env(safe-area-inset-top)) max(20px, calc(50% - 300px)) calc(28px + env(safe-area-inset-bottom));
+  background: linear-gradient(168deg, rgba(10, 17, 34, .97), rgba(5, 9, 20, .985) 55%, rgba(8, 13, 28, .97));
+  border-inline: 1px solid rgba(148, 197, 255, .1);
+  box-shadow: 0 0 80px rgba(0, 0, 0, .55);
+  animation: iaos-pop-up 240ms cubic-bezier(.22, .8, .28, 1);
+}
+@keyframes iaos-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes iaos-pop-up { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+.iaos-nav-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 4px 18px; margin-bottom: 18px; border-bottom: 1px solid rgba(148, 197, 255, .12); }
+.iaos-nav-head strong { letter-spacing: .13em; font-size: 15px; }
+.iaos-nav-head small { display: block; color: #94a3b8; margin-top: 5px; font-size: 10px; letter-spacing: .22em; }
+.iaos-nav-close { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 15px; line-height: 1; color: #b9c6e2; border: 1px solid rgba(148, 197, 255, .14); background: rgba(148, 197, 255, .05); transition: color .16s ease, border-color .16s ease, background .16s ease; }
+.iaos-nav-close:hover { color: #fff; border-color: rgba(103, 232, 249, .4); background: rgba(34, 211, 238, .1); }
+.iaos-nav-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.iaos-nav-tile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
+  min-height: 96px; padding: 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(148, 197, 255, .12);
+  background: rgba(148, 197, 255, .045);
+  color: #e6edfb; font: inherit; font-size: 13px; font-weight: 750;
+  text-align: start; cursor: pointer;
+  transition: border-color .18s ease, background .18s ease, transform .16s ease, box-shadow .18s ease;
+}
+.iaos-nav-tile:hover { border-color: rgba(103, 232, 249, .4); background: rgba(34, 211, 238, .07); transform: translateY(-1px); }
+.iaos-nav-tile:active { transform: scale(.98); }
+.iaos-nav-tile[aria-current='page'] { border-color: rgba(103, 232, 249, .5); background: rgba(34, 211, 238, .09); box-shadow: 0 0 0 1px rgba(34, 211, 238, .22), 0 14px 34px -22px rgba(34, 211, 238, .55); }
+.iaos-nav-tile-icon { width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; color: #67e8f9; background: rgba(34, 211, 238, .1); border: 1px solid rgba(34, 211, 238, .2); }
+.iaos-nav-tile-label { line-height: 1.4; }
+.iaos-nav-info { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; padding-top: 18px; border-top: 1px solid rgba(148, 197, 255, .14); color: #aab7ca; font-size: .85rem; }
+.iaos-nav-info span { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(148, 197, 255, .14); background: rgba(148, 197, 255, .05); font-size: 11.5px; font-weight: 650; }
 .iaos-thinking-indicator { padding: 12px 16px; }
 .iaos-thinking-indicator span { display: block; width: 10px; height: 10px; border-radius: 50%; background: currentColor; animation: iaos-thinking-pulse 1.2s ease-in-out infinite; }
 @keyframes iaos-thinking-pulse { 50% { opacity: .3; transform: scale(.75); } }
 @keyframes iaos-slide-in { from { opacity: .6; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
-@media (prefers-reduced-motion: reduce) { .iaos-thinking-indicator span, .iaos-nav-drawer { animation: none; } }
-:root[data-theme='light'] .iaos-nav-drawer { background: #fff; color: #1e293b; }
-:root[data-theme='light'] .iaos-nav-info { color: #475569; }
+@media (prefers-reduced-motion: reduce) { .iaos-thinking-indicator span, .iaos-nav-drawer, .iaos-nav-overlay { animation: none; } }
+:root[data-theme='light'] .iaos-nav-overlay { background: rgba(15, 30, 60, .35); }
+:root[data-theme='light'] .iaos-nav-drawer { color: #16233d; background: linear-gradient(168deg, rgba(255, 255, 255, .985), rgba(238, 245, 253, .985)); border-inline-color: rgba(15, 60, 110, .12); box-shadow: 0 0 80px rgba(30, 64, 120, .25); }
+:root[data-theme='light'] .iaos-nav-head { border-bottom-color: rgba(15, 60, 110, .12); }
+:root[data-theme='light'] .iaos-nav-head small { color: #5b6b8c; }
+:root[data-theme='light'] .iaos-nav-close { color: #33415e; border-color: rgba(15, 60, 110, .16); background: rgba(15, 60, 110, .05); }
+:root[data-theme='light'] .iaos-nav-tile { color: #1c2b4a; border-color: rgba(15, 60, 110, .14); background: rgba(15, 60, 110, .04); }
+:root[data-theme='light'] .iaos-nav-tile:hover { border-color: rgba(14, 116, 144, .45); background: rgba(14, 116, 144, .07); }
+:root[data-theme='light'] .iaos-nav-tile[aria-current='page'] { border-color: rgba(14, 116, 144, .55); background: rgba(14, 116, 144, .09); box-shadow: 0 0 0 1px rgba(14, 116, 144, .25), 0 14px 30px -22px rgba(14, 116, 144, .5); }
+:root[data-theme='light'] .iaos-nav-tile-icon { color: #0e7490; background: rgba(14, 116, 144, .09); border-color: rgba(14, 116, 144, .22); }
+:root[data-theme='light'] .iaos-nav-info { color: #46587a; border-top-color: rgba(15, 60, 110, .12); }
+:root[data-theme='light'] .iaos-nav-info span { color: #33415e; border-color: rgba(15, 60, 110, .14); background: rgba(15, 60, 110, .04); }
 
-/* Floating glass controls, kept close to the safe-area edge on every viewport. */
-.iaos-page.fbt-neural.tag-page .iaos-shell { padding-top: max(2px, env(safe-area-inset-top)); gap: 4px; }
+/* Floating glass controls, kept close to the safe-area edge on every viewport.
+   The safe-area inset moved INTO the header (it is the sticky bar now), so the
+   shell just needs ordinary breathing room below it. */
+.iaos-page.fbt-neural.tag-page .iaos-shell { padding-top: 8px; gap: 8px; }
 .fbt-neural.tag-page .iaos-header, :root[data-theme='light'] .fbt-neural.tag-page .iaos-header {
   top: 0; background: transparent; border: 0; box-shadow: none;
   padding: 2px 4px; min-height: 50px; border-radius: 0;
@@ -1670,23 +1752,42 @@ button.fbt-neural .tag-row, .fbt-neural button.tag-row { font-family: inherit; f
 .fbt-neural.tag-page .iaos-composer-row .iaos-composer { flex: 1 1 auto; min-width: 0; width: auto; margin: 0; }
 .iaos-trade-shortcut { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid rgba(110,231,249,.22); border-radius: 16px; color: #67e8f9; background: rgba(34,211,238,.08); cursor: pointer; }
 .iaos-trade-shortcut:hover { background: rgba(34,211,238,.18); }
-.iaos-nav-overlay { backdrop-filter: blur(4px); }
-.iaos-nav-drawer { width: min(360px, 90vw); padding: max(24px, env(safe-area-inset-top)) 20px 28px; background: linear-gradient(150deg,rgba(16,26,46,.98),rgba(7,12,25,.98)); border-inline-start: 1px solid rgba(148,197,255,.18); }
-.iaos-nav-head { padding: 5px 7px 18px; border-bottom: 1px solid rgba(148,197,255,.12); }
-.iaos-nav-head strong { letter-spacing: .13em; font-size: 14px; }
-.iaos-nav-links { gap: 6px; }
-.iaos-nav-links button { min-height: 48px; border: 1px solid transparent; transition: background .18s, border-color .18s; }
-.iaos-nav-links button[aria-current='page'] { border-color: rgba(103,232,249,.2); color: #a5f3fc; }
-:root[data-theme='light'] .iaos-nav-drawer { background: linear-gradient(145deg,rgba(255,255,255,.98),rgba(237,246,255,.98)); }
-:root[data-theme='light'] .iaos-nav-links button[aria-current='page'] { color: #075985; }
+/* (The full-screen menu above owns these surfaces; this companion block only
+   tunes the header-adjacent bits — round icon buttons and the overlay blur.) */
+.iaos-nav-overlay { -webkit-backdrop-filter: blur(14px) saturate(1.15); backdrop-filter: blur(14px); }
+.fbt-neural.tag-page .iaos-nav-toggle { width: 40px; height: 40px; min-width: 40px; min-height: 40px; padding: 0; border-radius: 50%; border: 1px solid var(--fbt-line); background: var(--fbt-glass-soft); color: var(--fbt-text-2); transition: color .16s ease, border-color .16s ease, background .16s ease, transform .16s ease; }
+.fbt-neural.tag-page .iaos-nav-toggle:hover { color: var(--fbt-cyan-soft); border-color: var(--fbt-line-bright); background: rgba(34, 211, 238, .08); }
+.fbt-neural.tag-page .iaos-nav-toggle:active { transform: scale(.94); }
+:root[data-theme='light'] .fbt-neural.tag-page .iaos-nav-toggle { color: #33507a; border-color: rgba(15, 60, 110, .16); background: rgba(255, 255, 255, .7); }
+:root[data-theme='light'] .fbt-neural.tag-page .iaos-nav-toggle:hover { color: #0e7490; border-color: rgba(14, 116, 144, .4); }
 @media (min-width: 768px) { .iaos-page.fbt-neural.tag-page .iaos-shell { width: min(840px, calc(100% - 48px)); } }
 @media (prefers-reduced-motion: reduce) { .fbt-neural.tag-page .iaos-header, .iaos-nav-links button { transition: none; } }
 
-/* A complete glass surface fades as one element, including the blur layer. */
+/* A complete glass surface fades as one element, including the blur layer.
+   THE COMMAND BAR IS FULL-WIDTH NOW: the header is a direct child of the page
+   (moved out of the 760px shell in JSX), so it spans the viewport edge to
+   edge and sticks at top: 0 — «هدر فیکس و تمام‌عرض». The floating rounded
+   card it replaces could never be full-width while inside the shell. */
 .fbt-neural.tag-page .iaos-header,
 :root[data-theme='light'] .fbt-neural.tag-page .iaos-header {
-  background: rgba(132, 164, 205, .08); border: 1px solid rgba(177, 210, 239, .13);
-  border-radius: 18px; -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  width: 100%;
+  margin: 0;
+  box-sizing: border-box;
+  padding: max(5px, env(safe-area-inset-top)) 12px 5px;
+  min-height: calc(54px + env(safe-area-inset-top));
+  background: rgba(132, 164, 205, .08);
+  border: 0;
+  border-bottom: 1px solid rgba(177, 210, 239, .13);
+  border-radius: 0;
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  backdrop-filter: blur(18px) saturate(1.3);
+}
+:root[data-theme='light'] .fbt-neural.tag-page .iaos-header {
+  background: rgba(255, 255, 255, .84);
+  border-bottom-color: rgba(15, 60, 110, .1);
 }
 .fbt-neural.tag-page .iaos-header[data-hidden='true'],
 :root[data-theme='light'] .fbt-neural.tag-page .iaos-header[data-hidden='true'] {

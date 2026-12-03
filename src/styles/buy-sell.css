@@ -1593,6 +1593,18 @@
   --bs-galaxy-border: rgba(56, 189, 248, 0.24);
   --bs-galaxy-glow: 0 18px 42px -18px rgba(37, 99, 235, 0.45);
 }
+/* The PAGE itself is the galaxy now — the order-result view and any gap
+   around the landing desk sit on the same deep-space canvas as the desk
+   (buy-sell-landing.css paints the identical stack on `.buy-sell-landing`,
+   so the two never show a seam). */
+.page.buy-sell-page {
+  background:
+    radial-gradient(ellipse 95% 58% at 78% -10%, rgba(37, 99, 235, 0.22), transparent 62%),
+    radial-gradient(ellipse 72% 46% at 4% 10%, rgba(6, 182, 212, 0.15), transparent 60%),
+    radial-gradient(ellipse 85% 52% at 50% 112%, rgba(67, 56, 202, 0.2), transparent 64%),
+    linear-gradient(180deg, #040a1e 0%, #071030 55%, #030819 100%);
+  color: #eaf1ff;
+}
 .buy-sell-page .buy-sell-hero,
 .buy-sell-page .bsw-card,
 .buy-sell-page .iran-buy-card,
@@ -1623,6 +1635,14 @@
   --bs-galaxy-surface: rgba(255, 255, 255, 0.96);
   --bs-galaxy-border: rgba(37, 99, 235, 0.2);
   --bs-galaxy-glow: 0 14px 32px -18px rgba(37, 99, 235, 0.24);
+  color: #0f172a;
+}
+[data-theme="light"] .page.buy-sell-page {
+  background:
+    radial-gradient(ellipse 95% 58% at 78% -10%, rgba(147, 180, 253, 0.35), transparent 62%),
+    radial-gradient(ellipse 72% 46% at 4% 10%, rgba(103, 232, 249, 0.3), transparent 60%),
+    radial-gradient(ellipse 85% 52% at 50% 112%, rgba(165, 180, 252, 0.36), transparent 64%),
+    linear-gradient(180deg, #eef3fe 0%, #e6edfc 55%, #f2f6ff 100%);
   color: #0f172a;
 }
 [data-theme="light"] .buy-sell-page .buy-sell-hero,

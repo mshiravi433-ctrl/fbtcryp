@@ -43,33 +43,38 @@
    ========================================================================== */
 
 .p2p-page {
-  /* accents — dark theme (neon on near-black) */
-  --p2p-cyan: #5ce1f5;
-  --p2p-mint: #6ef0c0;
-  --p2p-violet: #a78bfa;
-  --p2p-amber: #fbbf24;
-  --p2p-rose: #ff6d94;
+  /* accents — dark theme, 2026-12-03 modernisation pass.
+     «رنگ‌بندی صفحه پی‌پی‌پی مدرن شود»: the old set was five unrelated neons
+     on flat charcoal. The new set is ONE electric family — cyan → blue →
+     violet — with indigo-tinted glass surfaces, so every accent on the desk
+     belongs to the same light. Hue angles stay legible on near-black; the
+     light block below keeps the same hues at AA lightnesses. */
+  --p2p-cyan: #4be1ff;
+  --p2p-mint: #52e8b0;
+  --p2p-violet: #9d7bff;
+  --p2p-amber: #ffc53d;
+  --p2p-rose: #ff5c8a;
 
-  /* surfaces */
-  --p2p-surface: rgba(255, 255, 255, 0.045);
-  --p2p-surface-2: rgba(255, 255, 255, 0.065);
-  --p2p-solid: #0b0f1a;
-  --p2p-line: rgba(255, 255, 255, 0.09);
-  --p2p-line-2: rgba(255, 255, 255, 0.16);
+  /* surfaces — indigo-tinted glass instead of plain white-over-black */
+  --p2p-surface: rgba(148, 163, 255, 0.055);
+  --p2p-surface-2: rgba(148, 163, 255, 0.085);
+  --p2p-solid: #0a0f1e;
+  --p2p-line: rgba(148, 163, 255, 0.1);
+  --p2p-line-2: rgba(148, 163, 255, 0.18);
 
-  /* hero */
-  --p2p-hero-ink: #f2fbff;
-  --p2p-hero-muted: rgba(226, 244, 252, 0.72);
+  /* hero — deep indigo night with a cyan aurora on one corner */
+  --p2p-hero-ink: #f4f7ff;
+  --p2p-hero-muted: rgba(222, 230, 255, 0.72);
   --p2p-hero-bg:
-    radial-gradient(120% 130% at 100% 0%, rgba(92, 225, 245, 0.16), transparent 52%),
-    radial-gradient(110% 120% at 0% 100%, rgba(167, 139, 250, 0.16), transparent 48%),
-    linear-gradient(135deg, #0a1121 0%, #101a30 52%, #191634 100%);
-  --p2p-hero-border: rgba(120, 210, 240, 0.28);
-  --p2p-hero-shadow: 0 26px 60px -46px rgba(92, 225, 245, 0.9);
+    radial-gradient(120% 130% at 100% 0%, rgba(75, 225, 255, 0.18), transparent 52%),
+    radial-gradient(110% 120% at 0% 100%, rgba(139, 92, 246, 0.2), transparent 48%),
+    linear-gradient(135deg, #0a1124 0%, #131a36 52%, #1d1740 100%);
+  --p2p-hero-border: rgba(130, 200, 255, 0.3);
+  --p2p-hero-shadow: 0 26px 60px -46px rgba(99, 102, 241, 0.9);
 
-  /* the active tab's fill */
-  --p2p-tab-fill: linear-gradient(125deg, #8ff0dd, #86e2f7 54%, #c3b6ff);
-  --p2p-tab-ink: #04202a;
+  /* the active tab's fill — the same cyan→blue→violet ramp as the hero */
+  --p2p-tab-fill: linear-gradient(125deg, #67e8f9, #60a5fa 54%, #a78bfa);
+  --p2p-tab-ink: #061226;
 
   display: grid;
   gap: 16px;

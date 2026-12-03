@@ -82,7 +82,8 @@
 .nc-page .iaos-bubble table { display: block; max-width: 100%; overflow-x: auto; }
 .nc-page .iaos-msg-actions { opacity: 1; }
 .nc-page .iaos-btn.iss-solid { color: #04232d; background: #82edf0; }
-.nc-page .iaos-btn.iss-ghost, .nc-page .iaos-suggestion { color: var(--nc-ink); background: var(--nc-surface); border-color: var(--nc-line); }
+.nc-page .iaos-btn.iss-ghost { color: var(--nc-ink); background: var(--nc-surface); border-color: var(--nc-line); }
+.nc-page .iaos-suggestion { color: var(--nc-ink); background: transparent; border-color: var(--nc-line); }
 .nc-page .iaos-btn.iss-ghost:hover, .nc-page .iaos-suggestion:hover { border-color: rgba(95, 231, 239, .54); color: var(--nc-cyan-strong); }
 .nc-page .iaos-exec-card { background: linear-gradient(135deg, rgba(13, 44, 56, .96), var(--nc-surface)); border-color: rgba(112, 232, 221, .42); box-shadow: var(--nc-shadow); }
 .nc-page .iaos-suggestions { padding: 0 8px; }

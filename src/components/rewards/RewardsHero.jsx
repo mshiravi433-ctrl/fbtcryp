@@ -31,10 +31,13 @@ const C = 2 * Math.PI * R;
  *
  *   · THE MEDALLION — the tier animal sits inside a tier-coloured rim with a
  *     slow orbital sweep and a progress arc. The arc IS the tier progress, so
- *     the picture and the number can never disagree.
- *   · THE LADDER — all six animals are visible at once, in a rail under the
- *     score. The user can see the whole climb, not just the rung they stand
- *     on. Reached rungs are lit; the rest are dimmed, never hidden.
+ *     the picture and the number can never disagree. It is a BUTTON: tapping
+ *     the animal opens the badge shelf («جعبه حیوان کار کند» — the top box
+ *     used to be pure decoration).
+ *   · NO LADDER RAIL — the six-animal «climb the ladder» strip was removed on
+ *     request («موارد از نردبان بالا برو حذف شود»). The shelf inside the
+ *     badges section already shows every rung, lit or dimmed; repeating it
+ *     here only pushed the honest numbers down the screen.
  *   · ONE HONEST BLOCK — points, streak, FBT balance and badge count, each
  *     from a real store value. The FBT line states plainly that FBT has no
  *     price today and becomes tradable once the token is issued.
@@ -78,6 +81,11 @@ export default function RewardsHero() {
     haptic?.('select');
     navigate('/wallet');
   };
+  /* The medallion's job: open the shelf where its animal is collected. */
+  const openBadges = () => {
+    haptic?.('select');
+    navigate('/rewards?tab=rewards&section=badges');
+  };
   const connectSol = async () => {
     haptic?.('light');
     try { await sol.connect(); } catch { /* handled in sheet */ }
@@ -114,7 +122,22 @@ export default function RewardsHero() {
             <i /><i /><i />
           </span>
           <div className="rwd-ring-core">
-            <TierTotem tier={tier.id} size={112} />
+            {/* «جعبه حیوان بالای صفحه کار کند» — the medallion was decoration;
+                now tapping it opens the badge shelf, where the same animal
+                lives among the rungs it has earned. The URL contract is the
+                one Rewards.jsx already syncs from (?tab=rewards&section=…),
+                so the button works with the dock, the back button and the
+                Android hardware key exactly like a deep link. */}
+            <button
+              type="button"
+              className="rwd-hero-medal"
+              onClick={openBadges}
+              aria-label={t('rewards.v2.hero.medalOpen')}
+              title={t('rewards.v2.hero.medalOpen')}
+              data-testid="rwd-hero-medal"
+            >
+              <TierTotem tier={tier.id} size={112} />
+            </button>
           </div>
           <span className="rwd-ring-tier">{t(`rank.tier.${tier.id}`)}</span>
         </div>
@@ -167,22 +190,9 @@ export default function RewardsHero() {
         </div>
       </div>
 
-      <div className="rwd-hero-ladder" aria-label={t('rewards.v2.hero.ladder')}>
-        {TIERS.map((row) => {
-          const reached = points >= row.min;
-          const current = row.id === tier.id;
-          return (
-            <div
-              key={row.id}
-              className={`rwd-ladder-step${reached ? ' reached' : ''}${current ? ' current' : ''}`}
-              style={{ '--step': row.color }}
-            >
-              <TierTotem tier={row.id} size={30} idle={current} interactive={false} locked={!reached} />
-              <span className="rwd-ladder-step-label">{t(`rank.tier.${row.id}`)}</span>
-            </div>
-          );
-        })}
-      </div>
+      {/* The six-animal ladder rail lived here and is gone on request. The
+          badges shelf (rewards → section=badges) remains the single place
+          that shows every rung, so nothing is lost — only duplicated. */}
 
       <div className="rwd-hero-meta">
         <span className="rwd-pill" style={{ '--pill': tier.color }}>

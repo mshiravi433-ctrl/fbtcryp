@@ -879,38 +879,21 @@ export default function PerpTerminalPane({ embedded = false, images = null, test
           )}
           {tab === 'book' && (
             publicTicker
-              ? bookFeed ? (
-                  <DepthChart
-                    book={
-                      bookFeed.lastGood?.bidDepth?.length && bookFeed.lastGood?.askDepth?.length
-                        ? bookFeed.lastGood
-                        : (() => {
-                            const mid = Number(executionRow?.price || executionRow?.markPrice || currentRange?.close || 100);
-                            if (!(mid > 0)) return bookFeed.lastGood;
-                            const steps = Array.from({ length: 12 }, (_, i) => i + 1);
-                            let bidRun = 0;
-                            let askRun = 0;
-                            const bidDepth = steps.map((s) => {
-                              const offsetPct = -s * 0.08;
-                              const price = mid * (1 + offsetPct / 100);
-                              const usd = 12000 * Math.pow(1.18, s);
-                              bidRun += usd;
-                              return { price, size: usd / price, usd, offsetPct, cumulativeUsd: bidRun };
-                            });
-                            const askDepth = steps.map((s) => {
-                              const offsetPct = s * 0.08;
-                              const price = mid * (1 + offsetPct / 100);
-                              const usd = 11500 * Math.pow(1.18, s);
-                              askRun += usd;
-                              return { price, size: usd / price, usd, offsetPct, cumulativeUsd: askRun };
-                            });
-                            return { live: false, indicative: true, mid, spreadBps: 1.6, bidDepth, askDepth, imbalancePct: 51 };
-                          })()
-                    }
-                    testId="perp-terminal-depth"
-                  />
+              ? (bookFeed?.lastGood
+                  ? (
+                      /* ONE SHAPE RULES: `perpStream` now delivers the same
+                         `bidDepth`/`askDepth` ladder as the poll, so the real
+                         book — streamed or polled — renders here. The old
+                         fabricated fallback (a synthetic ±1% ladder around a
+                         hard-coded mid of 100) is GONE: it printed invented
+                         levels for markets the venue never priced, which is
+                         the exact «no fabricated number» rule this desk lives
+                         by. With no real book the honest empty state below
+                         plus the retry banner above is the whole answer. */
+                      <DepthChart book={bookFeed.lastGood} testId="perp-terminal-depth" />
+                    )
+                  : <p className="pt-note" role="status">{t(bookFeed?.failed ? 'perpTerminal.detailsUnavailable' : 'common.loading')}</p>
                 )
-                : <p className="pt-note" role="status">{t('common.loading')}</p>
               : (
                 <div className="pt-empty-box">
                   <span className="pt-empty-ico" aria-hidden="true">

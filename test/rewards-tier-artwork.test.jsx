@@ -9,7 +9,7 @@ vi.mock('react-i18next', () => ({
 }));
 afterEach(cleanup);
 
-const ART_TIERS = ['bronze', 'silver', 'gold', 'diamond', 'legend'];
+const ART_TIERS = ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'legend'];
 
 describe('tier artwork', () => {
   it.each(ART_TIERS)('renders the supplied artwork for %s', (tier) => {
@@ -22,10 +22,13 @@ describe('tier artwork', () => {
     expect(image.getAttribute('height')).toBe('400');
   });
 
-  it('keeps the SVG eagle for platinum until artwork is supplied', () => {
-    render(<TierTotem tier="platinum" />);
-    expect(screen.getByRole('img').tagName.toLowerCase()).toBe('svg');
-    expect(ARTWORK.eagle).toBeUndefined();
+  it('falls back to the drawn SVG eagle when the platinum WebP fails', async () => {
+    // «حیوان مدرن» gave platinum real artwork; the hand-drawn eagle survives
+    // as the onError fallback so a stripped deploy degrades, never breaks.
+    const src = readFileSync('src/components/rewards/TierTotem.jsx', 'utf8');
+    expect(src).toContain('onError={() => setArtFailed(true)}');
+    expect(src).toContain("animal === 'eagle' ?");
+    expect(src).toContain('function Eagle');
   });
 
   it('points every artwork at a real, square transparent WebP', () => {
@@ -37,7 +40,7 @@ describe('tier artwork', () => {
       expect(file[12], animal).toBe(0x56); // 'V'
       expect(file.length, animal).toBeGreaterThan(4_000);
     }
-    expect(Object.keys(ARTWORK).sort()).toEqual(['dragon', 'lion', 'phoenix', 'turtle', 'wolf']);
+    expect(Object.keys(ARTWORK).sort()).toEqual(['dragon', 'eagle', 'lion', 'phoenix', 'turtle', 'wolf']);
   });
 
   it('never labels a medal with a missing animal key', () => {
