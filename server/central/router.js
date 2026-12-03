@@ -34,6 +34,7 @@ import { recentEvents, eventStats } from './eventBus.js';
 import { getAction, listActions, actionSummary } from './actionEngine.js';
 import { getMemory } from './contextEngine.js';
 import { CENTRAL_OS_VERSION } from './constants.js';
+import { blockedFeatures } from '../../src/lib/central/productionGaps.js';
 
 export const centralRouter = Router();
 
@@ -207,7 +208,14 @@ centralRouter.get('/system/health', async (req, res) => {
 centralRouter.get('/system/capabilities', async (req, res) => {
   const owner = ownerFor(req);
   const report = await capabilityReport({ owner, clientData: getSession(owner).clientData });
-  return ok(res, { ok: true, capabilities: report });
+  /*
+   * The capability report says what the REGISTRY can do. It does not say what
+   * the PRODUCT has not built — those are different questions, and a brain
+   * that answers only the first will happily describe invoice financing to a
+   * user whose app cannot invoice anything. `productionGaps` is the second
+   * answer, from the same table the screens render.
+   */
+  return ok(res, { ok: true, capabilities: report, productionGaps: blockedFeatures() });
 });
 
 centralRouter.get('/system/events', (req, res) => {

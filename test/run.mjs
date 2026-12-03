@@ -319,6 +319,11 @@ import './phase0-edge-policy-probe.mjs';
    (lost realized gains, a double-counted fee, a fabricated oversell profit,
    and unreachable DEPOSIT/WITHDRAWAL classification). */
 import './phase3-pnl-accuracy-probe.mjs';
+/* Phase 3, second half: the caveats reach a screen. Separate file because the
+   first probe is pure arithmetic; this one is about what a user is told. */
+import './phase3-pnl-disclosure-probe.mjs';
+/* Phase 3: the UI_ONLY gaps state their own limits and the brain mirrors them. */
+import './phase3-production-gaps-probe.mjs';
 
 /*
  * server/app.js reads its rate budgets at module load, and the FIRST probe

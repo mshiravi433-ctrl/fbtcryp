@@ -12,6 +12,7 @@
  * fabricates a balance (§3).
  */
 import { withCache } from '../cache.js';
+import { describePnlDisclosure } from '../../src/lib/wallet-engine/pnlDisclosure.js';
 import { fetchMarkets, fetchGlobal, fetchSimplePrices } from '../providers.js';
 import { fetchYields } from '../yields.js';
 import { fetchPerpMarkets } from '../perp.js';
@@ -165,7 +166,34 @@ export function installAdapters() {
         if (!p || !Number(p.totalValueUsd) || !Array.isArray(p.holdings) || !p.holdings.length) {
           return ctx?.clientData?.wallet ? unavailable('PORTFOLIO_EMPTY') : unavailable('WALLET_NOT_CONNECTED');
         }
-        return live({ totalValueUsd: Number(p.totalValueUsd), holdings: p.holdings.slice(0, 40), partial: p.partial === true });
+        /*
+         * ─── THE BRAIN MUST NOT OUT-HONEST THE SCREEN, OR UNDER-IT ──────────
+         * `partial` alone was the only caveat that survived this hop, so the
+         * chat could say "your portfolio is worth X" while the engine had
+         * already flagged an oversell or an unpriced sale. The disclosure is
+         * now carried through verbatim when the client computed one, and
+         * derived from whatever flags the client did send when it did not.
+         */
+        const disclosure = p.disclosure || describePnlDisclosure({
+          positions: (p.positions || []).map((r) => ({ unrealizedPnl: r?.unrealizedPnl ?? null })),
+          realizedTotal: p.realizedTotal ?? p.realizedPnl ?? null,
+          oversold: p.oversold,
+          unpricedRealizations: p.unpricedRealizations,
+          incomplete: p.incomplete === true || p.partial === true
+        });
+        return live({
+          totalValueUsd: Number(p.totalValueUsd),
+          holdings: p.holdings.slice(0, 40),
+          partial: p.partial === true,
+          incomplete: p.incomplete === true || disclosure.complete === false,
+          oversold: Array.isArray(p.oversold) ? p.oversold : [],
+          disclosure: {
+            complete: disclosure.complete,
+            severity: disclosure.severity,
+            notes: disclosure.notes,
+            headline: disclosure.headline
+          }
+        });
       },
       healthCheck: async (_i, ctx) => (ctx?.clientData?.portfolio?.holdings?.length ? { ok: true, status: 'AVAILABLE' } : { ok: true, status: 'READ_ONLY', reason: 'NO_HOLDINGS' }),
       capabilities: () => ({ status: 'AVAILABLE', operations: ['read'] })
