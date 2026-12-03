@@ -4,6 +4,14 @@
 > نام سرویس یا نقش است — **نه کلید و نه رمز**. هیچ‌کدام از این متغیرها به‌تنهایی
 > یک فاز را «جعلاً» زنده نمی‌کند؛ فقط وقتی که فاز واقعاً بتواند کارش را بکند،
 > درجه‌بندی راست، زنده می‌شود.
+>
+> **تفکیک دو نوع ادعا.** بعضی متغیرها یک **اعلام** هستند (نام مدیر اسرار، ناحیهٔ
+> داده) و همان چیزی است که فاز می‌خواهد. بعضی دیگر یک **رویداد** را ادعا
+> می‌کنند (چرخش کلید انجام شد، دریل failover اجرا شد) و برای همین به یک مقدار
+> دومِ واقعی نیاز دارند: دو اپراتور مجزا، یا RTO مشاهده‌شده. یک متغیر هرگز
+> جای رویداد را نمی‌گیرد. کاوشگر
+> `test/intent-ai/operating-plane-env-wiring-probe.mjs` §OP-2 دقیقاً همین را
+> می‌سنجد و اگر روزی این مرز برداشته شود، قرمز می‌شود.
 
 ---
 
@@ -47,8 +55,10 @@
 
 | متغیر | فاز | چه چیزی را باز می‌کند |
 |---|---|---|
-| `INTENT_SECRET_MANAGER_PROVIDER` | ۳۲ | مدیر اسرار (Vault/KMS): چرخش کلید با dual control |
+| `INTENT_SECRET_MANAGER_PROVIDER` | ۳۲ | مدیر اسرار (Vault/KMS) |
+| `INTENT_SECRET_ROTATION_OPERATOR_1` / `_2` | ۳۲ | **دو** اپراتور مجزا که چرخش را تأیید کردند — بدون هر دو، فاز ۳۲ روی `ROTATION_DUAL_CONTROL_REQUIRED` می‌ماند |
 | `INTENT_FAILOVER_SECONDARY_REGION` | ۳۳ | ناحیهٔ دوم برای failover |
+| `INTENT_FAILOVER_DRILL_RTO_MINUTES` | ۳۳ | RTO **مشاهده‌شده** در دریل failover — بدون آن، فاز ۳۳ روی `FAILOVER_DRILL_MISSING` می‌ماند |
 | `INTENT_DISCLOSURE_CHANNEL` | ۳۵ | کانال افشای اطلاعات (مثلاً نشانی عمومی) |
 | `INTENT_DATA_RESIDENCY_REGION` | ۳۶ | محل نگهداری داده و اجباری‌سازی آن |
 | `INTENT_SUSTAINMENT_OWNER` | ۴۰ | مالک مشخص نگهداری |
@@ -67,6 +77,9 @@
 # نه کلید — فقط نام سرویس
 INTENT_SECRET_MANAGER_PROVIDER=vault-production
 INTENT_FAILOVER_SECONDARY_REGION=eu-central-1
+INTENT_FAILOVER_DRILL_RTO_MINUTES=12
+INTENT_SECRET_ROTATION_OPERATOR_1=alice
+INTENT_SECRET_ROTATION_OPERATOR_2=bob
 INTENT_DISCLOSURE_CHANNEL=https://status.fbtswap.ir
 INTENT_DATA_RESIDENCY_REGION=eu
 INTENT_SUSTAINMENT_OWNER=platform-oncall

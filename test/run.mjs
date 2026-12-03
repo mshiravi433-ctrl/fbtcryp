@@ -110,6 +110,13 @@ import './signals-copy-trade-flow-probe.mjs';
    DETECTED with the exact numbers, and that a repair touches one file only.
    Placed above the Business import because that probe exits the process. */
 import './i18n-coverage-sync-probe.mjs';
+/* The documented operator variables for planes 32-49 actually drive their
+   planes, and — just as strictly — do not bypass the checks that require a real
+   EVENT (a dual-control rotation, an observed failover drill). Six producers
+   emitted a shape their own evaluator rejects, so an operator following
+   docs/OPERATING-PLANES-ACTIVATION.md got a silently blocked plane. Static
+   import, above the Business probe: that one calls process.exit(0). */
+import './intent-ai/operating-plane-env-wiring-probe.mjs';
 /* The /business B2B console: every string it paints resolves in Persian and
    English, the tab and sub-tab labels resolve in all twelve locales, and the
    keys test/wiring.mjs also demands everywhere exist everywhere. It is the
