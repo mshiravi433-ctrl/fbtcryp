@@ -105,12 +105,14 @@ t('§23 security errors STOP immediately (no retry, no fallback)', await (async 
 
 /* §34 action engine anti-duplicate + state machine */
 const actions = await import('../server/central/actionEngine.js');
-const a1 = actions.createAction({ intentId: 'i1', module: 'swap', operation: 'prepare', requestId: 'req-1', owner: 'probe' });
-const a2 = actions.createAction({ intentId: 'i1', module: 'swap', operation: 'prepare', requestId: 'req-1', owner: 'probe' });
+/* createAction is async since the cross-instance lease (item 1): durability
+   needs an atomic backend, i.e. I/O. The laws asserted below are unchanged. */
+const a1 = await actions.createAction({ intentId: 'i1', module: 'swap', operation: 'prepare', requestId: 'req-1', owner: 'probe' });
+const a2 = await actions.createAction({ intentId: 'i1', module: 'swap', operation: 'prepare', requestId: 'req-1', owner: 'probe' });
 t('§34 double-submit replays the SAME action (no second trade)',
   a2.deduplicated === true && a2.action.actionId === a1.action.actionId);
-t('§34 distinct requests get distinct actions',
-  actions.createAction({ intentId: 'i2', module: 'swap', operation: 'prepare', requestId: 'req-2', owner: 'probe' }).deduplicated === false);
+const a3 = await actions.createAction({ intentId: 'i2', module: 'swap', operation: 'prepare', requestId: 'req-2', owner: 'probe' });
+t('§34 distinct requests get distinct actions', a3.deduplicated === false);
 t('§12 illegal state transitions are rejected', (() => {
   try { actions.transitionAction(a1.action.actionId, 'COMPLETED'); return false; }
   catch (err) { return err.code === 'ILLEGAL_ACTION_TRANSITION'; }

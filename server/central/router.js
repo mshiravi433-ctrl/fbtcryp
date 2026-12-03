@@ -26,7 +26,7 @@ import { Router } from 'express';
 import { createHash } from 'node:crypto';
 import { handleIntent, getIntent, getIntentAsync, confirmIntent, cancelIntent, listIntents, intentMemoryNotice } from './pipeline.js';
 import { assembleState, ingestClientData, getSession } from './stateStore.js';
-import { capabilityReport, capabilityOf } from './capabilities.js';
+import { capabilityReport, capabilityOf, healthCacheBackend } from './capabilities.js';
 import { runTool } from './toolRouter.js';
 import { getModule, listModules, moduleCoverage, featureCompleteness, registryStatus, clearRegistry } from './registry.js';
 import { installAdapters } from './adapters.js';
@@ -203,8 +203,24 @@ centralRouter.get('/system/health', async (req, res) => {
       region: process.env.VERCEL_REGION || null,
       deployment: process.env.VERCEL_ENV || null,
       intents: intentMemoryNotice(),
-      /* What is expected to be lost on a cold start, in plain terms. */
-      volatile: ['module health cache', 'capability error ledger', 'cart/action dedupe window', 'event ring buffer']
+      /*
+       * What is ACTUALLY expected to be lost on a cold start, in plain terms.
+       * Two of these stopped being unconditionally true when the atomic lease
+       * and the shared health cache landed, so they are now listed by their
+       * real backend instead of always claiming the worst case — an operator
+       * reading this should not have to guess which half is stale today.
+       */
+      volatile: [
+        ...(healthCacheBackend().shared ? [] : ['module health cache (no Upstash: per-instance)']),
+        'capability error ledger (per-instance by design)',
+        ...(healthCacheBackend().shared ? [] : ['cart/action dedupe window (no Upstash: per-instance)']),
+        'event ring buffer'
+      ],
+      /* The positive statement, so absence from `volatile` is not the only
+         evidence that a shared backend is in use. */
+      durableAcrossInstances: healthCacheBackend().shared
+        ? ['action request leases (Upstash SET NX)', 'module health cache (Upstash)']
+        : []
     },
     modules: report,
     events: eventStats()
@@ -230,7 +246,14 @@ centralRouter.get('/system/events', (req, res) => {
   return ok(res, { ok: true, events: recentEvents({ type, limit }) });
 });
 
-centralRouter.get('/system/modules', (_req, res) => ok(res, { ok: true, modules: listModules(), coverage: moduleCoverage() }));
+centralRouter.get('/system/modules', (_req, res) => ok(res, {
+  ok: true,
+  modules: listModules(),
+  coverage: moduleCoverage(),
+  /* Saying "AVAILABLE" is a claim about the world. This states what the health
+     cache behind that claim can actually see: all instances, or only this one. */
+  healthCache: healthCacheBackend()
+}));
 
 /**
  * Phase 1: re-register the module adapters from scratch. This is the

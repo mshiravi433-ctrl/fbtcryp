@@ -718,7 +718,7 @@ async function executionIntent(record, results, state, entities, page) {
   const quoteRes = stepResult(results, module, 'quote');
   const quote = liveResult(quoteRes) || null;
 
-  const { action, deduplicated } = createAction({
+  const { action, deduplicated, durable: dedupeDurable, lease: dedupeLease } = await createAction({
     intentId: record.intentId,
     module,
     operation,
@@ -728,6 +728,27 @@ async function executionIntent(record, results, state, entities, page) {
     requestId: record.requestId,
     owner: record.owner
   });
+
+  /*
+   * A DUPLICATE IN FLIGHT. Another instance claimed this exact requestId a
+   * moment ago and is building the same order. Creating a second action here is
+   * precisely what the lease exists to prevent, so the honest response is to
+   * say so and point at the one already running — not to open a second card.
+   */
+  if (!action) {
+    record.status = INTENT_STATUS.AWAITING_CONFIRMATION;
+    record.response = {
+      mode: 'ANSWER',
+      intentType: record.intentType,
+      confidence: 0.99,
+      message: 'این درخواست همین حالا در حال پردازش است و کارت تأیید آن ساخته شده. برای جلوگیری از ثبت دوبارهٔ سفارش، سفارش تکراری ساخته نشد. اگر کارت را نمی‌بینید، چند لحظه صبر کنید و صفحه را بازخوانی کنید.',
+      deduplicated: true,
+      duplicateReason: dedupeLease || 'DUPLICATE_IN_FLIGHT'
+    };
+    mark(record, 'DUPLICATE_SUPPRESSED');
+    await rememberTurn(record.owner, record, record.response);
+    return { intentId: record.intentId, status: record.status, state: record.state, response: record.response, plan: [], duplicate: true };
+  }
 
   record.pendingActionId = action.actionId;
   record.executionRequired = true;

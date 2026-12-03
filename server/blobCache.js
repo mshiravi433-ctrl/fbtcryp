@@ -49,6 +49,29 @@ export async function upstashSetIfAbsent(key, value, ttlMs) {
 }
 
 /**
+ * The same SET NX as above, but it reports WHY it failed.
+ *
+ * `upstashSetIfAbsent` collapses "another worker holds this key" and "Redis is
+ * unreachable" into a single `false`. That is fine when the caller only wants a
+ * lock, but it is not fine when the caller then has to TELL THE USER something:
+ * "someone else already did this" and "we could not check" are opposite
+ * messages, and guessing either one is a lie. This variant returns an outcome,
+ * so callers can be exact.
+ *
+ *   'acquired'    — this caller now holds the lease
+ *   'held'        — a live lease already exists (a real duplicate)
+ *   'unavailable' — not configured, or the backend could not be reached
+ */
+export async function upstashTrySetIfAbsent(key, value, ttlMs) {
+  if (!upstashConfigured() || typeof key !== 'string' || !key) return 'unavailable';
+  const seconds = Math.max(60, Math.ceil(Number(ttlMs) / 1000));
+  const answer = await upstashCommand(['SET', safeKey(key), durableJson(value), 'NX', 'EX', seconds]);
+  if (!answer.ok) return 'unavailable';
+  /* Redis replies nil (JSON null) when NX refused, 'OK' when it wrote. */
+  return answer.result === 'OK' ? 'acquired' : 'held';
+}
+
+/**
  * Read / replace / remove the value behind an atomic Redis key.
  *
  * These are intentionally separate from blobGet/blobSet. Those helpers store
