@@ -129,6 +129,20 @@ jobs:
       - name: Phase execution evidence (no live claim without a run)
         run: node test/intent-ai/phase-execution-evidence-probe.mjs
 
+      # Phase 217 — answer quality is MEASURED, and the measurement may only
+      # reorder providers. The probe pins both halves: the constant 75 is gone
+      # from the live path, and a quality write cannot erase a failure.
+      - name: Answer quality (measured, not assumed)
+        run: node test/intent-ai/phase217-answer-quality-probe.mjs
+
+      # This probe had been failing on a clean tree since before Phase 217 and
+      # nobody saw it, because it was never in a workflow: `indexOf` matched the
+      # conversational escalateToProviders call site instead of the one inside
+      # the orchestrator-empty guard. Fixed, and now it runs here so the next
+      # regression is not invisible.
+      - name: Orchestrator wiring (the ladder still runs)
+        run: node test/intent-ai/upgrade14-orchestrator-wiring-probe.mjs
+
       - name: Phase 0 remedies — CORS allowlist + per-route budgets
         run: node test/phase0-edge-policy-probe.mjs
 

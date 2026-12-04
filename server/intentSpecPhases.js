@@ -1,7 +1,7 @@
 /**
  * FBT INTENT AI — specification phase registry (leaf module).
  *
- * The authoritative list of specification phases (10–216) with their
+ * The authoritative list of specification phases (10–217) with their
  * implementation sources and probe files. Kept dependency-free (node builtins
  * only) so both the status reporter and the runtime plane-input collector can
  * import it without a module cycle.
@@ -343,6 +343,29 @@ const FINANCIAL_INTELLIGENCE_PHASES = Object.freeze([
       'test/intent-ai/lending-adapters-probe.mjs',
       'test/compound-defi.test.js',
       'test/morpho-defi.test.js'
+    ],
+    requiredEvidence: []
+  },
+  /* Phase 217 — Answer quality measured, and the order it earns:
+     the escalation path recorded `qualityScore: 75` for every answer that was
+     not a refusal, so `orderByHealth()` — which decides which provider is tried
+     first — had no quality signal to compare and settled on arrival order.
+     Answers are now scored against the question that produced them, the score
+     is attached to the call it describes (not to the circuit), and health still
+     decides whether while quality decides who. */
+  {
+    phase: 217,
+    id: 'answer-quality',
+    title: 'کیفیت پاسخ اندازه‌گیری می‌شود و ترتیب ارائه‌دهنده‌ها را تعیین می‌کند',
+    implementation: 'implemented',
+    source: [
+      'server/aiAnswerQuality.js',
+      'server/aiGateway.js',
+      'server/aiCollaboration.js',
+      'server/aiEscalation.js'
+    ],
+    tests: [
+      'test/intent-ai/phase217-answer-quality-probe.mjs'
     ],
     requiredEvidence: []
   }

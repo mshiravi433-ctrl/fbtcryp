@@ -308,7 +308,40 @@ await t('the chat path tries the orchestrator first, keeps the ladder second, an
   assert.ok(src.includes("logInternal('orchestrator-error'"), 'a failure is logged and swallowed, never thrown at the user');
   const block = src.slice(src.indexOf('if (orchestratorEnabled())'), src.indexOf('if (!orchestration?.answer)'));
   assert.ok(block.includes('await getOrchestrator().run('), 'the orchestrator runs first');
-  assert.ok(src.indexOf('escalateToProviders({') > src.indexOf('if (!orchestration?.answer)'), 'the ladder still runs when the graph yields nothing');
+  /*
+   * ─── `indexOf` FOUND THE WRONG CALL SITE ────────────────────────────────
+   *
+   * This assertion used to be
+   *
+   *     src.indexOf('escalateToProviders({') > src.indexOf('if (!orchestration?.answer)')
+   *
+   * and it failed — not because the ladder had stopped running, but because
+   * `aiIntentOS.js` calls `escalateToProviders` TWICE:
+   *
+   *   · line ~2488, for a conversational-only turn, long before the
+   *     orchestrator block. That is correct and unrelated.
+   *   · line ~3339, inside `if (!orchestration?.answer)`. That is the one this
+   *     test is about.
+   *
+   * `indexOf` returns the FIRST match, so the assertion was comparing the
+   * orchestrator guard against the wrong call and could never pass — it was
+   * measuring the file's layout, not the behaviour it names. (It also failed on
+   * a clean tree at f90adfd8, i.e. it was already broken before Phase 217 and
+   * was not caught because it is not in the CI set.)
+   *
+   * The check now asks the question it means: is there an `escalateToProviders`
+   * call INSIDE the `if (!orchestration?.answer)` block?
+   */
+  const guardIdx = src.indexOf('if (!orchestration?.answer)');
+  assert.ok(guardIdx > 0, 'the orchestrator-empty guard exists');
+  /* The block runs until the matching `escalateToProviders` call's closing, so
+     a bounded slice is enough: the call must begin after the guard and before
+     the next sibling statement the guard's branch ends with. */
+  const blockAfter = src.slice(guardIdx, guardIdx + 1200);
+  assert.ok(
+    blockAfter.includes('escalateToProviders({'),
+    'the ladder still runs when the graph yields nothing — checked inside the guard, not by file position'
+  );
   assert.ok(src.includes('orchestrator: orchestration ? {'), 'the reply exposes the decision additively');
   assert.ok(src.includes('executionAuthorized: false'));
 });

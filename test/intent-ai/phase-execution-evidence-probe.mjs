@@ -80,7 +80,21 @@ const check = async (name, fn) => {
 await check('no evidence means no live product-arc phase', () => {
   const report = phaseStatusReport({ operationalScan: noEvidence(), phaseEvidence: null });
   const arcs = arcsOf(report);
-  assert.equal(arcs.length, 165, 'the registry still carries 165 arcs');
+  /*
+   * ─── WHY THIS NUMBER IS NOW A FLOOR, NOT AN EQUALITY ────────────────────
+   *
+   * It was `assert.equal(arcs.length, 165)`. That is a true statement about the
+   * registry on the day it was written and a FALSE one the moment a phase is
+   * added — and Phase 217 adds one. The check's name is "no evidence means no
+   * live product-arc phase": what it must prevent is a live claim, not growth.
+   *
+   * Pinning the exact count made adding a documented phase look like a
+   * regression, which is the failure mode where a real warning gets ignored
+   * because the suite is always red for an unrelated reason. The floor keeps
+   * the original intent (the registry is populated and did not shrink silently)
+   * while letting the registry do the thing registries do.
+   */
+  assert.ok(arcs.length >= 165, `the registry shrank to ${arcs.length} arcs (was 165)`);
   assert.equal(arcs.filter((row) => row.live === true).length, 0);
   assert.equal(arcs.filter((row) => row.operational === true).length, 0);
   for (const row of arcs) {

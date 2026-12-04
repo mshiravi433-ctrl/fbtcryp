@@ -186,7 +186,12 @@ test('a cold report is honest and cannot be made to overstate', async () => {
 
   const cold = phaseStatusReport({ phaseEvidence: null });
   const coldArcs = cold.phases.filter((p) => p.phase > 50);
-  assert.equal(coldArcs.length, 165);
+  /* A floor, not an equality — same reasoning as
+     `phase-execution-evidence-probe.mjs` §XE-1: this test exists to prove a
+     cold process claims NOTHING, and pinning the exact registry size made
+     "documented a new phase" indistinguishable from "broke a guarantee". The
+     number that must stay exact is the one below it: zero live claims. */
+  assert.ok(coldArcs.length >= 165, `the arc registry shrank to ${coldArcs.length}`);
   assert.equal(coldArcs.filter((p) => p.live === true).length, 0, 'a cold process claims nothing');
   assert.equal(cold.executionEvidence.measured, false);
   assert.equal(

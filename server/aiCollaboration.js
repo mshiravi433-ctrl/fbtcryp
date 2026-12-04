@@ -38,6 +38,7 @@ import {
   getPreferredProvidersForTask,
   sanitizePrompt,
   recordProviderCall as recordGatewayProviderCall,
+  attachQualityScore as attachGatewayQualityScore,
   isProviderHealthy as gatewayProviderHealthy,
   getProviderHealth as gatewayProviderHealth,
   resetProviderHealth as resetGatewayProviderHealth,
@@ -206,6 +207,58 @@ export function resetFleetCursor() { fleetBaseCursor = 0; }
  * same numbers the health endpoint does.
  */
 export const recordProviderCall = recordGatewayProviderCall;
+export const attachQualityScore = attachGatewayQualityScore;
+
+/*
+ * ─── PHASE 217: A SCORE IS NOT A HEALTH EVENT ───────────────────────────────
+ *
+ * `recordProviderCall(ok:true, qualityScore:n)` already stores the score in the
+ * health window, and that is where `orderByHealth` reads it. This function
+ * exists anyway, for two reasons that are about intent rather than mechanism:
+ *
+ *   1. A caller that wants to say "this answer was worth 62" should not have to
+ *      fabricate a latency and an `ok:true` to do it. Passing a duration of 0
+ *      would pollute the latency average that the dashboard shows as if it were
+ *      real. This records the score with the CALL'S duration (or none), not a
+ *      made-up one.
+ *   2. It is the single place where a quality write is declared to be a
+ *      MEASUREMENT. `reasons` travels with it so an operator reading the window
+ *      can see why a score was low, instead of seeing a number and guessing.
+ *
+ * It refuses a non-number: `Number(null) === 0` and `Number('') === 0` would
+ * both have written a confident zero for "we did not measure this", which is the
+ * exact defect Phase 217 exists to remove.
+ */
+export function recordAnswerQuality(providerId, score, { reasons = [], durationMs = null, model = null } = {}) {
+  if (providerId == null || providerId === '' || providerId === 'internal') return false;
+  if (score === null || score === undefined || typeof score === 'boolean' || Array.isArray(score)) return false;
+  /* `Number('')` and `Number('   ')` are 0 — an empty string is an absence, not
+     a measurement of zero. Only a real number or a numeric string may enter. */
+  if (typeof score === 'string' && score.trim() === '') return false;
+  const n = Number(score);
+  if (!Number.isFinite(n)) return false;
+  const clamped = Math.min(100, Math.max(0, Math.round(n)));
+  /*
+   * ─── THE WRITE GOES THROUGH `attachQualityScore`, NOT `recordProviderCall` ──
+   *
+   * `recordProviderCall({ ok:true })` sets `lastSuccess` and CLEARS `lastError`,
+   * so using it here let a quality measurement erase a contemporaneous failure
+   * and promote a provider that had just timed out (measured, and caught by
+   * the probe in §7). Health is a claim about NOW; a score is a claim about the
+   * answer. They must not overwrite each other.
+   *
+   * When there is no call window to attach to, the score is still accepted and
+   * stored nowhere — a measurement with no call to describe is not a health
+   * event, and inventing one would be the same class of bug.
+   */
+  const attached = attachQualityScore(providerId, clamped);
+  return {
+    providerId,
+    qualityScore: clamped,
+    attached,
+    reasons: Array.isArray(reasons) ? reasons.slice(0, 8) : []
+  };
+}
 export const isProviderHealthy = gatewayProviderHealthy;
 export const getProviderHealth = gatewayProviderHealth;
 
