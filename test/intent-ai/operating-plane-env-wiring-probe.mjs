@@ -283,4 +283,11 @@ for (const [name, ok, detail] of rows) {
   console.log(`  ${ok ? '✓' : '✗'} ${name}${ok || !detail ? '' : `  [${detail}]`}`);
 }
 console.log(`\n${passed}/${rows.length} passed`);
-process.exit(passed === rows.length ? 0 : 1);
+/* NOT `process.exit()`. This file is imported by `test/run.mjs`, and a call
+   here ends the WHOLE suite at import time — on success and on failure alike.
+   It shipped that way in #861, which silently stopped `run.mjs` at this import:
+   every probe below it (the Infisical secret-manager probe among them) never
+   ran, while the command still exited 0 and the assertion count looked healthy.
+   Setting `exitCode` reports the same verdict to the process that ultimately
+   exits without truncating the suite. */
+if (passed !== rows.length) process.exitCode = 1;

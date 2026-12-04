@@ -288,9 +288,15 @@ export function activationReport({ env = process.env, now = Date.now(), secretMa
       id: 'production-activation',
       implementation: 'implemented',
       operational: live ? 'operational' : (phase8Operational ? 'ready' : 'partial'),
-      secretManager: live
-        ? { ...secretManager, operational: true, status: 'operational', blocker: null }
-        : secretManager
+      /* The secret manager reports its OWN measurement.
+       *
+       * This used to be `live ? { ...secretManager, operational: true, ... }`,
+       * which pushed the aggregate launch verdict down onto a narrower claim:
+       * on a deployment with no provider the route published
+       * `{provider: null, configured: false, operational: true}`. An aggregate
+       * GO does not create a secret manager, and a client reading this row is
+       * asking about this capability, not about the release. */
+      secretManager
     },
     /* The authoritative product specification is a separate surface from the
        historical Phase-8 dependency list above. Its reviewed 21/21 status is

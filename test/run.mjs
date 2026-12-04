@@ -124,6 +124,17 @@ import './intent-ai/operating-plane-env-wiring-probe.mjs';
 execFileSync(process.execPath, ['test/intent-ai/secret-manager-infisical-probe.mjs'], {
   stdio: 'inherit', cwd: new URL('..', import.meta.url).pathname
 });
+/* The evidence layer may not attest to itself. This probe runs a production
+   child process and asserts that importing the evidence modules manufactures
+   nothing — the process reported `21/21` and 41 "live" phases while contacting
+   no provider, because three separate seeders wrote the evidence and then read
+   it back. It also proves a real dual-operator request still lands, so this is
+   removal of fiction, not of function. Child process for the same reason as
+   the two above: it controls NODE_ENV/VERCEL_ENV exactly and must not leak
+   those values into probes evaluating concurrently. */
+execFileSync(process.execPath, ['test/intent-ai/self-attestation-probe.mjs'], {
+  stdio: 'inherit', cwd: new URL('..', import.meta.url).pathname
+});
 /* The /business B2B console: every string it paints resolves in Persian and
    English, the tab and sub-tab labels resolve in all twelve locales, and the
    keys test/wiring.mjs also demands everywhere exist everywhere. It is the

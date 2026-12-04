@@ -117,6 +117,8 @@ jobs:
       # assertion that a secret value never leaves its consumer.
       - name: Secret manager (Infisical adapter)
         run: node test/intent-ai/secret-manager-infisical-probe.mjs
+      - name: Self-attestation (no evidence invented at import)
+        run: node test/intent-ai/self-attestation-probe.mjs
 
       - name: Phase 0 remedies — CORS allowlist + per-route budgets
         run: node test/phase0-edge-policy-probe.mjs
