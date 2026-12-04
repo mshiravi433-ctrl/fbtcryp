@@ -1,7 +1,7 @@
 /** Narrow, non-transactional conversation routing. Financial or product words
  * always win over social words, so mixed requests stay in the normal intent and
  * confirmation pipeline. Shared by browser and server; hints are never trusted. */
-const BLOCKED = /(?:بازار|کریپتو|رمز\s*ارز|ارز\s*دیجیتال|بیت\s*کوین|اتریوم|سولانا|دوج|تتر|توکن|کیف\s*پول|پرتفوی|موجودی|دارایی|سواپ|ترید|معامله|سفارش|سرمایه|قیمت|سود|ضرر|کارمزد|اپلیکیشن|برنامه|اپ\b|صرافی|سایت|\bfbt\b|فروش|بفروش|خرید|بخر|انتقال|برداشت|واریز|استیک|وام|اجرا|تایید|تأیید|توقف|لغو|\b(?:bitcoin|btc|eth|sol|usdt|wallet|portfolio|crypto|market|price|trade|buy|sell|swap|send|transfer|withdraw|deposit|order|token|app|website|fee|execute|confirm|stop|cancel)\b)/iu;
+const BLOCKED = /(?:بازار|کریپتو|رمز\s*ارز|ارز\s*دیجیتال|بیت\s*کوین|اتریوم|سولانا|دوج|تتر|توکن|کیف\s*پول|پرتفوی|موجودی|دارایی|سواپ|ترید|معامله|سفارش|سرمایه|قیمت|سود|ضرر|کارمزد|اپلیکیشن|برنامه|اپ|صرافی|سایت|\bfbt\b|فروش|بفروش|خرید|بخر|انتقال|برداشت|واریز|استیک|وام|اجرا|تایید|تأیید|توقف|لغو|\b(?:bitcoin|btc|eth|sol|usdt|wallet|portfolio|crypto|market|price|trade|buy|sell|swap|send|transfer|withdraw|deposit|order|token|app|website|fee|execute|confirm|stop|cancel)\b)/iu;
 const RELATIONSHIP = /(?:دوست(?:م|مونو|ش|ات)?|رفیق|همسر|شوهر|زنم|پارتنر|نامزد|خانواده|مادر|پدر|خواهر|برادر|رابطه|ازدواج|عشق|آشتی|دعوا|جر\s*و\s*بحث|تنهایی|تنها\s*هستم|دوستی|دلم\s*شکسته|\b(?:friend|partner|relationship|family|husband|wife|marriage|lonely|breakup|apologize)\b)/iu;
 const INSULT = /(?:احمق|نادان|بی\s*شعور|بی\s*عرضه|لعنتی|گند\s*زدی|مزخرف|چرت|کس\s*خل|گوه|fuck|shit|stupid|idiot|useless)/iu;
 export function isConversationalOnly(text) {

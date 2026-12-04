@@ -30,7 +30,7 @@ const LIVE_STATE = [
      is a how-to. A question with no explanation marker is factual anyway. */
   /پرتفوی\s*من|پورتفوی\s*من|موجودی\s*من|سود\s*من|ضرر\s*من|بازده\s*من/iu,
   /تحلیل\s*کن|آنالیز\s*کن|بررسی\s*کن|بفرست|بخر|بفروش|سواپ\s*کن|منتقل\s*کن|بریج\s*کن|قفل\s*کن|استیک\s*کن/iu,
-  /\bآپشن|\bقرارداد\s*باز|\bپوزیشن\s*من/iu,
+  /آپشن|قرارداد\s*باز|پوزیشن\s*من/iu,
   /* english */
   /\b(price|how much is|how much does|worth|current|today|now|latest|news)\b/iu,
   /* «my portfolio», «my balance» — a reading of a state. «my wallet» is NOT

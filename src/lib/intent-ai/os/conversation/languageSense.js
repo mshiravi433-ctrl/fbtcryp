@@ -281,7 +281,7 @@ export function detectLanguage(text, { declared = null } = {}) {
     if (arabicMarks) { scores.ar += 2 * arabicMarks; evidence.push(`ar:${arabicMarks} arabic-only letters`); }
     if (harakat) { scores.ar += harakat; evidence.push(`ar:${harakat} diacritics`); }
     if (persianMarks) { scores.fa += persianMarks; evidence.push(`fa:${persianMarks} پچژگ`); }
-    if (/می\s|می‌|نمی|خودم|تان\b/.test(digitFree)) { scores.fa += 2; evidence.push('fa:verb-prefix می'); }
+    if (/می\s|می‌|نمی|خودم|تان/.test(digitFree)) { scores.fa += 2; evidence.push('fa:verb-prefix می'); }
     if (/ہے|کیا|نہیں|میں/.test(digitFree)) { scores.ur += 3; evidence.push('ur:ہے/کیا'); }
     if (urduMarks && !persianMarks) scores.ur += urduMarks;
 

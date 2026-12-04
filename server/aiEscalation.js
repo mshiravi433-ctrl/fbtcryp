@@ -89,7 +89,33 @@ const REFUSAL_PATTERNS = Object.freeze([
  * profit, but BTC is at 63.4K» keeps its figures and stays an answer, which is
  * exactly why the digit test is part of the rule and not an afterthought.
  */
-const NO_DATA_CLAIM = /(?:\bcannot\b|\bcan'?t\b|\bunable\b|\bnot\s+able\b|\bno\s+(?:live\s+)?(?:data|access|sources)\b|\bdon'?t\s+have\b|\bhaven'?t\s+got\b|نمی?تونم|نمی?\s*تونم|نمی?دانم|ندارم|\bلا\s+أستطيع\b|\bnie\s+umiem\b|\bnon\s+riesco\b)/iu;
+/*
+ * ─── PHASE 218: THE PERSIAN REFUSAL PATTERNS MISSED THE NORMAL SPELLING ─────
+ *
+ * Measured against the previous pattern:
+ *
+ *     'نمیتونم'   → true      (no separator)
+ *     'نمی‌تونم'   → FALSE     ← the ZWNJ form, i.e. how Persian is actually written
+ *     'نمی دانم'  → FALSE     ← the space form
+ *
+ * `نمی?تونم` allows the `ی` to be present or absent but allows NOTHING between
+ * it and `تونم` — so the two spellings a person actually types were invisible.
+ * The consequence is not cosmetic: this predicate is what decides that a
+ * provider said "I can't" rather than answered, and a missed refusal is served
+ * to the user as if it were an answer.
+ *
+ * `[\s\u200c\u200d]?` is the separator this repository already uses elsewhere
+ * (`intentKinds.js`, `chatNavigation.js`) for exactly this reason: Persian
+ * compounds are written with a space, a ZWNJ, or nothing at all.
+ *
+ * The Spanish/Polish `\b` groups are correct as written — Latin script, where
+ * `\b` means what it says — and are left untouched. The Arabic branch was
+ * `\bلا\s+أستطيع\b`, which is dead for the same reason as the Persian ones:
+ * «لا» is two Arabic letters, so the leading `\b` can never be satisfied
+ * (measured: `/\bلا\s+أستطيع\b/u.test('لا أستطيع')` → false). It is now
+ * boundary-free; the phrase itself is specific enough to anchor it.
+ */
+const NO_DATA_CLAIM = /(?:\bcannot\b|\bcan'?t\b|\bunable\b|\bnot\s+able\b|\bno\s+(?:live\s+)?(?:data|access|sources)\b|\bdon'?t\s+have\b|\bhaven'?t\s+got\b|نمی?[\s\u200c\u200d]?تونم|نمی?[\s\u200c\u200d]?دانم|ندارم|لا\s+أستطيع|\bnie\s+umiem\b|\bnon\s+riesco\b)/iu;
 
 /** True when a provider's text is a refusal, a shrug, or too short to be an answer. */
 function refuses(text) {

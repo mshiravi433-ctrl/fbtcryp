@@ -135,6 +135,13 @@ jobs:
       - name: Answer quality (measured, not assumed)
         run: node test/intent-ai/phase217-answer-quality-probe.mjs
 
+      # Phase 218 — a word boundary that works in Persian. `\b` is ASCII-only,
+      # so 27 live patterns matched nothing. The probe repairs the product
+      # behaviours AND sweeps the tree, so a new `\b` fails here instead of
+      # going quiet.
+      - name: Multilingual word boundary (Persian is not ASCII)
+        run: node test/intent-ai/phase218-multilingual-boundary-probe.mjs
+
       # This probe had been failing on a clean tree since before Phase 217 and
       # nobody saw it, because it was never in a workflow: `indexOf` matched the
       # conversational escalateToProviders call site instead of the one inside
