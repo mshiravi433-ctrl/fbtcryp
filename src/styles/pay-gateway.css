@@ -10,7 +10,163 @@
 
 .pay-gw {
   display: grid;
-  gap: 4px;
+  gap: 12px;
+}
+
+/* Connected step-by-step builder flow */
+.pay-flow-head {
+  display: grid;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--rgb-1) 24%, var(--line));
+  background:
+    radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--rgb-1) 12%, transparent), transparent 58%),
+    linear-gradient(158deg, color-mix(in srgb, var(--bg-panel-solid) 92%, transparent), color-mix(in srgb, var(--bg-raised) 84%, transparent));
+}
+
+.pay-flow-sub { margin: 0; }
+
+.pay-flow-rail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pay-flow-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.pay-flow-node > span {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font: 800 10px/1 var(--font-mono);
+  border: 1px solid var(--line);
+  background: var(--bg-raised);
+  color: var(--text-2);
+}
+
+.pay-flow-node.is-active > span {
+  border-color: color-mix(in srgb, var(--rgb-1) 60%, transparent);
+  color: var(--rgb-1);
+  background: color-mix(in srgb, var(--rgb-1) 14%, transparent);
+}
+
+.pay-flow-node.is-done > span {
+  border-color: rgba(0, 230, 148, 0.55);
+  color: #03151d;
+  background: linear-gradient(135deg, #00e694, #38bdf8);
+}
+
+.pay-flow-node > small {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pay-flow-wire {
+  flex: 1 1 14px;
+  height: 2px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--line) 90%, transparent);
+}
+
+.pay-flow-wire.is-done {
+  background: linear-gradient(90deg, rgba(0, 230, 148, 0.75), color-mix(in srgb, var(--rgb-1) 70%, transparent));
+}
+
+.pay-flow-stack {
+  position: relative;
+  display: grid;
+  gap: 12px;
+}
+
+.pay-flow-card {
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background:
+    linear-gradient(160deg, color-mix(in srgb, var(--bg-panel-solid) 94%, transparent), color-mix(in srgb, var(--bg-raised) 88%, transparent));
+  box-shadow: 0 14px 32px -24px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+
+.pay-stage-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  background: color-mix(in srgb, var(--rgb-1) 5%, transparent);
+}
+
+.pay-stage-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-1);
+}
+
+.pay-stage-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font: 800 10px/1 var(--font-mono);
+  color: var(--rgb-1);
+  background: color-mix(in srgb, var(--rgb-1) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--rgb-1) 30%, transparent);
+}
+
+.pay-stage-check {
+  margin-inline-start: auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 230, 148, 0.16);
+  color: #00e694;
+}
+
+.pay-stage-body {
+  padding: 13px 14px 15px;
+}
+
+.pay-create-cta {
+  width: 100%;
+  margin-top: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+:root[data-theme='light'] .pay-flow-head,
+:root[data-theme='light'] .pay-flow-card {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.1);
+  box-shadow: 0 12px 28px -22px rgba(15, 23, 42, 0.25);
+}
+
+:root[data-theme='light'] .pay-stage-head {
+  background: rgba(37, 99, 235, 0.04);
+  border-bottom-color: rgba(15, 23, 42, 0.08);
+}
+
+@media (max-width: 440px) {
+  .pay-flow-node > small { display: none; }
 }
 
 .pay-field {

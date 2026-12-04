@@ -1013,9 +1013,11 @@ export default function Stocks() {
         having and is not worth spending the user's attention on before they
         have even chosen an asset.
       */}
-      <InfoBox title={t('stocks.riskTitle')} tone="danger" id="stocks-risk">
-        <p>{t('stocks.riskNotice')}</p>
-      </InfoBox>
+      {tab === 'rwa' && (
+        <InfoBox title={t('stocks.riskTitle')} tone="danger" id="stocks-risk">
+          <p>{t('stocks.riskNotice')}</p>
+        </InfoBox>
+      )}
 
       {/* Detailed RWA Breakdown Sheet */}
       <RwaDetailSheet

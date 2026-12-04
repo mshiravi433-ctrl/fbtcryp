@@ -65,6 +65,8 @@ export default function AudioPlayer({
 
   const audio = useRef(null);
   const raf = useRef(0);
+  const draggingRef = useRef(false);
+  const scrubRef = useRef(null);
 
   const [playing, setPlaying] = useState(false);
   const [stalled, setStalled] = useState(false);
@@ -259,9 +261,33 @@ export default function AudioPlayer({
      * Clamped. Seeking past the end throws in Firefox and silently ends
      * playback in Safari; seeking below zero is rejected outright.
      */
-    const max = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : duration;
-    el.currentTime = Math.max(0, Math.min(seconds, max > 0 ? max - 0.25 : seconds));
-    setPosition(el.currentTime);
+    const knownDuration = Number.isFinite(el.duration) && el.duration > 0
+      ? el.duration
+      : (duration > 0 ? duration : (Number(track?.durationSec) || 0));
+    const clamped = knownDuration > 0
+      ? Math.max(0, Math.min(seconds, Math.max(0, knownDuration - 0.25)))
+      : Math.max(0, seconds);
+    try {
+      el.currentTime = clamped;
+    } catch {
+      /* metadata not ready yet */
+    }
+    setPosition(clamped);
+  };
+
+  const skipBy = (delta) => {
+    const el = audio.current;
+    const base = scrubRef.current ?? (el && Number.isFinite(el.currentTime) ? el.currentTime : position);
+    seekTo((Number(base) || 0) + delta);
+  };
+
+  const commitScrub = () => {
+    draggingRef.current = false;
+    if (scrubRef.current != null) {
+      seekTo(scrubRef.current);
+      scrubRef.current = null;
+      setScrub(null);
+    }
   };
 
   const cycleRate = () => {
@@ -277,8 +303,9 @@ export default function AudioPlayer({
 
   if (!track) return null;
 
+  const effectiveDuration = duration > 0 ? duration : (Number(track.durationSec) || 0);
   const shown = scrub ?? position;
-  const pct = duration > 0 ? Math.min(100, (shown / duration) * 100) : 0;
+  const pct = effectiveDuration > 0 ? Math.min(100, (shown / effectiveDuration) * 100) : 0;
 
   return (
     <motion.div
@@ -291,43 +318,40 @@ export default function AudioPlayer({
       aria-label={t('radio.playerLabel')}
     >
       {/*
-        The scrubber is the top edge of the bar, full width.
-
-        A native <input type="range"> because it is the only control that is
-        keyboard-accessible, screen-reader-labelled and touch-draggable for
-        free. It is styled beyond recognition in CSS — a hand-rolled div with
-        pointer events would have to reimplement all three and would get at
-        least one of them wrong.
+        Always LTR on the timeline rail so gradient fill and thumb direction
+        match in Persian (RTL) and English (LTR) alike, and commit on every
+        end/cancel gesture so mobile touches never drop a seek.
       */}
-      <input
-        className="ap-seek"
-        type="range"
-        min={0}
-        max={duration > 0 ? duration : 1}
-        step={0.5}
-        value={shown}
-        disabled={duration <= 0}
-        aria-label={t('radio.seek')}
-        style={{ '--ap-pct': `${pct}%` }}
-        onChange={(e) => setScrub(Number(e.target.value))}
-        onPointerUp={() => {
-          if (scrub != null) seekTo(scrub);
-          setScrub(null);
-        }}
-        onKeyUp={() => {
-          if (scrub != null) seekTo(scrub);
-          setScrub(null);
-        }}
-      />
+      <div className="ap-seek-wrap" dir="ltr">
+        <input
+          className="ap-seek"
+          dir="ltr"
+          type="range"
+          min={0}
+          max={effectiveDuration > 0 ? effectiveDuration : 1}
+          step={0.5}
+          value={shown}
+          disabled={effectiveDuration <= 0}
+          aria-label={t('radio.seek')}
+          style={{ '--ap-pct': `${pct}%` }}
+          onPointerDown={() => { draggingRef.current = true; }}
+          onTouchStart={() => { draggingRef.current = true; }}
+          onChange={(e) => {
+            const val = Number(e.target.value);
+            scrubRef.current = val;
+            setScrub(val);
+            if (!draggingRef.current) seekTo(val);
+          }}
+          onPointerUp={commitScrub}
+          onPointerCancel={commitScrub}
+          onTouchEnd={commitScrub}
+          onTouchCancel={commitScrub}
+          onMouseUp={commitScrub}
+          onKeyUp={commitScrub}
+        />
+      </div>
 
       <div className="ap-body">
-        {/*
-          The station orb — artwork plus the thing every modern player has and
-          this one did not: a live equalizer. It is the honest state indicator
-          for radio specifically (streams have no karaoke-style progress
-          markers), so bars move ONLY while sound is actually coming out. An
-          orb with bars frozen would claim a radio is playing when it is not.
-        */}
         <span className={`ap-orb ${playing ? 'is-live' : ''}`} aria-hidden="true">
           <span className="ap-orb-initial">{String(track.stationName ?? '·').trim().charAt(0) || '·'}</span>
           <span className="ap-eq">
@@ -343,52 +367,83 @@ export default function AudioPlayer({
           <span className="ap-title">{track.title}</span>
           <span className="ap-sub">
             <span className="ap-station">{track.stationName}</span>
-            <span className="ap-time mono">
+            <span className="ap-time mono" dir="ltr">
               {fmtDuration(shown) ?? '0:00'}
-              {duration > 0 && ` / ${fmtDuration(duration)}`}
+              {effectiveDuration > 0 && ` / ${fmtDuration(effectiveDuration)}`}
             </span>
           </span>
         </button>
 
+        {/* Transport cluster fixed LTR: back (-15s) left, play center, forward (+15s) right */}
+        <div className="ap-transport" dir="ltr">
+          <button
+            type="button"
+            className="ap-skip"
+            onClick={() => skipBy(-SKIP)}
+            disabled={effectiveDuration <= 0}
+            aria-label={t('radio.back15')}
+            title={t('radio.back15')}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+              <path d="M3 3v5h5" />
+            </svg>
+            <span className="ap-skip-num">{SKIP}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`ap-play ${playing ? 'is-playing' : ''}`}
+            onClick={toggle}
+            aria-label={playing ? t('radio.pause') : t('radio.play')}
+          >
+            {stalled && <span className="ap-ring" aria-hidden="true" />}
+            {playing ? (
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+                <rect x="3.2" y="2" width="3.6" height="12" rx="1.2" />
+                <rect x="9.2" y="2" width="3.6" height="12" rx="1.2" />
+              </svg>
+            ) : (
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M4 2.6v10.8a.8.8 0 0 0 1.22.68l8.6-5.4a.8.8 0 0 0 0-1.36l-8.6-5.4A.8.8 0 0 0 4 2.6Z" />
+              </svg>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className="ap-skip"
+            onClick={() => skipBy(SKIP)}
+            disabled={effectiveDuration <= 0}
+            aria-label={t('radio.fwd15')}
+            title={t('radio.fwd15')}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
+              <path d="M21 3v5h-5" />
+            </svg>
+            <span className="ap-skip-num">{SKIP}</span>
+          </button>
+        </div>
+
         <button
-          className={`ap-play ${playing ? 'is-playing' : ''}`}
-          onClick={toggle}
-          aria-label={playing ? t('radio.pause') : t('radio.play')}
+          type="button"
+          className={`ap-btn ap-more-toggle${expanded ? ' is-open' : ''}`}
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+          aria-label={t('radio.speed')}
+          title={t('radio.speed')}
         >
-          {/*
-            The buffering ring replaces nothing — it sits BEHIND the glyph. A
-            spinner that swaps out the play/pause icon makes the button
-            un-pressable exactly when a user on a slow connection is most
-            likely to press it again.
-          */}
-          {stalled && <span className="ap-ring" aria-hidden="true" />}
-          {playing ? (
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
-              <rect x="3.2" y="2" width="3.6" height="12" rx="1.2" />
-              <rect x="9.2" y="2" width="3.6" height="12" rx="1.2" />
-            </svg>
-          ) : (
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
-              <path d="M4 2.6v10.8a.8.8 0 0 0 1.22.68l8.6-5.4a.8.8 0 0 0 0-1.36l-8.6-5.4A.8.8 0 0 0 4 2.6Z" />
-            </svg>
-          )}
+          {rate}×
         </button>
 
-        <button className="ap-btn" onClick={onClose} aria-label={t('radio.stop')}>
+        <button type="button" className="ap-btn" onClick={onClose} aria-label={t('radio.stop')}>
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
             <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
           </svg>
         </button>
       </div>
 
-      {/*
-        The extra transport lives behind a tap.
-
-        Six controls on one row is 44px targets shrinking to 28px on a narrow
-        phone, and the bar competes with the bottom navigation directly below
-        it. Play, title and stop are what you need while listening; skip, rate
-        and station-hop are what you need occasionally.
-      */}
       <AnimatePresence initial={false}>
         {expanded && (
           <motion.div
@@ -398,8 +453,9 @@ export default function AudioPlayer({
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.2, ease: 'easeOut' }}
           >
-            <div className="ap-more-row">
+            <div className="ap-more-row" dir="ltr">
               <button
+                type="button"
                 className="ap-btn"
                 onClick={() => prev && onTrack?.(prev)}
                 disabled={!prev}
@@ -411,22 +467,17 @@ export default function AudioPlayer({
               </button>
 
               <button
+                type="button"
                 className="ap-btn ap-btn-wide"
-                onClick={() => seekTo(position - SKIP)}
+                onClick={() => skipBy(-SKIP)}
+                disabled={effectiveDuration <= 0}
                 aria-label={t('radio.back15')}
               >
                 −{SKIP}s
               </button>
 
               <button
-                className="ap-btn ap-btn-wide"
-                onClick={() => seekTo(position + SKIP)}
-                aria-label={t('radio.fwd15')}
-              >
-                +{SKIP}s
-              </button>
-
-              <button
+                type="button"
                 className="ap-btn ap-btn-wide"
                 onClick={cycleRate}
                 aria-label={t('radio.speed')}
@@ -435,6 +486,17 @@ export default function AudioPlayer({
               </button>
 
               <button
+                type="button"
+                className="ap-btn ap-btn-wide"
+                onClick={() => skipBy(SKIP)}
+                disabled={effectiveDuration <= 0}
+                aria-label={t('radio.fwd15')}
+              >
+                +{SKIP}s
+              </button>
+
+              <button
+                type="button"
                 className="ap-btn"
                 onClick={() => next && onTrack?.(next)}
                 disabled={!next}
@@ -446,11 +508,6 @@ export default function AudioPlayer({
               </button>
             </div>
 
-            {/*
-              A failure has to be SAID. Silence plus a pressed-looking button
-              is the single most confusing state an audio player can be in —
-              the user cannot tell our bug from their connection.
-            */}
             {failed && <p className="ap-err">{t('radio.failed')}</p>}
           </motion.div>
         )}

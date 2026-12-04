@@ -66,16 +66,13 @@ import { localBrief, localOutlook } from './localOutlook';
  */
 
 let cachedStatus = null;
+let cachedStatusAt = 0;
 
 /* Session cache of the status probe, so a reload inside the same tab does not
    re-ask. The server now marks the payload cacheable for a minute, so even the
    uncached path is a CDN hit. */
 const STATUS_KEY = 'fbt-ai-status-v2';
 
-/* The status payload now carries a SENTENCE (`fleetReading`) in the reader's
-   language, so the session cache has to be per language: a reader who switches
-   fa→en must not be shown the cached Persian sentence, and the CDN cache key on
-   `/api/ai/status` is the URL — which is why the language travels in `?lang=`. */
 const statusKey = (lang) => `${STATUS_KEY}:${lang || 'fa'}`;
 
 function readStatusCache(lang) {
@@ -84,9 +81,6 @@ function readStatusCache(lang) {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return null;
-    /* Five minutes: long enough that opening five screens is one probe, short
-       enough that a key added by an operator reaches the app without a reload
-       the user cannot perform. */
     if (!Number.isFinite(Number(parsed.at)) || Date.now() - Number(parsed.at) > 5 * 60_000) return null;
     return parsed.data ?? null;
   } catch {
@@ -97,83 +91,64 @@ function readStatusCache(lang) {
 function writeStatusCache(data, lang) {
   try {
     sessionStorage.setItem(statusKey(lang), JSON.stringify({ at: Date.now(), data }));
-  } catch { /* private mode — the in-memory copy still holds for this load */ }
+  } catch { /* private mode */ }
 }
 
-/**
- * Whether this deployment can actually answer an AI request for `kind`.
- *
- * `offerings` is produced by /api/ai/status from the server's own keys. When it
- * says `brief:false` / `outlook:false`, calling those routes can only ever
- * return 503 — after paying for a function invocation. Screens use this to go
- * straight to the local narrator, which is the same text the user would have
- * seen anyway, only instantly and at no cost.
- *
- * Unknown (no status yet, or an older server that does not send `offerings`)
- * means **true**: never silently disable a feature because a payload changed.
- */
-export function aiOffering(kind) {
-  const data = cachedStatus ?? readStatusCache();
+export function aiOffering(kind, lang = 'fa') {
+  const data = cachedStatus ?? readStatusCache(lang);
   if (!data?.offerings || typeof data.offerings !== 'object') return true;
   const value = data.offerings[kind];
   return value === undefined ? true : Boolean(value);
 }
 
 export async function aiStatus(force = false, lang = 'fa') {
-  if (cachedStatus && !force) return cachedStatus;
+  const transientExpired = cachedStatus && (cachedStatus.mode === 'local' || cachedStatus.mode === 'off') && (Date.now() - cachedStatusAt > 15_000);
+  if (cachedStatus && !force && !transientExpired) return cachedStatus;
   if (!force) {
     const stored = readStatusCache(lang);
-    if (stored) {
+    if (stored && stored.mode === 'server') {
       cachedStatus = stored;
+      cachedStatusAt = Date.now();
       return cachedStatus;
     }
   }
 
-  // Probe the backend, but don't hang the UI on it.
+  // Probe the backend with an ample timeout for cold serverless starts.
   try {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 6000);
+    const t = setTimeout(() => ctrl.abort(), 12000);
     const res = await fetch(`${API_BASE()}/ai/status?lang=${encodeURIComponent(lang || 'fa')}`, { signal: ctrl.signal });
     clearTimeout(t);
     if (res.ok) {
       const data = await res.json();
       if (data?.enabled) {
         cachedStatus = { ...data, mode: 'server' };
+        cachedStatusAt = Date.now();
         writeStatusCache(cachedStatus, lang);
         return cachedStatus;
       }
-      /*
-       * The server answered and said it has no AI key. That is an ANSWER, not a
-       * failure: remember it (so no screen pays for the probe again) and let
-       * every caller fall through to the local narrator instead of POSTing to
-       * /api/ai/brief for a 503.
-       */
       cachedStatus = { enabled: false, mode: 'off', offerings: data?.offerings ?? { brief: false, outlook: false }, fleet: data?.fleet ?? null };
-      writeStatusCache(cachedStatus);
+      cachedStatusAt = Date.now();
+      writeStatusCache(cachedStatus, lang);
       return cachedStatus;
     }
   } catch {
     /* no backend reachable — fall through to the direct path */
   }
 
-  // No backend and no packaged key: the assistant still answers, from the
-  // built-in knowledge base. `enabled` stays true because the feature really
-  // does work — `mode` tells the UI to label the source honestly.
   cachedStatus = directGeminiAvailable()
     ? { enabled: true, news: false, mode: 'direct' }
     : { enabled: true, news: false, mode: 'local' };
+  cachedStatusAt = Date.now();
   return cachedStatus;
 }
 
-async function viaServerOr(directFn, path, payload) {
-  const status = await aiStatus();
-  /* `mode:'off'` — the server is reachable and has no key. Skip the POST that
-     could only 503 and go straight to the local narrator. */
-  if (status.mode === 'server') {
+async function viaServerOr(directFn, path, payload, { force = false } = {}) {
+  const status = await aiStatus(force, payload?.lang || 'fa');
+  if (status.mode === 'server' || force) {
     try {
       return await post(path, payload);
     } catch (e) {
-      // A server that's up but erroring shouldn't block us if we can go direct.
       if (!directGeminiAvailable()) throw e;
     }
   }
@@ -181,32 +156,6 @@ async function viaServerOr(directFn, path, payload) {
   return directFn(payload);
 }
 
-/**
- * Per-asset outlook.
- *
- * Order: backend model -> packaged Gemini -> local narrator.
- *
- * The local tier is not a placeholder. RSI, MACD, Bollinger, the moving
- * averages and realised volatility are all computed locally in `lib/ai.js`
- * from real price history — a model was only ever putting sentences around
- * those numbers. `localOutlook` writes those sentences deterministically, in
- * the user's language, from the same values.
- *
- * It is also the safer narrator: a model asked to comment on indicators will
- * occasionally invent a level or a news event, and this cannot. Where a model
- * genuinely wins is news grounding and open-ended reasoning, which is why it
- * still takes priority whenever one is configured.
- *
- * Callers pass `analysis` and `coin` alongside the model payload so the local
- * tier has what it needs; the remote tiers simply ignore the extras.
- */
-/*
- * The server marks a reply `degraded` when every keyed provider refused and its
- * own rule engine answered instead. That text must not travel under
- * `source: 'model'`: the badge on the signals screen would claim a language
- * model wrote a template. `source: 'rules'` is the third honest label, beside
- * 'model' (a model answered) and 'local' (this device wrote it).
- */
 const labelEngine = (res) => {
   const degraded = Boolean(res?.degraded) || res?.engine === 'internal-rules';
   return {
@@ -214,15 +163,14 @@ const labelEngine = (res) => {
     source: degraded ? 'rules' : (res.source ?? 'model'),
     degraded,
     provider: degraded ? null : (res.provider ?? null),
+    providerName: degraded ? null : (res.providerName ?? res.provider ?? null),
     model: degraded ? null : (res.model ?? null)
   };
 };
 
-export async function getOutlook(payload) {
+export async function getOutlook(payload, { force = false } = {}) {
   try {
-    /* No key on the server and no packaged key: the local narrator IS the
-       answer, so do not spend a function invocation discovering that. */
-    if (!aiOffering('outlook') && !directGeminiAvailable()) {
+    if (!force && !aiOffering('outlook', payload?.lang) && !directGeminiAvailable()) {
       return localOutlook({
         analysis: payload?.analysis,
         coin: { symbol: payload?.symbol, name: payload?.name, ...payload?.coin },
@@ -230,7 +178,7 @@ export async function getOutlook(payload) {
         days: payload?.days ?? 7
       });
     }
-    const res = await viaServerOr(directOutlook, '/ai/outlook', payload);
+    const res = await viaServerOr(directOutlook, '/ai/outlook', payload, { force });
     if (res?.summary) return labelEngine(res);
   } catch {
     /* fall through to the local narrator */
@@ -243,12 +191,12 @@ export async function getOutlook(payload) {
   });
 }
 
-export async function getMarketBrief(payload) {
+export async function getMarketBrief(payload, { force = false } = {}) {
   try {
-    if (!aiOffering('brief') && !directGeminiAvailable()) {
+    if (!force && !aiOffering('brief', payload?.lang) && !directGeminiAvailable()) {
       return localBrief({ global: payload?.global, top: payload?.top, lang: payload?.lang });
     }
-    const res = await viaServerOr(directBrief, '/ai/brief', payload);
+    const res = await viaServerOr(directBrief, '/ai/brief', payload, { force });
     if (res?.summary) return labelEngine(res);
   } catch {
     /* fall through */

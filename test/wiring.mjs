@@ -14620,10 +14620,10 @@ export default function run() {
     t('the Futures rail has exactly three venue tabs and no history tab',
       /const FUTURES_TABS = SPECULATION_ENABLED\s*\?\s*\['overview', 'dydx', 'onchain'\]\s*:\s*\[\];/.test(perp)
       && !/'history'/.test(perp.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')));
-    t('the dYdX history folds at the bottom of the dYdX screen instead',
-      /LazyFuturesHistory = FUTURES_HISTORY_ENABLED/.test(read('src/pages/Dydx.jsx'))
-      && /import\('\.\.\/components\/futures\/FuturesHistory'\)/.test(read('src/pages/Dydx.jsx'))
-      && /id="dydx-history-box"/.test(read('src/pages/Dydx.jsx')));
+    t('the unwanted history/risk boxes are absent from dYdX and Ostium while onchain keeps its wired history',
+      !/id="dydx-history-box"/.test(read('src/pages/Dydx.jsx'))
+      && !/id="ostium-history-box"/.test(read('src/pages/Ostium.jsx'))
+      && /id="onchain-history-box"/.test(read('src/pages/FuturesOnchain.jsx')));
     t('the On-Chain tab renders through the same SegIndicator id as the others',
       (perp.match(/<SegIndicator id="perp-tab" \/>/g) || []).length === 1 && /TAB_LABEL_KEY\[k\]/.test(perp));
     t('the tab labels are i18n keys, not literals',

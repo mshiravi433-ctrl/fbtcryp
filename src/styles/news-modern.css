@@ -1,6 +1,6 @@
 /* NEWS + CALM — one contemporary editorial and listening surface */
 
-.news-page { --news-cyan: var(--rgb-1); --news-mint: #00e694; --news-violet: var(--rgb-2); }
+.news-page { --news-cyan: var(--rgb-1); --news-mint: #00e694; --news-violet: var(--rgb-2); width: 100%; max-width: 100%; min-width: 0; overflow-x: clip; box-sizing: border-box; }
 .news-header { align-items: flex-start; gap: 10px; }
 .news-header-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .news-header-back, .news-notify { flex: 0 0 40px; width: 40px; height: 40px; border-radius: 13px; }
@@ -313,25 +313,33 @@
 .news-page .calm-radio,
 .news-page .calm-player,
 .news-page .calm-hero {
-  border-radius: 20px;
+  border-radius: 24px;
   border: 1px solid rgba(56, 189, 248, 0.24);
   background:
     radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.16), transparent 52%),
     radial-gradient(circle at 88% 100%, rgba(99, 102, 241, 0.14), transparent 55%),
-    rgba(11, 20, 42, 0.82);
-  box-shadow: 0 18px 40px -20px rgba(37, 99, 235, 0.45);
+    rgba(11, 20, 42, 0.86);
+  box-shadow: 0 20px 44px -22px rgba(37, 99, 235, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.news-page .calm-play-all {
+  background: linear-gradient(135deg, #00e694 0%, #38bdf8 55%, #6366f1 100%);
+  color: #03151d;
+  border-radius: 14px;
+  padding: 10px 16px;
+  box-shadow: 0 12px 26px -12px rgba(0, 230, 148, 0.55);
 }
 .news-page .calm-track {
-  border-radius: 16px;
+  border-radius: 18px;
   border: 1px solid rgba(56, 189, 248, 0.16);
-  background: rgba(15, 23, 42, 0.56);
-  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  background: rgba(15, 23, 42, 0.68);
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
 }
 .news-page .calm-track:hover,
-.news-page .calm-track.is-active {
+.news-page .calm-track.is-active,
+.news-page .calm-track.is-current {
   transform: translateY(-2px);
-  border-color: rgba(56, 189, 248, 0.45);
-  box-shadow: 0 12px 28px -16px rgba(37, 99, 235, 0.48);
+  border-color: rgba(0, 230, 148, 0.42);
+  box-shadow: 0 12px 28px -16px rgba(0, 230, 148, 0.42);
 }
 :root[data-theme='light'] .news-page .calm-radio,
 :root[data-theme='light'] .news-page .calm-player,
@@ -347,6 +355,10 @@
   background: #ffffff;
   border-color: rgba(15, 23, 42, 0.1);
   color: #0f172a;
+}
+:root[data-theme='light'] .news-page .calm-track.is-current {
+  background: linear-gradient(145deg, rgba(0, 230, 148, 0.08), #ffffff 65%);
+  border-color: rgba(5, 150, 105, 0.35);
 }
 
 /* ── Modern Podcast Shell & Episode Cards ── */

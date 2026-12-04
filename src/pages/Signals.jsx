@@ -1999,15 +1999,13 @@ function SignalBreakdown({
   );
 }
 
-function AiAnalysisPanel({ outlook, aiLoading, aiError, horizon, setHorizon }) {
+function AiAnalysisPanel({ outlook, aiLoading, aiError, horizon, setHorizon, onRefreshAi }) {
   const { t } = useTranslation();
   /*
    * The outlook arrives from a MODEL through a proxy — `getOutlook` spreads
    * the server JSON straight into state. Headline/summary rendered as React
    * children must be strings (an object child is an instant crash), and
-   * drivers/risks must be arrays before `.map` exists. None of this is
-   * paranoia about one provider: models change shape between versions, and
-   * the failure lands on the whole page.
+   * drivers/risks must be arrays before `.map` exists.
    */
   const headline = typeof outlook?.headline === 'string' ? outlook.headline : '';
   const summary = typeof outlook?.summary === 'string' ? outlook.summary : '';
@@ -2017,6 +2015,7 @@ function AiAnalysisPanel({ outlook, aiLoading, aiError, horizon, setHorizon }) {
   const range = outlook?.range && Number.isFinite(Number(outlook.range.low)) && Number.isFinite(Number(outlook.range.high))
     ? outlook.range
     : null;
+  const providerLabel = outlook?.providerName || outlook?.provider || null;
   return (
     <div className="sic-ai-panel">
       <div className="sic-ai-panel-head">
@@ -2027,7 +2026,24 @@ function AiAnalysisPanel({ outlook, aiLoading, aiError, horizon, setHorizon }) {
               ? t('signals.outlookRules')
               : t('signals.aiOutlook')}
         </span>
-        {outlook && <span className={`sic-bias ${bias}`}>{t(`signals.bias.${bias}`)} · {Number(outlook.confidence) || 0}%</span>}
+        <div className="sic-ai-head-right">
+          {outlook && <span className={`sic-bias ${bias}`}>{t(`signals.bias.${bias}`)} · {Number(outlook.confidence) || 0}%</span>}
+          {onRefreshAi && (
+            <button
+              type="button"
+              className={`sic-ai-refresh${aiLoading ? ' is-loading' : ''}`}
+              onClick={onRefreshAi}
+              disabled={aiLoading}
+              aria-label={t('common.refresh')}
+              title={t('common.refresh')}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                <polyline points="21 3 21 9 15 9" />
+              </svg>
+            </button>
+          )}
+        </div>
       </div>
       <div className="segmented sic-horizon-tabs">
         {HORIZONS.filter((item) => item.days !== 1).map((item) => (
@@ -2072,18 +2088,12 @@ function AiAnalysisPanel({ outlook, aiLoading, aiError, horizon, setHorizon }) {
             </div>
           )}
           {typeof outlook.invalidation === 'string' && outlook.invalidation && <p className="notice sic-ai-invalidation"><strong>{t('signals.invalidation')}:</strong> {outlook.invalidation}</p>}
-          {/*
-           * Three provenances, three sentences. The rule-engine one exists
-           * because the server's own fallback used to arrive labelled as a model
-           * answer — «تولید شده با fbt-rules-v3» under an «تحلیل هوش مصنوعی»
-           * heading, which reads as a model and is not one.
-           */}
           <div className="faint sic-ai-meta">
             {outlook.source === 'local'
               ? t('signals.aiMetaLocal')
               : outlook.source === 'rules'
                 ? t('signals.aiMetaRules')
-                : t('signals.aiMeta', { model: outlook.model })}
+                : t('signals.aiMeta', { model: providerLabel ? `${providerLabel} · ${outlook.model}` : outlook.model })}
           </div>
         </motion.div>
       )}
@@ -2425,6 +2435,16 @@ export default function Signals() {
       .finally(() => alive && setAiLoading(false));
     return () => { alive = false; };
   }, [outlookKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const refreshAiOutlook = useCallback(() => {
+    if (!analysis || !coin) return;
+    outlookReqRef.current = outlookKey;
+    setAiLoading(true); setAiError(null);
+    getOutlook({ id: coin.id, symbol: coin.symbol, name: coin.name, price: coin.price, indicators: analysis.indicators, change24h: coin.change24h, change7d: coin.change7d, lang: i18n.language, analysis, coin, days: horizon.days }, { force: true })
+      .then((r) => (r ? setOutlook(r) : setAiError('AI_FAILED')))
+      .catch((e) => setAiError(e?.code || 'AI_FAILED'))
+      .finally(() => setAiLoading(false));
+  }, [analysis, coin, horizon.days, i18n.language, outlookKey]);
+
   useEffect(() => { setScanning(true); const id = setTimeout(() => setScanning(false), 850); return () => clearTimeout(id); }, [activeId]);
 
   /* A ticker is NOT an identity: several chains can mint the same symbol.
@@ -3284,7 +3304,7 @@ export default function Signals() {
                   </SectionGuard>
                 ) : (
                   <SectionGuard resetKey={`${activeId}:${outlook?.generatedAt ?? outlook?.model ?? 'na'}`}>
-                    <AiAnalysisPanel outlook={outlook} aiLoading={aiLoading} aiError={aiError} horizon={horizon} setHorizon={setHorizon} />
+                    <AiAnalysisPanel outlook={outlook} aiLoading={aiLoading} aiError={aiError} horizon={horizon} setHorizon={setHorizon} onRefreshAi={refreshAiOutlook} />
                   </SectionGuard>
                 )}
               </motion.div>

@@ -39,7 +39,7 @@
   z-index: 9000;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   gap: 8px;
   padding: calc(env(safe-area-inset-top, 0px) + 8px) 10px 0;
   pointer-events: none;
@@ -71,9 +71,11 @@
 .nbar__card {
   position: relative;
   overflow: hidden;
-  width: min(100%, 430px);
+  width: 100%;
+  max-width: min(100%, 720px);
+  margin-inline: auto;
   padding: 14px 16px 15px;
-  border-radius: 24px;
+  border-radius: 20px;
   pointer-events: auto;
   cursor: pointer;
   text-align: start;
@@ -500,17 +502,20 @@ html[data-theme='light'] .notif-tone {
    ========================================================================== */
 
 .nbar__card {
-  padding: 15px 16px 16px;
-  border-radius: 26px;
+  width: 100%;
+  max-width: min(100%, 720px);
+  margin-inline: auto;
+  padding: 14px 16px 15px;
+  border-radius: 20px;
   background:
-    linear-gradient(158deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.03) 42%, rgba(255, 255, 255, 0.012) 70%),
-    #04070f;
+    linear-gradient(158deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.035) 42%, rgba(255, 255, 255, 0.012) 70%),
+    #060a16;
   box-shadow:
-    0 26px 60px -20px rgba(0, 0, 0, 0.92),
+    0 24px 56px -20px rgba(0, 0, 0, 0.92),
     0 10px 26px -10px rgba(0, 0, 0, 0.72),
-    0 0 46px -26px color-mix(in srgb, var(--tone-accent, #5b8cff) 80%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.30),
-    inset 0 0 0 1px color-mix(in srgb, var(--tone-accent, #5b8cff) 30%, transparent);
+    0 0 46px -26px color-mix(in srgb, var(--tone-accent, #5b8cff) 82%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 0 0 1px color-mix(in srgb, var(--tone-accent, #5b8cff) 34%, transparent);
 }
 
 /* The glass body: one static gradient pane behind the content. */

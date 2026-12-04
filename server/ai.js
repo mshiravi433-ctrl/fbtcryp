@@ -303,10 +303,11 @@ Respond with STRICT JSON only, no markdown fences:
   "invalidation": "one sentence: the price level or event that breaks this thesis"
 }`;
 
-function buildUserPrompt({ symbol, name, price, indicators, change24h, change7d, news, lang }) {
+function buildUserPrompt({ symbol, name, price, indicators, change24h, change7d, news, lang, days = 7 }) {
   const ind = indicators ?? {};
   const lines = [
     `Asset: ${name} (${symbol})`,
+    `Horizon: ${Number(days) || 7} days`,
     `Current price: $${price}`,
     `24h change: ${change24h?.toFixed?.(2) ?? '?'}%`,
     `7d change: ${change7d?.toFixed?.(2) ?? '?'}%`,
@@ -329,23 +330,81 @@ function buildUserPrompt({ symbol, name, price, indicators, change24h, change7d,
     lines.push('', 'No recent news available — rely on the indicators only and lower your confidence accordingly.');
   }
 
-  if (lang === 'fa') {
-    lines.push('', 'Write "headline", "summary", "drivers", "risks" and "invalidation" in Persian (فارسی). Keep JSON keys in English.');
-  } else if (lang === 'ar') {
+  const normLang = String(lang || 'en').slice(0, 2).toLowerCase();
+  if (normLang === 'fa') {
+    lines.push('', 'Write "headline", "summary", "drivers", "risks" and "invalidation" in fluent natural Persian (فارسی). Keep JSON keys in English.');
+  } else if (normLang === 'ar') {
     lines.push('', 'Write the text fields in Arabic. Keep JSON keys in English.');
   }
 
   return lines.join('\n');
 }
 
-/** Strip markdown fences */
+/** Strip <think> blocks and markdown fences, then extract JSON object */
 function parseJson(text) {
-  let t = String(text || '').trim();
-  if (t.startsWith('```')) t = t.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+  let t = String(text || '')
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/<think>[\s\S]*$/gi, '')
+    .trim();
+  const fenceMatch = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenceMatch) t = fenceMatch[1].trim();
   const start = t.indexOf('{');
   const end = t.lastIndexOf('}');
-  if (start === -1 || end === -1) throw new Error('NO_JSON');
-  return JSON.parse(t.slice(start, end + 1));
+  if (start === -1 || end === -1 || end < start) throw new Error('NO_JSON');
+  const slice = t.slice(start, end + 1).replace(/,\s*([}\]])/g, '$1');
+  return JSON.parse(slice);
+}
+
+async function fetchNewsBounded(query, limit, timeoutMs = 3500) {
+  try {
+    return await Promise.race([
+      fetchNews(query, limit),
+      new Promise((resolve) => setTimeout(() => resolve([]), timeoutMs))
+    ]);
+  } catch {
+    return [];
+  }
+}
+
+function buildRuleOutlookFallback(payload, news = [], reply = {}) {
+  const ind = payload?.indicators ?? {};
+  const price = Number(payload?.price) || 0;
+  const vol = Number(ind?.volatility) || 45;
+  const days = Number(payload?.days) || 7;
+  const band = Math.min(0.45, (vol / 100) * Math.sqrt(days / 365));
+  const rsi = Number(ind?.rsi);
+  const macd = Number(ind?.macd?.histogram);
+  let bull = 0;
+  let bear = 0;
+  if (Number.isFinite(rsi)) { if (rsi < 38) bull += 1; else if (rsi > 65) bear += 1; }
+  if (Number.isFinite(macd)) { if (macd > 0) bull += 1; else if (macd < 0) bear += 1; }
+  if (price && Number(ind?.ma20) > 0) { if (price > ind.ma20) bull += 1; else bear += 1; }
+  const bias = bull > bear ? 'bullish' : bear > bull ? 'bearish' : 'neutral';
+  const confidence = Math.min(72, 35 + Math.abs(bull - bear) * 14);
+  const isFa = String(payload?.lang || '').toLowerCase().startsWith('fa');
+  const sym = payload?.symbol || '';
+  return {
+    bias,
+    confidence,
+    headline: isFa
+      ? `${sym}: برآورد قاعده‌محور (${bias === 'bullish' ? 'متمایل به صعود' : bias === 'bearish' ? 'متمایل به نزول' : 'خنثی'})`
+      : `${sym}: rule-based indicator reading (${bias})`,
+    summary: isFa
+      ? `مدل‌های خارجی در این لحظه پاسخ ندادند؛ تحلیل بر اساس اندیکاتورهای زنده (RSI، MACD و میانگین متحرک) برای بازه ${days} روزه تنظیم شده است.`
+      : `External AI providers did not answer in time; summary generated from live indicators for a ${days}-day horizon.`,
+    range: price > 0 ? { low: Number((price * (1 - band)).toFixed(4)), high: Number((price * (1 + band)).toFixed(4)), horizonDays: days } : null,
+    drivers: [],
+    risks: [],
+    invalidation: '',
+    sources: news.map((n) => ({ title: n.title, url: n.url })),
+    model: reply.model || 'internal-rules',
+    provider: reply.provider || 'internal',
+    providerName: reply.providerName || 'Internal Engine',
+    engine: 'internal-rules',
+    degraded: true,
+    degradedReason: reply.degradedReason || 'NO_EXTERNAL_JSON',
+    generatedAt: Date.now()
+  };
 }
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || 0));
@@ -485,18 +544,46 @@ export async function answerSupportQuestion({ question, context = [], lang = 'fa
 export async function generateOutlook(payload) {
   if (!aiConfigured()) throw new Error('AI_NOT_CONFIGURED');
 
-  const news = await fetchNews(`${payload.name} ${payload.symbol} crypto news analysis`, 6);
+  const news = await fetchNewsBounded(`${payload.name} ${payload.symbol} crypto news analysis`, 6);
+  const userPrompt = buildUserPrompt({ ...payload, news });
 
-  const reply = await chat({
+  let reply = await chat({
     taskType: 'market',
     system: SYSTEM_PROMPT,
-    user: buildUserPrompt({ ...payload, news }),
+    user: userPrompt,
     temperature: 0.3,
-    maxTokens: 700,
+    maxTokens: 1400,
     json: true
   });
 
-  const parsed = parseJson(reply.text);
+  if (reply.degraded) {
+    return buildRuleOutlookFallback(payload, news, reply);
+  }
+
+  let parsed;
+  try {
+    parsed = parseJson(reply.text);
+  } catch {
+    // A live model returned prose or truncated JSON; retry once on the fast
+    // lane without strict response_format before falling back to rules.
+    const retryReply = await chat({
+      taskType: 'fast',
+      system: SYSTEM_PROMPT,
+      user: userPrompt,
+      temperature: 0.2,
+      maxTokens: 1200,
+      json: false
+    });
+    if (retryReply.degraded) {
+      return buildRuleOutlookFallback(payload, news, retryReply);
+    }
+    try {
+      parsed = parseJson(retryReply.text);
+      reply = retryReply;
+    } catch {
+      return buildRuleOutlookFallback(payload, news, { ...retryReply, degradedReason: 'INVALID_AI_JSON' });
+    }
+  }
 
   return {
     bias: ['bullish', 'bearish', 'neutral'].includes(parsed.bias) ? parsed.bias : 'neutral',
@@ -507,7 +594,7 @@ export async function generateOutlook(payload) {
       ? {
           low: Number(parsed.range.low) || null,
           high: Number(parsed.range.high) || null,
-          horizonDays: Number(parsed.range.horizonDays) || 7
+          horizonDays: Number(parsed.range.horizonDays) || Number(payload?.days) || 7
         }
       : null,
     drivers: Array.isArray(parsed.drivers) ? parsed.drivers.slice(0, 3).map((d) => String(d).slice(0, 160)) : [],
@@ -516,6 +603,7 @@ export async function generateOutlook(payload) {
     sources: news.map((n) => ({ title: n.title, url: n.url })),
     model: reply.model,
     provider: reply.provider,
+    providerName: reply.providerName || reply.provider || null,
     engine: reply.engine,
     degraded: Boolean(reply.degraded),
     degradedReason: reply.degradedReason || null,
@@ -526,33 +614,86 @@ export async function generateOutlook(payload) {
 export async function generateMarketBrief({ global, top, lang }) {
   if (!aiConfigured()) throw new Error('AI_NOT_CONFIGURED');
 
-  const news = await fetchNews('crypto market today bitcoin ethereum analysis', 5);
+  const news = await fetchNewsBounded('crypto market today bitcoin ethereum analysis', 5);
 
   const movers = (top ?? [])
     .slice(0, 8)
     .map((c) => `${c.symbol} ${c.change24h >= 0 ? '+' : ''}${c.change24h?.toFixed?.(1)}%`)
     .join(', ');
 
+  const normLang = String(lang || 'en').slice(0, 2).toLowerCase();
   const user = [
     `Total market cap: $${((global?.mcap ?? 0) / 1e9).toFixed(1)}B (${global?.mcapChange?.toFixed?.(2) ?? '?'}% 24h)`,
     `BTC dominance: ${global?.btcDominance?.toFixed?.(1) ?? '?'}%`,
     `24h volume: $${((global?.volume ?? 0) / 1e9).toFixed(1)}B`,
     `Movers: ${movers}`,
     news.length ? `\nHeadlines:\n${news.map((n, i) => `${i + 1}. ${n.title}`).join('\n')}` : '\nNo news available.',
-    lang === 'fa' ? '\nWrite the text fields in Persian. Keep JSON keys in English.' : '',
-    lang === 'ar' ? '\nWrite the text fields in Arabic. Keep JSON keys in English.' : ''
+    normLang === 'fa' ? '\nWrite the text fields in Persian. Keep JSON keys in English.' : '',
+    normLang === 'ar' ? '\nWrite the text fields in Arabic. Keep JSON keys in English.' : ''
   ].join('\n');
 
-  const reply = await chat({
+  let reply = await chat({
     taskType: 'market',
     system: `${SYSTEM_PROMPT}\n\nFor this market-wide brief use exactly this JSON shape:\n{"bias":"bullish|bearish|neutral","confidence":0-100,"headline":"max 90 chars","summary":"2-3 sentences","drivers":["..."],"risks":["..."]}`,
     user,
     temperature: 0.3,
-    maxTokens: 500,
+    maxTokens: 1100,
     json: true
   });
 
-  const parsed = parseJson(reply.text);
+  if (reply.degraded) {
+    return {
+      bias: 'neutral',
+      confidence: 40,
+      headline: normLang === 'fa' ? 'نمای کلی بازار بر پایه داده‌های زنده' : 'Market brief from live metrics',
+      summary: String(reply.text || '').slice(0, 400),
+      drivers: [],
+      risks: [],
+      sources: news.map((n) => ({ title: n.title, url: n.url })),
+      model: reply.model || 'internal-rules',
+      provider: reply.provider || 'internal',
+      providerName: reply.providerName || 'Internal Engine',
+      engine: 'internal-rules',
+      degraded: true,
+      degradedReason: reply.degradedReason || 'NO_EXTERNAL_PROVIDER',
+      generatedAt: Date.now()
+    };
+  }
+
+  let parsed;
+  try {
+    parsed = parseJson(reply.text);
+  } catch {
+    const retryReply = await chat({
+      taskType: 'fast',
+      system: `${SYSTEM_PROMPT}\n\nFor this market-wide brief use exactly this JSON shape:\n{"bias":"bullish|bearish|neutral","confidence":0-100,"headline":"max 90 chars","summary":"2-3 sentences","drivers":["..."],"risks":["..."]}`,
+      user,
+      temperature: 0.2,
+      maxTokens: 900,
+      json: false
+    });
+    if (retryReply.degraded) {
+      return {
+        bias: 'neutral',
+        confidence: 40,
+        headline: normLang === 'fa' ? 'نمای کلی بازار بر پایه داده‌های زنده' : 'Market brief from live metrics',
+        summary: String(retryReply.text || '').slice(0, 400),
+        drivers: [],
+        risks: [],
+        sources: news.map((n) => ({ title: n.title, url: n.url })),
+        model: retryReply.model || 'internal-rules',
+        provider: retryReply.provider || 'internal',
+        providerName: retryReply.providerName || 'Internal Engine',
+        engine: 'internal-rules',
+        degraded: true,
+        degradedReason: retryReply.degradedReason || 'INVALID_AI_JSON',
+        generatedAt: Date.now()
+      };
+    }
+    parsed = parseJson(retryReply.text);
+    reply = retryReply;
+  }
+
   return {
     bias: ['bullish', 'bearish', 'neutral'].includes(parsed.bias) ? parsed.bias : 'neutral',
     confidence: clamp(parsed.confidence, 0, 90),
@@ -563,6 +704,7 @@ export async function generateMarketBrief({ global, top, lang }) {
     sources: news.map((n) => ({ title: n.title, url: n.url })),
     model: reply.model,
     provider: reply.provider,
+    providerName: reply.providerName || reply.provider || null,
     engine: reply.engine,
     degraded: Boolean(reply.degraded),
     degradedReason: reply.degradedReason || null,

@@ -14,9 +14,13 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   margin: 4px 0 20px;
-  padding: 18px 18px 16px;
-  border-radius: 28px;
+  padding: 18px 16px 16px;
+  border-radius: 26px;
   color: var(--text-1, #fff);
   background:
     radial-gradient(115% 135% at 92% -18%, rgba(56, 189, 248, 0.22), transparent 56%),
@@ -24,7 +28,7 @@
     linear-gradient(165deg, rgba(11, 18, 36, 0.96), rgba(6, 9, 20, 0.98));
   border: 1px solid rgba(96, 165, 250, 0.24);
   box-shadow:
-    0 28px 64px -32px rgba(15, 23, 42, 0.92),
+    0 24px 52px -30px rgba(15, 23, 42, 0.92),
     0 12px 32px -20px rgba(56, 189, 248, 0.24),
     0 1px 0 rgba(255, 255, 255, 0.08) inset;
 }
@@ -56,24 +60,16 @@
 .fbr-aurora {
   position: absolute;
   z-index: -1;
-  inset: -40% -20% auto;
-  height: 150%;
+  inset: 0;
   background:
-    radial-gradient(closest-side, rgba(0, 229, 255, 0.28), transparent 70%) 12% 30% / 46% 60% no-repeat,
-    radial-gradient(closest-side, rgba(255, 45, 149, 0.22), transparent 70%) 78% 18% / 52% 58% no-repeat,
-    radial-gradient(closest-side, rgba(124, 77, 255, 0.3), transparent 72%) 50% 82% / 60% 62% no-repeat;
-  filter: blur(26px);
-  opacity: 0.55;
-  animation: fbr-drift 22s ease-in-out infinite alternate;
+    radial-gradient(60% 55% at 14% 25%, rgba(0, 229, 255, 0.14), transparent 72%),
+    radial-gradient(60% 55% at 82% 20%, rgba(255, 45, 149, 0.11), transparent 72%),
+    radial-gradient(70% 60% at 50% 85%, rgba(124, 77, 255, 0.16), transparent 74%);
+  pointer-events: none;
 }
 
 .fbr-grain {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  opacity: 0.045;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
-  pointer-events: none;
+  display: none;
 }
 
 @keyframes fbr-drift {
@@ -143,9 +139,10 @@
 /* ── cover + identity ───────────────────────────────────────────────────── */
 .fbr-main {
   display: grid;
-  grid-template-columns: 96px 1fr;
+  grid-template-columns: 96px minmax(0, 1fr);
   gap: 14px;
   align-items: center;
+  min-width: 0;
 }
 
 .fbr-art {
@@ -175,21 +172,20 @@
 
 .fbr-art-ring {
   position: absolute;
-  inset: -2px;
-  border-radius: 22px;
+  inset: 0;
+  border-radius: inherit;
   pointer-events: none;
   background: conic-gradient(from 0deg, rgba(0, 229, 255, 0.9), rgba(124, 77, 255, 0.7), rgba(255, 45, 149, 0.85), rgba(0, 255, 157, 0.7), rgba(0, 229, 255, 0.9));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   padding: 2px;
-  opacity: 0.35;
+  opacity: 0.4;
   transition: opacity 0.3s;
 }
 
 .fbr.is-live .fbr-art-ring {
   opacity: 0.95;
-  animation: fbr-spin 7s linear infinite;
 }
 
 @keyframes fbr-spin { to { transform: rotate(360deg); } }
@@ -204,8 +200,7 @@
   border: 0;
   cursor: pointer;
   color: #fff;
-  background: rgba(4, 6, 12, 0.5);
-  backdrop-filter: blur(2px);
+  background: rgba(4, 6, 12, 0.54);
   transition: background 0.2s;
 }
 
@@ -395,7 +390,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 8px;
+  max-width: 100%;
+  box-sizing: border-box;
   margin: 12px 0 6px;
   padding: 8px 10px;
   border-radius: 18px;
@@ -537,8 +535,8 @@
 /* ── small screens ──────────────────────────────────────────────────────── */
 @media (max-width: 380px) {
   .fbr { padding: 14px 12px 12px; border-radius: 22px; }
-  .fbr-main { grid-template-columns: 78px 1fr; gap: 11px; }
-  .fbr-art { width: 78px; height: 78px; border-radius: 17px; }
+  .fbr-main { grid-template-columns: 74px minmax(0, 1fr); gap: 11px; }
+  .fbr-art { width: 74px; height: 74px; border-radius: 17px; }
   .fbr-title { font-size: 18px; }
   .fbr-wave { display: none; }
   .fbr-ctl { width: 36px; height: 36px; }

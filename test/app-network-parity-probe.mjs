@@ -298,8 +298,8 @@ check('perp: the rail is styled outside the overview-only wrapper',
   /\.perp-rail\s*\{/.test(perpCss) && !/\.perp-modern \.perp-rail\s*\{/.test(perpCss));
 // The retired virtual-credit doorway no longer renders. Pin the current
 // safety disclosure's icon instead of demanding dead markup be restored.
-check('perp: the current safety disclosure carries an icon',
-  /id="perp-honest"\s+icon=\{<IconShield/.test(perpSrc));
+check('perp: the current funding comparison box carries an icon',
+  /id="perp-funding"\s+icon=\{<IconActivity/.test(perpSrc));
 const perpCtaMinHeight = perpCss.match(/\.perp-cta\s*\{[^}]*min-height:\s*(\d+)px/);
 check('perp: the virtual-credit doorway has a real minimum height',
   Number(perpCtaMinHeight?.[1]) >= 70);
