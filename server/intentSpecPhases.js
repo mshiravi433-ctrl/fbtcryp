@@ -1,7 +1,7 @@
 /**
  * FBT INTENT AI — specification phase registry (leaf module).
  *
- * The authoritative list of specification phases (10–217) with their
+ * The authoritative list of specification phases (10–218) with their
  * implementation sources and probe files. Kept dependency-free (node builtins
  * only) so both the status reporter and the runtime plane-input collector can
  * import it without a module cycle.
@@ -366,6 +366,35 @@ const FINANCIAL_INTELLIGENCE_PHASES = Object.freeze([
     ],
     tests: [
       'test/intent-ai/phase217-answer-quality-probe.mjs'
+    ],
+    requiredEvidence: []
+  },
+  /* Phase 218 — word boundaries that work in Persian:
+     `\b` is defined against `\w = [A-Za-z0-9_]`, so every `\b`-anchored pattern
+     next to a Persian letter matched NOTHING. Twenty-seven live patterns were
+     dead, including the contradictory-order guard (a Persian "buy and sell the
+     same thing" was accepted without the clarifying question) and the entire
+     Persian typo dictionary. One Unicode-aware boundary module now backs them,
+     and the probe sweeps the tree so a new `\b` fails CI instead of going quiet. */
+  {
+    phase: 218,
+    id: 'multilingual-boundary',
+    title: 'مرز واژه برای فارسی: \b روی حروف پارسی کار نمی‌کند و الگوها را مرده می‌کرد',
+    implementation: 'implemented',
+    source: [
+      'src/lib/intent-ai/multilingualBoundary.js',
+      'src/lib/intent-ai/os/intentUnderstandingEngine.js',
+      'src/lib/intent-ai/intentKinds.js',
+      'src/lib/intent-ai/orchestrator/centralBrain.js',
+      'src/lib/intent-ai/flashLiquidity.js',
+      'src/lib/intent-ai/chat/conversationRoute.js',
+      'server/aiQuestionShape.js',
+      'server/aiEscalation.js',
+      'server/aiInternalReasoner.js',
+      'server/fios/goalReasoning.js'
+    ],
+    tests: [
+      'test/intent-ai/phase218-multilingual-boundary-probe.mjs'
     ],
     requiredEvidence: []
   }

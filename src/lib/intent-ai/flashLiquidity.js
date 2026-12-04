@@ -157,9 +157,10 @@ const CHAIN_ALIASES = [
 const ASSET_ALIASES = [
   ['USDC', /\busdc|یو\s*اس\s*دی\s*c|استیبل\s*coined/i],
   ['USDT', /\busdt|تتر|تِتر/i],
-  ['DAI', /\bdai\b|دای\b/i],
+  /* `دای\b` was dead. `\bdai\b` stays: it must not match "daiquiri". */
+  ['DAI', /\bdai\b|دای/i],
   ['WETH', /\bweth\b/],
-  ['ETH', /\beth\b|اتریوم\s*خود|اتریوم\b|\bether\b/i],
+  ['ETH', /\beth\b|اتریوم\s*خود|اتریوم|\bether\b/i],
   ['WBTC', /\bwbtc\b|بیت\s*کوین\s*پیچ/i],
   ['BNB', /\bbnb\b/]
 ];

@@ -7348,7 +7348,11 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
      */
     const smartMoneyWord = /(اسمارت\s*مانی|اسمارت‌مانی|پول هوشمند|smart[\s-]*money|نهنگ‌ها|نهنگ|whales?)/i.test(text);
     const definitionAsk = /(چیست|چیه|چه کار می‌کند|what is|how does|معنی)/i.test(lower);
-    const walletWord = /(کیف\s*پول|wallet|وال\b|پرتفوی|portfolio|دارایی|holdings|آدرس|address|اشتراکی|من\b)/i.test(text);
+    /* `وال\b` and `من\b` were dead: both are Persian words and `\b` is ASCII-only.
+     «من» (my/me) is how a user says "my portfolio" without the word portfolio,
+     so the wallet detector was missing the most common phrasing. The Persian
+     alternatives carry no boundary; the Latin ones keep theirs. */
+    const walletWord = /(کیف\s*پول|wallet|وال|پرتفوی|portfolio|دارایی|holdings|آدرس|address|اشتراکی|من)/i.test(text);
     const addressMatch = text.match(/0x[a-fA-F0-9]{40}|[1-9A-HJ-NP-Za-km-z]{32,44}/);
     if (smartMoneyWord && !definitionAsk && (walletWord || addressMatch)) {
       const asked = addressMatch ? addressMatch[0] : null;
