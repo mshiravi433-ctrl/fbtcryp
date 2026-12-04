@@ -536,7 +536,7 @@ const phaseStatusSummary = lazyFn('intentPhaseStatus', 'phaseStatusSummary');
 import { handleOperatorEvidence, evidenceStoreStatus, getStoredEvidence, ensureOperatorEvidenceHydrated } from './intentOperatorEvidence.js';
 import { handlePlaneAttestations, planeAttestationsStatus, ensurePlaneAttestationsHydrated } from './intentPlaneAttestations.js';
 import { refreshMeasuredPlaneFacts } from './intentOperationalEvidence.js';
-import { readProductArcEvidence } from './intentPhaseExecutionProbe.js';
+import { readProductArcEvidence, runProductArcProbes } from './intentPhaseExecutionProbe.js';
 import { activationConfigPresence } from './intentActivationConfig.js';
 import { collectVenueFeeds, buildProfitPlan, PROFIT_PLAN_SCHEMA } from './multiVenue.js';
 import {
@@ -2212,7 +2212,6 @@ app.get('/api/intents/v1/phase-probe', async (req, res) => {
     });
   }
 
-  const { runProductArcProbes } = await import('./intentPhaseExecutionProbe.js');
   const one = req.query?.phase;
   const phases = one !== undefined && String(one).trim() !== '' ? [Number(one)] : null;
   const record = await runProductArcProbes({ phases });
@@ -9638,6 +9637,39 @@ const DAILY_JOBS = [
     name: 'stage3-probe',
     run: () => runStage3Probe({}),
     shape: (value) => ({ earnedCount: value.earnedCount, totalKinds: value.totalKinds })
+  },
+  {
+    /* ─── THE PHASE EXECUTION PROBE, ONCE A DAY ────────────────────────────
+     *
+     * Every product arc (51–216) has a probe file. Until something RUNS those
+     * probes, every arc is honestly `unmeasured` — which is what the report
+     * said for months, because the only thing that ever "measured" them asked
+     * `existsSync` three times and called the answer `live`.
+     *
+     * This job runs them for real: 165 child processes, each exiting 0 or not.
+     * That takes ~40 s, which is why it is a daily job and not a boot step —
+     * and why it is here rather than on a per-minute cron, which Vercel Hobby
+     * does not allow (a sub-daily expression fails the DEPLOYMENT).
+     *
+     * The result is written to the shared store, so every instance reads the
+     * same measurement and its age. A day of TTL is generous enough that one
+     * missed run does not blank the report overnight.
+     *
+     * `passed` is the number that matters and it is not asserted anywhere: it
+     * is whatever the probes said. */
+    name: 'phase-execution',
+    run: () => runProductArcProbes({ timeoutMs: 25_000 }),
+    shape: (value) => ({
+      total: value.total,
+      passed: value.passed,
+      failed: value.failed,
+      ranBy: value.ranBy,
+      /* Named, not counted: a failing phase is a fixable thing, and a number
+         alone would hide which one. */
+      failing: Object.values(value.byPhase || {})
+        .filter((row) => row.passed !== true)
+        .map((row) => `${row.phase}:${row.blockReason}`)
+    })
   }
 ];
 
@@ -9689,6 +9721,11 @@ async function runAllDailyJobs() {
       selfProbe: byName['self-probe'],
       opsProbe: byName['ops-probe'],
       stage3: byName['stage3-probe'],
+      /* The number that decides whether an arc is live. Published beside the
+         other probes so a reader can see WHAT was measured and WHEN, instead
+         of inferring it from the phase table. `failing` names the phases that
+         did not pass rather than counting them. */
+      phaseExecution: byName['phase-execution'],
       evidence: evidenceStoreStatus(),
       refreshedAt: new Date().toISOString()
     }
@@ -9709,7 +9746,9 @@ app.get('/api/cron/daily/:job', async (req, res) => {
       available: DAILY_JOBS.map((j) => j.name)
     });
   }
-  await hydrateDailyEvidence();
+  /* Same hydrate as the full run — one job is still a job that reads evidence. */
+  await ensureOperatorEvidenceHydrated().catch(() => {});
+  await ensurePlaneAttestationsHydrated().catch(() => {});
   const startedAt = Date.now();
   const result = await runDailyJob(job);
   /* One attributed job: its own step, so a red job can be named instead of
@@ -9761,7 +9800,25 @@ app.get('/api/cron/daily/:job', async (req, res) => {
  */
 app.get('/api/cron/daily', async (req, res) => {
   if (!cronAuthorized(req)) return res.status(401).json({ error: 'UNAUTHORIZED' });
-  await hydrateDailyEvidence();
+  /* ─── hydrate, then dispatch ───────────────────────────────────────────────
+   *
+   * `hydrateDailyEvidence()` was called here for months and had NEVER been
+   * defined anywhere in the tree — `git log -S` finds only these two call
+   * sites, no definition, in any commit. Both daily routes therefore threw
+   * `ReferenceError: hydrateDailyEvidence is not defined` and answered 500 to
+   * every authorized call. A cron that returns 500 is a cron that does not
+   * run, so none of the daily jobs has been running on schedule.
+   *
+   * The fix is not to define a function with that name. The step exists so the
+   * jobs read EVIDENCE rather than an empty store on a cold container: the
+   * operator evidence and the plane attestations live in the durable store and
+   * must be loaded before a job asks whether the deployment is ready. That is
+   * what every other evidence-reading route does, and both calls are already
+   * failure-tolerant by design — a failed hydrate leaves the store as it was,
+   * which the report then describes honestly, instead of taking the cron down.
+   */
+  await ensureOperatorEvidenceHydrated().catch(() => {});
+  await ensurePlaneAttestationsHydrated().catch(() => {});
 
   /*
    * ONE job, by name — the same cost, the same result, but attributable.
@@ -9822,6 +9879,11 @@ app.get('/api/cron/daily', async (req, res) => {
       selfProbe: byName['self-probe'],
       opsProbe: byName['ops-probe'],
       stage3: byName['stage3-probe'],
+      /* The number that decides whether an arc is live. Published beside the
+         other probes so a reader can see WHAT was measured and WHEN, instead
+         of inferring it from the phase table. `failing` names the phases that
+         did not pass rather than counting them. */
+      phaseExecution: byName['phase-execution'],
       evidence: evidenceStoreStatus(),
       refreshedAt: new Date().toISOString()
     }
