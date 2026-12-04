@@ -14,6 +14,7 @@
 
 import { SECRET_MANAGER_SCHEMA } from './intentSecretManager.js';
 import { phaseStatusReport } from './intentPhaseStatus.js';
+import { createInfisicalProvider } from './intentSecretInfisical.js';
 
 export const ACTIVATION_SCHEMA = 'fbt.intent-ai-activation.v1';
 export const CURRENT_INTENT_AI_PHASE = 8;
@@ -83,23 +84,50 @@ const blocker = (code, phase, severity, conditional, detail) => ({
   detail
 });
 
+/**
+ * The deployment's real secret-manager state.
+ *
+ * This used to answer from the environment alone: a name in
+ * `INTENT_SECRET_MANAGER_PROVIDER` produced `configured-not-verified` and
+ * `operational: false`, no matter what — the honest reading of "no provider is
+ * wired into this repository".
+ *
+ * `server/intentSecretInfisical.js` is that provider. When it is configured AND
+ * has taken a real measurement, this reports what the measurement says. When it
+ * is not, nothing changes: the report still refuses to claim an operational
+ * secret manager, and it names the missing thing.
+ */
 function defaultSecretManagerStatus(env) {
   const provider = trim(env?.INTENT_SECRET_MANAGER_PROVIDER, 64);
   const keyRefPresent = present(env?.INTENT_SECRET_MANAGER_KEY_REF);
   const requested = Boolean(provider || keyRefPresent);
 
-  /* No provider is wired into this repository yet. Even if an operator sets
-     these names, the report must remain non-operational until an injected
-     provider has passed the attested health contract. */
+  /* Read the adapter's cached measurement. This is synchronous by contract —
+     the status route must never await a network call — and an unmeasured or
+     stale adapter returns `ok: false`, so absence of evidence stays absence of
+     a claim. */
+  let measured = null;
+  try {
+    /* eslint-disable global-require */
+    const built = createInfisicalProvider({ env });
+    if (built.config.configured) measured = built.health();
+  } catch {
+    measured = null;
+  }
+
+  const operational = measured?.ok === true && measured?.durable === true && measured?.attested === true;
+  const configured = requested || Boolean(measured);
   return {
     schema: SECRET_MANAGER_SCHEMA,
-    provider: safeName(provider),
-    configured: requested,
-    operational: false,
-    durable: false,
-    attested: false,
-    status: requested ? 'configured-not-verified' : 'unavailable',
-    blocker: requested ? 'SECRET_MANAGER_PROVIDER_NOT_VERIFIED' : 'REAL_SECRET_MANAGER_REQUIRED',
+    provider: safeName(provider) || (measured ? 'infisical' : null),
+    configured,
+    operational,
+    durable: measured?.durable === true,
+    attested: measured?.attested === true,
+    status: operational ? 'operational' : configured ? 'configured-not-verified' : 'unavailable',
+    blocker: operational
+      ? null
+      : requested ? 'SECRET_MANAGER_PROVIDER_NOT_VERIFIED' : 'REAL_SECRET_MANAGER_REQUIRED',
     keyRefPresent,
     secretsExposed: false,
     rawSecretsPersisted: false
