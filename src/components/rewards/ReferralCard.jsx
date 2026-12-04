@@ -66,7 +66,11 @@ export default function ReferralCard({ summary = null, online = false }) {
 
   const shareInvite = async () => {
     haptic?.('light');
-    const result = await share({ url: inviteUrl, text: t('earn.shareText'), title: t('rewards.v2.referral.title') });
+    const result = await share({
+      url: inviteUrl,
+      text: t('rewards.v2.referral.shareText', { defaultValue: t('earn.shareText') }),
+      title: t('rewards.v2.referral.title')
+    });
     if (!result?.ok) return;
     const state = useAppStore.getState();
     state.awardPoints('shareApp', POINT_VALUES.shareApp, { via: result.via });

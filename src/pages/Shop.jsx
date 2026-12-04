@@ -808,12 +808,20 @@ export default function Shop() {
 
   const countryName = countries.find((c) => c.code === country)?.name ?? country;
   const displayCountryName = useMemo(() => {
-    if (country) {
-      const loc = t(`shop.quickRegion.names.${country}`, { defaultValue: '' });
-      if (loc) return loc;
+    if (!country) return '';
+    const key = `shop.quickRegion.names.${country}`;
+    if (i18n?.exists?.(key)) return t(key);
+    try {
+      if (typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
+        const dn = new Intl.DisplayNames([uiLang || 'en'], { type: 'region' });
+        const localized = dn.of(String(country).toUpperCase());
+        if (localized && localized !== String(country).toUpperCase()) return localized;
+      }
+    } catch {
+      // Older WebViews without Intl.DisplayNames fall back to countryName below.
     }
     return countryName;
-  }, [country, countryName, t]);
+  }, [country, countryName, i18n, t, uiLang]);
 
   const proseLocale = products?.contentLocale ?? null;
   const proseLocalized = Boolean(proseLocale && proseLocale === uiLang);
@@ -879,7 +887,7 @@ export default function Shop() {
           </h1>
           <p className="shop-header-subtitle">
             {openCat
-              ? countryName
+              ? displayCountryName
               : tab === 'pay'
                 ? t('shop.pay.subtitle')
                 : t('shop.subtitle')}
@@ -1118,7 +1126,7 @@ export default function Shop() {
               <ol className="shop-steps">
                 {['s1', 's2', 's3', 's4', 's5'].map((k) => (
                   <li key={k}>
-                    {t(`shop.redeemSteps.${k}`, { brand: openBrand?.name ?? '', country: countryName })}
+                    {t(`shop.redeemSteps.${k}`, { brand: openBrand?.name ?? '', country: displayCountryName })}
                   </li>
                 ))}
               </ol>
@@ -1240,7 +1248,7 @@ export default function Shop() {
           </div>
         </div>
         <p className="faint" style={{ fontSize: 11.5 }}>
-          {t('shop.count', { n: catRows.length, country: countryName })}
+          {t('shop.count', { n: catRows.length, country: displayCountryName })}
         </p>
         <motion.div className="shop-grid" variants={stagger} initial="hidden" animate="show">
           {catRows.map((b) => (
@@ -1587,7 +1595,7 @@ export default function Shop() {
           ) : !rows.length ? (
             <div className="empty">
               <span className="empty-icon shop-empty-icon" aria-hidden="true"><IconStore width={24} height={24} /></span>
-              {t('shop.noneHere', { country: countryName })}
+              {t('shop.noneHere', { country: displayCountryName })}
               <div className="shop-alt">
                 <button type="button" className="btn btn-ghost" onClick={() => navigate('/swap')}>
                   {t('shop.alt.swap')}

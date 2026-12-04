@@ -873,7 +873,8 @@
       "total": "Saldo final",
       "caveat": "Es una ilustración, no una promesa: la tasa es variable y puede caer a cero. No incluye comisiones, deslizamiento ni pérdida impermanente.",
       "noRate": "Sin tasa en vivo para esta fila."
-    }
+    },
+    "shareText": "Únete a FBT Swap — intercambio sin custodia, billetera inteligente y recompensas."
   },
   "help": {
     "faqTitle": "Preguntas frecuentes",

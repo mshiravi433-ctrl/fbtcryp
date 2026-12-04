@@ -873,7 +873,8 @@
       "total": "Dönem sonu bakiye",
       "caveat": "Bu bir gösterim, vaat değil: oran değişkendir ve sıfıra düşebilir. Komisyon, kayma ve geçici kayıp hesaba katılmamıştır.",
       "noRate": "Bu satır için canlı oran yok."
-    }
+    },
+    "shareText": "FBT Swap’a katıl — gözetimsiz takas, akıllı cüzdan ve özel ödüller seni bekliyor."
   },
   "help": {
     "faqTitle": "Sık sorulan sorular",

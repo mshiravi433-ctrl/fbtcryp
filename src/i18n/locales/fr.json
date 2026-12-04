@@ -873,7 +873,8 @@
       "total": "Solde final",
       "caveat": "Une illustration, pas une promesse : le taux est variable et peut tomber à zéro. Frais, glissement et perte impermanente non inclus.",
       "noRate": "Pas de taux en direct pour cette ligne."
-    }
+    },
+    "shareText": "Rejoins FBT Swap — échange non-custodial, portefeuille intelligent et récompenses."
   },
   "help": {
     "faqTitle": "Questions fréquentes",

@@ -24,32 +24,36 @@ import { TIERS, tierFor } from '../ranks.js';
 import { localDayNumber } from '../dailyRewards.js';
 import { WHEEL_POINT_VALUE } from './economy.js';
 import { useAppStore } from '../../store/useAppStore.js';
+import { PERK_OFFERS } from '../../components/rewards/perkOffers.js';
 
 const KEY = 'fbt-rewards-hub-v1';
 const HISTORY_CAP = 40;
 
-/** The eight sectors. Equal slices — no hidden weighting. */
+const findPerk = (id) => PERK_OFFERS.find((p) => p.id === id) || null;
+
+/** The eight sectors. Equal slices — no hidden weighting.
+ *  Index 0 remains `points` so daily point credit invariants stay fixed. */
 export const DAILY_SEGMENTS = Object.freeze([
-  { id: 'points', kind: 'points', pts: WHEEL_POINT_VALUE, color: '#00ff9d', glyph: '✦' },
-  { id: 'nft', kind: 'nft', color: '#00e5ff', glyph: '◈' },
-  { id: 'entry1', kind: 'entries', n: 1, color: '#7c4dff', glyph: '✧' },
-  { id: 'entry2', kind: 'entries', n: 2, color: '#ff2d95', glyph: '✧' },
-  { id: 'bonus', kind: 'bonus', color: '#ffb300', glyph: '↻' },
-  { id: 'nft2', kind: 'nft', color: '#00e5ff', glyph: '◈' },
-  { id: 'entry3', kind: 'entries', n: 1, color: '#7c4dff', glyph: '✧' },
-  { id: 'points2', kind: 'points', pts: WHEEL_POINT_VALUE, color: '#00ff9d', glyph: '✦' }
+  { id: 'points', kind: 'points', pts: WHEEL_POINT_VALUE, color: '#00ff9d', glyph: '✦', labelFa: `+${WHEEL_POINT_VALUE}`, labelEn: `+${WHEEL_POINT_VALUE}` },
+  { id: 'perk-simbye', kind: 'perk', perkId: 'simbye-esim', color: '#10b981', glyph: '🌐', labelFa: 'سیم‌کارت', labelEn: 'Simbye' },
+  { id: 'nft', kind: 'nft', color: '#00e5ff', glyph: '◈', labelFa: 'نشان', labelEn: 'Badge' },
+  { id: 'perk-cloud', kind: 'perk', perkId: 'hostinger-cloud', color: '#6366f1', glyph: '☁', labelFa: 'کلود', labelEn: 'Cloud' },
+  { id: 'bonus', kind: 'bonus', color: '#ffb300', glyph: '↻', labelFa: 'بونوس', labelEn: 'Bonus' },
+  { id: 'perk-1xai', kind: 'perk', perkId: '1xai-iran', color: '#06b6d4', glyph: '⚡', labelFa: '1xAI', labelEn: '1xAI' },
+  { id: 'entry2', kind: 'entries', n: 2, color: '#7c4dff', glyph: '✧', labelFa: '+۲ شانس', labelEn: '+2' },
+  { id: 'perk-tango', kind: 'perk', perkId: 'tango-giftcards', color: '#f97316', glyph: '🎁', labelFa: 'گیفت', labelEn: 'Tango' }
 ]);
 
 /** Bonus spins never pay points: one point-bearing spin per day, maximum. */
 export const BONUS_SEGMENTS = Object.freeze([
-  { id: 'nft', kind: 'nft', color: '#00e5ff', glyph: '◈' },
-  { id: 'entry2', kind: 'entries', n: 2, color: '#ff2d95', glyph: '✧' },
-  { id: 'entry1', kind: 'entries', n: 1, color: '#7c4dff', glyph: '✧' },
-  { id: 'nft2', kind: 'nft', color: '#00e5ff', glyph: '◈' },
-  { id: 'entry3', kind: 'entries', n: 3, color: '#7c4dff', glyph: '✧' },
-  { id: 'nft3', kind: 'nft', color: '#00e5ff', glyph: '◈' },
-  { id: 'entry4', kind: 'entries', n: 2, color: '#ff2d95', glyph: '✧' },
-  { id: 'entry5', kind: 'entries', n: 1, color: '#7c4dff', glyph: '✧' }
+  { id: 'nft', kind: 'nft', color: '#00e5ff', glyph: '◈', labelFa: 'نشان', labelEn: 'Badge' },
+  { id: 'perk-vps', kind: 'perk', perkId: 'hostinger-vps', color: '#0ea5e9', glyph: '🖥', labelFa: 'VPS', labelEn: 'VPS' },
+  { id: 'entry2', kind: 'entries', n: 2, color: '#7c4dff', glyph: '✧', labelFa: '+۲ شانس', labelEn: '+2' },
+  { id: 'perk-sider', kind: 'perk', perkId: 'sider-ai', color: '#ec4899', glyph: '✨', labelFa: 'Sider', labelEn: 'Sider' },
+  { id: 'perk-iherb', kind: 'perk', perkId: 'iherb-health', color: '#16a34a', glyph: '🌿', labelFa: 'iHerb', labelEn: 'iHerb' },
+  { id: 'entry3', kind: 'entries', n: 3, color: '#ff2d95', glyph: '✧', labelFa: '+۳ شانس', labelEn: '+3' },
+  { id: 'perk-ebay', kind: 'perk', perkId: 'ebay-laptop', color: '#e11d48', glyph: '💻', labelFa: 'لپ‌تاپ', labelEn: 'Laptop' },
+  { id: 'perk-lush', kind: 'perk', perkId: 'lush-uk', color: '#10b981', glyph: '🍃', labelFa: 'Lush', labelEn: 'Lush' }
 ]);
 
 const EMPTY = {
@@ -58,6 +62,7 @@ const EMPTY = {
   bonusSpins: 0,
   entries: 0,
   nfts: [], // { id, tier, at, source, soulbound:true }
+  unlockedPerks: [], // { id, at }
   achievements: {}, // id -> timestamp
   openedBoxes: [],
   refsSeen: 0,
@@ -105,6 +110,11 @@ function sanitize(raw) {
         source: typeof n.source === 'string' ? n.source : 'wheel',
         soulbound: true
       }))
+    : [];
+  state.unlockedPerks = Array.isArray(state.unlockedPerks)
+    ? state.unlockedPerks
+      .filter((p) => p && typeof p.id === 'string' && findPerk(p.id))
+      .map((p) => ({ id: p.id, at: num(p.at, Date.now()) }))
     : [];
   state.achievements = state.achievements && typeof state.achievements === 'object' ? state.achievements : {};
   state.openedBoxes = Array.isArray(state.openedBoxes)
@@ -220,6 +230,7 @@ export function applySpin(draw, { tierId = 'bronze' } = {}) {
     bonusSpins: draw.bonus ? state.bonusSpins - 1 : state.bonusSpins,
     totalSpins: state.totalSpins + 1,
     nfts: [...state.nfts],
+    unlockedPerks: [...(state.unlockedPerks || [])],
     entries: state.entries,
     history: [...state.history]
   };
@@ -228,6 +239,7 @@ export function applySpin(draw, { tierId = 'bronze' } = {}) {
   let fallbackEntry = false;
   let nftAdded = false;
   let nftTier = null;
+  let perkOffer = null;
   let entryAdded = 0;
   let bonusAdded = 0;
 
@@ -252,6 +264,13 @@ export function applySpin(draw, { tierId = 'bronze' } = {}) {
         fallbackEntry = true;
       }
     }
+  } else if (segment.kind === 'perk') {
+    perkOffer = findPerk(segment.perkId);
+    if (perkOffer && !next.unlockedPerks.some((p) => p.id === perkOffer.id)) {
+      next.unlockedPerks.unshift({ id: perkOffer.id, at: Date.now() });
+    }
+    next.entries += 1;
+    entryAdded += 1;
   } else if (segment.kind === 'nft') {
     nftTier = tierId;
     const owned = next.nfts.some((n) => n.tier === tierId);
@@ -280,6 +299,7 @@ export function applySpin(draw, { tierId = 'bronze' } = {}) {
   next.history.unshift(historyRow({
     kind: segment.kind,
     segment: segment.id,
+    perkId: perkOffer ? perkOffer.id : null,
     pts: pointsCredited ? (segment.pts || WHEEL_POINT_VALUE) : 0,
     entries: entryAdded,
     tier: nftAdded ? tierId : null,
@@ -296,6 +316,7 @@ export function applySpin(draw, { tierId = 'bronze' } = {}) {
     fallbackEntry,
     nftAdded,
     nftTier,
+    perkOffer,
     entryAdded,
     bonusAdded
   };
