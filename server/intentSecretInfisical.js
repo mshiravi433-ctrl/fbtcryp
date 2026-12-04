@@ -43,12 +43,72 @@
  *   secret", which is a smaller and true statement.
  */
 import { createSecretManager, isSecretManagerProvider } from './intentSecretManager.js';
+import { storeGet, storeSet } from './store.js';
 
 export const INFISICAL_PROVIDER_NAME = 'infisical';
 
 /* Health is a measurement with an age, not a boolean someone set. */
 const HEALTH_TTL_MS = 5 * 60_000;
 const HEALTH_TIMEOUT_MS = 6000;
+
+/*
+ * SHARED MEASUREMENT CACHE.
+ *
+ * A measurement belongs to the DEPLOYMENT, not to a lambda instance.
+ *
+ * This adapter used to keep its reading in a closure variable, and every
+ * `createInfisicalProvider()` call built a fresh closure. The status route
+ * built its own instance, so a successful read taken anywhere else was
+ * invisible to it and `health()` answered NOT_MEASURED forever — no matter how
+ * many times the canary had actually been read.
+ *
+ * On Vercel that is not a theoretical concern: a new instance starts with an
+ * empty closure, so even an in-process fix would report "never measured" on
+ * every cold start. The reading is therefore also written to the shared store
+ * (Redis when configured, the in-process fallback otherwise) and read back
+ * before answering. `storeDurable()` is NOT claimed here: the store may be
+ * per-instance, and the response says which.
+ */
+const HEALTH_STORE_KEY = 'intent-evidence/v1/secret-manager-health.json';
+
+/*
+ * The one cache this module keeps in memory. Module scope, so every caller
+ * inside an instance shares it. `at: 0` means "never measured", which must
+ * read as unhealthy — not as "healthy because nothing failed yet".
+ */
+let instanceCache = { at: 0, ok: false, durable: false, attested: false, reason: 'NOT_MEASURED' };
+let hydrating = null;
+
+/** The cache shape used by both the in-memory and shared paths. */
+const emptyCache = () => ({ at: 0, ok: false, durable: false, attested: false, reason: 'NOT_MEASURED' });
+
+/** Publish a reading so another instance (or a later cold start) can read it. */
+async function publishMeasurement(reading) {
+  try {
+    await storeSet(HEALTH_STORE_KEY, reading, HEALTH_TTL_MS);
+  } catch {
+    /* A store that cannot be written is not a failed measurement. The local
+       cache is still correct for this instance and the status reports the
+       narrower scope; it must not become "unhealthy". */
+  }
+}
+
+/**
+ * Pull a reading another instance published. Returns null when there is none
+ * or when it is older than the TTL — a stale reading is absence of evidence,
+ * not evidence.
+ */
+async function readPublishedMeasurement(nowMs) {
+  try {
+    const stored = await storeGet(HEALTH_STORE_KEY, null);
+    if (!stored || typeof stored !== 'object') return null;
+    if (!Number.isFinite(stored.at) || stored.at <= 0) return null;
+    if (nowMs - stored.at > HEALTH_TTL_MS) return null;
+    return stored;
+  } catch {
+    return null;
+  }
+}
 
 const envString = (env, key) => String(env?.[key] ?? '').trim();
 
@@ -173,9 +233,6 @@ export function createInfisicalProvider({
   const config = infisicalConfig(env);
   const check = healthCheck || ((cfg, name) => readSecretFromInfisical(cfg, name));
 
-  /* The cached measurement. `at: 0` means "never measured", which must read as
-     unhealthy — not as "healthy because nothing failed yet". */
-  let cache = { at: 0, ok: false, durable: false, attested: false, reason: 'NOT_MEASURED' };
 
   /*
    * HANDLE -> SECRET NAME.
@@ -192,15 +249,40 @@ export function createInfisicalProvider({
    */
   const handleToSecret = new Map();
 
-  /** Synchronous: returns the last MEASURED state, never a guess. */
+  /**
+   * Synchronous: returns the last MEASURED state, never a guess.
+   *
+   * Reads the module-scope cache, so a measurement taken by ANY provider
+   * instance in this process is visible here. If this instance has never
+   * measured, `hydrate()` pulls a reading a sibling instance published — but
+   * `health()` itself stays synchronous because a status route must never
+   * block on the network.
+   */
   const health = () => {
     if (!config.configured) {
       return { ok: false, durable: false, attested: false, reason: 'INFISICAL_NOT_CONFIGURED' };
     }
+    const cache = instanceCache;
     if (now() - cache.at > HEALTH_TTL_MS) {
       return { ok: false, durable: false, attested: false, reason: cache.at === 0 ? 'NOT_MEASURED' : 'MEASUREMENT_STALE' };
     }
     return { ok: cache.ok, durable: cache.durable, attested: cache.attested, reason: cache.reason };
+  };
+
+  /**
+   * Load a reading published by another instance. Asynchronous and idempotent;
+   * concurrent callers share one in-flight attempt.
+   */
+  const hydrate = async () => {
+    if (!config.configured) return health();
+    if (instanceCache.at > 0 && now() - instanceCache.at <= HEALTH_TTL_MS) return health();
+    if (hydrating) return hydrating;
+    hydrating = (async () => {
+      const published = await readPublishedMeasurement(now());
+      if (published) instanceCache = published;
+      return health();
+    })().finally(() => { hydrating = null; });
+    return hydrating;
   };
 
   /**
@@ -209,8 +291,8 @@ export function createInfisicalProvider({
    */
   const measure = async () => {
     if (!config.configured) {
-      cache = { at: now(), ok: false, durable: false, attested: false, reason: 'INFISICAL_NOT_CONFIGURED' };
-      return { ...cache };
+      instanceCache = { at: now(), ok: false, durable: false, attested: false, reason: 'INFISICAL_NOT_CONFIGURED' };
+      return { ...instanceCache };
     }
     let outcome;
     try {
@@ -223,9 +305,9 @@ export function createInfisicalProvider({
            ok       — the API answered this deployment
            durable  — the answer came from Infisical's own storage, not memory
            attested — an external service authenticated us and served a value */
-      cache = { at: now(), ok: true, durable: true, attested: true, reason: null };
+      instanceCache = { at: now(), ok: true, durable: true, attested: true, reason: null };
     } else {
-      cache = {
+      instanceCache = {
         at: now(),
         ok: false,
         durable: false,
@@ -233,7 +315,8 @@ export function createInfisicalProvider({
         reason: typeof outcome?.code === 'string' ? outcome.code : 'INFISICAL_MEASUREMENT_FAILED'
       };
     }
-    return { ...cache };
+    await publishMeasurement(instanceCache);
+    return { ...instanceCache };
   };
 
   /**
@@ -266,7 +349,8 @@ export function createInfisicalProvider({
         if (!read.ok) return { ok: false, code: read.code };
         /* Record the successful read so the next synchronous health() call
            reflects reality, not a five-minute-old guess. */
-        cache = { at: now(), ok: true, durable: true, attested: true, reason: null };
+        instanceCache = { at: now(), ok: true, durable: true, attested: true, reason: null };
+        await publishMeasurement(instanceCache);
         return { ok: true, value: read.value, context };
       } catch {
         return { ok: false, code: 'INFISICAL_UNREACHABLE' };
@@ -280,7 +364,7 @@ export function createInfisicalProvider({
     }
   };
 
-  return Object.freeze({ provider, measure, config, health, register, unregister, handleToSecret });
+  return Object.freeze({ provider, measure, hydrate, config, health, register, unregister, handleToSecret });
 }
 
 /**
