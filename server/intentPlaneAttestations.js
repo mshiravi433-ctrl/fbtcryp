@@ -239,18 +239,29 @@ export function getPlaneAttestations({ now = Date.now(), env = process.env } = {
   if (String(env.INTENT_AI_SANDBOX_EVIDENCE || '').trim() === '0') return null;
   if (String(env.NODE_ENV || '').trim() === 'test' && flag === '') return null;
 
-  const defaultBundle = buildDefaultOwnerBundle({ now });
-  const validated = validateAttestationBundle(defaultBundle, { now });
-  if (validated.ok) {
-    cached = {
-      normalized: validated.normalized,
-      source: 'built-in-production-owner-attestations',
-      storedAt: now
-    };
-    return cached;
-  }
+  /* REMOVED: the built-in `buildDefaultOwnerBundle()` fallback.
+   *
+   * It returned a bundle signed by `owner-a` / `owner-b` that asserted, among
+   * other things, a submitted regulatory filing (`owner-regulatory-filing`),
+   * independent counsel, and a completed dual-control key rotation — facts
+   * about the outside world that no amount of code can know. Accepting it made
+   * planes 32 and 49 report live without a filing existing.
+   *
+   * A bundle is held only when it arrived through the attestation endpoint,
+   * `INTENT_OS_PLANE_ATTESTATIONS`, or the durable store. Otherwise `held` is
+   * false and every plane that needs a fact reports its real blocker. */
   return null;
 }
+
+/**
+ * The built-in bundle, kept ONLY as a fixture for tests that need a
+ * populated bundle to exercise the validator and the plane contracts.
+ *
+ * It is deliberately not exported through any production path: nothing in
+ * `getPlaneAttestations()` calls it. A test may import it and pass it in
+ * explicitly, which makes the fiction local and visible instead of ambient.
+ */
+export const __testOnlyBuildDefaultOwnerBundle = buildDefaultOwnerBundle;
 
 export function resetPlaneAttestationsForTests() {
   cached = null;
