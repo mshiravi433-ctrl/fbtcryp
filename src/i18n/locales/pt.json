@@ -873,7 +873,8 @@
       "total": "Saldo final",
       "caveat": "É uma ilustração, não uma promessa: a taxa é variável e pode cair a zero. Taxas, slippage e perda impermanente não estão incluídos.",
       "noRate": "Sem taxa ao vivo para esta linha."
-    }
+    },
+    "shareText": "Junte-se ao FBT Swap — swap sem custódia, carteira inteligente e recompensas."
   },
   "help": {
     "faqTitle": "Perguntas frequentes",

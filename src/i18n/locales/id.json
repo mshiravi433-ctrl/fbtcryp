@@ -873,7 +873,8 @@
       "total": "Saldo akhir",
       "caveat": "Ini ilustrasi, bukan janji: bunganya berubah dan bisa turun ke nol. Biaya, slippage, dan kerugian sementara tidak dihitung.",
       "noRate": "Tidak ada bunga langsung untuk baris ini."
-    }
+    },
+    "shareText": "Gabung ke FBT Swap — swap non-kustodial, dompet pintar, dan hadiah menarik."
   },
   "help": {
     "faqTitle": "Pertanyaan umum",

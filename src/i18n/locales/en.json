@@ -575,7 +575,7 @@
     "referralDesc": "Share your code to grow your streak bonus",
     "referralNote": "Referral points are a score, not a payment. If you ever reward invites with real money or crypto, that can count as a financial promotion in many countries — check the rules where you are before doing it.",
     "shareInvite": "Share invite link",
-    "shareText": "Explore {{name}} on FBT Farm. Current reported rate: {{rate}}.",
+    "shareText": "Join me on FBT Swap — non-custodial crypto swap, smart wallet & exclusive rewards.",
     "quests": "Quests",
     "quest": {
       "firstTrade": "Place your first trade",
@@ -7327,7 +7327,7 @@
       "wheel": {
         "kicker": "Daily ritual",
         "title": "Fortune wheel",
-        "sub": "One free spin a day. Points, a soulbound badge or an airdrop entry — every sector is a real outcome, and only the points sector touches your score.",
+        "sub": "One free spin per day. Win FBT points, real partner rewards (eSIM, Cloud hosting, AI & gift cards), rank badges, or airdrop entries.",
         "legend": {
           "points": "{{n}} points",
           "nft": "Tier badge",
@@ -7392,7 +7392,8 @@
         "synced": "+{{n}} new confirmed referral(s) added to your device ledger.",
         "syncedNft": "A soulbound badge was minted.",
         "note": "The count comes from the rewards service; entries and badges are stored on this device. Self-referrals never qualify.",
-        "invitedBonus": "You joined through a friend’s link — +1 airdrop entry added."
+        "invitedBonus": "You joined through a friend’s link — +1 airdrop entry added.",
+        "shareText": "Join me on FBT Swap — non-custodial crypto swap, smart wallet & exclusive rewards."
       },
       "badges": {
         "kicker": "Soulbound collection",

@@ -5,14 +5,10 @@ import { useNavigate } from 'react-router-dom';
 import { YIELD } from '../../lib/earnProducts';
 import { vaultIsLive } from '../../lib/vault';
 import { useTelegram } from '../../context/TelegramContext';
-import { useAppStore } from '../../store/useAppStore';
-import { POINT_VALUES, tierFor, nextTier, tierProgress } from '../../lib/ranks';
-import { fbtFromPoints } from '../../lib/fbt';
-import { fmtNum } from '../../lib/format';
+import { POINT_VALUES } from '../../lib/ranks';
 import VaultCard from '../VaultCard';
 import InfoBox from '../InfoBox';
 import AdBanner from '../AdBanner';
-import TierTotem from './TierTotem';
 import { riseIn, stagger } from '../PageTransition';
 import { IconChevronRight } from '../Icons';
 
@@ -23,24 +19,17 @@ const riskTone = (risk) =>
  * EARN TAB — put assets to work, with the points bridge made explicit.
  *
  * The product list is the SAME audited YIELD array used by /earn: no outbound
- * links, no typed APY/APR, only rows that navigate to our own screens. The new
- * "points bridge" card uses the real POINT_VALUES table, so the connection
- * between doing the work and climbing the animal ladder is visible without
- * inventing a reward.
+ * links, no typed APY/APR, only rows that navigate to our own screens. Starts
+ * directly with the real-yield declaration ("ارزت را به کار بینداز") followed by
+ * the live opportunities and points bridge.
  */
-export default function RewardsEarnPanel({ onOpenRewards }) {
+export default function RewardsEarnPanel() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { haptic } = useTelegram();
 
   const products = useMemo(() => YIELD, []);
   const vault = vaultIsLive();
-
-  const points = useAppStore((s) => s.points);
-  const tier = tierFor(points);
-  const next = nextTier(points);
-  const progress = tierProgress(points);
-  const fbt = fbtFromPoints(points);
 
   const go = (to) => { haptic?.('select'); navigate(to); };
 
@@ -53,34 +42,6 @@ export default function RewardsEarnPanel({ onOpenRewards }) {
 
   return (
     <div className="rwd-panel rwd-fade">
-      <section className="rwd-card rwd-earn-bridge" style={{ '--accent': tier.color }}>
-        <div className="rwd-earn-bridge-orb">
-          <TierTotem tier={tier.id} size={104} />
-        </div>
-        <div className="rwd-earn-bridge-copy">
-          <div className="rwd-earn-bridge-stats">
-            <span><b>{fmtNum(points, 0)}</b> {t('rewards.points')}</span>
-            <span><b>{fmtNum(fbt, 0)}</b> FBT</span>
-            <span><b>{t(`rank.tier.${tier.id}`)}</b></span>
-          </div>
-          <div className="rwd-bar rwd-earn-bar">
-            <motion.span
-              className="rwd-bar-fill"
-              initial={{ width: 0 }}
-              animate={{ width: `${Math.round(progress * 100)}%` }}
-              transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-            />
-          </div>
-          <div className="rwd-earn-bridge-foot">
-            <span>
-              {next
-                ? t('rewards.v2.earn.next', { n: fmtNum(next.min - points, 0), tier: t(`rank.tier.${next.id}`) })
-                : t('rewards.levelMax')}
-            </span>
-          </div>
-        </div>
-      </section>
-
       <section className="rwd-card rwd-earn-real">
         <div className="rwd-sec-head">
           <div>

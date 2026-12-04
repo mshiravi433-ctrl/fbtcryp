@@ -32,81 +32,8 @@ import { PERK_CATEGORIES, PERK_OFFERS } from './perkOffers';
 
 const SCRATCH_STORAGE = 'fbt_scratch_cards_v2';
 
-const FBT_NATIVE_PERKS = [
-  {
-    id: 'fbt-spark',
-    name: 'Spark Fee Booster',
-    monogram: 'S5',
-    brand: 'FBT Swap',
-    category: 'fbt',
-    categoryFa: 'کارمزد FBT',
-    categoryEn: 'FBT Fee',
-    countryFlag: '⚡',
-    countryFa: 'سراسر شبکه FBT',
-    countryEn: 'All Networks',
-    coupon: 'FBT-SPARK-5',
-    c1: '#0ea5e9',
-    c2: '#38bdf8',
-    badgeFa: '−5 bps',
-    badgeEn: '−5 bps',
-    summaryFa: '۵ واحد پایه تخفیف فصلی روی کارمزد سواپ FBT',
-    summaryEn: '5 bps seasonal fee rebate on FBT swaps',
-    descFa: 'کارت تخفیف فصلی اسپارک ویژه کاربران فعال FBT؛ کد را اسکرچ و ذخیره کنید.',
-    descEn: 'Seasonal Spark fee booster voucher for active FBT traders. Scratch to reveal and copy your code.',
-    url: null
-  },
-  {
-    id: 'fbt-pulse',
-    name: 'Pulse Route Shield',
-    monogram: 'P10',
-    brand: 'FBT Bridge',
-    category: 'fbt',
-    categoryFa: 'کارمزد FBT',
-    categoryEn: 'FBT Fee',
-    countryFlag: '⚡',
-    countryFa: 'مسیرهای بین‌زنجیره‌ای',
-    countryEn: 'Cross-Chain',
-    coupon: 'FBT-PULSE-10',
-    c1: '#10b981',
-    c2: '#34d399',
-    badgeFa: '−10 bps',
-    badgeEn: '−10 bps',
-    summaryFa: '۱۰ واحد پایه بازگشت کارمزد مسیرهای بین‌زنجیره‌ای',
-    summaryEn: '10 bps cross-chain routing fee shield',
-    descFa: 'سپر بازگشت کارمزد پالس برای انتقال و سواپ‌های میان‌زنجیره‌ای در پلتفرم FBT.',
-    descEn: 'Pulse route shield offering 10 bps fee rebate across supported cross-chain routes.',
-    url: null
-  },
-  {
-    id: 'fbt-prime',
-    name: 'Prime VIP Pass',
-    monogram: 'VIP',
-    brand: 'FBT Prime',
-    category: 'fbt',
-    categoryFa: 'کارمزد FBT',
-    categoryEn: 'FBT Fee',
-    countryFlag: '⚡',
-    countryFa: 'سطوح VIP شبکه FBT',
-    countryEn: 'FBT VIP Tier',
-    coupon: 'FBT-PRIME-15',
-    c1: '#6366f1',
-    c2: '#a855f7',
-    badgeFa: '−15 bps',
-    badgeEn: '−15 bps',
-    summaryFa: '۱۵ واحد پایه امتیاز ویژه روی نردبان کارمزد FBT',
-    summaryEn: '15 bps priority rebate on the FBT fee ladder',
-    descFa: 'کارت طلایی پرایم VIP برای بهره‌مندی از حداکثر تخفیف فصلی نردبان امتیاز FBT.',
-    descEn: 'Prime VIP voucher granting 15 bps priority rebate on the FBT fee tier ladder.',
-    url: null
-  }
-];
-
-const ALL_PERKS = [...PERK_OFFERS, ...FBT_NATIVE_PERKS];
-
-const ALL_CATEGORIES = [
-  ...PERK_CATEGORIES,
-  { id: 'fbt', labelFa: 'کارت FBT', labelEn: 'FBT Vouchers' }
-];
+const ALL_PERKS = PERK_OFFERS;
+const ALL_CATEGORIES = PERK_CATEGORIES;
 
 function loadScratched() {
   try {

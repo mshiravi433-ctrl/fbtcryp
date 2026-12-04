@@ -27,12 +27,12 @@ function labelFor(t, action) {
   if (raw.startsWith('learn:')) return t('rewards.v2.actions.learn');
   const id = raw.replace(/^quest:/, '').replace(/^mission:/, '');
   if (raw.startsWith('mission:')) {
-    return t(`rewards.mission.${id}`, { defaultValue: '' }) || t('rewards.missionBonus');
+    return t(`rewards.mission.${id}`, { defaultValue: t('rewards.missionBonus') });
   }
   if (raw === 'sync') return t('rank.action.sync', { defaultValue: t('rewards.action.sync') });
   if (raw === 'dailyWheel') return t('rewards.v2.actions.wheel');
   if (raw === 'learn') return t('rewards.v2.actions.learn');
-  return t(`rank.action.${id}`, { defaultValue: '' }) || t('rank.action.quest');
+  return t(`rank.action.${id}`, { defaultValue: t('rank.action.quest') });
 }
 
 /**
