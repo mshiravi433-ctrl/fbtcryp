@@ -29,13 +29,50 @@ const TONE_CLASS = {
   info: 'iaos-os-info'
 };
 
-/** «کاربر: …» → speaker in bold, the sentence in the body. */
-function renderLine(line, index) {
+/** «کاربر: …» or «• 🤝 عنوان — پرامپت» → modern structured IntentOS row with optional inline action link. */
+function renderOsLine(line, index, { fa = true, onChip = null, event = null, busy = false } = {}) {
   const text = String(line ?? '');
+  if (!text.trim()) return <div key={index} className="iaos-os-line iaos-os-spacer" aria-hidden="true" />;
+
+  // Bullet option line: "• icon Title — prompt"
+  const bulletMatch = text.match(/^[•✦]\s*(\S+)\s+(.+?)\s+[—-]\s+(.+)$/);
+  if (bulletMatch) {
+    const [, icon, titlePart, promptPart] = bulletMatch;
+    const cleanPrompt = promptPart.trim();
+    const canRun = Boolean(onChip && cleanPrompt);
+    return (
+      <div key={index} className="iaos-os-line iaos-os-option-box">
+        <div className="iaos-os-option-main">
+          <span className="iaos-os-option-icon" aria-hidden="true">{icon}</span>
+          <div className="iaos-os-option-body">
+            <strong className="iaos-os-option-title">{titlePart.trim()}</strong>
+            <span className="iaos-os-option-prompt">{cleanPrompt}</span>
+          </div>
+        </div>
+        {canRun ? (
+          <button
+            type="button"
+            className="iaos-os-option-link"
+            disabled={busy}
+            onClick={() => onChip({ id: `os_opt_${index}`, label: titlePart.trim(), prompt: cleanPrompt }, event)}
+          >
+            <span>{fa ? 'ارسال این درخواست' : 'Run request'}</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7" /></svg>
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+
+  // Section header inside catalog
+  if (/^([^:：]{2,36})[:：]\s*$/.test(text.trim())) {
+    return <div key={index} className="iaos-os-line iaos-os-section-label">{text.trim().replace(/[:：]$/, '')}</div>;
+  }
+
   const m = text.match(/^([^:：]{2,40})[:：]\s*(.+)$/);
   if (!m) return <div key={index} className="iaos-os-line">{text}</div>;
   return (
-    <div key={index} className="iaos-os-line">
+    <div key={index} className="iaos-os-line iaos-os-kv-line">
       <b className="iaos-os-speaker">{m[1]}</b>
       <span>{m[2]}</span>
     </div>
@@ -149,6 +186,13 @@ function CollaborationPanel({ session, externalGate, fa }) {
   );
 }
 
+const KIND_GLYPH = {
+  CATALOG: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>,
+  NEGOTIATION: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>,
+  EMERGENCY: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" /><path d="M12 9v4M12 17h.01" /></svg>,
+  DEFAULT: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 2L14.5 9.5 22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5Z" /></svg>
+};
+
 export const OsEventCard = memo(function OsEventCard({ event, locale = 'fa', onChip, onOpenRoute, busy = false }) {
   if (!event) return null;
   const fa = String(locale || 'fa').startsWith('fa');
@@ -158,18 +202,24 @@ export const OsEventCard = memo(function OsEventCard({ event, locale = 'fa', onC
   const payload = event.payload || {};
   const kindFa = { CATALOG: 'امکانات', NEGOTIATION: 'مذاکره', AGREEMENT: 'توافق', CONFLICT: 'تضاد', ESCALATION: 'بازبینی', EMERGENCY: 'اضطرار', AGENT: 'ایجنت', MONITOR: 'پایش', ORDER: 'سفارش', EXECUTION: 'اجرا', WALLET: 'کیف پول', MEMORY: 'حافظه', SEARCH: 'جستجو', QUESTION: 'پرسش', NOTICE: 'اطلاع' };
   const options = Array.isArray(payload.options) ? payload.options : [];
+  const headIcon = KIND_GLYPH[event.kind] || KIND_GLYPH.DEFAULT;
   return (
     <div className={`iaos-os-card ${tone}`} data-testid="intent-os-card" data-kind={event.kind || 'NOTICE'}>
       {event.title ? (
         <div className="iaos-os-head">
+          <span className="iaos-os-head-icon">{headIcon}</span>
           <span className="iaos-os-kind">{fa ? kindFa[event.kind] || 'اطلاع' : String(event.kind || '').toLowerCase()}</span>
           <b>{event.title}</b>
           {event.badge ? <span className="iaos-os-badge">{event.badge}</span> : null}
         </div>
       ) : event.badge ? (
-        <div className="iaos-os-head"><span className="iaos-os-badge">{event.badge}</span></div>
+        <div className="iaos-os-head"><span className="iaos-os-head-icon">{headIcon}</span><span className="iaos-os-badge">{event.badge}</span></div>
       ) : null}
-      {lines.length ? <div className="iaos-os-lines">{lines.map(renderLine)}</div> : null}
+      {lines.length ? (
+        <div className={`iaos-os-lines ${event.kind === 'CATALOG' ? 'iaos-os-lines-grid' : ''}`}>
+          {lines.map((line, idx) => renderOsLine(line, idx, { fa, onChip, event, busy }))}
+        </div>
+      ) : null}
       {(payload?.collaboration || payload?.externalGate) ? (
         <CollaborationPanel session={payload.collaboration || null} externalGate={payload.externalGate || null} fa={fa} />
       ) : null}

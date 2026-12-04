@@ -23,11 +23,65 @@
  * `data-testid` contract, plus the Phase-6 block.
  */
 
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { useNeuromorphicCortex } from '../../lib/neuromorphic/useNeuromorphicCortex.js';
 import ParallelUniversesPanel from './ParallelUniversesPanel.jsx';
 import { BASE_RESERVOIR_SIZE, LIQUID_SIZE } from '../../lib/neuromorphic/cortexCore.js';
 import './neuromorphic-cortex.css';
+
+/* ── Modern Cybernetic SVG Logos & Icons ─────────────────────────────────── */
+const CortexLogoSvg = () => (
+  <svg width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+    <circle cx="16" cy="16" r="13" stroke="currentColor" strokeOpacity="0.35" strokeWidth="1.4" strokeDasharray="4 3" />
+    <circle cx="16" cy="16" r="8.5" stroke="currentColor" strokeWidth="1.6" />
+    <path d="M16 4v4M16 24v4M4 16h4M24 16h4M7.5 7.5l2.8 2.8M21.7 21.7l2.8 2.8M24.5 7.5l-2.8 2.8M10.3 21.7l-2.8 2.8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    <circle cx="16" cy="16" r="3" fill="currentColor" />
+  </svg>
+);
+
+const ChevronSvg = () => (
+  <svg className="nmc-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="m6 9 6 6 6-6" />
+  </svg>
+);
+
+const ICONS = {
+  raster: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12h3l2.5-6 4 12 3-8 2 2H21" /></svg>,
+  brain: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9.5 4a3.5 3.5 0 0 0-3.5 3.5c0 .4.07.78.2 1.13A3.5 3.5 0 0 0 4 12c0 1.3.7 2.43 1.75 3.04-.16.44-.25.93-.25 1.46A3.5 3.5 0 0 0 9 20h1.5V4H9.5Z" /><path d="M14.5 4A3.5 3.5 0 0 1 18 7.5c0 .4-.07.78-.2 1.13A3.5 3.5 0 0 1 20 12c0 1.3-.7 2.43-1.75 3.04.16.44.25.93.25 1.46A3.5 3.5 0 0 1 15 20h-1.5V4h1Z" /></svg>,
+  adaptive: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" /></svg>,
+  science: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 8.5A2 2 0 0 0 6.7 20h10.6a2 2 0 0 0 1.7-2.5L14 9V3" /><path d="M8 14h8" /></svg>,
+  readout: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></svg>,
+  controls: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.86 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" /></svg>,
+  bolt: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg>,
+  sleep: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" /></svg>,
+  globe: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18" /></svg>,
+  reset: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></svg>,
+  swarm: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2.5" /><circle cx="5" cy="18" r="2.5" /><circle cx="19" cy="18" r="2.5" /><path d="M10.6 7.1 6.4 15.8M13.4 7.1l4.2 8.7M7.5 18h9" /></svg>,
+  shield: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 9.5C8 19 5 15.5 5 11V6l7-3Z" /><path d="m9.5 12 1.8 1.8 3.4-3.6" /></svg>,
+  power: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18.36 6.64a9 9 0 1 1-12.73 0" /><line x1="12" y1="2" x2="12" y2="12" /></svg>
+};
+
+function CortexSwitchButton({ on, icon, label, stateText, testId, onClick }) {
+  return (
+    <button
+      type="button"
+      className={`nmc-btn nmc-switch-btn ${on ? 'nmc-btn-on' : ''}`}
+      data-testid={testId}
+      data-on={on ? 'true' : 'false'}
+      aria-pressed={on}
+      onClick={onClick}
+    >
+      <span className="nmc-switch-icon" aria-hidden="true">{icon}</span>
+      <span className="nmc-switch-copy">
+        <span className="nmc-switch-label">{label}</span>
+        {stateText ? <small className="nmc-switch-state">{stateText}</small> : null}
+      </span>
+      <span className="nmc-switch-track" data-on={on ? 'true' : 'false'} aria-hidden="true">
+        <span className="nmc-switch-thumb" />
+      </span>
+    </button>
+  );
+}
 
 const REGIME_LABELS = Object.freeze({
   trendUp: { fa: 'روند صعودی', en: 'Trend Up' },
@@ -107,6 +161,8 @@ function fmtNum(val, digits = 4) {
 const NeuromorphicCortexPanel = memo(function NeuromorphicCortexPanel({ locale = 'fa' }) {
   const isFa = !String(locale || 'fa').toLowerCase().startsWith('en');
   const nm = useNeuromorphicCortex({ autoSync: true });
+  const [selectedSymbol, setSelectedSymbol] = useState('BTC');
+  const [replayDepth, setReplayDepth] = useState(6);
 
   const readout = nm.readout;
   const brain = readout?.brain || null;
@@ -182,7 +238,7 @@ const NeuromorphicCortexPanel = memo(function NeuromorphicCortexPanel({ locale =
       <div className="nmc-hero">
         <div className="nmc-hero-title">
           <div className="nmc-orb" data-active={Boolean(readout && !nm.paused)} aria-hidden="true">
-            ⚡
+            <CortexLogoSvg />
           </div>
           <div className="nmc-hero-copy">
             <h3>
@@ -224,22 +280,110 @@ const NeuromorphicCortexPanel = memo(function NeuromorphicCortexPanel({ locale =
         </div>
       </div>
 
-      {/* Live Cortical Spike Raster & Liquid State */}
-      <div className="nmc-raster-card">
-        <div className="nmc-section-head">
-          <strong>
-            {isFa
-              ? `ماتریس زندهٔ پالس‌های سیناپسی (${neuronsTotal} نورون LIF + ۳۲ نورون مایع)`
-              : `Live Synaptic Spike Raster (${neuronsTotal} LIF + 32 Liquid ODE Neurons)`}
-          </strong>
-          <small data-testid="nmc-firing-rate">
-            {readout
-              ? (isFa
-                  ? `نرخ شلیک: ${readout.spikes.firingRateHz} Hz · تأخیر دستگاه: ${readout.latencyMs} ms`
-                  : `Firing: ${readout.spikes.firingRateHz} Hz · Device latency: ${readout.latencyMs} ms`)
-              : (isFa ? 'در انتظار اولین دادهٔ واقعی بازار…' : 'Waiting for first live market observation…')}
-          </small>
+      {/* Expandable Selection Options & Switch Controls Box */}
+      <details open className="nmc-accordion nmc-options-box" data-testid="nmc-options-accordion">
+        <summary className="nmc-accordion-head">
+          <span className="nmc-accordion-title">
+            <span className="nmc-module-icon">{ICONS.controls}</span>
+            <strong>{isFa ? 'انتخاب‌ها و کلیدهای هوشمند کورتکس' : 'Cortex Options & Smart Switches'}</strong>
+          </span>
+          <span className="nmc-accordion-meta">
+            <span className="nmc-summary-chip">{selectedSymbol} · {replayDepth}x</span>
+            <ChevronSvg />
+          </span>
+        </summary>
+        <div className="nmc-accordion-body">
+          <div className="nmc-option-selectors">
+            <div className="nmc-selector-group">
+              <span className="nmc-selector-label">{isFa ? 'دارایی هدف تکامل زنده' : 'Target Evolution Asset'}</span>
+              <div className="nmc-segmented" role="group" aria-label={isFa ? 'انتخاب دارایی' : 'Select asset'}>
+                {['BTC', 'ETH', 'SOL'].map((sym) => (
+                  <button
+                    key={sym}
+                    type="button"
+                    className={`nmc-seg-btn ${selectedSymbol === sym ? 'is-active' : ''}`}
+                    onClick={() => setSelectedSymbol(sym)}
+                  >
+                    {sym}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="nmc-selector-group">
+              <span className="nmc-selector-label">{isFa ? 'عمق تثبیت حافظه (خواب)' : 'Consolidation Replay Cycles'}</span>
+              <div className="nmc-segmented" role="group" aria-label={isFa ? 'تعداد تکرار' : 'Replay iterations'}>
+                {[4, 6, 12].map((depth) => (
+                  <button
+                    key={depth}
+                    type="button"
+                    className={`nmc-seg-btn ${replayDepth === depth ? 'is-active' : ''}`}
+                    onClick={() => setReplayDepth(depth)}
+                  >
+                    {depth}×
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="nmc-switch-grid">
+            <CortexSwitchButton
+              on={brainOn}
+              icon={ICONS.brain}
+              label={brainOn
+                ? (isFa ? 'هستهٔ مغزمحور: روشن' : 'Brain core: ON')
+                : (isFa ? 'هستهٔ مغزمحور: خاموش (فاز ۵)' : 'Brain core: OFF (Phase 5)')}
+              stateText={brainOn ? (isFa ? 'کدگذاری پیش‌بین فعال' : 'Predictive coding live') : (isFa ? 'حالت پایه فاز ۵' : 'Phase 5 baseline')}
+              testId="nmc-brain-toggle"
+              onClick={() => { void nm.setBrainEnabled(!brainOn); }}
+            />
+            <CortexSwitchButton
+              on={Boolean(nm.swarmOptIn)}
+              icon={ICONS.swarm}
+              label={nm.swarmOptIn
+                ? (isFa ? 'مشارکت کلونی: روشن' : 'Swarm Sync: ON')
+                : (isFa ? 'مشارکت کلونی: خاموش (فقط محلی)' : 'Swarm Sync: OFF (Local Only)')}
+              stateText={nm.swarmOptIn ? (isFa ? 'همگام‌سازی بدون دادهٔ خام' : 'Zero-raw-data sync') : (isFa ? 'پردازش ایزوله' : 'Isolated on-device')}
+              testId="nmc-swarm-toggle"
+              onClick={nm.toggleSwarmOptIn}
+            />
+            <CortexSwitchButton
+              on={!nm.paused}
+              icon={ICONS.power}
+              label={nm.paused
+                ? (isFa ? 'ادامه پردازش محلی' : 'Resume Local Cortex')
+                : (isFa ? 'توقف پردازش محلی' : 'Pause Local Cortex')}
+              stateText={nm.paused ? (isFa ? 'موتور متوقف است' : 'Cortex paused') : (isFa ? 'هسته در حال اجرا' : 'Running locally')}
+              testId="nmc-pause-toggle"
+              onClick={nm.togglePaused}
+            />
+          </div>
         </div>
+      </details>
+
+      {/* Live Cortical Spike Raster & Liquid State */}
+      <details open className="nmc-raster-card nmc-accordion">
+        <summary className="nmc-section-head nmc-accordion-head">
+          <span className="nmc-accordion-title">
+            <span className="nmc-module-icon">{ICONS.raster}</span>
+            <strong>
+              {isFa
+                ? `ماتریس زندهٔ پالس‌های سیناپسی (${neuronsTotal} نورون LIF + ۳۲ نورون مایع)`
+                : `Live Synaptic Spike Raster (${neuronsTotal} LIF + 32 Liquid ODE Neurons)`}
+            </strong>
+          </span>
+          <span className="nmc-accordion-meta">
+            <small data-testid="nmc-firing-rate">
+              {readout
+                ? (isFa
+                    ? `نرخ شلیک: ${readout.spikes.firingRateHz} Hz · تأخیر دستگاه: ${readout.latencyMs} ms`
+                    : `Firing: ${readout.spikes.firingRateHz} Hz · Device latency: ${readout.latencyMs} ms`)
+                : (isFa ? 'در انتظار اولین دادهٔ واقعی بازار…' : 'Waiting for first live market observation…')}
+            </small>
+            <ChevronSvg />
+          </span>
+        </summary>
+        <div className="nmc-accordion-body">
 
         <div className="nmc-neuron-grid" aria-label={isFa ? 'شبکه نورون‌ها' : 'Neuron grid'}>
           {Array.from({ length: Math.min(96, neuronsTotal) }, (_, idx) => {
@@ -274,7 +418,8 @@ const NeuromorphicCortexPanel = memo(function NeuromorphicCortexPanel({ locale =
             );
           })}
         </div>
-      </div>
+        </div>
+      </details>
 
       {/* Telemetry */}
       <div className="nmc-grid-4">
@@ -337,21 +482,28 @@ const NeuromorphicCortexPanel = memo(function NeuromorphicCortexPanel({ locale =
       </div>
 
       {/* ── Phase 6 — Brain-Inspired Core ─────────────────────────────────── */}
-      <div className="nmc-raster-card nmc-brain-card">
-        <div className="nmc-section-head">
-          <strong>
-            {isFa
-              ? 'هستهٔ شناختی الهام‌گرفته از مغز (Brain-Inspired)'
-              : 'Brain-Inspired Cognitive Core'}
-          </strong>
-          <small data-testid="nmc-free-energy">
-            {brain
-              ? (isFa
-                  ? `انرژی آزاد: ${fmtNum(brain.prediction.freeEnergy)} · روند: ${fmtSigned(brain.prediction.trend, 4)}`
-                  : `Free energy: ${fmtNum(brain.prediction.freeEnergy)} · trend: ${fmtSigned(brain.prediction.trend, 4)}`)
-              : (isFa ? 'در انتظار تکمیل اولین چرخهٔ شناختی…' : 'Waiting for the first cognitive cycle…')}
-          </small>
-        </div>
+      <details open className="nmc-raster-card nmc-brain-card nmc-accordion">
+        <summary className="nmc-section-head nmc-accordion-head">
+          <span className="nmc-accordion-title">
+            <span className="nmc-module-icon">{ICONS.brain}</span>
+            <strong>
+              {isFa
+                ? 'هستهٔ شناختی الهام‌گرفته از مغز (Brain-Inspired)'
+                : 'Brain-Inspired Cognitive Core'}
+            </strong>
+          </span>
+          <span className="nmc-accordion-meta">
+            <small data-testid="nmc-free-energy">
+              {brain
+                ? (isFa
+                    ? `انرژی آزاد: ${fmtNum(brain.prediction.freeEnergy)} · روند: ${fmtSigned(brain.prediction.trend, 4)}`
+                    : `Free energy: ${fmtNum(brain.prediction.freeEnergy)} · trend: ${fmtSigned(brain.prediction.trend, 4)}`)
+                : (isFa ? 'در انتظار تکمیل اولین چرخهٔ شناختی…' : 'Waiting for the first cognitive cycle…')}
+            </small>
+            <ChevronSvg />
+          </span>
+        </summary>
+        <div className="nmc-accordion-body">
 
         <div className="nmc-grid-4">
           <div className="nmc-stat">
@@ -489,27 +641,35 @@ const NeuromorphicCortexPanel = memo(function NeuromorphicCortexPanel({ locale =
             </p>
           ) : null}
         </div>
-      </div>
+        </div>
+      </details>
 
 
       {/* ── Phase 9 — Adaptive Intelligence Ecosystem ─────────────────────── */}
-      <div className="nmc-raster-card nmc-adaptive-card" data-testid="nmc-adaptive-card">
-        <div className="nmc-section-head">
-          <strong>
-            {isFa
-              ? 'اکوسیستم هوش تطبیقی — تطبیق کورتکس با شرایط داده و توان دستگاه'
-              : 'Adaptive Intelligence Ecosystem — cortex adapts to the data and to the device'}
-          </strong>
-          <small data-testid="nmc-adaptive-profile">
-            {adaptive
-              ? (isFa
-                  ? `پروفایل: ${adaptiveProfileLabel} · دلیل: ${adaptiveReasonLabel}`
-                  : `Profile: ${adaptiveProfileLabel} · ${adaptiveReasonLabel}`)
-              : (isFa
-                  ? 'در انتظار اولین مشاهده — هیچ پروفایلی پیش از داده انتخاب نمی‌شود'
-                  : 'Awaiting the first observation — no profile is chosen before data')}
-          </small>
-        </div>
+      <details open className="nmc-raster-card nmc-adaptive-card nmc-accordion" data-testid="nmc-adaptive-card">
+        <summary className="nmc-section-head nmc-accordion-head">
+          <span className="nmc-accordion-title">
+            <span className="nmc-module-icon">{ICONS.adaptive}</span>
+            <strong>
+              {isFa
+                ? 'اکوسیستم هوش تطبیقی — تطبیق کورتکس با شرایط داده و توان دستگاه'
+                : 'Adaptive Intelligence Ecosystem — cortex adapts to the data and to the device'}
+            </strong>
+          </span>
+          <span className="nmc-accordion-meta">
+            <small data-testid="nmc-adaptive-profile">
+              {adaptive
+                ? (isFa
+                    ? `پروفایل: ${adaptiveProfileLabel} · دلیل: ${adaptiveReasonLabel}`
+                    : `Profile: ${adaptiveProfileLabel} · ${adaptiveReasonLabel}`)
+                : (isFa
+                    ? 'در انتظار اولین مشاهده — هیچ پروفایلی پیش از داده انتخاب نمی‌شود'
+                    : 'Awaiting the first observation — no profile is chosen before data')}
+            </small>
+            <ChevronSvg />
+          </span>
+        </summary>
+        <div className="nmc-accordion-body">
 
         <div className="nmc-grid-4">
           <div className="nmc-stat">
@@ -605,34 +765,35 @@ const NeuromorphicCortexPanel = memo(function NeuromorphicCortexPanel({ locale =
           </p>
         ) : null}
 
-        <div className="nmc-controls">
-          <button
-            type="button"
-            className={`nmc-btn ${adOn ? 'nmc-btn-on' : ''}`}
-            data-testid="nmc-adaptive-toggle"
-            onClick={() => nm.setAdaptiveEnabled(!adOn)}
-          >
-            {adOn
+        <div className="nmc-controls nmc-switch-grid">
+          <CortexSwitchButton
+            on={adOn}
+            icon={ICONS.adaptive}
+            label={adOn
               ? (isFa ? 'تطبیق داده‌محور: روشن' : 'Data adaptation: ON')
               : (isFa ? 'تطبیق داده‌محور: خاموش (فاز ۶ خالص)' : 'Data adaptation: OFF (pure Phase 6)')}
-          </button>
-          <button
-            type="button"
-            className={`nmc-btn ${adLearn?.optIn ? 'nmc-btn-on' : ''}`}
-            data-testid="nmc-adaptive-learn-toggle"
-            onClick={() => nm.setLearningOptIn(!(adLearn?.optIn !== false))}
-          >
-            {adLearn?.optIn !== false
+            stateText={adOn ? (isFa ? 'تنظیم خودکار نرخ شلیک' : 'Auto rate-servo active') : (isFa ? 'حالت ثابت' : 'Fixed mode')}
+            testId="nmc-adaptive-toggle"
+            onClick={() => nm.setAdaptiveEnabled(!adOn)}
+          />
+          <CortexSwitchButton
+            on={adLearn?.optIn !== false}
+            icon={ICONS.shield}
+            label={adLearn?.optIn !== false
               ? (isFa ? 'رضایت یادگیری روی دستگاه: آری' : 'On-device learning consent: YES')
               : (isFa ? 'رضایت یادگیری روی دستگاه: خیر' : 'On-device learning consent: NO')}
-          </button>
+            stateText={adLearn?.optIn !== false ? (isFa ? 'یادگیری محلی مجاز' : 'Local learning enabled') : (isFa ? 'فقط خواندن' : 'Read-only')}
+            testId="nmc-adaptive-learn-toggle"
+            onClick={() => nm.setLearningOptIn(!(adLearn?.optIn !== false))}
+          />
           <button
             type="button"
-            className="nmc-btn"
+            className="nmc-btn nmc-action-btn"
             data-testid="nmc-adaptive-refresh-btn"
             onClick={() => nm.refreshAdaptive()}
           >
-            {isFa ? 'خوانش تازهٔ شرایط' : 'Re-read conditions'}
+            <span className="nmc-btn-ic" aria-hidden="true">{ICONS.reset}</span>
+            <span>{isFa ? 'خوانش تازهٔ شرایط' : 'Re-read conditions'}</span>
           </button>
         </div>
 
@@ -641,24 +802,32 @@ const NeuromorphicCortexPanel = memo(function NeuromorphicCortexPanel({ locale =
             ? 'قاعدهٔ صداقت: پروفایل فقط از دو سنجهٔ خودِ کورتکس (شگفتی پیش‌بینی و حاشیهٔ تصمیم عقده‌های قاعده‌ای) ساخته می‌شود؛ بقیهٔ شرایط فقط گزارش می‌شوند چون در اندازه‌گیری از هم جدا نشدند. اثربخشی سیناپسی همان یادگیری R-STDP را کند یا تند می‌کند و هرگز جایگزین آن نمی‌شود. هیچ ادعای دقت یا سوددهی در این بلوک نیست و هیچ داده‌ای از دستگاه خارج نمی‌شود.'
             : 'Honesty rule: the profile is computed from exactly two of the cortex\u2019s own measurements — predictive surprise and the basal-ganglia decision margin. The rest of the conditions are reported but do not switch the profile, because on the probe they did not separate. Synaptic efficacy paces R-STDP; it never replaces it. No accuracy or profitability is claimed here, and no data leaves the device.'}
         </p>
-      </div>
+        </div>
+      </details>
 
       {/* ── Phase 7 — Universal Scientific Memory ─────────────────────────── */}
-      <div className="nmc-raster-card nmc-science-card">
-        <div className="nmc-section-head">
-          <strong>
-            {isFa
-              ? 'حافظهٔ علمی جهانی — مکمل حافظهٔ محلی کورتکس (Universal Scientific Memory)'
-              : 'Universal Scientific Memory — the epistemic complement to local engrams'}
-          </strong>
-          <small data-testid="nmc-science-hypotheses">
-            {science
-              ? (isFa
-                  ? `${sciTotals.hypotheses} فرضیهٔ پیش‌ثبت‌شده · ${sciTotals.observations} شاهد · ${sciTotals.prospective} آینده‌نگر (پس از ثبت) / ${sciTotals.retrospective} پس‌نگر`
-                  : `${sciTotals.hypotheses} pre-registered hypotheses · ${sciTotals.observations} observations · ${sciTotals.prospective} post-registration / ${sciTotals.retrospective} retrospective`)
-              : (isFa ? 'بدون شاهد ساختگی — با اولین خاطرهٔ واقعی پر می‌شود' : 'No invented evidence — fills from real resolved engrams')}
-          </small>
-        </div>
+      <details open className="nmc-raster-card nmc-science-card nmc-accordion">
+        <summary className="nmc-section-head nmc-accordion-head">
+          <span className="nmc-accordion-title">
+            <span className="nmc-module-icon">{ICONS.science}</span>
+            <strong>
+              {isFa
+                ? 'حافظهٔ علمی جهانی — مکمل حافظهٔ محلی کورتکس (Universal Scientific Memory)'
+                : 'Universal Scientific Memory — the epistemic complement to local engrams'}
+            </strong>
+          </span>
+          <span className="nmc-accordion-meta">
+            <small data-testid="nmc-science-hypotheses">
+              {science
+                ? (isFa
+                    ? `${sciTotals.hypotheses} فرضیهٔ پیش‌ثبت‌شده · ${sciTotals.observations} شاهد · ${sciTotals.prospective} آینده‌نگر (پس از ثبت) / ${sciTotals.retrospective} پس‌نگر`
+                    : `${sciTotals.hypotheses} pre-registered hypotheses · ${sciTotals.observations} observations · ${sciTotals.prospective} post-registration / ${sciTotals.retrospective} retrospective`)
+                : (isFa ? 'بدون شاهد ساختگی — با اولین خاطرهٔ واقعی پر می‌شود' : 'No invented evidence — fills from real resolved engrams')}
+            </small>
+            <ChevronSvg />
+          </span>
+        </summary>
+        <div className="nmc-accordion-body">
 
         <div className="nmc-grid-4">
           <div className="nmc-stat">
@@ -823,25 +992,33 @@ const NeuromorphicCortexPanel = memo(function NeuromorphicCortexPanel({ locale =
             ? `قاعدهٔ صداقت: فرضیه‌ها پیش از دیدن داده در کد ثبت شده‌اند (${sciTotals?.prespecifiedFamilies ?? 1} خانواده)، هر شاهد تکراری با اثرانگشت منبع رد می‌شود، «تأیید» فقط با فاکتور بیز قاطع + بقا در FDR، و دانش کهنه با نیمه‌عمر ${science ? Math.round(science.halfLifeMs / 86400000) : 45} روز فرسوده می‌شود. هیچ دادهٔ خامی از دستگاه خارج نمی‌شود.`
             : `Honesty rule: hypotheses were fixed in code (${sciTotals?.prespecifiedFamilies ?? 1} family) before any data was seen, duplicate observations are rejected by provenance hash, "confirmed" needs a decisive Bayes factor AND FDR survival, and evidence decays with a ${science ? Math.round(science.halfLifeMs / 86400000) : 45}-day half-life. No raw data leaves the device.`}
         </p>
-      </div>
+        </div>
+      </details>
 
       {/* ── Phase 8 — Parallel Research Universes ─────────────────────────── */}
       <ParallelUniversesPanel locale={locale} />
 
       {/* Cognitive Readout & Market Regime */}
-      <div className="nmc-raster-card">
-        <div className="nmc-section-head">
-          <strong>
-            {isFa ? 'خوانش شناختی و رژیم لحظه‌ای بازار (۱۲ سر خوانش)' : 'Cognitive Readout & Live Market Regime (12 Heads)'}
-          </strong>
-          <small>
-            {readout
-              ? (isFa
-                  ? `جهش شگفتی (Free Energy): ${fmtPct(readout.anomalySurprise, 0)} · ثابت زمانی مایع τ: ${readout.meanLiquidTau}`
-                  : `Surprise: ${fmtPct(readout.anomalySurprise, 0)} · Liquid τ: ${readout.meanLiquidTau}`)
-              : (isFa ? 'دکمهٔ تکامل زنده را بزنید تا کورتکس روی کندل‌های واقعی اجرا شود' : 'Run a live pulse below to feed real market candles')}
-          </small>
-        </div>
+      <details open className="nmc-raster-card nmc-accordion">
+        <summary className="nmc-section-head nmc-accordion-head">
+          <span className="nmc-accordion-title">
+            <span className="nmc-module-icon">{ICONS.readout}</span>
+            <strong>
+              {isFa ? 'خوانش شناختی و رژیم لحظه‌ای بازار (۱۲ سر خوانش)' : 'Cognitive Readout & Live Market Regime (12 Heads)'}
+            </strong>
+          </span>
+          <span className="nmc-accordion-meta">
+            <small>
+              {readout
+                ? (isFa
+                    ? `جهش شگفتی (Free Energy): ${fmtPct(readout.anomalySurprise, 0)} · ثابت زمانی مایع τ: ${readout.meanLiquidTau}`
+                    : `Surprise: ${fmtPct(readout.anomalySurprise, 0)} · Liquid τ: ${readout.meanLiquidTau}`)
+                : (isFa ? 'دکمهٔ تکامل زنده را بزنید تا کورتکس روی کندل‌های واقعی اجرا شود' : 'Run a live pulse below to feed real market candles')}
+            </small>
+            <ChevronSvg />
+          </span>
+        </summary>
+        <div className="nmc-accordion-body">
 
         <div className="nmc-grid-4" style={{ marginBottom: readout ? 8 : 0 }}>
           <div className="nmc-stat">
@@ -897,7 +1074,8 @@ const NeuromorphicCortexPanel = memo(function NeuromorphicCortexPanel({ locale =
             ))}
           </div>
         ) : null}
-      </div>
+        </div>
+      </details>
 
       {/* Consolidation banner (measured) */}
       {consolidation ? (
@@ -963,34 +1141,38 @@ const NeuromorphicCortexPanel = memo(function NeuromorphicCortexPanel({ locale =
       <div className="nmc-actions">
         <button
           type="button"
-          className="nmc-btn nmc-btn-primary"
+          className="nmc-btn nmc-btn-primary nmc-action-btn"
           data-testid="nmc-evolve-btn"
           disabled={nm.evolving || nm.paused}
-          onClick={() => { void nm.evolveOnLiveCandles({ symbol: 'BTC' }); }}
+          onClick={() => { void nm.evolveOnLiveCandles({ symbol: selectedSymbol }); }}
         >
-          {nm.evolving
-            ? (isFa ? '⚡ در حال تکامل روی GPU/CPU شما…' : '⚡ Evolving on your GPU/CPU…')
-            : (isFa ? '⚡ اجرای تکامل زنده روی کندل‌های واقعی بازار' : '⚡ Evolve Now on Live Market Candles')}
+          <span className="nmc-btn-ic" aria-hidden="true">{ICONS.bolt}</span>
+          <span>
+            {nm.evolving
+              ? (isFa ? `در حال تکامل (${selectedSymbol}) روی GPU/CPU شما…` : `Evolving ${selectedSymbol} on your GPU/CPU…`)
+              : (isFa ? `اجرای تکامل زنده (${selectedSymbol}) روی کندل‌های واقعی` : `Evolve ${selectedSymbol} on Live Market Candles`)}
+          </span>
         </button>
 
         <button
           type="button"
-          className="nmc-btn"
+          className="nmc-btn nmc-action-btn"
           data-testid="nmc-consolidate-btn"
           disabled={Boolean(nm.paused) || Number(nm.engramCount) <= 0}
-          onClick={() => { void nm.consolidateBrain({ iterations: 6 }); }}
+          onClick={() => { void nm.consolidateBrain({ iterations: replayDepth }); }}
           title={
             isFa
               ? 'بازپخش خاطره‌های واقعی دستگاه و تثبیت آن‌ها (خواب موج‌تیز-ریپل)'
               : 'Replay this device’s real engrams (sharp-wave-ripple sleep)'
           }
         >
-          {isFa ? '☾ تثبیت حافظه (خواب)' : '☾ Consolidate memory (sleep)'}
+          <span className="nmc-btn-ic" aria-hidden="true">{ICONS.sleep}</span>
+          <span>{isFa ? `تثبیت حافظه (${replayDepth}×)` : `Consolidate memory (${replayDepth}×)`}</span>
         </button>
 
         <button
           type="button"
-          className="nmc-btn"
+          className="nmc-btn nmc-action-btn"
           data-testid="nmc-science-ingest-btn"
           disabled={Boolean(nm.paused) || Number(nm.engramCount) <= 0}
           onClick={() => { void nm.ingestScience(); }}
@@ -1000,12 +1182,13 @@ const NeuromorphicCortexPanel = memo(function NeuromorphicCortexPanel({ locale =
               : 'Score this device’s real engrams against the pre-registered family'
           }
         >
-          {isFa ? '🔬 استخراج شواهد علمی' : '🔬 Extract scientific evidence'}
+          <span className="nmc-btn-ic" aria-hidden="true">{ICONS.science}</span>
+          <span>{isFa ? 'استخراج شواهد علمی' : 'Extract scientific evidence'}</span>
         </button>
 
         <button
           type="button"
-          className="nmc-btn"
+          className="nmc-btn nmc-action-btn"
           data-testid="nmc-science-share-btn"
           disabled={Boolean(nm.paused) || !nm.swarmOptIn}
           onClick={() => { void nm.shareSciencePrior(); }}
@@ -1015,49 +1198,18 @@ const NeuromorphicCortexPanel = memo(function NeuromorphicCortexPanel({ locale =
               : 'Upload only log Bayes factors and effective counts — no prices, vectors or device ids'
           }
         >
-          {isFa ? '🌐 انتشار پیشین علمی (بدون دادهٔ خام)' : '🌐 Publish prior (no raw data)'}
+          <span className="nmc-btn-ic" aria-hidden="true">{ICONS.globe}</span>
+          <span>{isFa ? 'انتشار پیشین علمی (بدون دادهٔ خام)' : 'Publish prior (no raw data)'}</span>
         </button>
 
         <button
           type="button"
-          className="nmc-btn"
-          data-testid="nmc-brain-toggle"
-          onClick={() => { void nm.setBrainEnabled(!brainOn); }}
-        >
-          {brainOn
-            ? (isFa ? '✓ هستهٔ مغزمحور: روشن' : '✓ Brain core: ON')
-            : (isFa ? '○ هستهٔ مغزمحور: خاموش (فاز ۵)' : '○ Brain core: OFF (Phase 5)')}
-        </button>
-
-        <button
-          type="button"
-          className="nmc-btn"
-          data-testid="nmc-swarm-toggle"
-          onClick={nm.toggleSwarmOptIn}
-        >
-          {nm.swarmOptIn
-            ? (isFa ? '✓ مشارکت کلونی: روشن' : '✓ Swarm Sync: ON')
-            : (isFa ? '○ مشارکت کلونی: خاموش (فقط محلی)' : '○ Swarm Sync: OFF (Local Only)')}
-        </button>
-
-        <button
-          type="button"
-          className="nmc-btn"
-          data-testid="nmc-pause-toggle"
-          onClick={nm.togglePaused}
-        >
-          {nm.paused
-            ? (isFa ? '▶ ادامه پردازش محلی' : '▶ Resume Local Cortex')
-            : (isFa ? '⏸ توقف پردازش محلی' : '⏸ Pause Local Cortex')}
-        </button>
-
-        <button
-          type="button"
-          className="nmc-btn"
+          className="nmc-btn nmc-action-btn nmc-btn-danger"
           data-testid="nmc-reset-btn"
           onClick={() => { void nm.resetLocalCortex(); }}
         >
-          {isFa ? 'بازنشانی سیناپس‌های دستگاه' : 'Reset Device Synapses'}
+          <span className="nmc-btn-ic" aria-hidden="true">{ICONS.reset}</span>
+          <span>{isFa ? 'بازنشانی سیناپس‌های دستگاه' : 'Reset Device Synapses'}</span>
         </button>
       </div>
 
@@ -1080,15 +1232,18 @@ export function NeuromorphicModal({ open, onClose, locale = 'fa' }) {
       aria-modal="true"
       aria-label={isFa ? 'کورتکس نورومورفیک ۲۰۵۰' : 'Neuromorphic Cortex 2050'}
     >
-      <div className="iaos-panel" data-testid="intent-ai-neuromorphic-modal">
-        <div className="iaos-panel-head">
-          <div>
-            <h2>{isFa ? 'کورتکس نورومورفیک FBT · ۲۰۵۰ + مغزمحور' : 'FBT Neuromorphic Cortex · 2050 + Brain-Inspired'}</h2>
-            <small>
-              {isFa
-                ? 'پردازش و خودتکاملی زنده روی GPU و CPU دستگاه شما با کدگذاری پیش‌بین و نورومدولاتورها — بدون سرور GPU'
-                : 'Self-evolving spiking + liquid + predictive-coding intelligence on your device GPU & CPU'}
-            </small>
+      <div className="iaos-panel nmc-modal-shell" data-testid="intent-ai-neuromorphic-modal">
+        <div className="iaos-panel-head nmc-modal-head">
+          <div className="nmc-modal-brand">
+            <span className="nmc-modal-logo" aria-hidden="true"><CortexLogoSvg /></span>
+            <div>
+              <h2>{isFa ? 'کورتکس نورومورفیک FBT · ۲۰۵۰ + مغزمحور' : 'FBT Neuromorphic Cortex · 2050 + Brain-Inspired'}</h2>
+              <small>
+                {isFa
+                  ? 'پردازش و خودتکاملی زنده روی GPU و CPU دستگاه شما با کدگذاری پیش‌بین و نورومدولاتورها — بدون سرور GPU'
+                  : 'Self-evolving spiking + liquid + predictive-coding intelligence on your device GPU & CPU'}
+              </small>
+            </div>
           </div>
           <button type="button" className="iaos-close" onClick={onClose} aria-label="Close">✕</button>
         </div>

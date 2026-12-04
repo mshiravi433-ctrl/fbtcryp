@@ -44,13 +44,23 @@ const NeuralEmptyState = memo(function NeuralEmptyState({
   locale = 'fa',
   coreState = 'idle',
   onAction,
-  disabled = false
+  disabled = false,
+  liveMeta = null
 }) {
   const fa = String(locale || 'fa').startsWith('fa');
+  const online = coreState !== 'offline';
   return (
     <div className="fbt-empty" data-testid="neural-empty-state">
+      <div className="fbt-empty-live-pill" data-online={online ? 'true' : 'false'}>
+        <span className="fbt-empty-live-dot" aria-hidden="true" />
+        <span>
+          {liveMeta?.label || (online
+            ? (fa ? 'هستهٔ زنده آمادهٔ فرمان' : 'Live core ready')
+            : (fa ? 'حالت آفلاین' : 'Offline mode'))}
+        </span>
+      </div>
       <div className="fbt-empty-core">
-        <NeuralCore state={coreState} size={76} label={fa ? 'هسته عصبی FBT' : 'FBT Neural Core'} />
+        <NeuralCore state={coreState} size={80} label={fa ? 'هسته عصبی FBT' : 'FBT Neural Core'} />
       </div>
       <h2 className="fbt-empty-title">
         {fa ? 'فرمانده‌ی هوشمند FBT' : 'FBT Neural Command'}
@@ -73,6 +83,9 @@ const NeuralEmptyState = memo(function NeuralEmptyState({
           >
             <span className="fbt-empty-glyph" aria-hidden="true">{ACTION_GLYPH[a.id]}</span>
             <span className="fbt-empty-label">{fa ? a.fa : a.en}</span>
+            <span className="fbt-empty-arrow" aria-hidden="true">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 17 17 7M7 7h10v10" /></svg>
+            </span>
           </button>
         ))}
       </div>

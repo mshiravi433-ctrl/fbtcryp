@@ -132,15 +132,26 @@ const ParallelUniversesPanel = memo(function ParallelUniversesPanel({ locale = '
       .join(' · ');
   };
 
+const UniverseLogoSvg = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <ellipse cx="12" cy="12" rx="9.5" ry="4" transform="rotate(-24 12 12)" />
+    <ellipse cx="12" cy="12" rx="9.5" ry="4" transform="rotate(24 12 12)" strokeOpacity="0.6" />
+    <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" />
+  </svg>
+);
+
   return (
     <section
       className="nmc-root nmc-pru-root"
       dir={isFa ? 'rtl' : 'ltr'}
       data-testid="pru-panel"
     >
-      <div className="nmc-hero">
+      <details open className="nmc-accordion nmc-pru-accordion">
+      <summary className="nmc-hero nmc-pru-summary">
         <div className="nmc-hero-title">
-          <div className="nmc-orb nmc-pru-orb" data-active={pending} aria-hidden="true">🌌</div>
+          <div className="nmc-orb nmc-pru-orb" data-active={pending} aria-hidden="true">
+            <UniverseLogoSvg />
+          </div>
           <div className="nmc-hero-copy">
             <h3>
               {isFa
@@ -179,8 +190,10 @@ const ParallelUniversesPanel = memo(function ParallelUniversesPanel({ locale = '
                   ? (isFa ? 'شاهد: پس‌نگر (کندل‌های گذشته)' : 'Evidence: retrospective (past bars)')
                   : (isFa ? 'شاهد: آینده‌نگر' : 'Evidence: prospective')}
           </span>
+          <svg className="nmc-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
         </div>
-      </div>
+      </summary>
+      <div className="nmc-pru-body">
 
       <div className="nmc-grid-4">
         <div className="nmc-stat">
@@ -488,6 +501,8 @@ const ParallelUniversesPanel = memo(function ParallelUniversesPanel({ locale = '
           ? 'قاعدهٔ صداقت: هیچ قیمتی ساخته نمی‌شود و هیچ پیش‌بینی پیش از تولد کندل بعدی امتیاز نمی‌گیرد. پالس روی کندل‌های گذشته «پس‌نگر» است و هرگز تأیید یک استراتژی محسوب نمی‌شود؛ انتخاب طبیعی هم روی همان داده انجام می‌شود، پس Brier پایین به‌تنهایی سوددهی نیست. مرز امنیتی: canExecute=false · canSign=false · canMoveFunds=false — فقط تحلیل و پژوهش روی دستگاه شما، بدون GPU سرور.'
           : 'Honesty rule: no price is invented and no prediction is scored before the next bar exists. A pulse over past candles is retrospective and never counts as confirmation; selection also happens on that same data, so a low Brier alone is not profitability. Security boundary: canExecute=false · canSign=false · canMoveFunds=false — research on your device only, zero server GPU.'}
       </p>
+      </div>
+      </details>
     </section>
   );
 });
