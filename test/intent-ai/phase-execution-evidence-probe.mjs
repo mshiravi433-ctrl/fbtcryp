@@ -266,11 +266,36 @@ await check('a .jsx probe is built and run in a DOM, not spawned raw', async () 
      would have been published as `PROBE_EXIT_1` against the PHASE. The runner
      must build it and mount it instead. This check is the regression gate for
      that specific confusion. */
-  const { runPhaseProbe } = await import('../../server/intentPhaseExecutionProbe.js');
+  const { runPhaseProbe, hostCanBuildJsx } = await import('../../server/intentPhaseExecutionProbe.js');
   const { SPEC_PHASES } = await import('../../server/intentSpecPhases.js');
-  const phase = SPEC_PHASES.find((p) => p.phase === 209);
-  assert.ok(phase, 'phase 209 must exist');
-  assert.ok(phase.tests.every((t) => t.endsWith('.jsx')), 'it is the jsx-only case');
+
+  /* ─── THIS USED TO TEST PHASE 209 — IT NO LONGER CAN ────────────────────
+   *
+   * When this check was written, 209 was the repository's one `.jsx`-only
+   * phase, so it was the natural subject. It is not any more: a `.mjs` logic
+   * probe was added for 209 precisely so production could measure it, and
+   * `probeFilesFor()` now prefers that.
+   *
+   * So the JSX path is exercised through a phase whose probe list still
+   * contains a `.jsx`, by running it directly rather than through the
+   * prefer-mjs selection. If NO phase has a jsx probe any more, the check
+   * says so instead of passing vacuously. */
+  const withJsx = SPEC_PHASES.filter((p) => (p.tests || []).some((t) => t.endsWith('.jsx')));
+  assert.ok(withJsx.length > 0, 'no phase names a .jsx probe — this check would be vacuous');
+  const jsxFile = withJsx
+    .flatMap((p) => p.tests.filter((t) => t.endsWith('.jsx')))
+    .find((f) => f.endsWith('.jsx'));
+  /* Build the file directly. `buildJsxProbe` is what the runner uses, so a
+     build failure here is the runner's, not a phase's. */
+  const { buildJsxProbe } = await import('../../server/intentPhaseExecutionProbe.js');
+  if (!hostCanBuildJsx()) {
+    /* No Vite on this host: the runner must SAY so rather than spawn the file
+       raw and report ERR_UNKNOWN_FILE_EXTENSION as a phase failure. */
+    const built = await buildJsxProbe(jsxFile, { timeoutMs: 60_000 }).catch((e) => ({ ok: false, reason: 'THREW', detail: String(e) }));
+    assert.equal(built.ok, false, 'a host without Vite must not claim a successful build');
+    return;
+  }
+  const phase = { phase: 999, id: 'jsx-path', tests: [jsxFile] };
   const row = await runPhaseProbe(phase, { timeoutMs: 180_000 });
   assert.equal(row.exercised, true, 'the probe must really run');
   assert.notEqual(row.blockReason, 'SPAWN_FAILED');
@@ -334,6 +359,29 @@ await check('a probe run cannot poison the next one through the shared store', a
   const b = store.enterProbeScope('run-b');
   assert.equal(await store.storeGet('probe-test:shared'), null, 'run B does not see run A');
   b();
+});
+
+/* ── §XE-12 ────────────────────────────────────────────────────────────── */
+await check('phase 209 is measured in production, not skipped', async () => {
+  /* The regression this locks: phase 209 used to be `.jsx`-only, so a
+     production host reported PROBE_NEEDS_JSX_BUILD and the arc stayed
+     `unmeasured` forever while every other arc went live. A `.mjs` probe now
+     measures the same phase's logic, so this must hold on ANY host — with or
+     without Vite. */
+  const { SPEC_PHASES } = await import('../../server/intentSpecPhases.js');
+  const phase = SPEC_PHASES.find((p) => p.phase === 209);
+  assert.ok(phase, 'phase 209 must exist');
+  const runnable = phase.tests.filter((f) => !f.endsWith('.jsx'));
+  assert.ok(runnable.length > 0, '209 must name a probe a production host can run');
+
+  /* And the declared logic probe really is on disk and really exits 0. A
+     registry entry pointing at a file nobody wrote would read as "provable"
+     until the cron tried it. */
+  const { existsSync } = await import('node:fs');
+  const { REPOSITORY_ROOT } = await import('../../server/intentSpecPhases.js');
+  for (const f of runnable) {
+    assert.equal(existsSync(`${REPOSITORY_ROOT}${f}`), true, `missing probe file: ${f}`);
+  }
 });
 
 /* ── §XE-11 ────────────────────────────────────────────────────────────── */

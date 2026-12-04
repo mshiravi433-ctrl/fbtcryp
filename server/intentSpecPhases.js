@@ -466,7 +466,30 @@ const INTENT_OS_UPGRADE_PHASES = Object.freeze([
       'src/components/IntentAIPanel.jsx',
       'src/lib/intent-ai/commandCenter.js'
     ],
-    tests: ['test/intent-ai/phase209-command-deck-probe.jsx'],
+    /* ── TWO PROBES, AND WHY ────────────────────────────────────────────
+     *
+     * The `.jsx` one mounts `IntentAIPanel` in jsdom and taps 30 assertions
+     * through the real DOM. It is the right test for the RENDERING and it
+     * still runs in a checkout.
+     *
+     * It cannot run in production: a Vercel function has no devDependencies
+     * and no 60 seconds for a 316-line mounted component. With only the
+     * `.jsx`, phase 209 was the one arc that could never be measured by the
+     * daily cron, and stayed `unmeasured` while every other arc went live.
+     *
+     * The `.mjs` one measures the same phase's LOGIC — the firewall, the
+     * signature invariant, the hand-off stages, the automation authority
+     * flags — through `commandCenter.js`, which is dependency-free and loads
+     * under plain Node. `probeFilesFor()` prefers a `.mjs` when the phase has
+     * one, so the cron now measures 209 in production, and the DOM probe
+     * still runs wherever a DOM exists.
+     *
+     * Neither probe replaces the other: one answers "does it render", the
+     * other answers "is the money policy what it claims". */
+    tests: [
+      'test/intent-ai/phase209-command-deck-logic-probe.mjs',
+      'test/intent-ai/phase209-command-deck-probe.jsx'
+    ],
     requiredEvidence: []
   },
   {
