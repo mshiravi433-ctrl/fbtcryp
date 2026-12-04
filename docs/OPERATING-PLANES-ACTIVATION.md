@@ -57,6 +57,31 @@
 |---|---|---|
 | `INTENT_SECRET_MANAGER_PROVIDER` | ۳۲ | مدیر اسرار (Vault/KMS) |
 | `INTENT_SECRET_ROTATION_OPERATOR_1` / `_2` | ۳۲ | **دو** اپراتور مجزا که چرخش را تأیید کردند — بدون هر دو، فاز ۳۲ روی `ROTATION_DUAL_CONTROL_REQUIRED` می‌ماند |
+
+### مدیر اسرار واقعی (نه فقط یک نام)
+
+`INTENT_SECRET_MANAGER_PROVIDER` فقط **نام** است. برای اینکه سیستم واقعاً بتواند
+یک secret بخواند، آداپتور Infisical در `server/intentSecretInfisical.js` اضافه شده و
+این متغیرها را می‌خواند:
+
+| متغیر | معنا |
+|---|---|
+| `INFISICAL_TOKEN` | توکن پروژه — ساده‌ترین راه |
+| `INFISICAL_CLIENT_ID` + `INFISICAL_CLIENT_SECRET` | جایگزین: machine identity |
+| `INFISICAL_PROJECT_ID` | شناسهٔ پروژه (`workspaceId` در API) |
+| `INFISICAL_ENVIRONMENT` | پیش‌فرض `prod` |
+| `INFISICAL_SECRET_PATH` | پیش‌فرض `/` |
+| `INFISICAL_SITE_URL` | پیش‌فرض `https://app.infisical.com` — برای نصب خودمیزبان |
+
+**قاعده‌ای که این آداپتور نگه می‌دارد:** `health()` **همگام** است و فقط از یک
+**اندازه‌گیری واقعی با تاریخ انقضا** (۵ دقیقه) می‌آید. `durable` و `attested` تنها
+وقتی true هستند که یک درخواست واقعیِ احراز هویت‌شده موفق شده باشد — نه چون
+متغیری ست شده. بدون اعتبارنامه، مدیر با **هیچ** provider ساخته می‌شود و همان
+`REAL_SECRET_MANAGER_REQUIRED` قبلی را می‌دهد.
+
+**آنچه این اثبات نمی‌کند:** داشتن یک secret در Infisical به این معنا نیست که
+چرخش کلید انجام شده، یا اینکه بازبینی مستقل امنیتی شده. فاز ۳۲ همچنان به دو اپراتور
+نیاز دارد و فاز ۴۹ همچنان به پروندهٔ واقعی.
 | `INTENT_FAILOVER_SECONDARY_REGION` | ۳۳ | ناحیهٔ دوم برای failover |
 | `INTENT_FAILOVER_DRILL_RTO_MINUTES` | ۳۳ | RTO **مشاهده‌شده** در دریل failover — بدون آن، فاز ۳۳ روی `FAILOVER_DRILL_MISSING` می‌ماند |
 | `INTENT_DISCLOSURE_CHANNEL` | ۳۵ | کانال افشای اطلاعات (مثلاً نشانی عمومی) |

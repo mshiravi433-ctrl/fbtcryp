@@ -117,6 +117,13 @@ import './i18n-coverage-sync-probe.mjs';
    docs/OPERATING-PLANES-ACTIVATION.md got a silently blocked plane. Static
    import, above the Business probe: that one calls process.exit(0). */
 import './intent-ai/operating-plane-env-wiring-probe.mjs';
+/* This probe replaces globalThis.fetch with an Infisical stand-in. In-process,
+   a concurrently-evaluating top-level-await probe would see that stand-in and
+   fail its own call-count assertions (it did: a yield provider probe). A child
+   process keeps the checks and isolates the boundary. */
+execFileSync(process.execPath, ['test/intent-ai/secret-manager-infisical-probe.mjs'], {
+  stdio: 'inherit', cwd: new URL('..', import.meta.url).pathname
+});
 /* The /business B2B console: every string it paints resolves in Persian and
    English, the tab and sub-tab labels resolve in all twelve locales, and the
    keys test/wiring.mjs also demands everywhere exist everywhere. It is the
