@@ -373,7 +373,7 @@ export default function Ecosystem() {
   const probeCacheRef = useRef(null);
 
   /** Fetch real provider status */
-  const loadData = useCallback(async (force = false, probeEvidence = null) => {
+  const loadData = useCallback(async (force = false, probeEvidence = null, silent = false) => {
     const now = Date.now();
     // Cache for 30 seconds
     if (!force && cacheRef.current && now - lastFetch.current < 30000) {
@@ -381,7 +381,7 @@ export default function Ecosystem() {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError(false);
     try {
       const result = await fetchProviderStatus();
@@ -390,31 +390,21 @@ export default function Ecosystem() {
       lastFetch.current = now;
       setEcosystemData(data);
     } catch {
-      setError(true);
+      if (!silent) setError(true);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     let cancelled = false;
     loadData();
-    // Ask the server for fresh liveness evidence for the DEX/liquidity sources,
-    // then re-read the standard status once the probe has recorded it. Without
-    // carrying the probe body into the next build, a serverless instance that
-    // didn't record the health event (or an edge cache) would keep showing 0/5
-    // on every visit even though the providers answered.
-    // Two independent evidence sources, merged: the server probe (datacenter
-    // egress) and a browser probe through the same endpoints the swap/bridge
-    // screens use. Either one answering with a real quote flips a provider to
-    // OPERATIONAL, so the card no longer sits on 0/N when only one path is
-    // blocked (serverless instance mismatch, or filtered upstream egress).
     let merged = null;
     const apply = (body) => {
       if (cancelled || !body) return;
       merged = mergeProbeEvidence(merged, body);
       probeCacheRef.current = merged;
-      loadData(true, merged);
+      loadData(true, merged, true);
     };
     probeProvidersFromBrowser().then(apply);
     probeProviderStatuses().then((body) => {

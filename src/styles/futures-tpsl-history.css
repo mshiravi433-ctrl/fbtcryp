@@ -143,6 +143,9 @@
   min-height: 44px;
 }
 .fhist-filter .segmented button {
+  position: relative;
+  isolation: isolate;
+  z-index: 1;
   min-height: 44px;
 }
 .fhist-table-wrap {

@@ -5750,25 +5750,23 @@ app.get('/api/ai/diagnose', async (req, res) => {
 
 app.post('/api/ai/outlook', async (req, res) => {
   if (!aiConfigured()) return res.status(503).json({ error: 'AI_NOT_CONFIGURED' });
-  const { id, symbol, name, price, indicators, change24h, change7d, lang } = req.body ?? {};
+  const { id, symbol, name, price, indicators, change24h, change7d, lang, days } = req.body ?? {};
   if (!id || !symbol) return res.status(400).json({ error: 'BAD_REQUEST' });
 
-  // One entry per coin per language per day — a daily briefing doesn't need
-  // regenerating for every user who opens the screen.
+  const horizonDays = [7, 14, 30].includes(Number(days)) ? Number(days) : 7;
+  // One entry per coin per horizon per language per day
   const day = new Date().toISOString().slice(0, 10);
-  const key = `ai:outlook:${id}:${lang || 'en'}:${day}`;
+  const key = `ai:outlook:${id}:${horizonDays}:${lang || 'en'}:${day}`;
 
   try {
     const { value, cached, tier } = await withPersistentCache(
       key,
       AI_TTL,
-      () => generateOutlook({ symbol, name, price, indicators, change24h, change7d, lang }),
+      () => generateOutlook({ symbol, name, price, indicators, change24h, change7d, lang, days: horizonDays }),
       memoryStore,
       { ttlForValue: aiTtlFor }
     );
     res.set('x-cache', cached ? `HIT:${tier}` : 'MISS');
-    /* Which brain produced this, on the wire: `curl -I` now tells an operator
-       whether the outlook came from a model or from the rule engine. */
     res.set('x-ai-engine', value?.degraded ? 'internal-rules' : (value?.provider || 'unknown'));
     return res.json(value);
   } catch (err) {

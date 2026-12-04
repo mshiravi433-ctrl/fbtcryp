@@ -157,17 +157,22 @@ export function cycleRate() {
 
 /**
  * Try without a gesture (normal path: the tab tap that mounted the box), and
- * arm a one-shot retry for the cold-load case.
+ * arm a one-shot retry for the cold-load case. Returns a cleanup function so
+ * unmounting the box never leaves a document listener behind.
  */
 export function autoplayOnce() {
-  if (useFbtRadioStore.getState().started) return;
+  if (useFbtRadioStore.getState().started) return () => {};
   play();
-  if (typeof document === 'undefined') return;
+  if (typeof document === 'undefined') return () => {};
   const retry = () => {
     if (useFbtRadioStore.getState().blocked) play();
-    document.removeEventListener('pointerdown', retry, true);
-    document.removeEventListener('keydown', retry, true);
+    document.removeEventListener('pointerdown', retry, { capture: true });
+    document.removeEventListener('keydown', retry, { capture: true });
   };
-  document.addEventListener('pointerdown', retry, true);
-  document.addEventListener('keydown', retry, true);
+  document.addEventListener('pointerdown', retry, { capture: true, passive: true });
+  document.addEventListener('keydown', retry, { capture: true });
+  return () => {
+    document.removeEventListener('pointerdown', retry, { capture: true });
+    document.removeEventListener('keydown', retry, { capture: true });
+  };
 }

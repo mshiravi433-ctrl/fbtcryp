@@ -80,13 +80,20 @@ export default function FbtRadioBox() {
   const rate = useFbtRadioStore((s) => s.rate);
 
   const barRef = useRef(null);
+  const draggingRef = useRef(false);
 
   /* Autoplay on arrival at the tab. Guarded on `isFa` so the station does not
      start making noise for a reader who cannot see the box it belongs to. */
   useEffect(() => {
     if (!isFa) return undefined;
-    const id = window.setTimeout(() => autoplayOnce(), 240);
-    return () => window.clearTimeout(id);
+    let cancelRetry = () => {};
+    const id = window.setTimeout(() => {
+      cancelRetry = autoplayOnce() || (() => {});
+    }, 240);
+    return () => {
+      window.clearTimeout(id);
+      cancelRetry();
+    };
   }, [isFa]);
 
   const activeChapter = useMemo(() => {
@@ -188,9 +195,10 @@ export default function FbtRadioBox() {
         </div>
       </div>
 
-      <div className="fbr-rail-wrap">
+      <div className="fbr-rail-wrap" dir="ltr">
         <div
           className="fbr-rail"
+          dir="ltr"
           ref={barRef}
           role="slider"
           tabIndex={0}
@@ -200,6 +208,14 @@ export default function FbtRadioBox() {
           aria-valuenow={Math.round(time)}
           aria-valuetext={faClock(time)}
           onClick={onScrub}
+          onPointerDown={(e) => {
+            draggingRef.current = true;
+            try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+            onScrub(e);
+          }}
+          onPointerMove={(e) => { if (draggingRef.current) onScrub(e); }}
+          onPointerUp={() => { draggingRef.current = false; }}
+          onPointerCancel={() => { draggingRef.current = false; }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowLeft') skip(-15);
             if (e.key === 'ArrowRight') skip(15);
@@ -223,7 +239,7 @@ export default function FbtRadioBox() {
         </div>
       </div>
 
-      <div className="fbr-controls">
+      <div className="fbr-controls" dir="ltr">
         <button type="button" className="fbr-ctl" onClick={() => skip(-30)} aria-label="۳۰ ثانیه عقب">
           <span className="fbr-ctl-g">↺</span>
           <small>۳۰</small>

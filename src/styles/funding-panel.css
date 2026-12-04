@@ -274,11 +274,11 @@
 /* ─────────────────────────── MOBILE BREAKPOINT ─────────────────────────── */
 @media (max-width: 520px) {
   .fnd-panel {
-    padding: 16px 12px;
+    padding: 14px 12px;
   }
   .fnd-table-wrap {
-    margin-inline: -4px;
-    width: calc(100% + 8px);
+    margin-inline: 0;
+    width: 100%;
     border-radius: 14px;
   }
   .fnd-table th,

@@ -151,171 +151,194 @@ export default function PayGatewayPanel() {
     }
   };
 
+  const stepWalletReady = Boolean(wallet.isConnected && wallet.address);
+  const stepPaymentReady = Boolean(chainId && token);
+
   return (
     <div className="pay-gw">
-      <p className="prose-sm">{t('pay.subtitle')}</p>
-
-      <InfoBox title={t('pay.section.wallet')} id="pay-wallet" defaultOpen icon={<IconWallet width={16} height={16} />}>
-        {wallet.isConnected ? (
-          <>
-            <div className="pay-bound">
-              <span className="faint">{t('pay.bound')}</span>
-              <span className="mono">{shortAddress(wallet.address)}</span>
-            </div>
-          </>
-        ) : (
-          <>
-            <p className="prose-sm">{t('pay.connect')}</p>
-            <button type="button" className="btn btn-primary" style={{ marginTop: 10 }} onClick={connect}>
-              {t('wallet.connect')}
-            </button>
-          </>
-        )}
-      </InfoBox>
-
-      <InfoBox title={t('pay.section.look')} id="pay-look" icon={<IconSparkle width={16} height={16} />}>
-        <div className="pay-field">
-          <span>{t('pay.color')}</span>
-          <div className="pay-themes" role="radiogroup" aria-label={t('pay.color')}>
-            {PAY_THEME_ORDER.map((id) => (
-              <button
-                key={id}
-                type="button"
-                className={`pay-theme${theme === id ? ' is-on' : ''}`}
-                style={{ '--swatch': PAY_THEMES[id].accent }}
-                aria-pressed={theme === id}
-                aria-label={t(`pay.theme.${id}`)}
-                title={t(`pay.theme.${id}`)}
-                onClick={() => { haptic?.('select'); setTheme(id); }}
-              >
-                {/* A tick, not just a ring: six near-identical squares where the
-                    only signal is a 2px outline is a control you have to
-                    squint at, and this is the one choice the payer sees. */}
-                <span className="pay-theme-tick" aria-hidden="true"><IconCheck width={13} height={13} /></span>
-              </button>
-            ))}
+      <div className="pay-flow-head">
+        <p className="prose-sm pay-flow-sub">{t('pay.subtitle')}</p>
+        <div className="pay-flow-rail" aria-hidden="true">
+          <div className={`pay-flow-node${stepWalletReady ? ' is-done' : ' is-active'}`}>
+            <span>{stepWalletReady ? '✓' : '1'}</span>
+            <small>{t('pay.section.wallet')}</small>
+          </div>
+          <i className={`pay-flow-wire${stepWalletReady ? ' is-done' : ''}`} />
+          <div className="pay-flow-node is-done">
+            <span>2</span>
+            <small>{t('pay.section.look')}</small>
+          </div>
+          <i className="pay-flow-wire is-done" />
+          <div className={`pay-flow-node${stepPaymentReady ? ' is-done' : ' is-active'}`}>
+            <span>{stepPaymentReady ? '✓' : '3'}</span>
+            <small>{t('pay.section.payment')}</small>
+          </div>
+          <i className={`pay-flow-wire${links.length > 0 ? ' is-done' : ''}`} />
+          <div className={`pay-flow-node${links.length > 0 ? ' is-done' : ''}`}>
+            <span>{links.length > 0 ? links.length : '4'}</span>
+            <small>{t('pay.section.link')}</small>
           </div>
         </div>
-        <div className="pay-field">
-          <span>{t('pay.language')}</span>
-          <LanguagePicker
-            variant="compact"
-            persist={false}
-            value={lang}
-            showCoverage={false}
-            onPick={setLang}
-          />
-        </div>
-      </InfoBox>
+      </div>
 
-      <InfoBox title={t('pay.section.payment')} id="pay-payment" icon={<IconCoins width={16} height={16} />}>
-        {/*
-          ─── THE TWO PICKERS USED TO BE PLAIN <select> BOXES ──────────────────
-          «درگاه پرداخت باکس انتخاب توکن و شبکه مدرن شود.» A native dropdown on
-          a payment screen is the one control that cannot show the two things a
-          payer actually checks: WHICH network (every EVM chain reuses the same
-          0x address, so the network is the difference between paid and lost)
-          and WHICH token (USDT on BSC is not USDT on Ethereum). Both now use
-          the app's ModernSelect — the same bottom-sheet picker the swap and
-          farm screens use — with the network mark, the token's own artwork and
-          the native gas coin named on every row. One vocabulary, and a payer
-          can no longer pick a token by guessing from three letters.
-        */}
-        <div className="pay-field">
-          <span>{t('pay.network')}</span>
-          <ModernSelect
-            value={chainId}
-            onChange={(value) => onChain(value)}
-            options={networkOptions}
-            title={t('pay.network')}
-            placeholder={t('pay.network')}
-            ariaLabel={t('pay.network')}
-            testId="pay-network-select"
-          />
-        </div>
-        <div className="pay-field">
-          <span>{t('pay.token')}</span>
-          <ModernSelect
-            value={token}
-            onChange={(value) => setToken(value)}
-            options={tokenOptions}
-            title={t('pay.token')}
-            placeholder={t('pay.token')}
-            ariaLabel={t('pay.token')}
-            testId="pay-token-select"
-          />
-          <p className="faint" style={{ fontSize: 11.5, marginTop: 6 }}>
-            {t('pay.gasNote', { gas: EVM_CHAINS[chainId]?.native?.symbol || '—' })}
-          </p>
-        </div>
-        <label className="pay-field">
-          <span>{t('pay.amount')}</span>
-          <input
-            type="text"
-            inputMode="decimal"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
-            placeholder={t('pay.amountOpen')}
-          />
-        </label>
-        <p className="faint" style={{ fontSize: 12, marginTop: 6 }}>{t('pay.amountHint')}</p>
-        {/*
-          ─── THE INVOICE NOTE — PHASE 2 ─────────────────────────────────────
-          A merchant with four open orders and one USDT address used to send
-          four links that looked identical to the payer. This field is what
-          tells order #148 from order #149 on the landing page — and it rides
-          inside the link itself (no server lookup, nothing to lose when the
-          merchant clears the list), exactly like every other payload field.
-          Optional, capped at 120 characters by the same sanitizer the
-          decoder re-runs, so a link saved before this feature and a link
-          typed with an essay in this box both behave.
-        */}
-        <label className="pay-field">
-          <span>{t('pay.invoice')}</span>
-          <input
-            type="text"
-            value={note}
-            maxLength={120}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder={t('pay.invoicePlaceholder')}
-          />
-        </label>
-        <p className="faint" style={{ fontSize: 12, marginTop: 6 }}>{t('pay.invoiceHint')}</p>
-        <label className="pay-field">
-          <span>{t('pay.name')}</span>
-          <input
-            type="text"
-            value={name}
-            maxLength={48}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t('pay.namePlaceholder')}
-          />
-        </label>
-        <p className="faint" style={{ fontSize: 12, marginTop: 6 }}>{t('pay.nameHint')}</p>
-      </InfoBox>
+      <div className="pay-flow-stack">
+        <section className="pay-flow-stage pay-flow-card" data-step="01">
+          <header className="pay-stage-head">
+            <span className="pay-stage-badge">01</span>
+            <IconWallet width={16} height={16} />
+            <h3>{t('pay.section.wallet')}</h3>
+            {stepWalletReady && <span className="pay-stage-check" aria-hidden="true"><IconCheck width={12} height={12} /></span>}
+          </header>
+          <div className="pay-stage-body">
+            {wallet.isConnected ? (
+              <div className="pay-bound">
+                <span className="faint">{t('pay.bound')}</span>
+                <span className="mono">{shortAddress(wallet.address)}</span>
+              </div>
+            ) : (
+              <>
+                <p className="prose-sm">{t('pay.connect')}</p>
+                <button type="button" className="btn btn-primary" style={{ marginTop: 10 }} onClick={connect}>
+                  {t('wallet.connect')}
+                </button>
+              </>
+            )}
+          </div>
+        </section>
 
-      <InfoBox title={t('pay.section.link')} id="pay-link" icon={<IconLink width={16} height={16} />}>
-        <p className="prose-sm">{t('pay.feeNote')}</p>
-        {formErr && <p className="notice" style={{ marginTop: 10 }}>{formErr}</p>}
-        <button type="button" className="btn btn-primary" style={{ marginTop: 12 }} onClick={create}>
-          {t('pay.create')}
-        </button>
+        <div className="pay-flow-stage" data-step="02">
+          <InfoBox title={t('pay.section.look')} id="pay-look" icon={<IconSparkle width={16} height={16} />}>
+            <div className="pay-field" style={{ marginTop: 0 }}>
+              <span>{t('pay.color')}</span>
+              <div className="pay-themes" role="radiogroup" aria-label={t('pay.color')}>
+                {PAY_THEME_ORDER.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`pay-theme${theme === id ? ' is-on' : ''}`}
+                    style={{ '--swatch': PAY_THEMES[id].accent }}
+                    aria-pressed={theme === id}
+                    aria-label={t(`pay.theme.${id}`)}
+                    title={t(`pay.theme.${id}`)}
+                    onClick={() => { haptic?.('select'); setTheme(id); }}
+                  >
+                    <span className="pay-theme-tick" aria-hidden="true"><IconCheck width={13} height={13} /></span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="pay-field">
+              <span>{t('pay.language')}</span>
+              <LanguagePicker
+                variant="compact"
+                persist={false}
+                value={lang}
+                showCoverage={false}
+                onPick={setLang}
+              />
+            </div>
+          </InfoBox>
+        </div>
 
-        {links.length === 0 ? (
-          <p className="faint" style={{ marginTop: 12 }}>{t('pay.emptyLinks')}</p>
-        ) : links.map((row) => (
-          <SavedLink
-            key={row.id}
-            row={row}
-            copied={copied === row.url}
-            onCopy={() => copy(row.url)}
-            onShare={() => share(row.url)}
-            onPreview={() => navigate(`/pay/${row.code}`)}
-            onRemove={() => { haptic?.('select'); setLinks(removePayLink(row.id)); }}
-            t={t}
-          />
-        ))}
-      </InfoBox>
+        <section className="pay-flow-stage pay-flow-card" id="pay-payment" data-step="03">
+          <header className="pay-stage-head">
+            <span className="pay-stage-badge">03</span>
+            <IconCoins width={16} height={16} />
+            <h3>{t('pay.section.payment')}</h3>
+          </header>
+          <div className="pay-stage-body">
+            <div className="pay-field" style={{ marginTop: 0 }}>
+              <span>{t('pay.network')}</span>
+              <ModernSelect
+                value={chainId}
+                onChange={(value) => onChain(value)}
+                options={networkOptions}
+                title={t('pay.network')}
+                placeholder={t('pay.network')}
+                ariaLabel={t('pay.network')}
+                testId="pay-network-select"
+              />
+            </div>
+            <div className="pay-field">
+              <span>{t('pay.token')}</span>
+              <ModernSelect
+                value={token}
+                onChange={(value) => setToken(value)}
+                options={tokenOptions}
+                title={t('pay.token')}
+                placeholder={t('pay.token')}
+                ariaLabel={t('pay.token')}
+                testId="pay-token-select"
+              />
+              <p className="faint" style={{ fontSize: 11.5, marginTop: 6 }}>
+                {t('pay.gasNote', { gas: EVM_CHAINS[chainId]?.native?.symbol || '—' })}
+              </p>
+            </div>
+            <label className="pay-field">
+              <span>{t('pay.amount')}</span>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
+                placeholder={t('pay.amountOpen')}
+              />
+            </label>
+            <p className="faint" style={{ fontSize: 12, marginTop: 6 }}>{t('pay.amountHint')}</p>
+            <label className="pay-field">
+              <span>{t('pay.invoice')}</span>
+              <input
+                type="text"
+                value={note}
+                maxLength={120}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder={t('pay.invoicePlaceholder')}
+              />
+            </label>
+            <p className="faint" style={{ fontSize: 12, marginTop: 6 }}>{t('pay.invoiceHint')}</p>
+            <label className="pay-field">
+              <span>{t('pay.name')}</span>
+              <input
+                type="text"
+                value={name}
+                maxLength={48}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={t('pay.namePlaceholder')}
+              />
+            </label>
+            <p className="faint" style={{ fontSize: 12, marginTop: 6 }}>{t('pay.nameHint')}</p>
+            <p className="prose-sm" style={{ marginTop: 12 }}>{t('pay.feeNote')}</p>
+            {formErr && <p className="notice" style={{ marginTop: 10 }}>{formErr}</p>}
+            <button type="button" className="btn btn-primary pay-create-cta" onClick={create}>
+              <IconLink width={15} height={15} />
+              <span>{t('pay.create')}</span>
+            </button>
+          </div>
+        </section>
+
+        <div className="pay-flow-stage is-saved" data-step="04">
+          <InfoBox
+            title={`${t('pay.section.link')}${links.length ? ` (${links.length})` : ''}`}
+            id="pay-link"
+            icon={<IconLink width={16} height={16} />}
+          >
+            {links.length === 0 ? (
+              <p className="faint" style={{ marginTop: 4 }}>{t('pay.emptyLinks')}</p>
+            ) : links.map((row) => (
+              <SavedLink
+                key={row.id}
+                row={row}
+                copied={copied === row.url}
+                onCopy={() => copy(row.url)}
+                onShare={() => share(row.url)}
+                onPreview={() => navigate(`/pay/${row.code}`)}
+                onRemove={() => { haptic?.('select'); setLinks(removePayLink(row.id)); }}
+                t={t}
+              />
+            ))}
+          </InfoBox>
+        </div>
+      </div>
     </div>
   );
 }

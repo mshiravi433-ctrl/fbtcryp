@@ -57,18 +57,17 @@
   max-width: 460px;
   margin: 0 auto;
   height: auto;
-  overflow: visible;
+  overflow: hidden;
 }
 
 .eco2-orbit {
   fill: none;
   stroke: color-mix(in srgb, var(--rgb-1) 26%, transparent);
   stroke-width: 1;
-  transform-box: fill-box;
-  transform-origin: center;
+  transform-origin: 180px 110px;
 }
-.eco2-orbit--a { stroke-dasharray: 3 7; animation: eco2-turn 26s linear infinite; }
-.eco2-orbit--b { stroke: color-mix(in srgb, var(--rgb-2) 30%, transparent); stroke-dasharray: 2 6; animation: eco2-turn 19s linear infinite reverse; }
+.eco2-orbit--a { stroke-dasharray: 3 7; opacity: 0.8; }
+.eco2-orbit--b { stroke: color-mix(in srgb, var(--rgb-2) 30%, transparent); stroke-dasharray: 2 6; opacity: 0.75; }
 @keyframes eco2-turn { to { transform: rotate(360deg); } }
 
 .eco2-link {
@@ -297,8 +296,28 @@
 
 /* ── Modern Ecosystem 2026 Redesign ── */
 .eco-page {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 14px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: clip;
+  box-sizing: border-box;
+}
+.eco-page > *,
+.eco-page .eco-filters,
+.eco-page .eco-section,
+.eco-page .eco-flow-container,
+.eco-page .eco-route-evidence,
+.eco-page .eco-route-provider-grid {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.eco-page .eco-filter-row {
+  max-width: 100%;
+  min-width: 0;
 }
 .eco-page .eco-new-header {
   display: flex;
@@ -333,7 +352,7 @@
 .eco2-orbit--c {
   stroke: color-mix(in srgb, #38bdf8 34%, transparent);
   stroke-dasharray: 2 5;
-  animation: eco2-turn 14s linear infinite;
+  opacity: 0.85;
 }
 .eco2-core-ring {
   fill: none;

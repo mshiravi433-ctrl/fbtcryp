@@ -1422,20 +1422,6 @@ export default function Perp() {
         </div>
       </InfoBox>
 
-      {/*
-        ─── WHY WE DON'T RUN THE ENGINE, FOLDED ────────────────────────────
-        The honesty note is policy explanation, not a market number, so it
-        belongs in the same collapsible InfoBox the warnings use.
-      */}
-      <InfoBox
-        title={t('perp.honestTitle')}
-        tone="info"
-        id="perp-honest"
-        icon={<IconShield width={16} height={16} />}
-      >
-        <p>{t('perp.honestBody')}</p>
-      </InfoBox>
-
       {(solReady || evmReady) && (
         <InfoBox title={t('perp.positions.title')} tone="info" id="perp-open-positions">
           <FuturesPositionsCard />

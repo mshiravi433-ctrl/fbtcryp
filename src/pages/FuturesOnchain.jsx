@@ -40,7 +40,7 @@ import '../styles/derivatives-glass.css';
 import '../styles/futures-surface.css';
 import {
   getFuturesProviders, getFuturesMarkets, getFuturesPositions, getFuturesAccount,
-  quoteFutures, prepareFutures, verifyFutures, manageFuturesPosition
+  getFuturesExecutions, quoteFutures, prepareFutures, verifyFutures, manageFuturesPosition
 } from '../lib/futuresClient';
 import { useFuturesStore, emitFuturesEvent } from '../lib/futures-engine/store';
 import { mapFuturesError } from '../lib/futures-engine/errors';
@@ -137,6 +137,7 @@ export default function FuturesOnchain({ embedded = false } = {}) {
   const [quoting, setQuoting] = useState(false);
   const [account, setAccount] = useState(null);
   const [positions, setPositions] = useState({ rows: [], live: null, loading: false });
+  const [executions, setExecutions] = useState({ rows: [], loading: false, live: null });
   const [walletOpen, setWalletOpen] = useState(false);
   const [prepared, setPrepared] = useState(null);
   const [confirming, setConfirming] = useState(false);
@@ -291,7 +292,24 @@ export default function FuturesOnchain({ embedded = false } = {}) {
 
   /* ── account + positions (wallet-scoped, never cached) ───────────────── */
   const refreshWallet = useCallback(async () => {
-    if (!tradingAddress || !provider || (provider.execution !== 'ONCHAIN_UNSIGNED_TX' && provider.family !== 'solana')) {
+    if (!tradingAddress) {
+      setAccount(null);
+      setPositions({ rows: [], live: null, loading: false });
+      setExecutions({ rows: [], loading: false, live: null });
+      return;
+    }
+    setExecutions((ex) => ({ ...ex, loading: true }));
+    getFuturesExecutions(tradingAddress)
+      .then((res) => {
+        if (res?.ok) {
+          const rows = Array.isArray(res.data?.executions) ? res.data.executions : [];
+          setExecutions({ rows, loading: false, live: true });
+        } else {
+          setExecutions({ rows: [], loading: false, live: false });
+        }
+      })
+      .catch(() => setExecutions({ rows: [], loading: false, live: false }));
+    if (!provider || (provider.execution !== 'ONCHAIN_UNSIGNED_TX' && provider.family !== 'solana')) {
       setAccount(null); setPositions({ rows: [], live: null, loading: false }); return;
     }
     setPositions((p) => ({ ...p, loading: true }));
@@ -1026,22 +1044,53 @@ export default function FuturesOnchain({ embedded = false } = {}) {
           </div>
         </motion.section>
 
-        <div style={{ marginTop: 18 }}>
-          <InfoBox title={t('futures.whatYouTrade')} tone="warn" id="futures-product">
-            <p>{t('futures.derivativeNotice')}</p>
-            <p>{t('futures.noGuarantee')}</p>
-          </InfoBox>
-        </div>
-
-        {/*
-          Velocity's own trade-history box, folded at the bottom of the
-          On-Chain screen. The rail-wide history tab is gone («هر تاریخچه در
-          صفحه مربوط به خودش»); for this venue the honest statement today is
-          that only live positions are read, and it belongs HERE.
-        */}
-        <div style={{ marginTop: 12 }}>
+        <div style={{ marginTop: 14 }}>
           <InfoBox title={t('futures.history.title')} tone="info" id="onchain-history-box">
-            <p className="faint" style={{ fontSize: 12.5, lineHeight: 1.8, margin: 0 }}>{t('futures.history.venue.velocityUnavailable')}</p>
+            {!tradingAddress ? (
+              <p className="faint" style={{ fontSize: 12.5, lineHeight: 1.8, margin: 0 }}>
+                {t('futures.connectToReadHistory', { defaultValue: 'برای مشاهده تاریخچه معاملات آن‌چین، کیف پول خود را متصل کنید.' })}
+              </p>
+            ) : executions.loading && !executions.rows.length ? (
+              <div className="skel" style={{ height: 54, borderRadius: 12 }} />
+            ) : executions.rows.length === 0 ? (
+              <p className="faint" style={{ fontSize: 12.5, lineHeight: 1.8, margin: 0 }}>
+                {t('futures.history.empty', { defaultValue: 'هنوز معاملهٔ ثبت‌شده‌ای برای این کیف پول وجود ندارد.' })}
+              </p>
+            ) : (
+              <div className="stack" style={{ gap: 8 }}>
+                {executions.rows.slice(0, 20).map((ex) => {
+                  const txUrl = ex.txHash
+                    ? (String(ex.providerId) === 'drift' || !String(ex.txHash).startsWith('0x')
+                      ? `https://solscan.io/tx/${ex.txHash}`
+                      : `https://arbiscan.io/tx/${ex.txHash}`)
+                    : null;
+                  const sideLabel = ex.side === 'long' || ex.side === 'short' ? t(`futures.${ex.side}`) : (ex.action || '—');
+                  const when = ex.createdAt ? new Date(ex.createdAt).toLocaleString() : '—';
+                  return (
+                    <div key={ex.executionId} className="card card-tight" style={{ display: 'grid', gap: 5 }}>
+                      <div className="row-between">
+                        <strong>{ex.symbol || ex.marketId || '—'}</strong>
+                        <span className={`pill ${ex.side === 'long' ? 'pill-up' : ex.side === 'short' ? 'pill-down' : 'pill-neutral'}`}>
+                          {sideLabel}{ex.leverage ? ` · ${ex.leverage}×` : ''}
+                        </span>
+                      </div>
+                      <div className="row-between" style={{ fontSize: 12 }}>
+                        <span className="faint">{ex.action || 'open'} · {ex.state || 'PREPARED'}</span>
+                        <span className="mono">{ex.collateralUsd != null ? fmtUsd(ex.collateralUsd) : '—'}</span>
+                      </div>
+                      <div className="row-between" style={{ fontSize: 11 }}>
+                        <span className="faint">{when}</span>
+                        {txUrl && (
+                          <a href={txUrl} target="_blank" rel="noopener noreferrer" className="mono" style={{ color: 'var(--rgb-1)' }}>
+                            {String(ex.txHash).slice(0, 8)}…{String(ex.txHash).slice(-6)}
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </InfoBox>
         </div>
 

@@ -1921,13 +1921,31 @@ async function callOpenAICompatible({ url, apiKey, model, system, user, temperat
     ...(extraBody && typeof extraBody === 'object' ? extraBody : {})
   };
 
-  const raw = await httpReq(url, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body)
-  }, timeout, signal);
+  let raw;
+  try {
+    raw = await httpReq(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body)
+    }, timeout, signal);
+  } catch (err) {
+    // Many free-tier models (Gemma, Nemotron, Mistral, R1) reject
+    // `response_format: { type: 'json_object' }` with HTTP 400. Retry once
+    // without `response_format` so the prompt's own JSON rule still works.
+    if (json && err?.status === 400 && /response_format|json_object|json_schema|not supported|unsupported/i.test(String(err.message || ''))) {
+      const { response_format: _rf, ...fallbackBody } = body;
+      raw = await httpReq(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(fallbackBody)
+      }, timeout, signal);
+    } else {
+      throw err;
+    }
+  }
 
-  const text = raw?.choices?.[0]?.message?.content;
+  const msg = raw?.choices?.[0]?.message;
+  const text = msg?.content || (json && typeof msg?.reasoning === 'string' && /\{[\s\S]*\}/.test(msg.reasoning) ? msg.reasoning : '');
   if (!text) throw new Error('EMPTY_AI_RESPONSE');
   return withUsage ? { text: String(text).trim(), usage: normalizeUsage(raw?.usage || raw?.usageMetadata) } : String(text).trim();
 }
