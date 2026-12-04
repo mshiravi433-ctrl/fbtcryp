@@ -92,17 +92,11 @@ export default function RadioPanel() {
 
   if (!data) {
     return (
-      <section style={{ marginTop: 4 }}>
+      <section className="radio-podcast-shell" style={{ marginTop: 4 }}>
         <p className="section-label">{t('radio.title')}</p>
-        {/*
-          Row-shaped skeletons, not one grey slab. A placeholder that matches
-          the layout it will become makes the wait feel like loading; a single
-          block makes it feel like the feature is broken. Same reason the
-          market list uses six 58px rows.
-        */}
-        <div className="stack" style={{ gap: 9, marginTop: 8 }}>
+        <div className="radio-ep-list">
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="skel" style={{ height: 74 }} />
+            <div key={i} className="skel radio-ep-skel" />
           ))}
         </div>
       </section>
@@ -114,49 +108,37 @@ export default function RadioPanel() {
   const stations = data.stations ?? [];
 
   return (
-    <section style={{ marginTop: 4 }}>
-      <p className="section-label">{t('radio.title')}</p>
+    <section className="radio-podcast-shell" style={{ marginTop: 4 }}>
+      <div className="radio-podcast-head">
+        <p className="section-label" style={{ margin: 0 }}>{t('radio.title')}</p>
+        <span className="radio-count-pill">{items.length}</span>
+      </div>
 
-      {/*
-        The explanation and the attribution both moved into a collapsible box.
-
-        Asked for generally — «همه هشدارها و نظرات را در هر صفحه بزار تو باکس
-        باز شونده تا صفحه شلوغ بنظر نرسد» — and it is the right call here
-        specifically: two paragraphs of "what this is" and "whose shows these
-        are" sat between the heading and the first play button, so on a phone
-        the feature began below the fold. The credit line is not optional
-        content, it is just content that does not need to be in the way.
-      */}
       <InfoBox title={t('radio.aboutTitle')} tone="info" id="radio-about">
         <p>{t('radio.intro')}</p>
         <p>{t('radio.credit')}</p>
       </InfoBox>
 
-      {/*
-        Honest partial-failure signal. When a station's host is down its
-        episodes are simply absent, and without this line the show looks like
-        it stopped publishing rather than like its server had a bad afternoon.
-      */}
       {data.stationsOk < data.stationsTotal && (
         <p className="faint" style={{ fontSize: 11.4, margin: '9px 0', lineHeight: 1.75 }}>
           {t('radio.partial', { ok: data.stationsOk, total: data.stationsTotal })}
         </p>
       )}
 
-      {/* Station filter. Four shows is exactly the count where a filter starts
-          being useful and a search box is still overkill. */}
       {stations.length > 1 && (
-        <div className="tag-scroll" style={{ margin: '9px 0' }}>
+        <div className="radio-station-rail" role="tablist" aria-label={t('radio.allStations')}>
           <button
-            className={`tag ${station == null ? 'active' : ''}`}
+            type="button"
+            className={`radio-station-chip ${station == null ? 'is-active' : ''}`}
             onClick={() => setStation(null)}
           >
             {t('radio.allStations')}
           </button>
           {stations.map((s) => (
             <button
+              type="button"
               key={s.id}
-              className={`tag ${station === s.id ? 'active' : ''}`}
+              className={`radio-station-chip ${station === s.id ? 'is-active' : ''}`}
               onClick={() => setStation(station === s.id ? null : s.id)}
             >
               {s.name}
@@ -168,42 +150,24 @@ export default function RadioPanel() {
       {!items.length ? (
         <div className="empty">{t('radio.emptyStation')}</div>
       ) : (
-        <motion.div className="stack" style={{ gap: 9 }} variants={stagger} initial="hidden" animate="show">
-          {items.slice(0, 12).map((item) => {
+        <motion.div className="radio-ep-list" variants={stagger} initial="hidden" animate="show">
+          {items.slice(0, 12).map((item, idx) => {
             const isCurrent = current?.id === item.id;
             const dur = fmtDuration(item.durationSec);
             return (
               <motion.article
                 key={item.id}
-                className="card card-tight"
+                className={`radio-ep-card${isCurrent ? ' is-playing' : ''}`}
                 variants={riseIn}
-                style={
-                  isCurrent
-                    ? { borderColor: 'var(--rgb-4)', background: 'rgba(0, 255, 157, 0.045)' }
-                    : undefined
-                }
               >
-                <div className="row" style={{ gap: 11, alignItems: 'flex-start' }}>
+                <div className="radio-ep-row">
                   <button
-                    className="icon-btn"
+                    type="button"
+                    className={`radio-ep-play${isCurrent ? ' is-playing' : ''}`}
                     onClick={() => toggleTrack(item, queue)}
                     aria-label={isCurrent ? t('radio.stop') : t('radio.play')}
-                    style={{
-                      flexShrink: 0,
-                      width: 38,
-                      height: 38,
-                      color: isCurrent ? 'var(--rgb-4)' : 'var(--rgb-1)',
-                      borderColor: isCurrent ? 'var(--rgb-4)' : undefined
-                    }}
                   >
                     {isCurrent ? (
-                      /*
-                        A STOP square, not a pause bar. Pause belongs to the
-                        transport at the bottom of the screen; this button
-                        chooses which episode is loaded, and labelling it
-                        "pause" would make two different controls look like
-                        they do the same thing.
-                      */
                       <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">
                         <rect x="3" y="3" width="10" height="10" rx="2" />
                       </svg>
@@ -214,34 +178,29 @@ export default function RadioPanel() {
                     )}
                   </button>
 
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
-                      <span className="pill pill-rgb" style={{ fontSize: 10 }}>{item.stationName}</span>
-                      {dur && <span className="pill pill-neutral" style={{ fontSize: 10 }}>{dur}</span>}
-                      <span className="faint mono" style={{ fontSize: 10.5 }}>
-                        {timeAgo(item.at, i18n.language)}
-                      </span>
+                  <div className="radio-ep-body">
+                    <div className="radio-ep-meta">
+                      <span className="radio-ep-index mono">{String(idx + 1).padStart(2, '0')}</span>
+                      <span className="radio-ep-station">{item.stationName}</span>
+                      {dur && <span className="radio-ep-dur mono">{dur}</span>}
+                      <span className="radio-ep-time mono">{timeAgo(item.at, i18n.language)}</span>
+                      {isCurrent && (
+                        <span className="radio-ep-eq" aria-hidden="true">
+                          <i /><i /><i />
+                        </span>
+                      )}
                     </div>
-                    <div style={{ fontWeight: 700, fontSize: 13, lineHeight: 1.6 }}>{item.title}</div>
+                    <h3 className="radio-ep-title">{item.title}</h3>
                     {item.summary && (
-                      <p className="prose-sm" style={{ marginTop: 4, fontSize: 12 }}>{item.summary}</p>
+                      <p className="radio-ep-summary">{item.summary}</p>
                     )}
                     {item.pageUrl && (
                       <button
-                        className="row"
+                        type="button"
+                        className="radio-ep-link"
                         onClick={() => openUrl(item.pageUrl)}
-                        style={{
-                          gap: 5,
-                          marginTop: 7,
-                          color: 'var(--rgb-1)',
-                          fontSize: 11.5,
-                          background: 'none',
-                          border: 0,
-                          padding: 0,
-                          cursor: 'pointer'
-                        }}
                       >
-                        <IconExternal width={13} height={13} />
+                        <IconExternal width={12} height={12} />
                         <span>{t('radio.openShow', { name: item.stationName })}</span>
                       </button>
                     )}
@@ -252,14 +211,6 @@ export default function RadioPanel() {
           })}
         </motion.div>
       )}
-
-      {/*
-        No player rendered here, deliberately.
-
-        `RadioDock` in App.jsx owns the transport, above the router, so it
-        survives navigation. Rendering a second one here would create a second
-        <audio> element and two episodes would play at once.
-      */}
     </section>
   );
 }

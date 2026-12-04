@@ -69,16 +69,32 @@
 }
 
 :root[data-theme='light'] .farm-page {
-  --fh-leaf: #00a86b;
-  --fh-leaf-soft: rgba(0, 168, 107, .16);
-  --fh-lime: #5f8b00;
-  --fh-shell: rgba(255, 255, 255, .88);
-  --fh-shell-hi: rgba(255, 255, 255, .94);
-  --fh-cell: rgba(247, 251, 248, .92);
-  --fh-stroke: rgba(16, 20, 40, .09);
-  --fh-stroke-hi: rgba(16, 20, 40, .18);
-  --fh-shadow: 0 14px 32px -26px rgba(23, 32, 60, .5), 0 1px 3px rgba(23, 32, 60, .06);
-  --fh-shadow-hi: 0 26px 52px -34px rgba(23, 32, 60, .45), 0 2px 8px rgba(23, 32, 60, .07);
+  --fh-leaf: #007d50;
+  --fh-leaf-soft: rgba(0, 125, 80, .14);
+  --fh-lime: #3f6e00;
+  --fh-cyan: #0369a1;
+  --fh-amber: #b45309;
+  --fh-rose: #be123c;
+  --rgb-1: #0284c7;
+  --rgb-2: #6d28d9;
+  --rgb-3: #db2777;
+  --rgb-4: #007d50;
+  --rgb-5: #b45309;
+  --text-1: #0f172a;
+  --text-2: #334155;
+  --text-3: #475569;
+  --up: #047857;
+  --down: #be123c;
+  --farm-glass: rgba(255, 255, 255, .94);
+  --farm-glass-2: rgba(248, 250, 252, .96);
+  --farm-hairline: rgba(15, 23, 42, .12);
+  --fh-shell: rgba(255, 255, 255, .96);
+  --fh-shell-hi: #ffffff;
+  --fh-cell: #f8fafc;
+  --fh-stroke: rgba(15, 23, 42, .12);
+  --fh-stroke-hi: rgba(15, 23, 42, .22);
+  --fh-shadow: 0 14px 32px -24px rgba(15, 23, 42, .22), 0 1px 3px rgba(15, 23, 42, .06);
+  --fh-shadow-hi: 0 22px 44px -28px rgba(15, 23, 42, .24), 0 2px 8px rgba(15, 23, 42, .08);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320' viewBox='0 0 320 320'%3E%3Cg fill='none' stroke='%2300a86b' stroke-opacity='.04' stroke-width='1'%3E%3Cpath d='M0 34C56 8 104 62 160 34S264 8 320 34'/%3E%3Cpath d='M0 96C52 68 108 124 160 96S268 68 320 96'/%3E%3Cpath d='M0 158C60 132 100 184 160 158S260 132 320 158'/%3E%3Cpath d='M0 220C50 194 110 246 160 220S270 194 320 220'/%3E%3Cpath d='M0 282C58 256 102 308 160 282S262 256 320 282'/%3E%3C/g%3E%3C/svg%3E");
 }
 
@@ -2560,37 +2576,96 @@
 :root[data-theme='light'] .farm-page .farm-pool,
 :root[data-theme='light'] .farm-page .farm-venue-box,
 :root[data-theme='light'] .farm-page .farm-venue-card,
+:root[data-theme='light'] .farm-page .farm-venue-detail,
 :root[data-theme='light'] .farm-page .farm-hot,
 :root[data-theme='light'] .farm-page .farm-hot-card,
 :root[data-theme='light'] .farm-page .farm-unified-bar,
 :root[data-theme='light'] .farm-page .farm-positions,
-:root[data-theme='light'] .farm-page .farm-rate-alert-v2 {
+:root[data-theme='light'] .farm-page .farm-protocol-card,
+:root[data-theme='light'] .farm-page .farm-rate-alert-v2,
+:root[data-theme='light'] .farm-page .farm-engine-card,
+:root[data-theme='light'] .farm-page .farm-ana-card,
+:root[data-theme='light'] .farm-page .farm-empty-state {
   color: #0f172a;
 }
 :root[data-theme='light'] .farm-page .farm-hero-title,
+:root[data-theme='light'] .farm-page .farm-venue-card-apy,
+:root[data-theme='light'] .farm-page .farm-apy,
+:root[data-theme='light'] .farm-page .farm-hot-apy {
+  -webkit-text-fill-color: currentColor;
+  background: none;
+}
+:root[data-theme='light'] .farm-page .farm-hero-title {
+  color: #0f172a;
+}
+:root[data-theme='light'] .farm-page .farm-venue-card-apy,
+:root[data-theme='light'] .farm-page .farm-apy,
+:root[data-theme='light'] .farm-page .farm-hot-apy {
+  color: #047857;
+}
 :root[data-theme='light'] .farm-page .farm-pool-name,
+:root[data-theme='light'] .farm-page .farm-pool-sym,
 :root[data-theme='light'] .farm-page .farm-hot-name,
+:root[data-theme='light'] .farm-page .farm-hot-sym,
 :root[data-theme='light'] .farm-page .farm-venue-card-name,
+:root[data-theme='light'] .farm-page .farm-venue-detail-title,
+:root[data-theme='light'] .farm-page .farm-protocol-title,
+:root[data-theme='light'] .farm-page .farm-hero-stat-value,
+:root[data-theme='light'] .farm-page .farm-metric .mono,
+:root[data-theme='light'] .farm-page .farm-calc-num,
 :root[data-theme='light'] .farm-page h1,
 :root[data-theme='light'] .farm-page h2,
 :root[data-theme='light'] .farm-page h3,
+:root[data-theme='light'] .farm-page h4,
 :root[data-theme='light'] .farm-page strong {
   color: #0f172a;
 }
 :root[data-theme='light'] .farm-page .farm-hero-sub,
 :root[data-theme='light'] .farm-page .farm-pool-sub,
 :root[data-theme='light'] .farm-page .farm-pool-meta,
+:root[data-theme='light'] .farm-page .farm-hot-meta,
 :root[data-theme='light'] .farm-page .farm-muted,
+:root[data-theme='light'] .farm-page .faint,
 :root[data-theme='light'] .farm-page small {
   color: #475569;
 }
 :root[data-theme='light'] .farm-page .farm-pool,
 :root[data-theme='light'] .farm-page .farm-venue-box,
+:root[data-theme='light'] .farm-page .farm-venue-detail,
 :root[data-theme='light'] .farm-page .farm-hot,
-:root[data-theme='light'] .farm-page .farm-unified-bar {
+:root[data-theme='light'] .farm-page .farm-unified-bar,
+:root[data-theme='light'] .farm-page .farm-protocol-card,
+:root[data-theme='light'] .farm-page .farm-positions,
+:root[data-theme='light'] .farm-page .farm-positions .farm-hub-row,
+:root[data-theme='light'] .farm-page .farm-rate-alert-v2,
+:root[data-theme='light'] .farm-page .farm-engine-card,
+:root[data-theme='light'] .farm-page .farm-ana-card,
+:root[data-theme='light'] .farm-page .farm-empty-state {
   background: #ffffff;
   border-color: rgba(15, 23, 42, 0.12);
   box-shadow: 0 10px 26px -18px rgba(15, 23, 42, 0.22);
+}
+:root[data-theme='light'] .farm-page .farm-hero-stat,
+:root[data-theme='light'] .farm-page .farm-hero-field,
+:root[data-theme='light'] .farm-page .farm-hero-mix,
+:root[data-theme='light'] .farm-page .farm-protocol-meta-cell,
+:root[data-theme='light'] .farm-page .farm-yield-center-inline,
+:root[data-theme='light'] .farm-page .farm-yield-center-stat,
+:root[data-theme='light'] .farm-page .farm-venue-range-cell,
+:root[data-theme='light'] .farm-page .farm-venue-analysis,
+:root[data-theme='light'] .farm-page .farm-venue-verdict,
+:root[data-theme='light'] .farm-page .farm-metric,
+:root[data-theme='light'] .farm-page .farm-calc-v2,
+:root[data-theme='light'] .farm-page .farm-calculator-horizon,
+:root[data-theme='light'] .farm-page .farm-ana-section {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.1);
+  color: #0f172a;
+}
+:root[data-theme='light'] .farm-page .farm-tabs {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 10px 26px -18px rgba(15, 23, 42, 0.18);
 }
 :root[data-theme='light'] .farm-page .farm-tabs button:not(.active),
 :root[data-theme='light'] .farm-page .farm-secondary-filters .tag:not(.active) {
@@ -2598,10 +2673,50 @@
   color: #1e293b;
   border-color: rgba(15, 23, 42, 0.12);
 }
+:root[data-theme='light'] .farm-page .farm-tabs button.active {
+  color: #ffffff;
+}
+:root[data-theme='light'] .farm-page .farm-tab-pill {
+  background: linear-gradient(135deg, #047857, #059669 65%, #0284c7);
+}
+:root[data-theme='light'] .farm-page .farm-hero-refresh-v2,
+:root[data-theme='light'] .farm-page .farm-watch-toggle,
+:root[data-theme='light'] .farm-page .farm-compare-toggle,
+:root[data-theme='light'] .farm-page .farm-venue-watch {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #334155;
+}
+:root[data-theme='light'] .farm-page .farm-watch-toggle.is-watched,
+:root[data-theme='light'] .farm-page .farm-venue-watch.is-watched {
+  background: rgba(4, 120, 87, 0.12);
+  border-color: rgba(4, 120, 87, 0.32);
+  color: #047857;
+}
+:root[data-theme='light'] .farm-page .farm-compare-toggle.is-selected {
+  background: rgba(2, 132, 199, 0.12);
+  border-color: rgba(2, 132, 199, 0.34);
+  color: #0369a1;
+}
+:root[data-theme='light'] .farm-page .farm-actions .farm-btn {
+  background: #f1f5f9;
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #0f172a;
+}
 :root[data-theme='light'] .farm-page input,
 :root[data-theme='light'] .farm-page select {
   background: #f8fafc;
   color: #0f172a;
-  border-color: rgba(15, 23, 42, 0.16);
+  border-color: rgba(15, 23, 42, 0.18);
+}
+:root[data-theme='light'] .farm-page .pill-neutral {
+  background: #f1f5f9;
+  color: #1e293b;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+:root[data-theme='light'] .farm-page .pill-rgb {
+  background: rgba(2, 132, 199, 0.1);
+  color: #0369a1;
+  border-color: rgba(2, 132, 199, 0.25);
 }
 

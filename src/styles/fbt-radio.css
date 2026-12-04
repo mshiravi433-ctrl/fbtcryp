@@ -14,28 +14,28 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  margin: 4px 0 18px;
-  padding: 16px 16px 14px;
-  border-radius: 26px;
+  margin: 4px 0 20px;
+  padding: 18px 18px 16px;
+  border-radius: 28px;
   color: var(--text-1, #fff);
   background:
-    radial-gradient(120% 140% at 88% -20%, rgba(124, 77, 255, 0.22), transparent 58%),
-    radial-gradient(90% 120% at 6% 0%, rgba(0, 229, 255, 0.14), transparent 55%),
-    linear-gradient(168deg, rgba(14, 17, 28, 0.94), rgba(6, 8, 14, 0.97));
-  border: 1px solid color-mix(in srgb, var(--rgb-2, #7c4dff) 26%, var(--line, rgba(255, 255, 255, 0.09)));
+    radial-gradient(115% 135% at 92% -18%, rgba(56, 189, 248, 0.22), transparent 56%),
+    radial-gradient(95% 120% at 8% 100%, rgba(124, 77, 255, 0.24), transparent 58%),
+    linear-gradient(165deg, rgba(11, 18, 36, 0.96), rgba(6, 9, 20, 0.98));
+  border: 1px solid rgba(96, 165, 250, 0.24);
   box-shadow:
-    0 26px 60px -32px rgba(0, 0, 0, 0.9),
-    0 0 0 1px rgba(255, 255, 255, 0.03) inset,
-    0 1px 0 rgba(255, 255, 255, 0.06) inset;
+    0 28px 64px -32px rgba(15, 23, 42, 0.92),
+    0 12px 32px -20px rgba(56, 189, 248, 0.24),
+    0 1px 0 rgba(255, 255, 255, 0.08) inset;
 }
 
 :root[data-theme='light'] .fbr {
   background:
-    radial-gradient(120% 140% at 88% -20%, rgba(124, 77, 255, 0.13), transparent 58%),
-    radial-gradient(90% 120% at 6% 0%, rgba(0, 172, 193, 0.1), transparent 55%),
-    linear-gradient(168deg, rgba(255, 255, 255, 0.97), rgba(243, 245, 252, 0.97));
-  border-color: color-mix(in srgb, var(--rgb-2) 20%, var(--line));
-  box-shadow: 0 22px 50px -34px rgba(20, 24, 60, 0.55);
+    radial-gradient(120% 140% at 92% -16%, rgba(14, 165, 233, 0.14), transparent 56%),
+    radial-gradient(95% 120% at 8% 100%, rgba(99, 102, 241, 0.12), transparent 58%),
+    linear-gradient(168deg, #ffffff, #f3f7ff 95%);
+  border-color: rgba(37, 99, 235, 0.18);
+  box-shadow: 0 20px 46px -28px rgba(37, 99, 235, 0.24), inset 0 1px 0 #ffffff;
 }
 
 /* Gradient hairline that reads as "premium" without a second border. */
@@ -396,7 +396,11 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  margin: 10px 0 4px;
+  margin: 12px 0 6px;
+  padding: 8px 10px;
+  border-radius: 18px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: rgba(255, 255, 255, 0.035);
 }
 
 .fbr-play {
@@ -406,11 +410,11 @@
   border: 0;
   display: grid;
   place-items: center;
-  color: #04060c;
+  color: #ffffff;
   cursor: pointer;
-  background: linear-gradient(140deg, #7ee8ff, #a78bfa 52%, #ff9ecb);
+  background: linear-gradient(135deg, #2563eb 0%, #38bdf8 48%, #7c4dff 100%);
   box-shadow:
-    0 12px 26px -12px rgba(124, 77, 255, 0.85),
+    0 12px 26px -10px rgba(56, 189, 248, 0.72),
     0 0 0 1px rgba(255, 255, 255, 0.25) inset;
   transition: transform 0.16s, box-shadow 0.2s;
 }
@@ -419,9 +423,10 @@
 .fbr-play:active { transform: scale(0.97); }
 
 .fbr.is-live .fbr-play {
+  background: linear-gradient(135deg, #06b6d4 0%, #6366f1 55%, #ec4899 100%);
   box-shadow:
-    0 12px 30px -12px rgba(255, 45, 149, 0.8),
-    0 0 0 1px rgba(255, 255, 255, 0.25) inset;
+    0 14px 32px -10px rgba(236, 72, 153, 0.65),
+    0 0 0 1px rgba(255, 255, 255, 0.3) inset;
 }
 
 .fbr-ctl {
@@ -430,7 +435,7 @@
   height: 40px;
   border-radius: 13px;
   border: 1px solid var(--line, rgba(255, 255, 255, 0.09));
-  background: rgba(255, 255, 255, 0.045);
+  background: rgba(255, 255, 255, 0.05);
   color: var(--text-2, #9aa4bf);
   font: inherit;
   font-size: 14px;
@@ -443,8 +448,8 @@
 
 .fbr-ctl:hover {
   color: var(--text-1, #fff);
-  border-color: color-mix(in srgb, var(--rgb-1, #00e5ff) 45%, transparent);
-  background: rgba(0, 229, 255, 0.08);
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.12);
 }
 
 .fbr-ctl:disabled { opacity: 0.35; cursor: default; }
@@ -489,13 +494,14 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 7px 11px;
-  border-radius: 11px;
+  padding: 7px 12px;
+  border-radius: 12px;
   border: 1px solid var(--line, rgba(255, 255, 255, 0.09));
-  background: rgba(255, 255, 255, 0.035);
+  background: rgba(255, 255, 255, 0.04);
   color: var(--text-2, #9aa4bf);
   font: inherit;
   font-size: 11px;
+  font-weight: 600;
   cursor: pointer;
   transition: 0.16s;
   white-space: nowrap;
@@ -507,10 +513,10 @@
 }
 
 .fbr-ch.is-on {
-  color: #dff8ff;
-  border-color: rgba(0, 229, 255, 0.42);
-  background: rgba(0, 229, 255, 0.12);
-  box-shadow: 0 0 16px -8px rgba(0, 229, 255, 0.8);
+  color: #e0f2fe;
+  border-color: rgba(56, 189, 248, 0.48);
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.26), rgba(56, 189, 248, 0.16));
+  box-shadow: 0 8px 20px -10px rgba(56, 189, 248, 0.72);
 }
 
 .fbr-ch-time {
@@ -550,35 +556,49 @@
 /* ── light theme: the pastel gradient disappears on white ────────────────── */
 @media (prefers-color-scheme: light) {
   :root:not([data-theme='dark']) .fbr-title b {
-    background: linear-gradient(92deg, #5b3df5, #007f9c 55%, #c2185b);
+    background: linear-gradient(92deg, #4f46e5, #0284c7 55%, #db2777);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
   }
   :root:not([data-theme='dark']) .fbr-live {
-    color: #a3125a;
-    background: rgba(255, 45, 149, 0.1);
-    border-color: rgba(255, 45, 149, 0.28);
+    color: #be185d;
+    background: rgba(236, 72, 153, 0.1);
+    border-color: rgba(236, 72, 153, 0.28);
   }
-  :root:not([data-theme='dark']) .fbr-rail { background: rgba(16, 20, 40, 0.12); }
-  :root:not([data-theme='dark']) .fbr-rail-tick { background: rgba(16, 20, 40, 0.18); }
+  :root:not([data-theme='dark']) .fbr-rail { background: rgba(15, 23, 42, 0.12); }
+  :root:not([data-theme='dark']) .fbr-rail-tick { background: rgba(15, 23, 42, 0.18); }
   :root:not([data-theme='dark']) .fbr-chip,
-  :root:not([data-theme='dark']) .fbr-ctl { background: rgba(16, 20, 40, 0.045); }
+  :root:not([data-theme='dark']) .fbr-ctl { background: rgba(15, 23, 42, 0.045); color: #334155; }
 }
 
 :root[data-theme='light'] .fbr-title b {
-  background: linear-gradient(92deg, #5b3df5, #007f9c 55%, #c2185b);
+  background: linear-gradient(92deg, #4f46e5, #0284c7 55%, #db2777);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
-:root[data-theme='light'] .fbr-live {
-  color: #a3125a;
-  background: rgba(255, 45, 149, 0.1);
-  border-color: rgba(255, 45, 149, 0.28);
+:root[data-theme='light'] .fbr-kicker { color: #0369a1; }
+:root[data-theme='light'] .fbr-sub { color: #334155; }
+:root[data-theme='light'] .fbr-controls {
+  background: rgba(241, 245, 249, 0.85);
+  border-color: rgba(15, 23, 42, 0.08);
 }
 
-:root[data-theme='light'] .fbr-rail { background: rgba(16, 20, 40, 0.12); }
+:root[data-theme='light'] .fbr-live {
+  color: #be185d;
+  background: rgba(236, 72, 153, 0.1);
+  border-color: rgba(236, 72, 153, 0.28);
+}
+
+:root[data-theme='light'] .fbr-rail { background: rgba(15, 23, 42, 0.12); }
 :root[data-theme='light'] .fbr-chip,
-:root[data-theme='light'] .fbr-ctl { background: rgba(16, 20, 40, 0.045); }
+:root[data-theme='light'] .fbr-ctl { background: #ffffff; color: #334155; border-color: rgba(15, 23, 42, 0.1); }
+:root[data-theme='light'] .fbr-chip-whale { color: #0369a1; background: rgba(14, 165, 233, 0.1); border-color: rgba(14, 165, 233, 0.24); }
+:root[data-theme='light'] .fbr-ch { background: #ffffff; color: #334155; border-color: rgba(15, 23, 42, 0.1); }
+:root[data-theme='light'] .fbr-ch.is-on {
+  color: #1e40af;
+  background: rgba(37, 99, 235, 0.1);
+  border-color: rgba(37, 99, 235, 0.36);
+}

@@ -7613,26 +7613,30 @@
         }
       },
       "focus": {
-        "kicker": "One-minute game",
-        "title": "Focus round",
-        "sub": "Eight runes light up. Tap the one that glows before it fades. Under a minute, no streak, no grind.",
+        "kicker": "Cyber mini-game",
+        "title": "Neural Sequence Matrix",
+        "sub": "Watch the matrix nodes pulse in order, then tap them back in the exact sequence. 4 quick stages; clear 3 to earn your daily entry.",
         "available": "Entry available",
         "doneToday": "Entry earned today",
-        "round": "Round",
-        "hits": "Hits",
+        "round": "Stage",
+        "hits": "Cleared",
         "wins": "Wins",
-        "start": "Start a round",
-        "prompt": "Tap the glowing rune",
-        "won": "{{n}}/8 — good focus",
-        "lost": "{{n}}/8 — close",
+        "start": "Start Matrix Run",
+        "prompt": "Your turn — tap the sequence",
+        "watch": "Watch pattern...",
+        "stageClear": "Clean! Next stage",
+        "stageMiss": "Missed — next stage",
+        "ready": "Ready",
+        "won": "{{n}}/4 — sharp recall",
+        "lost": "{{n}}/4 — close",
         "earnedEntry": "+1 airdrop entry added to this device.",
-        "alreadyEarned": "Today's entry was already earned; this round was practice.",
-        "tryAgain": "Six hits earns the daily entry. Try again.",
+        "alreadyEarned": "Today's entry was already earned; this run was practice.",
+        "tryAgain": "Clear 3 stages to earn the daily entry. Try again.",
         "again": "Play again",
-        "note": "The game is under a minute on purpose: it must not become a daily grind. Entries are device-local.",
-        "rune": "Rune {{n}}",
-        "combo": "Combo",
-        "bestCombo": "Best combo"
+        "note": "Kept fast and focused on purpose. Entries are stored locally on this device.",
+        "rune": "Node {{n}}",
+        "combo": "Streak",
+        "bestCombo": "Best streak"
       },
       "season": {
         "kicker": "Season 1",
@@ -7655,15 +7659,15 @@
       },
       "rebate": {
         "kicker": "FBT utility",
-        "title": "Fee ladder and venue perks",
+        "title": "Fee ladder & FBT scratch cards",
         "levelChip": "{{tier}} balance",
         "sub": "Your FBT balance sits on a published fee-discount ladder. The discount is defined in lib/fbt.js and is not yet applied by the live swap router — this card says so rather than pretending.",
         "youAreHere": "You are here",
         "toNext": "{{n}} FBT to {{tier}}",
         "planned": "Planned: the ladder is real, but the live swap path still charges the flat fee. It will switch only after quote-level verification.",
         "perksAvailable": "{{n}} available",
-        "perksSub": "Venue discounts unlocked by your rank. The code is the venue's own referral code; points are never spent.",
-        "perksNote": "No outbound links are rendered on this page. Copy the code and use it at the venue you already trade on."
+        "perksSub": "Three interactive holographic FBT discount cards — scratch the foil or tap to reveal.",
+        "perksNote": "Scratch or tap any card to reveal and copy its FBT discount voucher."
       },
       "profile": {
         "kicker": "Share your standing",
@@ -7703,7 +7707,26 @@
         "chip": "Latest 10",
         "note": "Only confirmed point events appear here. Badges and entries live in the device ledger above."
       },
-      "deviceNote": "Soulbound badges, airdrop entries and bonus spins are stored on this device (localStorage). Clearing site data clears them; points remain on the rewards service."
+      "deviceNote": "Soulbound badges, airdrop entries and bonus spins are stored on this device (localStorage). Clearing site data clears them; points remain on the rewards service.",
+      "scratch": {
+        "heading": "Interactive FBT Scratch Cards",
+        "rubHere": "✦ SCRATCH OR TAP ✦",
+        "revealBtn": "Reveal",
+        "copy": "Copy code",
+        "reset": "Reset foil",
+        "spark": {
+          "title": "Spark Fee Booster",
+          "desc": "5 bps seasonal fee rebate on FBT swaps"
+        },
+        "pulse": {
+          "title": "Pulse Route Shield",
+          "desc": "10 bps cross-chain routing fee shield"
+        },
+        "prime": {
+          "title": "Prime VIP Pass",
+          "desc": "15 bps priority rebate on the FBT fee ladder"
+        }
+      }
     }
   },
   "verdict": {
