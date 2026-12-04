@@ -142,6 +142,14 @@ jobs:
       - name: Multilingual word boundary (Persian is not ASCII)
         run: node test/intent-ai/phase218-multilingual-boundary-probe.mjs
 
+      # The before/after table for phase 218, asserted. #878's description said
+      # "the entire Persian typo dictionary was a no-op" and that was too
+      # strong — 22 of 23 rules were dead, not all 23. This probe pins the
+      # corrected claim, the behaviours that genuinely changed, and the
+      # pre-218 bug that is deliberately left unfixed.
+      - name: Phase 218 behaviour deltas (the claim, measured)
+        run: node test/intent-ai/phase218-behaviour-deltas-probe.mjs
+
       # This probe had been failing on a clean tree since before Phase 217 and
       # nobody saw it, because it was never in a workflow: `indexOf` matched the
       # conversational escalateToProviders call site instead of the one inside

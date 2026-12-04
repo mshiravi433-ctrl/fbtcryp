@@ -394,7 +394,8 @@ const FINANCIAL_INTELLIGENCE_PHASES = Object.freeze([
       'server/fios/goalReasoning.js'
     ],
     tests: [
-      'test/intent-ai/phase218-multilingual-boundary-probe.mjs'
+      'test/intent-ai/phase218-multilingual-boundary-probe.mjs',
+      'test/intent-ai/phase218-behaviour-deltas-probe.mjs'
     ],
     requiredEvidence: []
   }

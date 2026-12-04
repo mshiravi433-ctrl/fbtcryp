@@ -23,11 +23,17 @@
  * A scan of the tree found 27 live `\b`-against-Persian patterns. They were
  * not cosmetic. Among them:
  *
- *   · `intentUnderstandingEngine.js` — the ENTIRE Persian typo-correction
- *     dictionary (`بخرر`→`بخر`, `بیتکویین`→`بیت کوین`, `سواپ کنش`→…) was a
- *     no-op. Every rule is `\b`-anchored on both ends.
+ *   · `intentUnderstandingEngine.js` — 22 of the 23 Persian typo rules
+ *     (`بخرر`→`بخر`, `سواپ کنش`→…, `اتروم`→`اتریوم`) were no-ops because they
+ *     were `\b`-anchored. NOT all 23: `[/بیت\s*کویین/g, …]` has no `\b` and
+ *     worked the whole time. The first draft of this header said "the ENTIRE
+ *     dictionary", which was wrong — see docs/PHASE-218-WHAT-CHANGED.md for
+ *     the measured row-by-row correction.
  *   · `goalReasoning.js` — `دو برابر` (double) never resolved.
- *   · `aiQuestionShape.js` — `آپشن` / `قرارداد باز` never classified.
+ *   · `aiQuestionShape.js` — `\bآپشن` / `\bقرارداد باز` could not match. These
+ *     were REDUNDANT in outcome: other Persian alternatives in the same list
+ *     already classified those questions correctly, so no customer-visible
+ *     answer changed. A correctness fix, not a behaviour fix.
  *   · `intentKinds.js` — `آیا` (whether) never marked a non-imperative
  *     question, which is exactly the guard that stops a question from being
  *     read as an order to trade.

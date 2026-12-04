@@ -34,20 +34,33 @@ const DIGIT_MAP = {
 /*
  * ─── PHASE 218: THIS DICTIONARY WAS DEAD IN PERSIAN ──────────────────────────
  *
- * Every Persian rule below was anchored with `\b`, which JavaScript defines
- * against `\w = [A-Za-z0-9_]`. There is no word boundary before a Persian
- * letter, so `/\bبخر+[یر]?\b/g` could not match `بخرر` — or anything else.
- * Measured before this change:
+ * TWENTY-TWO of the Persian rules below were anchored with `\b`, which
+ * JavaScript defines against `\w = [A-Za-z0-9_]`. There is no word boundary
+ * before a Persian letter, so `/\bبخر+[یر]?\b/g` could not match `بخرر` — or
+ * anything else. Measured at 23a4b89f, before this change:
  *
  *     'بخرر'        → 'بخرر'        (unchanged; meant to become 'بخر')
- *     'بیتکویین'    → 'بیتکویین'    (unchanged)
  *     'سواپ کنش'    → 'سواپ کنش'    (unchanged)
+ *     'اتروم'       → 'اتروم'       (unchanged)
+ *     'بیتکویین'    → 'بیت کوین'    ← THIS ONE ALREADY WORKED
  *
- * So the entire Persian half of the typo table was a no-op: a user who typed
- * `بخرر` asked to buy, and the engine saw a word it did not know. The English
- * transliteration half (`\bbekhar\b`) was correct and worked, because ASCII is
- * what `\b` understands — which is exactly why the bug survived review: the
- * dictionary appears to work when it is tested in English.
+ * ─── THE ONE THAT ALREADY WORKED, AND WHY THE COUNT MATTERS ─────────────
+ *
+ * `[/بیت\s*کویین/g, 'بیت کوین']` has no `\b` on either side, so it was live
+ * the whole time. The first draft of this comment said "the entire Persian
+ * half was a no-op", which was wrong: it was twenty-two of twenty-three.
+ *
+ * The difference is not pedantry. A claim that everything was broken cannot be
+ * checked against a case that works, and a reader who tests `بیتکویین` and
+ * sees it repaired would conclude the whole report was wrong. The corrected
+ * table lives in docs/PHASE-218-WHAT-CHANGED.md and is asserted by
+ * test/intent-ai/phase218-behaviour-deltas-probe.mjs.
+ *
+ * What remains true: a user who typed `بخرر` asked to buy, and the engine saw
+ * a word it did not know. The English transliteration half (`\bbekhar\b`)
+ * was also correct, because ASCII is what `\b` understands — which is exactly
+ * why the bug survived review: the dictionary appears to work when it is
+ * tested in English.
  *
  * `wordPattern` is the Unicode-aware boundary. The rules are otherwise
  * unchanged, and the intent of each is preserved exactly:
