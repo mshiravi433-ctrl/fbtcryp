@@ -48,9 +48,9 @@ const FILTER_CATEGORIES = [
   { id: 'networks', label: 'eco.filter.networks' },
   { id: 'dex', label: 'eco.filter.dex' },
   { id: 'bridge', label: 'eco.filter.bridge' },
-  { id: 'defi', label: 'eco.filter.defi' },
   { id: 'data', label: 'eco.filter.data' },
-  { id: 'ai', label: 'eco.filter.ai' }
+  { id: 'ai', label: 'eco.filter.ai' },
+  { id: 'wallets', label: 'eco.sectionWallets' }
 ];
 
 const STATUS_FILTERS = [
@@ -134,34 +134,41 @@ function NetworkMesh({ networks = [], t }) {
   const nodes = (Array.isArray(networks) ? networks : []).slice(0, 8);
   const shown = nodes.length ? nodes : Array.from({ length: 6 }, (_, i) => ({ id: `ph-${i}`, short: '···', hue: '#5b647f', status: 'OPERATIONAL' }));
   const CX = 180;
-  const CY = 108;
+  const CY = 110;
   const placed = shown.map((n, i) => {
     const a = (i / shown.length) * Math.PI * 2 - Math.PI / 2;
-    return { ...n, x: CX + Math.cos(a) * 138, y: CY + Math.sin(a) * 76, i };
+    return { ...n, x: CX + Math.cos(a) * 140, y: CY + Math.sin(a) * 76, i };
   });
 
   return (
     <svg
       className="eco2-mesh"
-      viewBox="0 0 360 216"
+      viewBox="0 0 360 222"
       role="img"
       aria-label={t('eco.viz.ariaLabel', 'Network mesh of the ecosystem around FBT Swap')}
       focusable="false"
     >
       <defs>
-        <radialGradient id="eco2Core" cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0%" stopColor="#00e5ff" />
-          <stop offset="100%" stopColor="#7c4dff" />
+        <radialGradient id="eco2Core" cx="0.35" cy="0.3" r="0.7">
+          <stop offset="0%" stopColor="#7dd3fc" />
+          <stop offset="52%" stopColor="#2563eb" />
+          <stop offset="100%" stopColor="#6366f1" />
         </radialGradient>
+        <linearGradient id="eco2LinkGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.8" />
+          <stop offset="100%" stopColor="#818cf8" stopOpacity="0.35" />
+        </linearGradient>
       </defs>
-      <ellipse className="eco2-orbit eco2-orbit--a" cx={CX} cy={CY} rx="138" ry="76" />
-      <ellipse className="eco2-orbit eco2-orbit--b" cx={CX} cy={CY} rx="92" ry="50" />
+      <ellipse className="eco2-orbit eco2-orbit--a" cx={CX} cy={CY} rx="140" ry="76" />
+      <ellipse className="eco2-orbit eco2-orbit--b" cx={CX} cy={CY} rx="94" ry="50" />
+      <ellipse className="eco2-orbit eco2-orbit--c" cx={CX} cy={CY} rx="52" ry="28" />
       {placed.map((n) => (
         <line
           key={`l-${n.id}`}
           className="eco2-link"
           x1={CX} y1={CY} x2={n.x} y2={n.y}
-          style={{ animationDelay: `${n.i * 0.35}s` }}
+          stroke="url(#eco2LinkGrad)"
+          style={{ animationDelay: `${n.i * 0.28}s` }}
         />
       ))}
       {placed.map((n, idx) => {
@@ -171,24 +178,25 @@ function NetworkMesh({ networks = [], t }) {
             key={`r-${n.id}`}
             className="eco2-link eco2-link--rim"
             x1={n.x} y1={n.y} x2={next.x} y2={next.y}
-            style={{ animationDelay: `${idx * 0.5}s` }}
+            style={{ animationDelay: `${idx * 0.42}s` }}
           />
         );
       })}
-      <circle className="eco2-core-halo" cx={CX} cy={CY} r="26" />
-      <circle cx={CX} cy={CY} r="15" fill="url(#eco2Core)" />
-      <text className="eco2-core-label" x={CX} y={CY + 3} textAnchor="middle">FBT</text>
+      <circle className="eco2-core-halo" cx={CX} cy={CY} r="30" />
+      <circle className="eco2-core-ring" cx={CX} cy={CY} r="22" />
+      <circle cx={CX} cy={CY} r="17" fill="url(#eco2Core)" />
+      <text className="eco2-core-label" x={CX} y={CY + 3.5} textAnchor="middle">FBT</text>
       {placed.map((n) => (
         <g key={n.id}>
           <circle
             className="eco2-node-halo"
-            cx={n.x} cy={n.y} r="11"
+            cx={n.x} cy={n.y} r="12"
             fill={n.hue || 'var(--rgb-1)'}
-            style={{ animationDelay: `${n.i * 0.4}s` }}
+            style={{ animationDelay: `${n.i * 0.36}s` }}
           />
           <circle
             className="eco2-node"
-            cx={n.x} cy={n.y} r="6"
+            cx={n.x} cy={n.y} r="6.5"
             fill={STATUS_COLORS[n.status] || n.hue || '#00ff9d'}
             stroke={n.hue || 'transparent'}
           />
@@ -492,14 +500,35 @@ export default function Ecosystem() {
   const isFeeEarningView = categoryFilter === 'dex' ||
     (categoryFilter === 'all' && (sections?.dex?.length > 0 || sections?.bridges?.length > 0));
 
+  const isFilterActive = categoryFilter !== 'all' || statusFilter !== 'all' || Boolean(debouncedQuery);
+  const shownNetworks = groupedItems.networks || [];
+  const shownDex = groupedItems.dex || [];
+  const shownBridges = groupedItems.bridge || [];
+  const shownData = (groupedItems.data || []).filter((it) => it.purpose || it.type);
+  const shownAi = groupedItems.ai || [];
+  const shownWallets = groupedItems.wallets || [];
+
   return (
     <PageTransition>
+      <div className="eco-page">
       {/* ─── Header ─── */}
       <motion.div className="eco-new-header" variants={riseIn} initial="hidden" animate="show">
         <button className="icon-btn" onClick={() => navigate(-1)} aria-label={t('common.back')}>
           <IconChevronLeft width={18} height={18} />
         </button>
         <h1 className="h1 eco-new-title">{t('eco.newTitle', 'FBT Swap Ecosystem')}</h1>
+        <button
+          type="button"
+          className={`eco-refresh-btn${loading ? ' is-loading' : ''}`}
+          onClick={() => loadData(true)}
+          aria-label={t('common.refresh', 'Refresh')}
+          title={t('common.refresh', 'Refresh')}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <polyline points="21 3 21 9 15 9" />
+          </svg>
+        </button>
       </motion.div>
 
       {/* ─── Hero: live network mesh ─── */}
@@ -646,11 +675,11 @@ export default function Ecosystem() {
       )}
 
       {/* ─── Networks Section ─── */}
-      {sections?.networks?.length > 0 && categoryFilter === 'all' && (
+      {shownNetworks.length > 0 && (categoryFilter === 'all' || categoryFilter === 'networks') && (
         <motion.section className="eco-section" variants={riseIn} initial="hidden" whileInView="show" viewport={{ once: true }}>
-          <SectionHeader title={t('eco.sectionNetworks', 'Networks')} count={sections.networks.length} />
+          <SectionHeader title={t('eco.sectionNetworks', 'Networks')} count={shownNetworks.length} />
           <div className="eco-cards-grid">
-            {sections.networks.map(network => (
+            {shownNetworks.map(network => (
               <motion.button
                 key={network.id}
                 className="eco-new-card"
@@ -679,11 +708,11 @@ export default function Ecosystem() {
       )}
 
       {/* ─── DEX & Liquidity ─── */}
-      {(categoryFilter === 'all' || categoryFilter === 'dex') && sections?.dex?.length > 0 && (
+      {(categoryFilter === 'all' || categoryFilter === 'dex') && shownDex.length > 0 && (
         <motion.section className="eco-section" variants={riseIn} initial="hidden" whileInView="show" viewport={{ once: true }}>
-          <SectionHeader title={t('eco.sectionDex', 'DEX & Liquidity')} count={sections.dex.length} />
+          <SectionHeader title={t('eco.sectionDex', 'DEX & Liquidity')} count={shownDex.length} />
           <div className="eco-cards-grid">
-            {sections.dex.map(protocol => (
+            {shownDex.map(protocol => (
               <ProtocolCard key={protocol.id} item={protocol} onSelect={setSelectedItem} t={t} />
             ))}
           </div>
@@ -691,11 +720,11 @@ export default function Ecosystem() {
       )}
 
       {/* ─── Bridge Infrastructure ─── */}
-      {(categoryFilter === 'all' || categoryFilter === 'bridge') && sections?.bridges?.length > 0 && (
+      {(categoryFilter === 'all' || categoryFilter === 'bridge') && shownBridges.length > 0 && (
         <motion.section className="eco-section" variants={riseIn} initial="hidden" whileInView="show" viewport={{ once: true }}>
-          <SectionHeader title={t('eco.sectionBridges', 'Bridge Infrastructure')} count={sections.bridges.length} />
+          <SectionHeader title={t('eco.sectionBridges', 'Bridge Infrastructure')} count={shownBridges.length} />
           <div className="eco-cards-grid">
-            {sections.bridges.map(bridge => (
+            {shownBridges.map(bridge => (
               <ProtocolCard key={bridge.id} item={bridge} onSelect={setSelectedItem} t={t} />
             ))}
           </div>
@@ -703,11 +732,11 @@ export default function Ecosystem() {
       )}
 
       {/* ─── Market & Data Infrastructure ─── */}
-      {(categoryFilter === 'all' || categoryFilter === 'data') && sections?.dataInfrastructure?.length > 0 && (
+      {(categoryFilter === 'all' || categoryFilter === 'data') && shownData.length > 0 && (
         <motion.section className="eco-section" variants={riseIn} initial="hidden" whileInView="show" viewport={{ once: true }}>
-          <SectionHeader title={t('eco.sectionData', 'Market & Data Infrastructure')} count={sections.dataInfrastructure.length} />
+          <SectionHeader title={t('eco.sectionData', 'Market & Data Infrastructure')} count={shownData.length} />
           <div className="eco-cards-grid">
-            {sections.dataInfrastructure.map(infra => (
+            {shownData.map(infra => (
               <motion.button
                 key={infra.id}
                 className="eco-new-card"
@@ -730,11 +759,11 @@ export default function Ecosystem() {
       )}
 
       {/* ─── AI & Intelligence ─── */}
-      {(categoryFilter === 'all' || categoryFilter === 'ai') && sections?.ai?.length > 0 && (
+      {(categoryFilter === 'all' || categoryFilter === 'ai') && shownAi.length > 0 && (
         <motion.section className="eco-section" variants={riseIn} initial="hidden" whileInView="show" viewport={{ once: true }}>
-          <SectionHeader title={t('eco.sectionAI', 'AI & Intelligence')} count={sections.ai.length} />
+          <SectionHeader title={t('eco.sectionAI', 'AI & Intelligence')} count={shownAi.length} />
           <div className="eco-cards-grid">
-            {sections.ai.map(ai => (
+            {shownAi.map(ai => (
               <motion.button
                 key={ai.id}
                 className="eco-new-card eco-new-card--ai"
@@ -772,11 +801,11 @@ export default function Ecosystem() {
       )}
 
       {/* ─── Wallets ─── */}
-      {categoryFilter === 'all' && sections?.wallets?.length > 0 && (
+      {(categoryFilter === 'all' || categoryFilter === 'wallets') && shownWallets.length > 0 && (
         <motion.section className="eco-section" variants={riseIn} initial="hidden" whileInView="show" viewport={{ once: true }}>
-          <SectionHeader title={t('eco.sectionWallets', 'Wallet Integrations')} count={sections.wallets.length} />
+          <SectionHeader title={t('eco.sectionWallets', 'Wallet Integrations')} count={shownWallets.length} />
           <div className="eco-cards-grid">
-            {sections.wallets.map(wallet => (
+            {shownWallets.map(wallet => (
               <motion.button
                 key={wallet.id}
                 className="eco-new-card"
@@ -799,7 +828,7 @@ export default function Ecosystem() {
       )}
 
       {/* ─── How FBT Works ─── */}
-      {categoryFilter === 'all' && (
+      {!isFilterActive && (
         <motion.section className="eco-section" variants={riseIn} initial="hidden" whileInView="show" viewport={{ once: true }}>
           <SectionHeader title={t('eco.sectionHowItWorks', 'How FBT Swap Works')} />
           <HowFbtWorks
@@ -810,17 +839,10 @@ export default function Ecosystem() {
         </motion.section>
       )}
 
-      {/* ─── Filtered results (when filter is active) ─── */}
-      {categoryFilter !== 'all' && filteredItems.length === 0 && !loading && (
+      {/* ─── Filtered results (when filter or search is active) ─── */}
+      {isFilterActive && filteredItems.length === 0 && !loading && (
         <motion.div className="eco-empty-state" variants={riseIn} initial="hidden" animate="show">
-          <p>{t('eco.noResultsFilter', 'No active integrations in this category.')}</p>
-        </motion.div>
-      )}
-
-      {/* ─── No search results ─── */}
-      {debouncedQuery && filteredItems.length === 0 && !loading && (
-        <motion.div className="eco-empty-state" variants={riseIn} initial="hidden" animate="show">
-          <p>{t('eco.noResults', { q: debouncedQuery })}</p>
+          <p>{debouncedQuery ? t('eco.noResults', { q: debouncedQuery }) : t('eco.noResultsFilter', 'No active integrations in this category.')}</p>
         </motion.div>
       )}
 
@@ -842,6 +864,7 @@ export default function Ecosystem() {
           )}
         </AnimatePresence>
       </Suspense>
+      </div>
     </PageTransition>
   );
 }

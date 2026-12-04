@@ -2399,3 +2399,319 @@
   .rwd-totem-stage { transition: none; }
   .rwd-rune.lit::after { animation: none; opacity: 0; }
 }
+
+/* --------------------------------------------------------------------------
+   SOULBOUND CRYPTOPUNK + ANIMAL MEDALS
+   -------------------------------------------------------------------------- */
+.rwd-medal-art--dual {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  margin: 0 auto 4px;
+}
+.rwd-medal-mini-totem {
+  position: absolute;
+  inset-inline-end: -8px;
+  bottom: -6px;
+  border-radius: 50%;
+  background: rgba(6, 12, 26, 0.86);
+  border: 1px solid color-mix(in srgb, var(--tier, #38bdf8) 55%, transparent);
+  padding: 2px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+.rwd-punk-badge {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 16px;
+  filter: drop-shadow(0 8px 16px color-mix(in srgb, var(--punk-glow, #38bdf8) 30%, transparent));
+  transition: transform 0.2s ease, filter 0.2s ease;
+}
+.rwd-medal--punk.owned:hover .rwd-punk-badge,
+.rwd-ach--punk.earned:hover .rwd-punk-badge {
+  transform: translateY(-2px) scale(1.04);
+  filter: drop-shadow(0 12px 22px color-mix(in srgb, var(--punk-glow, #38bdf8) 48%, transparent));
+}
+.rwd-punk-badge.is-locked {
+  filter: grayscale(0.82) brightness(0.66);
+  opacity: 0.78;
+}
+.rwd-punk-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* --------------------------------------------------------------------------
+   NEURAL SEQUENCE MATRIX MINI-GAME
+   -------------------------------------------------------------------------- */
+.rwd-matrix-stage {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 20px;
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  background:
+    radial-gradient(100% 90% at 50% 0%, rgba(56, 189, 248, 0.12), transparent 55%),
+    rgba(9, 16, 34, 0.78);
+}
+.rwd-matrix-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rwd-matrix-badge {
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #bae6fd;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+.rwd-matrix-badge.is-watch {
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.35);
+}
+.rwd-matrix-badge.is-recall {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.38);
+}
+.rwd-matrix-badge.is-clear {
+  color: #ffffff;
+  background: linear-gradient(135deg, #10b981, #06b6d4);
+  border-color: transparent;
+}
+.rwd-matrix-badge.is-fail {
+  color: #fecdd3;
+  background: rgba(244, 63, 94, 0.18);
+  border-color: rgba(244, 63, 94, 0.42);
+}
+.rwd-matrix-seq {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-2);
+}
+.rwd-matrix-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  max-width: 300px;
+  width: 100%;
+  margin: 2px auto;
+}
+.rwd-matrix-node {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--node-color, #38bdf8) 28%, rgba(255, 255, 255, 0.1));
+  background:
+    radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--node-color, #38bdf8) 14%, transparent), transparent 65%),
+    rgba(15, 23, 42, 0.85);
+  display: grid;
+  place-items: center;
+  cursor: default;
+  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+.rwd-matrix-node.is-interactive {
+  cursor: pointer;
+}
+.rwd-matrix-node.is-interactive:hover {
+  border-color: color-mix(in srgb, var(--node-color, #38bdf8) 65%, #ffffff);
+  transform: translateY(-1px);
+}
+.rwd-matrix-node.is-interactive:active {
+  transform: scale(0.95);
+}
+.rwd-matrix-node-core {
+  display: grid;
+  place-items: center;
+  width: 68%;
+  height: 68%;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+.rwd-matrix-glyph {
+  font-size: 20px;
+  color: var(--node-color, #38bdf8);
+  opacity: 0.72;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.rwd-matrix-node.is-lit {
+  border-color: var(--node-color, #38bdf8);
+  background:
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--node-color, #38bdf8) 42%, transparent), transparent 72%),
+    color-mix(in srgb, var(--node-color, #38bdf8) 20%, #091224);
+  box-shadow: 0 0 24px -4px var(--node-color, #38bdf8);
+  transform: scale(1.04);
+}
+.rwd-matrix-node.is-lit .rwd-matrix-node-core {
+  background: color-mix(in srgb, var(--node-color, #38bdf8) 28%, transparent);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+.rwd-matrix-node.is-lit .rwd-matrix-glyph {
+  opacity: 1;
+  color: #ffffff;
+  transform: scale(1.16);
+}
+.rwd-matrix-node.is-wrong {
+  border-color: #f43f5e;
+  background: rgba(244, 63, 94, 0.24);
+  box-shadow: 0 0 20px -4px #f43f5e;
+}
+
+/* --------------------------------------------------------------------------
+   3 INTERACTIVE SCRATCH-OFF DISCOUNT CARDS
+   -------------------------------------------------------------------------- */
+.rwd-scratch-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+@media (max-width: 720px) {
+  .rwd-scratch-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.rwd-scratch-card {
+  position: relative;
+  min-height: 158px;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--sc-2, #38bdf8) 34%, rgba(255, 255, 255, 0.1));
+  background:
+    radial-gradient(120% 100% at 100% 0%, color-mix(in srgb, var(--sc-2, #38bdf8) 22%, transparent), transparent 60%),
+    linear-gradient(160deg, rgba(16, 26, 52, 0.94), rgba(8, 13, 28, 0.98));
+  box-shadow: 0 14px 30px -20px color-mix(in srgb, var(--sc-1, #0ea5e9) 60%, transparent);
+}
+.rwd-scratch-card.is-revealed {
+  border-color: color-mix(in srgb, var(--sc-2, #38bdf8) 65%, #ffffff);
+}
+.rwd-scratch-under {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rwd-scratch-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rwd-scratch-badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #ffffff;
+  background: linear-gradient(135deg, var(--sc-1, #0ea5e9), var(--sc-2, #38bdf8));
+}
+.rwd-scratch-title {
+  font-size: 13px;
+  font-weight: 850;
+  color: var(--text-1);
+}
+.rwd-scratch-desc {
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--text-2);
+  flex: 1;
+}
+.rwd-scratch-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.12);
+}
+.rwd-scratch-code {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--sc-2, #38bdf8);
+  direction: ltr;
+}
+.rwd-scratch-foil-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+.rwd-scratch-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+.rwd-scratch-tap {
+  position: absolute;
+  inset-inline-end: 10px;
+  bottom: 10px;
+  z-index: 4;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(15, 23, 42, 0.78);
+  color: #f8fafc;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.rwd-scratch-tap:hover {
+  background: rgba(37, 99, 235, 0.86);
+}
+
+/* Light theme overrides for new Rewards components */
+:root[data-theme='light'] .rwd-matrix-stage {
+  background:
+    radial-gradient(100% 90% at 50% 0%, rgba(14, 165, 233, 0.1), transparent 55%),
+    rgba(255, 255, 255, 0.86);
+  border-color: rgba(37, 99, 235, 0.18);
+}
+:root[data-theme='light'] .rwd-matrix-node {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 6px 14px -10px rgba(15, 23, 42, 0.25);
+}
+:root[data-theme='light'] .rwd-matrix-node-core {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.06);
+}
+:root[data-theme='light'] .rwd-matrix-badge {
+  color: #0369a1;
+  background: rgba(14, 165, 233, 0.1);
+}
+:root[data-theme='light'] .rwd-matrix-badge.is-recall {
+  color: #047857;
+  background: rgba(16, 185, 129, 0.12);
+}
+:root[data-theme='light'] .rwd-scratch-card {
+  background:
+    radial-gradient(120% 100% at 100% 0%, color-mix(in srgb, var(--sc-2, #0ea5e9) 14%, transparent), transparent 60%),
+    #ffffff;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+:root[data-theme='light'] .rwd-scratch-title { color: #0f172a; }
+:root[data-theme='light'] .rwd-scratch-desc { color: #475569; }
+:root[data-theme='light'] .rwd-scratch-foot { border-top-color: rgba(15, 23, 42, 0.1); }
+:root[data-theme='light'] .rwd-medal-mini-totem {
+  background: #ffffff;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.16);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rwd-punk-badge, .rwd-matrix-node, .rwd-matrix-node-core { transition: none; }
+}

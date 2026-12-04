@@ -150,19 +150,22 @@
   width: 100%;
   height: 100%;
   border-radius: 50%;
+  overflow: hidden;
   pointer-events: none;
 }
 
-/* Market desk centered-only circle: 50x50 borderless 3D fluid RGB shifting orb */
+/* Market desk centered-only circle: 50x50 3D fluid RGB orb with animated RGB circular border */
 .quick-access--centered:not(.quick-access--footer) .quick-access__toggle,
 .quick-access--centered:not(.quick-access--footer).is-open .quick-access__toggle,
 :root[data-theme='light'] .quick-access--centered:not(.quick-access--footer) .quick-access__toggle {
-  overflow: hidden;
+  overflow: visible;
+  padding: 2px;
   border: 0;
   background: radial-gradient(circle at 32% 28%, #160c28, #090612 68%, #04030a 100%);
   box-shadow:
     0 10px 26px -8px rgba(0, 0, 0, 0.72),
-    0 0 18px -4px rgba(56, 189, 248, 0.28);
+    0 0 22px -2px rgba(56, 189, 248, 0.42),
+    0 0 28px -4px rgba(236, 72, 153, 0.3);
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
 }
 .quick-access--centered:not(.quick-access--footer) .quick-access__toggle:active {
@@ -192,35 +195,55 @@
 }
 
 /* ── Animated RGB Circular Border for Quick Access Center Button ── */
-@keyframes quickAccessRgbSpin {
-  0% { filter: hue-rotate(0deg); }
-  100% { filter: hue-rotate(360deg); }
+@keyframes quickAccessRgbRotate {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
 }
 .quick-access--centered .quick-access__toggle,
 .quick-access--footer .quick-access__toggle {
   position: relative;
+  overflow: visible !important;
   border-radius: 999px !important;
-  border: 2px solid transparent !important;
-  background-clip: padding-box;
-  box-shadow: 0 0 18px rgba(56, 189, 248, 0.35);
+  border: 0 !important;
+  isolation: isolate;
 }
 .quick-access--centered .quick-access__toggle::before,
 .quick-access--footer .quick-access__toggle::before {
   content: '';
   position: absolute;
-  inset: -3px;
+  inset: -3.5px;
   border-radius: 999px;
   padding: 2.5px;
-  background: conic-gradient(from 0deg, #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #38bdf8, #5856d6, #af52de, #ff2d55, #ff3b30);
+  background: conic-gradient(from 0deg, #00e5ff, #3b82f6, #7c4dff, #ec4899, #ff2d55, #ffb300, #00ff9d, #00e5ff);
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
-  animation: quickAccessRgbSpin 3.6s linear infinite;
+  animation: quickAccessRgbRotate 3s linear infinite;
   pointer-events: none;
+  z-index: 2;
+}
+.quick-access--centered .quick-access__toggle::after,
+.quick-access--footer .quick-access__toggle::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 999px;
+  background: conic-gradient(from 180deg, rgba(0, 229, 255, 0.5), rgba(124, 77, 255, 0.45), rgba(255, 45, 149, 0.45), rgba(0, 255, 157, 0.45), rgba(0, 229, 255, 0.5));
+  filter: blur(7px);
+  opacity: 0.72;
+  animation: quickAccessRgbRotate 4.8s linear infinite reverse;
+  pointer-events: none;
+  z-index: -1;
+}
+:root[data-theme='light'] .quick-access--centered .quick-access__toggle::after,
+:root[data-theme='light'] .quick-access--footer .quick-access__toggle::after {
+  opacity: 0.52;
 }
 @media (prefers-reduced-motion: reduce) {
   .quick-access--centered .quick-access__toggle::before,
-  .quick-access--footer .quick-access__toggle::before {
+  .quick-access--footer .quick-access__toggle::before,
+  .quick-access--centered .quick-access__toggle::after,
+  .quick-access--footer .quick-access__toggle::after {
     animation: none;
   }
 }

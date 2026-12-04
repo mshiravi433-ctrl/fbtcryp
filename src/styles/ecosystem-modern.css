@@ -295,33 +295,176 @@
   .eco2-health-bar > span, .eco-new-card { transition: none !important; }
 }
 
-/* ── Modern Ecosystem 2026 Polish ── */
-.eco2-hero {
-  border-radius: 22px;
-  border: 1px solid rgba(56, 189, 248, 0.22);
-  background:
-    radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.14), transparent 50%),
-    radial-gradient(circle at 88% 100%, rgba(99, 102, 241, 0.14), transparent 55%),
-    rgba(11, 20, 42, 0.78);
-  box-shadow: 0 20px 44px -22px rgba(37, 99, 235, 0.48);
+/* ── Modern Ecosystem 2026 Redesign ── */
+.eco-page {
+  display: grid;
+  gap: 14px;
 }
+.eco-page .eco-new-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.eco-page .eco-new-title {
+  flex: 1;
+  min-width: 0;
+}
+.eco-refresh-btn {
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  background: rgba(15, 23, 42, 0.62);
+  color: #7dd3fc;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.18s ease, background 0.18s ease;
+}
+.eco-refresh-btn:hover {
+  border-color: rgba(56, 189, 248, 0.5);
+  background: rgba(37, 99, 235, 0.2);
+}
+.eco-refresh-btn.is-loading svg {
+  animation: eco2-turn 0.9s linear infinite;
+}
+
+.eco2-orbit--c {
+  stroke: color-mix(in srgb, #38bdf8 34%, transparent);
+  stroke-dasharray: 2 5;
+  animation: eco2-turn 14s linear infinite;
+}
+.eco2-core-ring {
+  fill: none;
+  stroke: rgba(125, 211, 252, 0.45);
+  stroke-width: 1.2;
+}
+.eco2-core-label {
+  fill: #ffffff;
+  font-weight: 900;
+}
+
+.eco2-hero {
+  border-radius: 24px;
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  background:
+    radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.16), transparent 50%),
+    radial-gradient(circle at 88% 100%, rgba(99, 102, 241, 0.16), transparent 55%),
+    linear-gradient(165deg, rgba(13, 22, 46, 0.92), rgba(7, 12, 26, 0.96));
+  box-shadow: 0 22px 48px -24px rgba(37, 99, 235, 0.52);
+}
+.eco-page .eco-status-card {
+  border-radius: 20px;
+  border: 1px solid rgba(56, 189, 248, 0.18);
+  background:
+    radial-gradient(100% 90% at 100% 0%, rgba(56, 189, 248, 0.08), transparent 55%),
+    rgba(11, 20, 42, 0.78);
+  padding: 14px;
+}
+.eco-page .eco-new-search {
+  border-radius: 16px;
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  background: rgba(13, 21, 42, 0.76);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.eco-page .eco-new-search:focus-within {
+  border-color: rgba(56, 189, 248, 0.55);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.14);
+}
+.eco-page .eco-filter-chip {
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(15, 23, 42, 0.56);
+  transition: transform 0.14s ease, border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
+}
+.eco-page .eco-filter-chip--active {
+  color: #ffffff;
+  border-color: rgba(56, 189, 248, 0.55);
+  background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
+  box-shadow: 0 8px 20px -10px rgba(37, 99, 235, 0.7);
+}
+
 .eco-new-card,
 .eco2-health-tile {
+  position: relative;
+  overflow: hidden;
   border-radius: 18px;
   border: 1px solid rgba(56, 189, 248, 0.18);
+  background:
+    radial-gradient(110% 90% at 100% 0%, color-mix(in srgb, var(--card-hue, #38bdf8) 12%, transparent), transparent 55%),
+    linear-gradient(165deg, rgba(16, 26, 52, 0.84), rgba(9, 14, 28, 0.92));
   transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.eco-new-card::before {
+  content: '';
+  position: absolute;
+  inset-inline: 16px;
+  top: 0;
+  height: 2px;
+  border-radius: 0 0 4px 4px;
+  background: linear-gradient(90deg, transparent, var(--card-hue, #38bdf8), transparent);
+  opacity: 0.65;
 }
 .eco-new-card:hover {
   transform: translateY(-2px);
-  border-color: rgba(56, 189, 248, 0.42);
-  box-shadow: 0 14px 32px -18px rgba(37, 99, 235, 0.45);
+  border-color: color-mix(in srgb, var(--card-hue, #38bdf8) 52%, rgba(56, 189, 248, 0.35));
+  box-shadow: 0 16px 34px -20px color-mix(in srgb, var(--card-hue, #38bdf8) 55%, rgba(37, 99, 235, 0.45));
+}
+
+:root[data-theme='light'] .eco-refresh-btn {
+  background: #ffffff;
+  border-color: rgba(37, 99, 235, 0.2);
+  color: #1d4ed8;
 }
 :root[data-theme='light'] .eco2-hero {
   background:
-    radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.12), transparent 50%),
-    radial-gradient(circle at 88% 100%, rgba(99, 102, 241, 0.1), transparent 55%),
+    radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.14), transparent 50%),
+    radial-gradient(circle at 88% 100%, rgba(99, 102, 241, 0.11), transparent 55%),
     #ffffff;
-  border-color: rgba(37, 99, 235, 0.18);
-  box-shadow: 0 14px 32px -20px rgba(37, 99, 235, 0.22);
+  border-color: rgba(37, 99, 235, 0.2);
+  box-shadow: 0 16px 36px -22px rgba(37, 99, 235, 0.22);
+}
+:root[data-theme='light'] .eco2-hero-live {
+  color: #047857;
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(5, 150, 105, 0.28);
+}
+:root[data-theme='light'] .eco2-hero-live-dot {
+  background: #059669;
+}
+:root[data-theme='light'] .eco-page .eco-status-card,
+:root[data-theme='light'] .eco-page .eco-new-search {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.1);
+  color: #0f172a;
+}
+:root[data-theme='light'] .eco-page .eco-filter-chip {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #334155;
+}
+:root[data-theme='light'] .eco-page .eco-filter-chip--active {
+  color: #ffffff;
+  border-color: transparent;
+}
+:root[data-theme='light'] .eco-new-card,
+:root[data-theme='light'] .eco2-health-tile {
+  background:
+    radial-gradient(110% 90% at 100% 0%, color-mix(in srgb, var(--card-hue, #0ea5e9) 9%, transparent), transparent 55%),
+    #ffffff;
+  border-color: rgba(15, 23, 42, 0.1);
+  box-shadow: 0 12px 26px -20px rgba(15, 23, 42, 0.18);
+  color: #0f172a;
+}
+:root[data-theme='light'] .eco-new-card-name { color: #0f172a; }
+:root[data-theme='light'] .eco-new-card-type,
+:root[data-theme='light'] .eco-new-card-desc { color: #475569; }
+:root[data-theme='light'] .eco-flow-step {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .eco2-orbit--c, .eco-refresh-btn.is-loading svg { animation: none !important; }
 }
 

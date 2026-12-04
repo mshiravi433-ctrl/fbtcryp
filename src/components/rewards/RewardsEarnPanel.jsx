@@ -14,7 +14,7 @@ import InfoBox from '../InfoBox';
 import AdBanner from '../AdBanner';
 import TierTotem from './TierTotem';
 import { riseIn, stagger } from '../PageTransition';
-import { IconChevronRight, IconSparkle } from '../Icons';
+import { IconChevronRight } from '../Icons';
 
 const riskTone = (risk) =>
   risk === 'low' ? 'up' : risk === 'medium' ? 'amber' : 'rgb';
@@ -77,9 +77,6 @@ export default function RewardsEarnPanel({ onOpenRewards }) {
                 ? t('rewards.v2.earn.next', { n: fmtNum(next.min - points, 0), tier: t(`rank.tier.${next.id}`) })
                 : t('rewards.levelMax')}
             </span>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenRewards}>
-              <IconSparkle width={13} height={13} /> {t('rewards.v2.earn.openRewards')}
-            </button>
           </div>
         </div>
       </section>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import TierTotem, { TIER_ANIMALS } from './TierTotem';
+import SoulboundPunkArt from './SoulboundPunkArt';
 import { TIERS } from '../../lib/ranks';
 import { achievementsFor } from '../../lib/rewards/achievements';
 import {
@@ -87,11 +88,14 @@ export default function BadgesSection({ points, streak, referrals, pointsLog }) 
           return (
             <div
               key={tier.id}
-              className={`rwd-medal${has ? ' owned' : ' locked'}`}
+              className={`rwd-medal rwd-medal--punk${has ? ' owned' : ' locked'}`}
               style={{ '--tier': tier.color }}
             >
-              <div className="rwd-medal-art">
-                <TierTotem tier={tier.id} size={58} idle={has} locked={!has} />
+              <div className="rwd-medal-art rwd-medal-art--dual">
+                <SoulboundPunkArt tier={tier.id} size={62} locked={!has} badgeMode="medal" />
+                <span className="rwd-medal-mini-totem">
+                  <TierTotem tier={tier.id} size={26} idle={has} interactive={false} locked={!has} />
+                </span>
               </div>
               <div className="rwd-medal-name">{t(`rank.tier.${tier.id}`)}</div>
               <div className="rwd-medal-animal">{t(`rewards.v2.animals.${TIER_ANIMALS[tier.id]}`)}</div>
@@ -185,11 +189,11 @@ export default function BadgesSection({ points, streak, referrals, pointsLog }) 
           {shown.map((row) => (
             <motion.div
               key={row.id}
-              className={`rwd-ach${row.earned ? ' earned' : ''}`}
+              className={`rwd-ach rwd-ach--punk${row.earned ? ' earned' : ''}`}
               style={{ '--tier': row.tierMeta.color }}
               variants={card}
             >
-              <TierTotem tier={row.tier} size={36} idle={row.earned} interactive={false} locked={!row.earned} />
+              <SoulboundPunkArt tier={row.tier} seed={row.id} size={42} locked={!row.earned} badgeMode="ach" />
               <div className="rwd-ach-meta">
                 <div className="rwd-ach-title">{t(`rewards.v2.achievements.${row.id}.title`)}</div>
                 <div className="rwd-ach-desc">{t(`rewards.v2.achievements.${row.id}.desc`)}</div>
