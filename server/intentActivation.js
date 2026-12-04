@@ -257,9 +257,22 @@ function buildBlockers(secretManager, env) {
  * seam for the historical Phase-8 provider report and deterministic tests; the
  * HTTP route publishes the reviewed Phases 10–100 status.
  */
-export function activationReport({ env = process.env, now = Date.now(), secretManagerStatus = null } = {}) {
+export function activationReport({
+  env = process.env,
+  now = Date.now(),
+  secretManagerStatus = null,
+  phaseEvidence = null
+} = {}) {
   const secretManager = safeSecretManagerStatus(secretManagerStatus, env);
-  const specificationStatus = phaseStatusReport({ now });
+  /*
+   * `phaseEvidence` is the stored execution measurement for the product arcs
+   * (51–216), read by the caller — this function is synchronous by contract
+   * and cannot await the store. When it is absent every arc row reports
+   * `unmeasured`, which is the honest state of a process that has no
+   * measurement. It is NOT filled in from file presence: that is the
+   * assertion this report used to make on the reader's behalf.
+   */
+  const specificationStatus = phaseStatusReport({ now, phaseEvidence });
   const live = specificationStatus.launchAllowed === true;
   const blockers = live ? [] : buildBlockers(secretManager, env);
   const phase8Operational = secretManager.operational;

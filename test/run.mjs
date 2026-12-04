@@ -144,6 +144,17 @@ execFileSync(process.execPath, ['test/intent-ai/self-attestation-probe.mjs'], {
 execFileSync(process.execPath, ['test/intent-ai/secret-manager-measurement-probe.mjs'], {
   stdio: 'inherit', cwd: new URL('..', import.meta.url).pathname
 });
+/* THE 165-PHASE OVERSTATEMENT, AND WHY THIS PROBE EXISTS.
+   `productArcStatus()` published 165 product arcs as `live: true` inside the
+   same /activation response whose `live` was false and whose `evidence` was
+   "0/21". Nothing had run: the "probe" behind it asked `existsSync` three
+   questions. This probe pins the replacement — `unmeasured` until a probe for
+   the phase actually ran here, `exercised` when one passed, and `live` only
+   then. Child process: it seeds the shared evidence store, and a store write
+   must not be visible to probes evaluating concurrently in this one. */
+execFileSync(process.execPath, ['test/intent-ai/phase-execution-evidence-probe.mjs'], {
+  stdio: 'inherit', cwd: new URL('..', import.meta.url).pathname
+});
 /* The /business B2B console: every string it paints resolves in Persian and
    English, the tab and sub-tab labels resolve in all twelve locales, and the
    keys test/wiring.mjs also demands everywhere exist everywhere. It is the
