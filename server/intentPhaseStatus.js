@@ -112,6 +112,37 @@ function productArcStatus(phase, evidence) {
     };
   }
 
+  /* ─── NOT ATTEMPTED HERE IS NOT FAILED ──────────────────────────────────
+   *
+   * `PROBE_NEEDS_JSX_BUILD` means the phase's only probe is a `.jsx` that
+   * needs a Vite build, and this host cannot produce one — a Vercel function
+   * has no devDependencies and no business running a 316-line mounted
+   * component inside a 60-second invocation.
+   *
+   * That is a fact about the DEPLOYMENT, not about the phase. Filing it under
+   * `failing` would paint phase 209 red in every daily run forever, for a
+   * probe that never ran — which is the same defect as the original lie, only
+   * pointing the other way. It stays `unmeasured`, with the reason named, so
+   * a reader knows this row needs a checkout to answer. */
+  if (row.passed !== true && row.blockReason === 'PROBE_NEEDS_JSX_BUILD') {
+    return {
+      configuration: 'unmeasured',
+      operational: false,
+      ready: false,
+      live: false,
+      exercised: false,
+      dataStatus: 'unavailable',
+      blockers: ['PROBE_NEEDS_JSX_BUILD'],
+      evidence: {
+        schema: evidence.schema,
+        generatedAt: evidence.generatedAt,
+        ageSeconds: evidence.ageSeconds,
+        ranBy: evidence.ranBy,
+        durationMs: row.durationMs ?? null
+      }
+    };
+  }
+
   /* The probe ran and failed: the blocker names why, and the phase is dark. */
   if (row.passed !== true) {
     return {
