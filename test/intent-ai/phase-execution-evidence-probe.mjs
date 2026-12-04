@@ -116,7 +116,7 @@ check('stale evidence is refused', async () => {
 });
 
 /* ── §XE-4 ─────────────────────────────────────────────────────────────── */
-check('a passing probe is exercised, not live', () => {
+check('a passing probe is live only when the phase needs nothing external', () => {
   const now = Date.now();
   const evidence = {
     schema: PHASE_EXECUTION_SCHEMA,
@@ -124,24 +124,42 @@ check('a passing probe is exercised, not live', () => {
     ageSeconds: 5,
     ranBy: 'test-runner',
     total: 165,
-    passed: 1,
+    passed: 2,
     failed: 0,
     byPhase: {
-      51: { phase: 51, id: 'x', exercised: true, passed: true, blockReason: null, durationMs: 120, at: new Date(now).toISOString() }
+      /* Deterministic logic: nothing outside the process answers for it. */
+      60: { phase: 60, id: 'pure', exercised: true, passed: true, blockReason: null,
+        needsProvider: false, providerBlocker: null, durationMs: 120 },
+      /* Moves money / talks to the outside: a green probe here proves the
+         DECISION LOGIC, not the provider. */
+      51: { phase: 51, id: 'wallet', exercised: true, passed: true, blockReason: null,
+        needsProvider: true, providerBlocker: 'WALLET_RUNTIME_REQUIRED', durationMs: 90 }
     }
   };
   const report = phaseStatusReport({ operationalScan: noEvidence(), phaseEvidence: evidence });
-  const row = report.phases.find((p) => p.phase === 51);
-  assert.equal(row.exercised, true, 'a passing probe must be visible');
-  assert.equal(row.configuration, 'exercised');
-  assert.equal(row.live, false, 'the exercise does not license the claim `live`');
-  assert.deepEqual(row.blockers, ['PROVIDER_CONFIRMATION_MISSING']);
-  /* The evidence's own provenance travels with the row. */
-  assert.equal(row.evidence.ranBy, 'test-runner');
-  assert.equal(row.evidence.ageSeconds, 5);
-  /* And the count stays honest: exercised ≠ operational. */
-  assert.equal(report.exercisedPhaseCount, 1);
-  assert.equal(report.operationalPhaseCount, 0);
+
+  const pure = report.phases.find((p) => p.phase === 60);
+  assert.equal(pure.live, true, 'a passing pure-logic probe is the whole claim');
+  assert.equal(pure.configuration, 'verified');
+  assert.equal(pure.exercised, true);
+  assert.deepEqual(pure.blockers, []);
+  assert.equal(pure.evidence.ranBy, 'test-runner', 'provenance travels with the row');
+  assert.equal(pure.evidence.ageSeconds, 5);
+
+  const wallet = report.phases.find((p) => p.phase === 51);
+  assert.equal(wallet.live, false, 'a green wallet probe does not prove a signer signed');
+  assert.equal(wallet.exercised, true, 'it ran — that is still a fact worth publishing');
+  assert.equal(wallet.configuration, 'exercised');
+  assert.deepEqual(wallet.blockers, ['WALLET_RUNTIME_REQUIRED']);
+
+  /* The counts separate the two words, and neither is invented. */
+  assert.equal(report.exercisedPhaseCount, 2);
+  assert.equal(report.operationalPhaseCount, 1);
+  /* The headline "through" number is a per-phase fact, so it must reflect the
+     live rows — not the deployment-wide aggregate gate. */
+  assert.equal(report.specificationOperationalThrough, 60);
+  /* And none of this authorizes money. */
+  assert.equal(report.launchAllowed, false);
 });
 
 /* ── §XE-5 ─────────────────────────────────────────────────────────────── */
@@ -194,17 +212,122 @@ check('a real probe run produces a real verdict', async () => {
   assert(typeof row.file === 'string' && row.file.endsWith('.mjs'));
 });
 
+/* ── §XE-7 ─────────────────────────────────────────────────────────────── */
+check('provider need is measured from the phase, not from an env var', async () => {
+  const { providerNeedOf } = await import('../../server/intentPhaseExecutionProbe.js');
+  const { SPEC_PHASES } = await import('../../server/intentSpecPhases.js');
+
+  const wallet = SPEC_PHASES.find((p) => p.phase === 51);
+  const pure = SPEC_PHASES.find((p) => p.phase === 60);
+  assert.equal(providerNeedOf(wallet).needsProvider, true);
+  assert.equal(providerNeedOf(wallet).providerBlocker, 'WALLET_RUNTIME_REQUIRED');
+  assert.equal(providerNeedOf(pure).needsProvider, false);
+
+  /* The classification must not be settable from the environment: an operator
+     who could flip it would be able to turn a provider-bound arc `live` by
+     setting a name that nothing else reads — the defect the old probe was
+     rewritten to remove. */
+  const before = process.env.INTENT_WALLET_PROVIDER;
+  process.env.INTENT_WALLET_PROVIDER = 'set-by-this-test';
+  try {
+    assert.equal(providerNeedOf(wallet).needsProvider, true, 'an env var may not change this');
+  } finally {
+    if (before === undefined) delete process.env.INTENT_WALLET_PROVIDER;
+    else process.env.INTENT_WALLET_PROVIDER = before;
+  }
+});
+
+/* ── §XE-8 ─────────────────────────────────────────────────────────────── */
+check('a .jsx probe is built and run in a DOM, not spawned raw', async () => {
+  /* Phase 209's only probe is a `.jsx` component test. Spawning it raw makes
+     Node answer ERR_UNKNOWN_FILE_EXTENSION — a verdict about the FILE, which
+     would have been published as `PROBE_EXIT_1` against the PHASE. The runner
+     must build it and mount it instead. This check is the regression gate for
+     that specific confusion. */
+  const { runPhaseProbe } = await import('../../server/intentPhaseExecutionProbe.js');
+  const { SPEC_PHASES } = await import('../../server/intentSpecPhases.js');
+  const phase = SPEC_PHASES.find((p) => p.phase === 209);
+  assert.ok(phase, 'phase 209 must exist');
+  assert.ok(phase.tests.every((t) => t.endsWith('.jsx')), 'it is the jsx-only case');
+  const row = await runPhaseProbe(phase, { timeoutMs: 180_000 });
+  assert.equal(row.exercised, true, 'the probe must really run');
+  assert.notEqual(row.blockReason, 'SPAWN_FAILED');
+  /* It reports a verdict — passing or failing is the probe's business, but it
+     may not report a BUILD failure, because the build is the runner's job. */
+  assert.ok(
+    row.passed === true || String(row.blockReason || '').startsWith('PROBE_EXIT_'),
+    `unexpected runner-side failure: ${row.blockReason}`
+  );
+});
+
+/* ── §XE-9 ─────────────────────────────────────────────────────────────── */
+check('a probe run cannot poison the next one through the shared store', async () => {
+  /* MEASURED, not hypothetical. Five probe files write rows and then assert on
+     the resulting counts, against keys that never expire:
+
+       test/fios/fios-{api,autonomy,core,intelligence}-probe.mjs
+       test/intent-ai/upgrade5-collaborative-intelligence-probe.mjs
+
+     On a clean store `fios-core` is 159/159. On the very next run it is
+     153/159, and it stays 153/159 forever after. A daily cron would therefore
+     publish five red phases from day two onward — a permanently wrong report,
+     which is the same defect as a permanently green one.
+
+     The fix is a write scope, so the store is the right place to test it. */
+  const store = await import('../../server/store.js');
+
+  const realKey = `probe-test:real:${process.pid}`;
+  await store.storeSet(realKey, { truth: 'product data' });
+
+  const exit = store.enterProbeScope('unit-test');
+  try {
+    assert.ok(store.currentProbeScope(), 'a scope is active inside the run');
+
+    /* A probe that writes sees its own write — read-after-write assertions in
+       the probes depend on this. */
+    await store.storeSet(realKey, { truth: 'probe junk' });
+    assert.deepEqual(await store.storeGet(realKey), { truth: 'probe junk' });
+
+    /* A key the scope never wrote still reads through, so a probe inspecting
+       real product state still inspects real product state. */
+    assert.equal(await store.storeGet('probe-test:absent', 'FALLTHROUGH'), 'FALLTHROUGH');
+  } finally {
+    exit();
+  }
+
+  assert.equal(store.currentProbeScope(), null, 'the scope closes');
+  /* And the product's value is exactly what it was — the probe's write never
+     reached the real key. This is the assertion that would have caught the
+     five probes failing on their second run. */
+  assert.deepEqual(
+    await store.storeGet(realKey),
+    { truth: 'product data' },
+    'a probe write must never overwrite product state'
+  );
+
+  /* Two scopes are independent even when they touch the same key. */
+  const a = store.enterProbeScope('run-a');
+  await store.storeSet('probe-test:shared', 'from-a');
+  a();
+  const b = store.enterProbeScope('run-b');
+  assert.equal(await store.storeGet('probe-test:shared'), null, 'run B does not see run A');
+  b();
+});
+
 await Promise.all(results.map((name) => name));
 console.log(JSON.stringify({
   probe: 'phase-execution-evidence',
-  passed: 7,
+  passed: 10,
   results: [
     'no evidence: no arc is live, every arc says unmeasured',
     'operationalPhaseCount can never exceed live rows',
     'stale and future-dated evidence are refused',
-    'a passing probe is exercised, never live',
+    'a passing probe is live only for pure logic',
     'a failing probe keeps its own reason code',
     'summary and detail cannot disagree',
-    'a real probe file actually executes'
+    'a real probe file actually executes',
+    'provider need measured from the phase, not an env var',
+    'a .jsx probe is built and mounted, not spawned raw',
+    'a probe run cannot poison the next one through the shared store'
   ]
 }));

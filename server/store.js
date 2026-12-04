@@ -92,7 +92,85 @@ function tmpSet(key, value, ttlMs) {
   }
 }
 
+/* -------------------------------------------------------------------------- */
+/* probe scope                                                                 */
+/* -------------------------------------------------------------------------- */
+/*
+ * ─── WHY THIS EXISTS ─────────────────────────────────────────────────────
+ *
+ * The phase-execution probe runs 165 probe files once a day, in production,
+ * against the SAME key-value store the product uses. Most of those files only
+ * read and compute. A few — the five `fios-*` probes and
+ * `upgrade5-collaborative-intelligence` — WRITE rows and then assert on the
+ * resulting counts:
+ *
+ *     await collections.put('decisions', OWNER, {id:'d1'});   // write ...
+ *     ... rows.length === 2                                  // ... count
+ *
+ * against a fixed key (`fi:decisions:v1:dev:probe-owner`) that never expires.
+ * On a clean store that is 159/159. On the SECOND day it is 153/159, forever
+ * after, because the previous run's rows are still there. Measured: clean run
+ * passes, every rerun fails, on exactly those five files.
+ *
+ * That is not a probe bug to patch five times. A verification step that
+ * poisons its own next run is not a verification step, and a daily cron that
+ * reports five red phases from day two onward is a report nobody can believe —
+ * which is the same failure as a report that says everything is green.
+ *
+ * So a probe run enters a SCOPE: every key written inside it is prefixed with
+ * a per-run nonce and given a short TTL (so the bytes are returned to the
+ * metered store on their own). Reads inside the scope see those writes, so the
+ * probes' own read-after-write assertions still hold. Reads of keys the scope
+ * did not write fall through to the real store, so a probe that inspects real
+ * product state still inspects it.
+ *
+ * This is deliberately NOT a global switch and NOT an env var: it is a
+ * function that must be called, in-process, by the runner. Nothing else in
+ * the product can enter it by accident, and a request thread cannot set it
+ * for another request, because a Vercel instance serves one request at a time
+ * and the runner restores the previous scope in a `finally`.
+ */
+/* One hour: long enough for any single probe run, short enough that the
+   bytes expire on their own instead of being remembered. */
+const PROBE_SCOPE_TTL_MS = 3600_000;
+
+let probeScope = null;
+
+/** Enter a scoped, throwaway view of the store. Returns an exit function. */
+export function enterProbeScope(label = 'probe') {
+  const previous = probeScope;
+  const nonce = createHash('sha1')
+    .update(`${label}:${process.pid}:${Date.now()}:${Math.random()}`)
+    .digest('hex')
+    .slice(0, 16);
+  probeScope = { nonce, writes: new Map() };
+  return function exit() {
+    probeScope = previous;
+  };
+}
+
+/** Which scope is active, if any — published so a report can say so. */
+export const currentProbeScope = () => (probeScope ? probeScope.nonce : null);
+
+/* The probe runner's children are separate processes, so they cannot inherit
+   the parent's scope through a variable. It passes a nonce in the environment
+   instead, and each child enters its own throwaway scope at load.
+ *
+ * This is an env var, and the reason it is allowed to be one is that it can
+ * only ever make the process FORGET writes, never remember ones it did not
+ * make: a scoped write lands in a namespace that expires in an hour. So an
+ * attacker or a mistake that sets it cannot turn a red probe green — it can
+ * only make a probe's writes disappear, which makes a probe FAIL. The
+ * dangerous env var would be one that changes a VERDICT; that is exactly what
+ * `providerNeedOf` refuses to read. */
+const scopeFromEnv = String(process.env.PRODUCT_ARC_PROBE_SCOPE || '').trim();
+if (scopeFromEnv) probeScope = { nonce: scopeFromEnv, writes: new Map() };
+
 export async function storeGet(key, fallback = null) {
+  /* Inside a probe scope, a key the scope itself wrote reads back from the
+     scope. Everything else falls through, so a probe inspecting real product
+     state still sees the real product state. */
+  if (probeScope && probeScope.writes.has(key)) return probeScope.writes.get(key);
   const local = mem.get(key);
   if (local !== undefined) return local;
   if (blobConfigured()) {
@@ -141,6 +219,17 @@ export async function storeGetFresh(key, fallback = null) {
  * the one that expires on its own.
  */
 export async function storeSet(key, value, ttlMs = YEAR) {
+  if (probeScope) {
+    /* Keep it in memory for the duration of the run, and mirror it into the
+       durable tier under a nonce so a probe on a later instance can still
+       read it mid-run. The TTL is short on purpose: it exists to be garbage
+       and must not occupy the metered store. */
+    probeScope.writes.set(key, value);
+    const scopedKey = `probe:${probeScope.nonce}:${key}`;
+    tmpSet(scopedKey, value, PROBE_SCOPE_TTL_MS);
+    if (blobConfigured()) await blobSet(`kv:${scopedKey}`, value, PROBE_SCOPE_TTL_MS);
+    return value;
+  }
   mem.set(key, value);
   /* Best-effort container-local copy FIRST, so a soft restart on this container
      can still read it even if the durable write below throws. */
