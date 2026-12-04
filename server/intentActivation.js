@@ -134,6 +134,29 @@ function defaultSecretManagerStatus(env) {
   };
 }
 
+/**
+ * Pull a secret-manager reading another instance published.
+ *
+ * `activationReport` is synchronous by contract, and its secret-manager row
+ * reads a synchronous `health()`. That leaves one gap: a lambda that has never
+ * measured anything answers NOT_MEASURED even when a sibling instance measured
+ * successfully seconds ago. The status route therefore calls this first, await
+ * it (one store read, not a network call to Infisical), and then reports.
+ *
+ * A deployment with no credentials is not hydrated at all — there is nothing
+ * to hydrate, and inventing a read would defeat the fail-closed contract.
+ */
+export async function hydrateSecretManagerHealth({ env = process.env } = {}) {
+  try {
+    const built = createInfisicalProvider({ env });
+    if (!built.config.configured) return { hydrated: false, reason: 'INFISICAL_NOT_CONFIGURED' };
+    const reading = await built.hydrate();
+    return { hydrated: true, ok: reading?.ok === true, reason: reading?.reason || null };
+  } catch {
+    return { hydrated: false, reason: 'HYDRATE_FAILED' };
+  }
+}
+
 function safeSecretManagerStatus(input, env) {
   const source = input && typeof input === 'object' ? input : defaultSecretManagerStatus(env);
   const operational = source.operational === true

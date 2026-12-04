@@ -119,6 +119,8 @@ jobs:
         run: node test/intent-ai/secret-manager-infisical-probe.mjs
       - name: Self-attestation (no evidence invented at import)
         run: node test/intent-ai/self-attestation-probe.mjs
+      - name: Secret manager measurement (the reading is actually taken)
+        run: node test/intent-ai/secret-manager-measurement-probe.mjs
 
       - name: Phase 0 remedies — CORS allowlist + per-route budgets
         run: node test/phase0-edge-policy-probe.mjs

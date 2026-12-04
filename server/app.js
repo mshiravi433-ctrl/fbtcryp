@@ -529,6 +529,7 @@ import {
 } from './intentConfidential.js';
 lazyModule('intentActivation', () => import('./intentActivation.js'));
 const activationReport = lazyFn('intentActivation', 'activationReport');
+const hydrateSecretManagerHealth = lazyFn('intentActivation', 'hydrateSecretManagerHealth');
 lazyModule('intentPhaseStatus', () => import('./intentPhaseStatus.js'));
 const phaseStatusReport = lazyFn('intentPhaseStatus', 'phaseStatusReport');
 const phaseStatusSummary = lazyFn('intentPhaseStatus', 'phaseStatusSummary');
@@ -2091,8 +2092,89 @@ app.get('/api/intents/v1/capabilities', (_req, res) => {
  * distinguishes implemented, wired, configured and operational. It contains
  * no env values, URLs, key references or secret material.
  */
+/*
+ * SECRET MANAGER MEASUREMENT — the trigger that was missing.
+ *
+ * `server/intentSecretInfisical.js` measures the deployment's secret manager
+ * with one real authenticated read, and its `health()` is deliberately
+ * synchronous so a status route never blocks on the network. The measurement
+ * therefore has to be TAKEN somewhere, and its own documentation said "called
+ * at boot and by the probe" — but nothing called it. The consequence was
+ * precise and invisible: with valid Infisical credentials supplied, phase 8
+ * still reported `NOT_MEASURED` forever and could never become operational.
+ *
+ * This is that caller. It requires CRON_SECRET (or a verified Telegram
+ * session) for the same reason every other elevated route does, and it does
+ * not leak the secret value: the response carries the measurement's verdict,
+ * its age and the reason code, never the canary's contents.
+ *
+ * Vercel cron schedules it every 30 minutes, which is comfortably inside the
+ * 5-minute health TTL only because each run WRITES the reading to the shared
+ * store — a recycled lambda then hydrates instead of reporting NOT_MEASURED.
+ */
+app.get('/api/intents/v1/secret-manager/probe', async (req, res) => {
+  res.set('cache-control', 'private, no-store');
+  const secret = process.env.CRON_SECRET || '';
+  const provided = req.get('authorization')?.replace(/^Bearer\s+/i, '')
+    || req.get('x-cron-secret')
+    || String(req.query.key || '')
+    || '';
+  const a = Buffer.from(secret);
+  const b = Buffer.from(provided);
+  const authorized = Boolean(secret) && a.length === b.length && timingSafeEqual(a, b);
+
+  const { createInfisicalProvider } = await import('./intentSecretInfisical.js');
+  const built = createInfisicalProvider({ env: process.env });
+
+  /* An unconfigured deployment answers without measuring, and says why. Asking
+     for a measurement it cannot take would be a worse answer than naming the
+     missing credentials. */
+  if (!built.config.configured) {
+    return res.status(200).json({
+      schema: 'fbt.intent-secret-manager-measurement.v1',
+      configured: false,
+      measured: false,
+      reason: built.health().reason,
+      blocker: 'REAL_SECRET_MANAGER_REQUIRED',
+      cronSecretSet: Boolean(secret)
+    });
+  }
+
+  if (!authorized) {
+    return res.status(401).json({
+      schema: 'fbt.intent-secret-manager-measurement.v1',
+      configured: true,
+      measured: false,
+      error: 'CRON_SECRET_REQUIRED'
+    });
+  }
+
+  const reading = await built.measure();
+  return res.status(200).json({
+    schema: 'fbt.intent-secret-manager-measurement.v1',
+    configured: true,
+    measured: true,
+    ok: reading.ok === true,
+    durable: reading.durable === true,
+    attested: reading.attested === true,
+    reason: reading.reason || null,
+    measuredAt: reading.at || null,
+    ageSeconds: reading.at ? Math.max(0, Math.round((Date.now() - reading.at) / 1000)) : null,
+    /* The canary's VALUE never appears here. Only the fact that a read
+       succeeded, which is the claim phase 8 actually needs. */
+    canaryRead: reading.ok === true,
+    note: 'One real authenticated read of FBT_SECRET_MANAGER_CANARY. The value is not returned.'
+  });
+});
+
 app.get('/api/intents/v1/activation', async (_req, res) => {
   await ensureOperatorEvidenceHydrated().catch(() => {});
+  /* Read any secret-manager measurement a sibling instance published. This is
+     a store read, not a call to Infisical, so a cold lambda can report the
+     deployment's real measurement instead of NOT_MEASURED. Without this, a
+     correctly configured deployment reported "never measured" on every cold
+     start and phase 8 could not become operational. */
+  await hydrateSecretManagerHealth().catch(() => {});
   res.set('cache-control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=240');
   return res.json(await activationReport());
 });

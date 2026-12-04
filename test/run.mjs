@@ -135,6 +135,15 @@ execFileSync(process.execPath, ['test/intent-ai/secret-manager-infisical-probe.m
 execFileSync(process.execPath, ['test/intent-ai/self-attestation-probe.mjs'], {
   stdio: 'inherit', cwd: new URL('..', import.meta.url).pathname
 });
+/* The secret manager's health is a MEASUREMENT, and something has to take it.
+   Nothing did: `measure()` documented "called at boot and by the probe" and no
+   caller existed, so a correctly configured deployment answered NOT_MEASURED
+   forever and phase 8 could not become operational. This probe drives the real
+   route and asserts the reading reaches the status report — and that a failed
+   read takes the deployment back out. Child process: it stubs fetch. */
+execFileSync(process.execPath, ['test/intent-ai/secret-manager-measurement-probe.mjs'], {
+  stdio: 'inherit', cwd: new URL('..', import.meta.url).pathname
+});
 /* The /business B2B console: every string it paints resolves in Persian and
    English, the tab and sub-tab labels resolve in all twelve locales, and the
    keys test/wiring.mjs also demands everywhere exist everywhere. It is the
