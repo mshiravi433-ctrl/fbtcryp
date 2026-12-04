@@ -651,6 +651,51 @@ function trimUpgrade7ForMessage(u7) {
   };
 }
 
+function buildRequestLinks(m, fa, existingRoutes = []) {
+  if (!m || m.role !== 'ai' || m.kind === 'hello' || m.kind === 'error') return [];
+  const seenRoutes = new Set((existingRoutes || []).map((a) => String(a?.route || '').split('?')[0]));
+  const links = [];
+  const pushRoute = (id, label, route) => {
+    const base = String(route || '').split('?')[0];
+    if (!route || seenRoutes.has(base) || links.some((x) => x.route === route)) return;
+    seenRoutes.add(base);
+    links.push({ id, label, route });
+  };
+
+  const intent = String(m.intentType || m.detectedIntent || '').toUpperCase();
+  const cardKind = String(m.card?.kind || '').toUpperCase();
+
+  if (cardKind === 'PORTFOLIO' || /PORTFOLIO|REBALANCE|RISK/.test(intent)) {
+    pushRoute('req-portfolio', fa ? 'صفحهٔ پرتفوی' : 'Open Portfolio', '/portfolio');
+    pushRoute('req-swap', fa ? 'سواپ' : 'Swap', '/swap');
+  } else if (cardKind === 'MARKET' || cardKind === 'TOKEN' || cardKind === 'TOKEN_ROOM' || /MARKET|TOKEN|SIGNAL/.test(intent)) {
+    pushRoute('req-signals', fa ? 'سیگنال‌ها' : 'Signals', '/signals');
+    pushRoute('req-global', fa ? 'هوش جهانی' : 'Global Intel', '/global');
+  } else if (/SMART_MONEY|WHALE/.test(intent)) {
+    pushRoute('req-smartmoney', fa ? 'اسمارت‌مانی' : 'Smart Money', '/smart-money');
+  } else if (/SWAP|BUY|SELL/.test(intent)) {
+    pushRoute('req-swap', fa ? 'باز کردن سواپ' : 'Open Swap', '/swap');
+    pushRoute('req-wallet', fa ? 'کیف پول' : 'Wallet', '/wallet');
+  } else if (/BRIDGE/.test(intent)) {
+    pushRoute('req-bridge', fa ? 'باز کردن بریج' : 'Open Bridge', '/bridge');
+  } else if (/LEND|BORROW|YIELD|FARM/.test(intent) || m.yieldMarkets) {
+    pushRoute('req-farm', fa ? 'فارم‌ها' : 'Farms', '/farm');
+    pushRoute('req-loan', fa ? 'وام‌دهی' : 'Lending', '/loan');
+  } else if (/ORDERS|DCA/.test(intent) || m.kind === 'order') {
+    pushRoute('req-orders', fa ? 'سفارش‌ها' : 'Orders', '/orders');
+    pushRoute('req-ops', fa ? 'مرکز عملیات' : 'Operations', '/intent?tab=ops');
+  } else if (/HORIZON|STOCKS/.test(intent)) {
+    pushRoute('req-stocks', fa ? 'سهام و افق جهانی' : 'Stocks & Horizon', '/stocks');
+  } else if (/WALLET|BALANCE/.test(intent)) {
+    pushRoute('req-wallet', fa ? 'کیف پول' : 'Wallet', '/wallet');
+  } else if (m.goalRequest || m.strategyRequest || /GOAL|STRATEGY|INTENT_OS|CAPABILITIES|AGENTS|OPS/.test(intent) || m.kind === 'os') {
+    pushRoute('req-ops', fa ? 'مرکز عملیات' : 'Operations', '/intent?tab=ops');
+    pushRoute('req-agents', fa ? 'ایجنت‌ها' : 'Agents', '/intent?tab=agents');
+  }
+
+  return links.slice(0, 3);
+}
+
 /* Exported for the greeting-language suite (test/intent-ai-greeting-language.test.jsx):
    the row is where a persisted hello becomes visible, so that is where the
    "it must follow the language picker" rule has to be provable. */
@@ -699,6 +744,7 @@ export const ConversationRow = memo(function ConversationRow({
   const actionRoutes = Array.isArray(m.actions)
     ? m.actions.filter((a) => a && typeof a.route === 'string' && a.route.trim())
     : [];
+  const requestLinks = buildRequestLinks(m, fa, actionRoutes);
   /*
    * A bubble that holds an intelligence room is wider than a paragraph and
    * carries the analysis centre's own panels. The class tells the stylesheet
@@ -968,6 +1014,22 @@ export const ConversationRow = memo(function ConversationRow({
             ))}
           </div>
         ) : null}
+        {requestLinks.length ? (
+          <div className="iaos-request-links" data-testid="intent-ai-request-links">
+            <span className="iaos-request-links-label">{fa ? 'مسیر مرتبط:' : 'Related:'}</span>
+            {requestLinks.map((lnk) => (
+              <button
+                key={lnk.id}
+                type="button"
+                className="iaos-request-link"
+                onClick={() => onOpenRoute?.(lnk.route)}
+              >
+                <span>{lnk.label}</span>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10" /></svg>
+              </button>
+            ))}
+          </div>
+        ) : null}
         {/* The 👍/👎 row is deliberately not rendered (same rationale as the
             meters above): a tap target on every answer added clutter without
             changing the next answer. `onFeedback` stays a prop so the parent
@@ -1155,8 +1217,13 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
   useEffect(() => {
     const field = composerInputRef.current;
     if (!field) return;
-    field.style.height = 'auto';
-    field.style.height = `${Math.min(field.scrollHeight, 134)}px`;
+    if (!input) {
+      field.style.height = '40px';
+      return;
+    }
+    field.style.height = '40px';
+    const nextHeight = Math.min(Math.max(field.scrollHeight, 40), 120);
+    field.style.height = `${nextHeight}px`;
   }, [input, aiTab]);
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -1170,12 +1237,14 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
         || viewportHeightRef.current - viewport.height > 130);
       setKeyboardOpen(short);
       // visualViewport height excludes the soft keyboard on mobile browsers.
-      document.documentElement.style.setProperty('--vv-height', `${viewport.height}px`);
+      document.documentElement.style.setProperty('--vv-height', `${Math.round(viewport.height)}px`);
     };
     update();
     viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
     return () => {
       viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
       document.documentElement.style.removeProperty('--vv-height');
     };
   }, []);
@@ -2625,7 +2694,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
         }
       } catch { /* the surface commands are additive: a failure falls through */ }
 
-      if (!pendingExecution && !multiSlot.slot && !opts.surfaceAction && isBareWhatsUp(message)) {
+      if (!pendingExecution && !multiSlot?.slot && !opts.surfaceAction && isBareWhatsUp(message)) {
         const row = { id: makeId(), role: 'ai', kind: 'assistant', content: BARE_WHATS_UP_REPLY, ui: { type: 'TEXT' } };
         setMessages((prev) => [...prev, row]);
         setConvState((prev) => appendConvMessage(prev, row));
@@ -2637,7 +2706,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
 
       // Relationship questions and insults must not be swallowed by the
       // local financial classifier or its canned market fallback.
-      if (!pendingExecution && !multiSlot.slot && !opts.surfaceAction && isConversationalOnly(message)) {
+      if (!pendingExecution && !multiSlot?.slot && !opts.surfaceAction && isConversationalOnly(message)) {
         setThinkingState('connecting');
         const response = await aiChat({ message, conversationId, surface: currentPage, messages: (messagesRef.current || []).filter((row) => row?.role === 'user' || row?.role === 'ai').slice(-8).map((row) => ({ role: row.role, content: String(row.content || '').slice(0, 1200) })) });
         const row = { id: makeId(), role: 'ai', kind: response?.ok ? 'assistant' : 'error',
@@ -3710,7 +3779,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       scrollMgrRef.current.onNewMessage();
     }
     return true;
-  }, [aiContext, conversationId, t, locale, rememberPending, intentOS, currentPage, messages, wallet, walletConnected, walletCanSign, liveModuleServices, solanaAddressLive, navigate, pendingExecution, portfolioContextForOs8, automations, monitors, multiSlotSubmit, multiSlot.slot]);
+  }, [aiContext, conversationId, t, locale, rememberPending, intentOS, currentPage, messages, wallet, walletConnected, walletCanSign, liveModuleServices, solanaAddressLive, navigate, pendingExecution, portfolioContextForOs8, automations, monitors, multiSlotSubmit, multiSlot?.slot]);
 
   sendRef.current = sendMessage;
 
@@ -3736,13 +3805,11 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
 
   // Phase 2: predicted chips merge with contextual suggestions; duplicates
   // collapse on id and the row stays capped (prediction is an offer only).
+  // When no turn-specific suggestions are active, fall back to contextual
+  // starter suggestions so the bottom suggestions bar always works.
   const allChips = useMemo(() => {
     const seen = new Set();
     const out = [];
-    /* An activated agent's OWN examples come first: the point of activating it
-       is that the next suggestion should be about that agent, not about the
-       generic intent catalogue. They route to the dock, not to the intent
-       engine, so a tap cannot be re-interpreted as something else. */
     for (const c of agentChatChips(hubActiveAgent, locale.startsWith('fa'))) {
       if (!c || !c.id || seen.has(c.id)) continue;
       seen.add(c.id);
@@ -3753,8 +3820,20 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       seen.add(c.id);
       out.push(c);
     }
+    if (!out.length) {
+      const ctx = {
+        currentPage,
+        lastIntentType: messages[messages.length - 1]?.intentType || 'GENERAL',
+        locale
+      };
+      for (const c of getSuggestionsForMessage('', ctx, locale)) {
+        if (!c || !c.id || seen.has(c.id)) continue;
+        seen.add(c.id);
+        out.push(c);
+      }
+    }
     return out.slice(0, 6);
-  }, [suggestions, predictedNext, hubActiveAgent, locale]);
+  }, [suggestions, predictedNext, hubActiveAgent, locale, currentPage, messages]);
 
   const drawerItems = useMemo(() => {
     const ctx = { currentPage, lastIntentType: messages[messages.length - 1]?.intentType, locale };
@@ -5676,18 +5755,12 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
     return () => { cancelled = true; };
   }, [solanaAddressLive, solanaTick]);
 
-  // UPGRADE 6 — Scroll handling with intelligent auto scroll
+  // UPGRADE 6 — Scroll handling with intelligent auto scroll (header stays sticky)
   const handleThreadScroll = useCallback(() => {
     scrollMgrRef.current.handleScroll();
     const top = threadRef.current?.scrollTop || 0;
-    const delta = top - lastThreadScroll.current;
-    if (top < 24 || delta < -6) {
-      setHeaderHidden(false);
-      lastThreadScroll.current = top;
-    } else if (delta > 6) {
-      setHeaderHidden(true);
-      lastThreadScroll.current = top;
-    }
+    lastThreadScroll.current = top;
+    setHeaderHidden(false);
   }, []);
 
   // Persist messages to convState and handle scroll
@@ -5758,9 +5831,9 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       handleStartNewChat();
       return;
     }
-    if (thinkingState !== 'idle' || multiSlot.slot) return;
+    if (thinkingState !== 'idle' || multiSlot?.slot) return;
     if (input.trim()) void sendMessage(input);
-  }, [input, sendMessage, isSessionFull, handleStartNewChat, thinkingState, multiSlot.slot]);
+  }, [input, sendMessage, isSessionFull, handleStartNewChat, thinkingState, multiSlot?.slot]);
 
   /*
    * ─── UPGRADE 13 — VOICE INPUT ON THE SURFACE PEOPLE ACTUALLY USE ────────
@@ -7722,29 +7795,95 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
   return (
     <div className={`iaos-page iaos-page-v6 tag-page nc-page fbt-neural ${keyboardOpen ? 'keyboard-open' : ''}`} data-ai-tab={aiTab} data-rail-collapsed={railCollapsed ? 'true' : 'false'} data-sidebar={sidebarOpen ? 'open' : 'closed'}>
       <div className="iaos-shell">
-        <header className="iaos-header" data-hidden={headerHidden ? 'true' : 'false'}>
-          <div className="iaos-title"><NeuralCore state={coreState} size={40} label={fa ? 'هسته عصبی FBT' : 'FBT Neural Core'} /></div>
+        <header className="iaos-header" data-hidden="false">
+          <div className="iaos-title">
+            <NeuralCore state={serverReachable === false ? 'offline' : 'idle'} size={40} label={fa ? 'هسته عصبی FBT' : 'FBT Neural Core'} />
+            <div className="iaos-title-copy">
+              <h1>FBT AI</h1>
+              <span className="iaos-title-sub">
+                <i className="iaos-live-dot" data-live={serverReachable !== false ? 'true' : 'false'} aria-hidden="true" />
+                {thinkingState !== 'idle'
+                  ? (fa ? 'در حال پردازش زنده…' : 'Live thinking…')
+                  : serverReachable === false
+                    ? (fa ? 'آفلاین' : 'Offline')
+                    : (fa ? 'زنده · آماده' : 'Live · Ready')}
+              </span>
+            </div>
+          </div>
           <div className="iaos-header-actions">
-          <button type="button" className="iaos-nav-toggle iaos-new-chat" onClick={newSeason} aria-label={fa ? 'شروع گفتگوی جدید' : 'Start a new conversation'} title={fa ? 'گفتگوی جدید' : 'New conversation'} data-testid="intent-ai-new-season"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
+          <button type="button" className="iaos-nav-toggle iaos-new-chat" onClick={newSeason} aria-label={fa ? 'شروع گفتگوی جدید' : 'Start a new conversation'} title={fa ? 'گفتگوی جدید' : 'New conversation'} data-testid="intent-ai-new-season"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
           <button type="button" className="iaos-nav-toggle" onClick={() => setNavOpen(true)} aria-label={fa ? 'باز کردن منو' : 'Open menu'} aria-expanded={navOpen} aria-controls="iaos-navigation" data-testid="intent-ai-nav-toggle">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
           </button>
           </div>
         </header>
         {navOpen ? (
           <div className="iaos-nav-overlay" onClick={() => setNavOpen(false)}>
-            <aside id="iaos-navigation" className="iaos-nav-drawer" role="dialog" aria-modal="true" aria-label={fa ? 'منوی دستیار' : 'Assistant menu'} onClick={(event) => event.stopPropagation()}>
-              <div className="iaos-nav-head"><div><strong>FBT AGENT</strong><small>{fa ? 'فرماندهی عصبی' : 'NEURAL COMMAND'}</small></div><button type="button" className="iaos-nav-close" onClick={() => setNavOpen(false)} aria-label={fa ? 'بستن منو' : 'Close menu'}>✕</button></div>
+            <aside id="iaos-navigation" className="iaos-nav-drawer iaos-nav-fullscreen" role="dialog" aria-modal="true" aria-label={fa ? 'منوی دستیار' : 'Assistant menu'} onClick={(event) => event.stopPropagation()}>
+              <div className="iaos-nav-head">
+                <div className="iaos-nav-brand">
+                  <NeuralCore state={serverReachable === false ? 'offline' : 'idle'} size={36} label={fa ? 'هسته عصبی FBT' : 'FBT Neural Core'} />
+                  <div>
+                    <strong>FBT AGENT</strong>
+                    <small>{fa ? 'فرماندهی عصبی' : 'NEURAL COMMAND'}</small>
+                  </div>
+                </div>
+                <div className="iaos-nav-head-actions">
+                  <button
+                    type="button"
+                    className="iaos-nav-back-app"
+                    data-testid="intent-ai-back-to-app"
+                    onClick={() => { setNavOpen(false); navigate('/'); }}
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+                    <span>{fa ? 'برگشت به اپ' : 'Back to App'}</span>
+                  </button>
+                  <button type="button" className="iaos-nav-close" onClick={() => setNavOpen(false)} aria-label={fa ? 'بستن منو' : 'Close menu'}>✕</button>
+                </div>
+              </div>
               <nav className="iaos-nav-links" aria-label={fa ? 'بخش‌ها' : 'Sections'}>
-                {[[ 'chat', fa ? 'چت' : 'Chat' ], [ 'agents', fa ? 'ایجنت‌ها' : 'Agents' ], [ 'activity', fa ? 'فعالیت' : 'Activity' ], [ 'more', fa ? 'بیشتر' : 'More' ]].map(([tab, label]) => (
-                  <button type="button" key={tab} aria-current={aiTab === tab ? 'page' : undefined} onClick={() => { setAiTab(tab); setNavOpen(false); }}>{label}</button>
+                {[
+                  ['chat', fa ? 'چت' : 'Chat', fa ? 'گفتگو و اجرای هوشمند' : 'AI conversation & commands', <svg key="i" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>],
+                  ['agents', fa ? 'ایجنت‌ها' : 'Agents', fa ? 'خودکارسازی و پایش زنده' : 'Live automations & monitors', <svg key="i" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4" /><circle cx="9.5" cy="10" r="1.2" fill="currentColor" /><circle cx="14.5" cy="10" r="1.2" fill="currentColor" /><path d="M9 15h6" /></svg>],
+                  ['activity', fa ? 'فعالیت' : 'Activity', fa ? 'سشن‌ها، سفارش‌ها و تاریخچه' : 'Sessions, orders & history', <svg key="i" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></svg>],
+                  ['more', fa ? 'بیشتر' : 'More', fa ? 'بازار، سرمایه و ابزارها' : 'Markets, capital & tools', <svg key="i" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.8" /><rect x="14" y="3" width="7" height="7" rx="1.8" /><rect x="3" y="14" width="7" height="7" rx="1.8" /><rect x="14" y="14" width="7" height="7" rx="1.8" /></svg>]
+                ].map(([tab, label, desc, icon]) => (
+                  <button type="button" key={tab} className="iaos-nav-card" aria-current={aiTab === tab ? 'page' : undefined} onClick={() => { setAiTab(tab); setNavOpen(false); }}>
+                    <span className="iaos-nav-card-icon">{icon}</span>
+                    <span className="iaos-nav-card-copy">
+                      <strong>{label}</strong>
+                      <small>{desc}</small>
+                    </span>
+                  </button>
                 ))}
-                <button type="button" onClick={() => { setNavOpen(false); openPanel('neuromorphic'); }}>{fa ? 'کورتکس' : 'Cortex'}</button>
-                <button type="button" onClick={() => { setNavOpen(false); setDrawerOpen(true); }}>{fa ? 'ابزارها' : 'Actions'}</button>
+                <button type="button" className="iaos-nav-card" onClick={() => { setNavOpen(false); openPanel('neuromorphic'); }}>
+                  <span className="iaos-nav-card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="4" /><path d="M12 3v4M12 17v4M3 12h4M17 12h4" /></svg></span>
+                  <span className="iaos-nav-card-copy">
+                    <strong>{fa ? 'کورتکس' : 'Cortex'}</strong>
+                    <small>{fa ? 'مغز نورومورفیک و تکامل زنده' : 'Neuromorphic brain & live evolution'}</small>
+                  </span>
+                </button>
+                <button type="button" className="iaos-nav-card" onClick={() => { setNavOpen(false); setDrawerOpen(true); }}>
+                  <span className="iaos-nav-card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg></span>
+                  <span className="iaos-nav-card-copy">
+                    <strong>{fa ? 'ابزارها' : 'Actions'}</strong>
+                    <small>{fa ? 'کاتالوگ فرمان‌های Intent OS' : 'Intent OS command catalog'}</small>
+                  </span>
+                </button>
               </nav>
-              <div className="iaos-nav-info" role="status">
-                <span data-testid="intent-ai-status-pill">{serverReachable == null ? (fa ? 'وضعیت سرور نامشخص' : 'Server status unknown') : serverReachable ? (fa ? 'سرور آنلاین' : 'Server online') : (fa ? 'سرور آفلاین' : 'Server offline')}</span>
-                <span data-testid="neural-intelligence-chip">{fa ? 'عمق پاسخ: خودکار' : 'Answer depth: Auto'}</span>
+              <div className="iaos-nav-footer">
+                <div className="iaos-nav-info" role="status">
+                  <span data-testid="intent-ai-status-pill">{serverReachable == null ? (fa ? 'وضعیت سرور نامشخص' : 'Server status unknown') : serverReachable ? (fa ? 'سرور آنلاین' : 'Server online') : (fa ? 'سرور آفلاین' : 'Server offline')}</span>
+                  <span data-testid="neural-intelligence-chip">{fa ? 'عمق پاسخ: خودکار' : 'Answer depth: Auto'}</span>
+                </div>
+                <button
+                  type="button"
+                  className="iaos-nav-back-footer"
+                  onClick={() => { setNavOpen(false); navigate('/'); }}
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1V9.5Z" /></svg>
+                  <span>{fa ? 'برگشت به اپ اصلی' : 'Return to main app'}</span>
+                </button>
               </div>
             </aside>
           </div>
@@ -7770,6 +7909,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
                 coreState={coreState}
                 disabled={busyRef.current || thinkingState !== 'idle'}
                 onAction={handleNeuralQuickAction}
+                liveMeta={fleetChip?.text ? { label: fleetChip.text } : null}
               />
             ) : null}
             {visibleMessages.map((m, index) => (
@@ -7923,12 +8063,18 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
 
         <AgentChatDock fa={locale.startsWith('fa')} onOpenHub={() => setAiTab('agents')} />
 
-        {allChips.length ? (
-          <div className="iaos-suggestions">
+        {allChips.length && !multiSlot?.slot ? (
+          <div className="iaos-suggestions" data-testid="intent-ai-suggestions">
             <div className="iaos-suggestions-title">✦ {t('intentAIOS.suggestions')}</div>
             <div className="iaos-suggestions-row">
               {allChips.map((s) => (
-                <button key={s.id} type="button" className="iaos-suggestion" onClick={() => sendSuggested(s)}>
+                <button
+                  key={s.id}
+                  type="button"
+                  className="iaos-suggestion"
+                  disabled={thinkingState !== 'idle'}
+                  onClick={() => sendSuggested(s)}
+                >
                   <span className="iaos-suggestion-label">{s.label}</span>
                 </button>
               ))}
@@ -7967,7 +8113,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
             the bar renders the DEDICATED answer box (سرمایه/سود/بازه/ریسک) so
             the user's answer is never mis-parsed as a new request. */}
         <PendingQuestionBar
-          question={multiSlot.slot ? null : openQuestion}
+          question={multiSlot?.slot ? null : openQuestion}
           ack={questionAck}
           multiSlot={multiSlot}
           multiSlotParseError={multiSlotParseError}
@@ -8028,7 +8174,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
                 handleSubmit(e);
               }
             }}
-            placeholder={multiSlot.slot
+            placeholder={multiSlot?.slot
               ? (locale.startsWith('fa') ? 'لطفاً در باکس سبز بالا پاسخ بده…' : 'Please answer in the green box above…')
               : (dictating
                 ? t('intentAIOS.listening', { defaultValue: locale.startsWith('fa') ? 'دارم گوش می‌دم…' : 'Listening…' })
@@ -8037,7 +8183,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
             aria-busy={thinkingState !== 'idle'}
             enterKeyHint="send"
             dir="auto"
-            disabled={Boolean(multiSlot.slot)}
+            disabled={Boolean(multiSlot?.slot)}
           />
           <button
             type="submit"
@@ -8045,7 +8191,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
             data-busy={thinkingState !== 'idle' ? 'true' : 'false'}
             aria-busy={thinkingState !== 'idle'}
             aria-label={t('intentAIOS.send', { defaultValue: 'Send' })}
-            disabled={!input.trim() || thinkingState !== 'idle' || Boolean(multiSlot.slot)}
+            disabled={!input.trim() || thinkingState !== 'idle' || Boolean(multiSlot?.slot)}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 19V5" /><path d="m5 12 7-7 7 7" />
@@ -8404,17 +8550,26 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       </div>
 
       {drawerOpen ? (
-        <div className="iaos-overlay" role="dialog" aria-modal="true" aria-label={t('intentAIOS.actions', { defaultValue: 'Actions' })}>
-          <div className="iaos-drawer">
+        <div className="iaos-overlay" role="dialog" aria-modal="true" aria-label={t('intentAIOS.actions', { defaultValue: 'Actions' })} onClick={() => setDrawerOpen(false)}>
+          <div className="iaos-drawer" onClick={(e) => e.stopPropagation()}>
             <div className="iaos-drawer-head">
-              <h2>{t('intentAIOS.actions', { defaultValue: 'Actions' })}</h2>
+              <div>
+                <h2>{t('intentAIOS.actions', { defaultValue: 'Actions' })}</h2>
+                <small className="iaos-drawer-sub">{fa ? 'گزینه‌های سریع Intent OS — با یک لمس اجرا می‌شود' : 'Intent OS quick commands — one tap to run'}</small>
+              </div>
               <button type="button" className="iaos-close" onClick={() => setDrawerOpen(false)} aria-label="Close">✕</button>
             </div>
             <div className="iaos-drawer-grid">
               {drawerItems.map((item) => (
                 <button key={item.id} type="button" className="iaos-drawer-item" onClick={() => runAction(item)}>
-                  <span>{item.label}</span>
+                  <span className="iaos-drawer-item-top">
+                    <span className="iaos-drawer-item-dot" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </span>
                   <small>{item.prompt}</small>
+                  <em className="iaos-drawer-item-link">
+                    {fa ? 'ارسال به چت' : 'Run in chat'} ↗
+                  </em>
                 </button>
               ))}
             </div>
