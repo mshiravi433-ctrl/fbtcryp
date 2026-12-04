@@ -142,9 +142,49 @@ const REPOSITORY_ROOT = fileURLToPath(new URL('../', import.meta.url));
  * never spawned raw, because a spawn of a `.jsx` file measures Node's module
  * loader, not the phase.
  */
+/* ── what this host can actually run ───────────────────────────────────── */
+/*
+ * ─── WHY THIS EXISTS ────────────────────────────────────────────────────
+ *
+ * Most probes are plain `.mjs`: Node runs them, exit 0 or not. Three are
+ * `.jsx` (201, 209, 211) and need a Vite build plus a DOM — `spawn('npx',
+ * ['vite', …])` and jsdom.
+ *
+ * That works in a checkout and cannot work in a Vercel function:
+ *   · the build shells out to `npx vite`, and devDependencies are not
+ *     guaranteed to be installed in the runtime;
+ *   · even if they were, a 316-line mounted-component probe does not belong
+ *     on a 60-second serverless invocation;
+ *   · `includeFiles` in vercel.json ships the Kronos model and onnxruntime,
+ *     not the whole `test/` tree — so the `.jsx` source may not even be there.
+ *
+ * Two of the three are fine either way: phases 201 and 211 ALSO have `.mjs`
+ * probes, and `probeFilesFor()` prefers those. Phase 209 is the only
+ * `.jsx`-only arc in the registry.
+ *
+ * So this answers one question before the run: can this host build a JSX
+ * probe? If it cannot, a `.jsx`-only phase is reported as NOT RUN HERE — a
+ * fact about the host — and stays `unmeasured` rather than becoming a
+ * permanent red that looks like a broken phase. Reporting it as a failure
+ * would be as wrong as reporting it as live: both blame the phase for
+ * something the deployment did not attempt.
+ */
+export const hostCanBuildJsx = () => {
+  /* A serverless function has no devDependencies and no reason to; a
+     checkout run by CI or a developer does. `VERCEL` is set by the platform
+     and cannot be mistaken for a local `vite build`. */
+  if (process.env.VERCEL) return false;
+  return existsSync(`${REPOSITORY_ROOT}node_modules/vite/package.json`);
+};
+
 function probeFilesFor(phase) {
   const present = (phase.tests || []).filter((file) => existsSync(`${REPOSITORY_ROOT}${file}`));
   const runnable = present.filter((file) => !file.endsWith('.jsx'));
+  /* A host without a JSX build must not be handed a `.jsx` and told to try.
+     Returning it anyway would produce JSX_BUILD_SPAWN_FAILED, which reads as
+     the phase's fault. Answer "nothing runnable here" and let the caller say
+     that, which is the truth. */
+  if (!runnable.length && !hostCanBuildJsx()) return [];
   return runnable.length ? runnable : present;
 }
 
@@ -290,13 +330,24 @@ export async function runPhaseProbe(phase, { now = Date.now(), timeoutMs = 20_00
   const file = candidates[0] || null;
   const need = providerNeedOf(phase);
   if (!file) {
+    /* Two different facts wear the same silence:
+     *
+     *   · the registry names a probe and it is not on disk  → NO_PROBE_FILE,
+     *     a defect worth fixing;
+     *   · the only probe is a `.jsx` and this host cannot build one (a Vercel
+     *     function) → the phase was never attempted here. Saying
+     *     NO_PROBE_FILE would report the phase as broken when nothing is
+     *     wrong with it, and `passed: false` would turn every daily run red
+     *     for a phase that cannot fail. */
+    const declared = (phase.tests || []).filter((f) => existsSync(`${REPOSITORY_ROOT}${f}`));
+    const jsxOnly = declared.length > 0 && declared.every((f) => f.endsWith('.jsx'));
     return {
       phase: phase.phase,
       id: phase.id,
       exercised: false,
       passed: false,
-      blockReason: 'NO_PROBE_FILE',
-      file: null,
+      blockReason: jsxOnly ? 'PROBE_NEEDS_JSX_BUILD' : 'NO_PROBE_FILE',
+      file: jsxOnly ? declared[0] : null,
       needsProvider: need.needsProvider,
       providerBlocker: need.providerBlocker,
       durationMs: 0,

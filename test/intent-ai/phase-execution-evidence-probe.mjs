@@ -52,10 +52,32 @@ const arcsOf = (report) => report.phases.filter((row) => row.phase > 50);
  */
 const noEvidence = () => scanOperationalProviders({ injectedEvidence: [] });
 const results = [];
-const check = (name, fn) => { fn(); results.push(name); };
+
+/* ─── WHY THIS IS `async` AND VALIDATED ─────────────────────────────────────
+ *
+ * This used to be `(name, fn) => { fn(); results.push(name); }`. Most checks
+ * here are `async` (they await the probe runner or the store), so `fn()`
+ * returned a PROMISE that nobody awaited: the name was pushed before the body
+ * ran, a failed assertion became an unhandled rejection that the process did
+ * not count, and the suite printed "passed: N" while several of those N had
+ * proved nothing.
+ *
+ * That is the same defect this whole module exists to remove — a green number
+ * that does not come from a measurement — reproduced in its own test. A test
+ * harness must fail loudly when a check fails, so this one awaits, counts, and
+ * rethrows with the check's name attached. */
+const failures = [];
+const check = async (name, fn) => {
+  try {
+    await fn();
+    results.push(name);
+  } catch (err) {
+    failures.push({ name, error: err });
+  }
+};
 
 /* ── §XE-1 ─────────────────────────────────────────────────────────────── */
-check('no evidence means no live product-arc phase', () => {
+await check('no evidence means no live product-arc phase', () => {
   const report = phaseStatusReport({ operationalScan: noEvidence(), phaseEvidence: null });
   const arcs = arcsOf(report);
   assert.equal(arcs.length, 165, 'the registry still carries 165 arcs');
@@ -69,7 +91,7 @@ check('no evidence means no live product-arc phase', () => {
 });
 
 /* ── §XE-2 ─────────────────────────────────────────────────────────────── */
-check('the counts agree with the top-level verdict', () => {
+await check('the counts agree with the top-level verdict', () => {
   const report = phaseStatusReport({ operationalScan: noEvidence(), phaseEvidence: null });
   assert.equal(report.live, false);
   assert.equal(report.operational, false);
@@ -87,7 +109,7 @@ check('the counts agree with the top-level verdict', () => {
 });
 
 /* ── §XE-3 ─────────────────────────────────────────────────────────────── */
-check('stale evidence is refused', async () => {
+await check('stale evidence is refused', async () => {
   const now = Date.now();
   await storeSet('intent-evidence/v1/phase-execution.json', {
     schema: PHASE_EXECUTION_SCHEMA,
@@ -116,7 +138,7 @@ check('stale evidence is refused', async () => {
 });
 
 /* ── §XE-4 ─────────────────────────────────────────────────────────────── */
-check('a passing probe is live only when the phase needs nothing external', () => {
+await check('a passing probe is live only when the phase needs nothing external', () => {
   const now = Date.now();
   const evidence = {
     schema: PHASE_EXECUTION_SCHEMA,
@@ -163,7 +185,7 @@ check('a passing probe is live only when the phase needs nothing external', () =
 });
 
 /* ── §XE-5 ─────────────────────────────────────────────────────────────── */
-check('a failing probe names its reason and stays dark', () => {
+await check('a failing probe names its reason and stays dark', () => {
   const now = Date.now();
   const report = phaseStatusReport({
     operationalScan: noEvidence(),
@@ -187,7 +209,7 @@ check('a failing probe names its reason and stays dark', () => {
 });
 
 /* ── §XE-6 ─────────────────────────────────────────────────────────────── */
-check('the summary carries the same truth as the report', async () => {
+await check('the summary carries the same truth as the report', async () => {
   const evidence = await readProductArcEvidence();
   const report = phaseStatusReport({ operationalScan: noEvidence(), phaseEvidence: evidence });
   const summary = await phaseStatusSummary(report);
@@ -201,7 +223,7 @@ check('the summary carries the same truth as the report', async () => {
 });
 
 /* ── a REAL run, against a real probe file ───────────────────────────────── */
-check('a real probe run produces a real verdict', async () => {
+await check('a real probe run produces a real verdict', async () => {
   const record = await runProductArcProbes({ phases: [51] });
   assert.equal(record.schema, PHASE_EXECUTION_SCHEMA);
   assert.equal(record.total, 1);
@@ -213,7 +235,7 @@ check('a real probe run produces a real verdict', async () => {
 });
 
 /* ── §XE-7 ─────────────────────────────────────────────────────────────── */
-check('provider need is measured from the phase, not from an env var', async () => {
+await check('provider need is measured from the phase, not from an env var', async () => {
   const { providerNeedOf } = await import('../../server/intentPhaseExecutionProbe.js');
   const { SPEC_PHASES } = await import('../../server/intentSpecPhases.js');
 
@@ -238,7 +260,7 @@ check('provider need is measured from the phase, not from an env var', async () 
 });
 
 /* ── §XE-8 ─────────────────────────────────────────────────────────────── */
-check('a .jsx probe is built and run in a DOM, not spawned raw', async () => {
+await check('a .jsx probe is built and run in a DOM, not spawned raw', async () => {
   /* Phase 209's only probe is a `.jsx` component test. Spawning it raw makes
      Node answer ERR_UNKNOWN_FILE_EXTENSION — a verdict about the FILE, which
      would have been published as `PROBE_EXIT_1` against the PHASE. The runner
@@ -261,7 +283,7 @@ check('a .jsx probe is built and run in a DOM, not spawned raw', async () => {
 });
 
 /* ── §XE-9 ─────────────────────────────────────────────────────────────── */
-check('a probe run cannot poison the next one through the shared store', async () => {
+await check('a probe run cannot poison the next one through the shared store', async () => {
   /* MEASURED, not hypothetical. Five probe files write rows and then assert on
      the resulting counts, against keys that never expire:
 
@@ -314,20 +336,79 @@ check('a probe run cannot poison the next one through the shared store', async (
   b();
 });
 
-await Promise.all(results.map((name) => name));
+/* ── §XE-11 ────────────────────────────────────────────────────────────── */
+await check('a phase this host cannot attempt is unmeasured, never failing', async () => {
+  /* Phase 209's only probe is `.jsx`, which needs a Vite build and a DOM.
+   * A Vercel function cannot do that: no devDependencies, no 60 s to spend on
+   * a mounted component. `hostCanBuildJsx()` says so, and the runner reports
+   * PROBE_NEEDS_JSX_BUILD — a fact about the DEPLOYMENT.
+   *
+   * The failure mode this guards is subtle and was live until it was fixed:
+   * `passed !== true` used to mean `configuration: 'failing'`, so phase 209
+   * would have been painted RED in every daily run forever, for a probe that
+   * never ran. That is the original lie reversed — still a report nobody can
+   * trust. It must be `unmeasured`, with the reason named. */
+  const { hostCanBuildJsx } = await import('../../server/intentPhaseExecutionProbe.js');
+  const now = Date.now();
+  const evidence = {
+    schema: PHASE_EXECUTION_SCHEMA,
+    generatedAt: new Date(now - 5_000).toISOString(),
+    ageSeconds: 5,
+    ranBy: 'vercel-cron',
+    total: 165,
+    passed: 164,
+    failed: 1,
+    byPhase: {
+      60: { phase: 60, id: 'pure', exercised: true, passed: true, blockReason: null,
+        needsProvider: false, providerBlocker: null, durationMs: 120 },
+      209: { phase: 209, id: 'command-deck', exercised: false, passed: false,
+        blockReason: 'PROBE_NEEDS_JSX_BUILD', file: 'test/intent-ai/phase209-command-deck-probe.jsx',
+        needsProvider: false, providerBlocker: null, durationMs: 0 }
+    }
+  };
+  const report = phaseStatusReport({ operationalScan: noEvidence(), phaseEvidence: evidence });
+
+  const p209 = report.phases.find((p) => p.phase === 209);
+  assert.equal(p209.configuration, 'unmeasured', 'not attempted is not failed');
+  assert.equal(p209.live, false);
+  assert.equal(p209.exercised, false);
+  assert.deepEqual(p209.blockers, ['PROBE_NEEDS_JSX_BUILD']);
+
+  /* And it never inflates the live count. */
+  assert.equal(report.operationalPhaseCount, 1, 'only phase 60 is live');
+  assert.equal(report.exercisedPhaseCount, 1, '209 was not exercised');
+
+  /* The capability answer is about THIS host and must be false on Vercel —
+     whether vite happens to exist next to the test is not the question. */
+  const before = process.env.VERCEL;
+  process.env.VERCEL = '1';
+  try {
+    assert.equal(hostCanBuildJsx(), false, 'a serverless host cannot build jsx');
+  } finally {
+    if (before === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = before;
+  }
+});
+
+/*
+ * ─── THE REPORT IS DERIVED, NOT TYPED ──────────────────────────────────────
+ *
+ * This block used to be a literal `passed: 11` beside a literal list of check
+ * names. It was a transcription of what the checks were SUPPOSED to prove — so
+ * it printed the same output whether they ran or not. Numbers a test prints
+ * about itself must come from the run.
+ */
 console.log(JSON.stringify({
   probe: 'phase-execution-evidence',
-  passed: 10,
-  results: [
-    'no evidence: no arc is live, every arc says unmeasured',
-    'operationalPhaseCount can never exceed live rows',
-    'stale and future-dated evidence are refused',
-    'a passing probe is live only for pure logic',
-    'a failing probe keeps its own reason code',
-    'summary and detail cannot disagree',
-    'a real probe file actually executes',
-    'provider need measured from the phase, not an env var',
-    'a .jsx probe is built and mounted, not spawned raw',
-    'a probe run cannot poison the next one through the shared store'
-  ]
-}));
+  passed: results.length,
+  failed: failures.length,
+  results,
+  failures: failures.map((f) => ({ name: f.name, error: String(f.error?.message || f.error) }))
+}, null, 2));
+
+if (failures.length) {
+  for (const f of failures) {
+    console.error(`\n✗ ${f.name}\n  ${f.error?.message || f.error}`);
+  }
+  process.exit(1);
+}
