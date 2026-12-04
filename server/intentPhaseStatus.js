@@ -21,7 +21,7 @@ import { freezeStateReport } from './intentFreezeControl.js';
 export const PHASE_STATUS_SCHEMA = 'fbt.intent-ai-phase-status.v1';
 
 import { SPEC_PHASES, sourceExists } from './intentSpecPhases.js';
-import { getProductArcProbe, refreshProductArcProbe } from './intentPhaseRuntimeProbeCache.js';
+import { readProductArcEvidence } from './intentPhaseExecutionProbe.js';
 
 /* Re-exported for status consumers. The registry lives in the leaf module. */
 export { SPEC_PHASES };
@@ -73,37 +73,76 @@ function inactiveStatus(phase) {
 }
 
 /*
- * A product-arc phase (51–216) is judged on its OWN merits.
+ * A product-arc phase (51–216) is judged on what RAN, not on what exists.
  *
- * It used to be published live only when the whole control plane was live,
- * so a missing production signer — something this deployment genuinely does
- * not have — marked all 165 product arcs "not live", even though 159 of
- * them are pure deterministic logic with no provider at all.
+ * ─── WHAT THIS USED TO SAY, AND WHY IT WAS FALSE ─────────────────────────
  *
- * Now each phase is probed directly: its modules must load, its API must
- * exist, its probe must be a real test, and if it needs a provider, that
- * provider must really be configured.
+ * The previous implementation asked a filesystem probe three questions —
+ * does the source exist, does the probe file exist, does the entry point
+ * parse — and published 165 phases as:
+ *
+ *     "configuration": "verified", "operational": true, "live": true,
+ *     "dataStatus": "live", "blockers": []
+ *
+ * in the same response whose `evidence` said "0/21" and whose `live` said
+ * false. Nothing had been executed. A checkout present on disk is evidence
+ * that code was written, not that a capability works — and it is certainly
+ * not evidence that a wallet can sign or a broker can fill.
+ *
+ * ─── WHAT IT SAYS NOW ────────────────────────────────────────────────────
+ *
+ * `live` requires stored execution evidence for THAT phase: a probe file
+ * that was actually run, exited 0, and is younger than the TTL. A phase
+ * with no evidence is `unmeasured` — implemented, accessible in open mode,
+ * and explicitly not live.
  */
-function productArcStatus(phase) {
-  const probe = getProductArcProbe();
-  const row = probe?.byPhase?.[phase.phase];
+function productArcStatus(phase, evidence) {
+  const row = evidence?.byPhase?.[phase.phase];
+
+  /* No evidence, or evidence too old to speak for this deployment. */
   if (!row) {
     return {
-      configuration: 'not-configured',
+      configuration: 'unmeasured',
       operational: false,
       ready: false,
       live: false,
+      exercised: false,
       dataStatus: 'unavailable',
-      blockers: ['RUNTIME_PROBE_NOT_COMPLETED']
+      blockers: ['EXECUTION_PROBE_NOT_RUN']
     };
   }
+
+  /* The probe ran and failed: the blocker names why, and the phase is dark. */
+  if (row.passed !== true) {
+    return {
+      configuration: 'failing',
+      operational: false,
+      ready: false,
+      live: false,
+      exercised: row.exercised === true,
+      dataStatus: 'failing',
+      blockers: [row.blockReason || 'EXECUTION_PROBE_FAILED']
+    };
+  }
+
+  /* The probe passed. That proves the phase's own logic executes here; it
+     does not prove an external provider answered. Those are separate words
+     for a reason, and `live` is the narrower one. */
   return {
-    configuration: row.configuration,
-    operational: row.live === true,
-    ready: row.live === true,
-    live: row.live === true,
-    dataStatus: row.live === true ? 'live' : 'unavailable',
-    blockers: row.blockers || []
+    configuration: 'exercised',
+    operational: false,
+    ready: false,
+    live: false,
+    exercised: true,
+    dataStatus: 'exercised',
+    blockers: ['PROVIDER_CONFIRMATION_MISSING'],
+    evidence: {
+      schema: evidence.schema,
+      generatedAt: evidence.generatedAt,
+      ageSeconds: evidence.ageSeconds,
+      ranBy: evidence.ranBy,
+      durationMs: row.durationMs ?? null
+    }
   };
 }
 
@@ -154,6 +193,7 @@ export function phaseStatusSummary(report) {
       id: p.id,
       live: p.live === true,
       operational: p.operational === true,
+      exercised: p.exercised === true,
       blockers: p.blockers || []
     })),
     /* The readiness block is 30 KB and is only meaningful to a client that
@@ -177,9 +217,16 @@ export function phaseStatusSummary(report) {
   };
 }
 
-export function phaseStatusReport({ now = Date.now(), operationalScan = null } = {}) {
+export function phaseStatusReport({ now = Date.now(), operationalScan = null, phaseEvidence = null } = {}) {
   const scan = operationalScan || scanOperationalProviders({ now });
   const freeze = freezeStateReport({ now });
+  /*
+   * Execution evidence for the product arcs (51–216), read from the store and
+   * carrying its age. It is NOT a synchronously computed value: reading it is
+   * async, so callers that have it pass it in, and callers that do not get the
+   * honest `unmeasured` state instead of a filesystem guess.
+   */
+  const evidence = phaseEvidence && typeof phaseEvidence === 'object' ? phaseEvidence : null;
   const evidenceAllowsLaunch = scan.readiness?.launchAllowed === true
     && scan.readiness?.operational === 'operational';
   /* Open mode makes implemented capabilities accessible, not "verified".
@@ -202,7 +249,7 @@ export function phaseStatusReport({ now = Date.now(), operationalScan = null } =
           : phase.phase >= 22 && phase.phase <= 50
             ? controlPlaneRow(phase.phase, scan.controlPlane)
             : phase.phase > 50
-              ? productArcStatus(phase)
+              ? productArcStatus(phase, evidence)
               : live
                 ? activeStatus()
                 : inactiveStatus(phase);
@@ -220,8 +267,13 @@ export function phaseStatusReport({ now = Date.now(), operationalScan = null } =
       operational: activation.operational,
       ready: activation.ready,
       live: activation.live,
+      /* Whether a probe actually ran for this phase — false for every phase
+         whose status was never measured, which is what `unmeasured` means. */
+      exercised: activation.exercised === true,
       dataStatus: activation.dataStatus,
       blockers: activation.blockers,
+      /* Provenance of the measurement behind this row, when there is one. */
+      evidence: activation.evidence ?? null,
       requiredEvidence: [...phase.requiredEvidence],
       claims: {
         verified: activation.live === true,
@@ -253,6 +305,10 @@ export function phaseStatusReport({ now = Date.now(), operationalScan = null } =
        is live — `operationalPhaseCount` is the exact count. */
     specificationOperationalThrough: live ? Math.max(...phases.filter((row) => row.live).map((row) => row.phase), 7) : 7,
     operationalPhaseCount: phases.filter((row) => row.live === true).length,
+    /* The number of phases a probe actually exercised here. It is published
+       next to `operationalPhaseCount` precisely so the two cannot be
+       confused: a phase can be exercised and still not be live. */
+    exercisedPhaseCount: phases.filter((row) => row.exercised === true).length,
     phaseCount: phases.length,
     phases,
     criticalBlockers: [...new Set(phases.flatMap((phase) => phase.blockers))],
@@ -263,6 +319,30 @@ export function phaseStatusReport({ now = Date.now(), operationalScan = null } =
     launchAllowed,
     isFrozen: false,
     evidence: { stored: scan.readiness?.evidence?.length || 0, required: 21, status: `${scan.readiness?.evidence?.length || 0}/21` },
+    /*
+     * What the deployment has ACTUALLY exercised for the product arcs. This is
+     * the number a reader can act on: `measured === false` means the probe has
+     * not run here, and every 51–216 row says `unmeasured` to match.
+     */
+    executionEvidence: evidence ? {
+      schema: evidence.schema,
+      measured: true,
+      generatedAt: evidence.generatedAt,
+      ageSeconds: evidence.ageSeconds,
+      ranBy: evidence.ranBy,
+      total: evidence.total,
+      passed: evidence.passed,
+      failed: evidence.failed
+    } : {
+      schema: null,
+      measured: false,
+      generatedAt: null,
+      ageSeconds: null,
+      ranBy: null,
+      total: 0,
+      passed: 0,
+      failed: 0
+    },
     operationalActivation: scan.publicStatus,
     sandboxEvidenceCount: scan.sandboxEvidenceCount || 0,
     phase21: scan,

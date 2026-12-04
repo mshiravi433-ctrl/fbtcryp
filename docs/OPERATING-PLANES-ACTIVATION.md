@@ -4,6 +4,14 @@
 > نام سرویس یا نقش است — **نه کلید و نه رمز**. هیچ‌کدام از این متغیرها به‌تنهایی
 > یک فاز را «جعلاً» زنده نمی‌کند؛ فقط وقتی که فاز واقعاً بتواند کارش را بکند،
 > درجه‌بندی راست، زنده می‌شود.
+>
+> **تفکیک دو نوع ادعا.** بعضی متغیرها یک **اعلام** هستند (نام مدیر اسرار، ناحیهٔ
+> داده) و همان چیزی است که فاز می‌خواهد. بعضی دیگر یک **رویداد** را ادعا
+> می‌کنند (چرخش کلید انجام شد، دریل failover اجرا شد) و برای همین به یک مقدار
+> دومِ واقعی نیاز دارند: دو اپراتور مجزا، یا RTO مشاهده‌شده. یک متغیر هرگز
+> جای رویداد را نمی‌گیرد. کاوشگر
+> `test/intent-ai/operating-plane-env-wiring-probe.mjs` §OP-2 دقیقاً همین را
+> می‌سنجد و اگر روزی این مرز برداشته شود، قرمز می‌شود.
 
 ---
 
@@ -47,8 +55,98 @@
 
 | متغیر | فاز | چه چیزی را باز می‌کند |
 |---|---|---|
-| `INTENT_SECRET_MANAGER_PROVIDER` | ۳۲ | مدیر اسرار (Vault/KMS): چرخش کلید با dual control |
+| `INTENT_SECRET_MANAGER_PROVIDER` | ۳۲ | مدیر اسرار (Vault/KMS) |
+| `INTENT_SECRET_ROTATION_OPERATOR_1` / `_2` | ۳۲ | **دو** اپراتور مجزا که چرخش را تأیید کردند — بدون هر دو، فاز ۳۲ روی `ROTATION_DUAL_CONTROL_REQUIRED` می‌ماند |
+
+### مدیر اسرار واقعی (نه فقط یک نام)
+
+`INTENT_SECRET_MANAGER_PROVIDER` فقط **نام** است. برای اینکه سیستم واقعاً بتواند
+یک secret بخواند، آداپتور Infisical در `server/intentSecretInfisical.js` اضافه شده و
+این متغیرها را می‌خواند:
+
+| متغیر | معنا |
+|---|---|
+| `INFISICAL_TOKEN` | توکن پروژه — ساده‌ترین راه |
+| `INFISICAL_CLIENT_ID` + `INFISICAL_CLIENT_SECRET` | جایگزین: machine identity |
+| `INFISICAL_PROJECT_ID` | شناسهٔ پروژه (`workspaceId` در API) |
+| `INFISICAL_ENVIRONMENT` | پیش‌فرض `prod` |
+| `INFISICAL_SECRET_PATH` | پیش‌فرض `/` |
+| `INFISICAL_SITE_URL` | پیش‌فرض `https://app.infisical.com` — برای نصب خودمیزبان |
+
+**قاعده‌ای که این آداپتور نگه می‌دارد:** `health()` **همگام** است و فقط از یک
+**اندازه‌گیری واقعی با تاریخ انقضا** (۵ دقیقه) می‌آید. `durable` و `attested` تنها
+وقتی true هستند که یک درخواست واقعیِ احراز هویت‌شده موفق شده باشد — نه چون
+متغیری ست شده. بدون اعتبارنامه، مدیر با **هیچ** provider ساخته می‌شود و همان
+`REAL_SECRET_MANAGER_REQUIRED` قبلی را می‌دهد.
+
+**آنچه این اثبات نمی‌کند:** داشتن یک secret در Infisical به این معنا نیست که
+چرخش کلید انجام شده، یا اینکه بازبینی مستقل امنیتی شده. فاز ۳۲ همچنان به دو اپراتور
+نیاز دارد و فاز ۴۹ همچنان به پروندهٔ واقعی.
+
+#### اندازه‌گیری را چه کسی انجام می‌دهد؟
+
+این نکته در نسخهٔ اول جا افتاده بود و مهم است. `health()` همگام است و از یک
+اندازه‌گیری **قبلی** می‌خواند؛ پس چیزی باید آن اندازه‌گیری را انجام دهد. تا
+۲۰۲۶-۱۲-۰۴ هیچ‌چیز انجام نمی‌داد: کامنت بالای `measure()` می‌گفت «در boot و توسط
+probe صدا زده می‌شود» و **هیچ فراخواننده‌ای وجود نداشت**. نتیجه دقیقاً این بود:
+
+> اعتبارنامهٔ درست Infisical را ست می‌کردید، redeploy می‌کردید، و فاز ۸ همچنان
+> `NOT_MEASURED` می‌ماند — برای همیشه.
+
+حالا سه چیز این را می‌بندد:
+
+| چه چیزی | کجا |
+|---|---|
+| یک مسیر HTTP واقعی که اندازه‌گیری را می‌گیرد | `GET /api/intents/v1/secret-manager/probe` (نیازمند `CRON_SECRET`) |
+| خواندنِ اندازه‌گیریِ instance دیگر | `hydrateSecretManagerHealth()` در مسیر `/activation` |
+
+**نکتهٔ Vercel Hobby — مهم:** این پروژه روی پلن Hobby است و Hobby فقط
+**یک بار در روز** cron قبول می‌کند. عبارت‌هایی مثل `*/30 * * * *` باعث
+**شکست دیپلوی** می‌شوند با پیام
+«Hobby accounts are limited to daily cron jobs». پس اندازه‌گیری را در
+`vercel.json` زمان‌بندی **نکردم** — عمداً.
+
+معنایش این است: اندازه‌گیری **خودبه‌خود** انجام نمی‌شود. یکی از این دو راه را
+انتخاب کنید:
+
+1. **دستی (ساده، رایگان):** یک بار بعد از هر redeploy این را بزنید:
+   ```bash
+   curl "https://fbtswap.ir/api/intents/v1/secret-manager/probe?key=$CRON_SECRET"
+   ```
+   اندازه‌گیری ۵ دقیقه معتبر است و در انبار مشترک نوشته می‌شود. اما بعد از ۵
+   دقیقه `health()` دوباره `MEASUREMENT_STALE` می‌دهد — پس این راه برای «تأیید
+   یک‌باره» خوب است، برای «همیشه باز» نه.
+
+2. **خودکار (رایگان، بدون کارت):** یک سرویس زمان‌بند بیرونی (مثل cron-job.org یا
+   GitHub Actions با `schedule`) که هر ۵ دقیقه همان URL را با هدر
+   `x-cron-secret` بزند. کد هیچ تغییری لازم ندارد — مسیر آماده است.
+
+3. **ارتقا به Pro** ($20/ماه) اگر می‌خواهید خودِ Vercel زمان‌بندی کند.
+
+**چرا اشتراک‌گذاری لازم است:** هر `createInfisicalProvider()` قبلاً یک closure
+تازه می‌ساخت، پس اندازه‌گیریِ یک فراخواننده برای فراخوانندهٔ دیگر نامرئی بود. روی
+Vercel هر cold start دوباره `NOT_MEASURED` می‌داد. حالا خواندن در انبار مشترک
+نوشته می‌شود (Redis اگر باشد، در حافظه اگر نباشد) و مسیر وضعیت قبل از پاسخ آن را
+می‌خواند.
+
+**تست دستی:**
+
+```bash
+curl "https://fbtswap.ir/api/intents/v1/secret-manager/probe?key=$CRON_SECRET"
+```
+
+پاسخ `ok`, `durable`, `attested`, `canaryRead` را می‌دهد — و **مقدار** secret را
+هرگز برنمی‌گرداند. بعد از آن:
+
+```bash
+curl https://fbtswap.ir/api/intents/v1/activation
+```
+
+باید `phase8.secretManager.operational` برابر `true` باشد. اگر اعتبارنامه غلط
+باشد، `configured-not-verified` با دلیل `INFISICAL_AUTH_FAILED` می‌بینید — نه یک
+`true` خوش‌بینانه.
 | `INTENT_FAILOVER_SECONDARY_REGION` | ۳۳ | ناحیهٔ دوم برای failover |
+| `INTENT_FAILOVER_DRILL_RTO_MINUTES` | ۳۳ | RTO **مشاهده‌شده** در دریل failover — بدون آن، فاز ۳۳ روی `FAILOVER_DRILL_MISSING` می‌ماند |
 | `INTENT_DISCLOSURE_CHANNEL` | ۳۵ | کانال افشای اطلاعات (مثلاً نشانی عمومی) |
 | `INTENT_DATA_RESIDENCY_REGION` | ۳۶ | محل نگهداری داده و اجباری‌سازی آن |
 | `INTENT_SUSTAINMENT_OWNER` | ۴۰ | مالک مشخص نگهداری |
@@ -67,6 +165,9 @@
 # نه کلید — فقط نام سرویس
 INTENT_SECRET_MANAGER_PROVIDER=vault-production
 INTENT_FAILOVER_SECONDARY_REGION=eu-central-1
+INTENT_FAILOVER_DRILL_RTO_MINUTES=12
+INTENT_SECRET_ROTATION_OPERATOR_1=alice
+INTENT_SECRET_ROTATION_OPERATOR_2=bob
 INTENT_DISCLOSURE_CHANNEL=https://status.fbtswap.ir
 INTENT_DATA_RESIDENCY_REGION=eu
 INTENT_SUSTAINMENT_OWNER=platform-oncall

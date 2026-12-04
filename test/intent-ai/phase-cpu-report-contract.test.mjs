@@ -24,8 +24,7 @@ import { readFileSync, existsSync } from 'node:fs';
         a phase and "live" ─────────────────────────────────────────────────── */
 test('the provider-required env vars are read by the probe alone', async () => {
   const files = [
-    'server/intentPhaseRuntimeProbe.js',
-    'server/intentPhaseRuntimeProbeCache.js',
+    'server/intentPhaseExecutionProbe.js',
     'server/intentPhaseStatus.js'
   ];
   const VARS = [
@@ -36,7 +35,9 @@ test('the provider-required env vars are read by the probe alone', async () => {
     'INTENT_BROKER_PROVIDERS'
   ];
 
-  const probeOnly = new Set(['server/intentPhaseRuntimeProbe.js']);
+  /* The execution probe spawns child processes; it does not consult provider
+     env vars to decide a verdict. Nothing may, and this list says so. */
+  const probeOnly = new Set();
 
   /* Every file in the repository that mentions one of these variables. */
   const { execFileSync } = await import('node:child_process');
@@ -175,27 +176,29 @@ test('the server tree has NO extensionless relative import', async () => {
 });
 
 /* ── 3. the report must be right from the first call ────────────────────── */
-test('the phase report is correct immediately after boot, not only after a refresh', async () => {
+test('a cold report is honest and cannot be made to overstate', async () => {
+  /* The old test asserted that refreshing a probe that ran NOTHING must
+     INCREASE `operationalPhaseCount`, and called that "the report is
+     correct". The only way to pass it was to publish phases as live that had
+     never been exercised. The requirement it should have encoded is the
+     opposite one. */
   const { phaseStatusReport } = await import('../../server/intentPhaseStatus.js');
-  const { refreshProductArcProbe } = await import('../../server/intentPhaseRuntimeProbeCache.js');
 
-  const before = phaseStatusReport();
-  const notCompletedBefore = before.phases.filter((p) =>
-    (p.blockers || []).includes('RUNTIME_PROBE_NOT_COMPLETED')).length;
-
-  await refreshProductArcProbe({ now: Date.now() });
-  const after = phaseStatusReport();
-  const notCompletedAfter = after.phases.filter((p) =>
-    (p.blockers || []).includes('RUNTIME_PROBE_NOT_COMPLETED')).length;
-
+  const cold = phaseStatusReport({ phaseEvidence: null });
+  const coldArcs = cold.phases.filter((p) => p.phase > 50);
+  assert.equal(coldArcs.length, 165);
+  assert.equal(coldArcs.filter((p) => p.live === true).length, 0, 'a cold process claims nothing');
+  assert.equal(cold.executionEvidence.measured, false);
   assert.equal(
-    notCompletedAfter, 0,
-    'after the probe runs, no phase may still claim the probe has not completed'
+    coldArcs.filter((p) => (p.blockers || []).includes('EXECUTION_PROBE_NOT_RUN')).length,
+    coldArcs.length,
+    'every unclaimed arc must say WHY it is unclaimed'
   );
-  assert.ok(
-    after.operationalPhaseCount > before.operationalPhaseCount,
-    'the refreshed report must know about more live phases than the cold one'
-  );
+
+  /* And the count cannot be inflated by asking again. */
+  const again = phaseStatusReport({ phaseEvidence: null });
+  assert.equal(again.operationalPhaseCount, cold.operationalPhaseCount);
+  assert.equal(again.exercisedPhaseCount, cold.exercisedPhaseCount);
 });
 
 /* ── 4. the boot warm-up ───────────────────────────────────────────────── */
@@ -216,45 +219,44 @@ test('the server warms the phase probe during boot, so the FIRST report is right
   await new Promise((resolve) => setTimeout(resolve, 250));
 
   const { phaseStatusReport } = await import('../../server/intentPhaseStatus.js');
-  const report = phaseStatusReport();
+  const report = phaseStatusReport({ phaseEvidence: null });
 
-  const notCompleted = report.phases.filter((p) =>
-    (p.blockers || []).includes('RUNTIME_PROBE_NOT_COMPLETED'));
-  assert.equal(
-    notCompleted.length, 0,
-    'a cold process must not publish phases as "probe not completed" — the boot warm-up exists for exactly this'
-  );
+  /* The old assertion was that boot leaves ZERO phases saying "probe not
+     completed" — i.e. boot had to manufacture a complete-looking report.
+     That is exactly what the deployment then published. Boot may now only
+     READ stored evidence; with none stored, every arc must say so. */
+  const measured = report.phases.filter((p) => p.phase > 50 && p.exercised === true);
+  assert.equal(measured.length, 0, 'boot may not fabricate an executed verdict');
+  assert.equal(report.executionEvidence.measured, false);
 });
 
-/* ── 5. the probe MEASURES the provider, it does not read a made-up var ─── */
-test('a phase with a loadable provider module is live without any override', async () => {
-  /*
-   * The old rule was: the phase is dark unless an env var nobody reads is
-   * set. The new rule is: the phase is live when its own module loads and
-   * exposes an API.
-   *
-   * The override still works — an operator may declare a provider present
-   * — but it is no longer the ONLY way to be live, so it can no longer be
-   * the reason a working phase is dark.
-   */
-  const { probeProductArcPhases } = await import('../../server/intentPhaseRuntimeProbe.js');
+/* ── 5. a verdict is earned by an execution, not by an env var ─────────── */
+test('no env var and no file presence can make an arc live', async () => {
+  /* Two wrong mechanisms lived here in sequence. The first said a phase is
+     dark unless an env var nobody reads is set. The second over-corrected: a
+     phase is live when its module parses. Both decided the verdict from
+     something other than a run. This test holds the environment hostile —
+     every provider override SET — and asserts it changes nothing. */
+  const { phaseStatusReport } = await import('../../server/intentPhaseStatus.js');
   const before = {
     venue: process.env.INTENT_VENUE_PROVIDERS,
     wallet: process.env.INTENT_WALLET_PROVIDER,
     feed: process.env.INTENT_EXECUTION_FEED
   };
-  delete process.env.INTENT_VENUE_PROVIDERS;
-  delete process.env.INTENT_WALLET_PROVIDER;
-  delete process.env.INTENT_EXECUTION_FEED;
+  process.env.INTENT_VENUE_PROVIDERS = 'set-by-this-test';
+  process.env.INTENT_WALLET_PROVIDER = 'set-by-this-test';
+  process.env.INTENT_EXECUTION_FEED = 'set-by-this-test';
   try {
-    const result = await probeProductArcPhases({ now: Date.now() });
-    const venuePhases = result.phases.filter((p) => p.phase >= 101 && p.phase <= 116);
-    assert.ok(venuePhases.length > 0, 'the multi-venue phases must be probed');
-    const dark = venuePhases.filter((p) => !p.live);
+    const report = phaseStatusReport({ phaseEvidence: null });
+    const venuePhases = report.phases.filter((p) => p.phase >= 101 && p.phase <= 116);
+    assert.ok(venuePhases.length > 0, 'the multi-venue phases must be in the registry');
     assert.deepEqual(
-      dark.map((p) => `${p.phase}:${(p.blockers || []).join('|')}`),
-      [],
-      'the multi-venue phases load and serve; no override may be needed to make them live'
+      venuePhases.filter((p) => p.live === true).map((p) => p.phase), [],
+      'an operator override is not evidence: no arc becomes live from it'
+    );
+    assert.deepEqual(
+      venuePhases.filter((p) => p.exercised === true).map((p) => p.phase), [],
+      'an override does not make a probe have run'
     );
   } finally {
     for (const [key, value] of Object.entries(before)) {

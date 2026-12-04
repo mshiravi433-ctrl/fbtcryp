@@ -9,17 +9,19 @@
  *   2. The measurement is real: the sandbox stages are actually exercised,
  *      the backtest is actually computed, the audit chain is actually built
  *      and verified.
- *   3. The per-phase product-arc probe judges each arc on its own merits —
- *      a missing production signer must not mark 159 pure-logic arcs dead.
+ *   3. A product arc is never published `live` on file presence alone. It is
+ *      `unmeasured` until a probe for it actually ran and passed here, and
+ *      `exercised` after — never `live` on the strength of a checkout. The
+ *      previous version of this file asserted the opposite (that >100 arcs
+ *      must be live without anything running), which is why the API reported
+ *      165 operational phases next to `evidence: "0/21"`.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 
 import { buildRealPlaneFacts, syncContentHash } from '../../server/intentRealPlaneFacts.js';
-import { probeProductArcPhases } from '../../server/intentPhaseRuntimeProbe.js';
 import { refreshMeasuredPlaneFacts, scanOperationalProviders } from '../../server/intentOperationalEvidence.js';
-import { refreshProductArcProbe } from '../../server/intentPhaseRuntimeProbeCache.js';
 import { phaseStatusReport } from '../../server/intentPhaseStatus.js';
 import { collectPlaneInputs } from '../../server/intentRuntimePlaneInputs.js';
 
@@ -184,44 +186,51 @@ test('no plane ever claims live while carrying a blocker', async () => {
 
 /* ── the product arcs ───────────────────────────────────────────────── */
 
-test('the product arcs are judged on their own merits', async () => {
-  const probe = await probeProductArcPhases();
-  assert.equal(probe.entryPointLoadable, true);
-  assert.ok(probe.live > 100, `the pure-logic arcs must be live — got ${probe.live}`);
-
-  /* Every blocked arc must name a REAL missing provider. */
-  const providerCodes = new Set([
-    'WALLET_RUNTIME_REQUIRED',
-    'EXECUTION_FEED_REQUIRED',
-    'VENUE_ADAPTER_REQUIRED',
-    'BRIDGE_PROVIDER_REQUIRED',
-    'BROKER_PROVIDER_REQUIRED'
-  ]);
-  for (const phase of probe.phases.filter((row) => !row.live)) {
-    assert.ok(
-      (phase.blockers || []).some((code) => providerCodes.has(code)),
-      `phase ${phase.phase} is blocked without naming a missing provider: ${phase.blockers}`
-    );
-  }
+test('the product arcs are judged by an execution that really ran', async () => {
+  /* This test used to assert `probe.live > 100` against a probe that ran
+     nothing — `existsSync` on three paths. What replaces it runs one real
+     probe, in a child process, and asks what the runner recorded. The
+     assertion is about the MEASUREMENT being real, not about the number
+     landing anywhere in particular: a number we insist on in advance is a
+     number we are willing to fake. */
+  const { runProductArcProbes } = await import('../../server/intentPhaseExecutionProbe.js');
+  const record = await runProductArcProbes({ phases: [51] });
+  assert.equal(record.total, 1);
+  const row = record.byPhase[51];
+  assert.equal(row.exercised, true, 'the probe file must actually be spawned');
+  assert.equal(typeof row.durationMs, 'number', 'a measurement has a duration');
+  assert.ok(row.durationMs >= 0);
+  assert.match(String(row.file), /\.mjs$/, 'the measurement names the file it ran');
+  assert.equal(typeof row.passed, 'boolean');
+  assert.equal(record.passed + record.failed, record.total, 'every probe is accounted for');
 });
 
-test('a missing production signer does not mark the pure-logic arcs dead', async () => {
+test('a source tree does not make a product arc live', async () => {
+  /* This test used to assert `liveArcs.length > 100` after a probe that ran
+     nothing. It was measuring the checkout, not the deployment, and it put
+     its thumb on the scale in the one direction that matters. */
   await refreshMeasuredPlaneFacts();
-  await refreshProductArcProbe();
-  const report = phaseStatusReport();
+  const report = phaseStatusReport({ phaseEvidence: null });
   const arcs = report.phases.filter((row) => row.phase > 50);
-  const liveArcs = arcs.filter((row) => row.live === true);
-  assert.ok(liveArcs.length > 100, `expected the pure-logic arcs to be live — got ${liveArcs.length}`);
-  /* And no live arc carries a blocker. */
-  for (const arc of liveArcs) {
-    assert.deepEqual(arc.blockers, []);
+
+  assert.equal(arcs.length, 165, 'the registry still carries every arc');
+  assert.equal(
+    arcs.filter((row) => row.live === true).length, 0,
+    'no arc may be live without execution evidence for it'
+  );
+  for (const arc of arcs) {
+    assert.deepEqual(arc.blockers, ['EXECUTION_PROBE_NOT_RUN'], `phase ${arc.phase} must say why it is dark`);
   }
+  /* The headline count agrees with the rows it summarises. Planes 22–50 may
+     legitimately be live if this machine measured them; the arcs must
+     contribute exactly nothing to that number. */
+  assert.equal(report.operationalPhaseCount, report.phases.filter((r) => r.live === true).length);
+  assert.equal(report.operationalPhaseCount, report.phases.filter((r) => r.phase <= 50 && r.live === true).length);
 });
 
 test('every phase verdict is self-consistent', async () => {
   await refreshMeasuredPlaneFacts();
-  await refreshProductArcProbe();
-  const report = phaseStatusReport();
+  const report = phaseStatusReport({ phaseEvidence: null });
   for (const row of report.phases) {
     assert.equal(row.operational, row.live, `phase ${row.phase} disagrees with itself`);
     if (row.live) assert.deepEqual(row.blockers, [], `phase ${row.phase} is live with blockers`);
@@ -229,6 +238,10 @@ test('every phase verdict is self-consistent', async () => {
   /* Execution and raw credentials never come along with an operational phase. */
   assert.equal(report.executionActivated, false);
   assert.equal(report.rawCredentialsAllowed, false);
+  /* The cross-check that was missing for months: the headline count and the
+     headline verdict must describe the SAME deployment. */
+  assert.equal(report.operationalPhaseCount, report.phases.filter((r) => r.live === true).length);
+  assert.equal(report.exercisedPhaseCount, report.phases.filter((r) => r.exercised === true).length);
 });
 
 /* ══════════════════════════════════════════════════════════════════════

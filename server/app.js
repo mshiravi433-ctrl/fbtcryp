@@ -529,13 +529,14 @@ import {
 } from './intentConfidential.js';
 lazyModule('intentActivation', () => import('./intentActivation.js'));
 const activationReport = lazyFn('intentActivation', 'activationReport');
+const hydrateSecretManagerHealth = lazyFn('intentActivation', 'hydrateSecretManagerHealth');
 lazyModule('intentPhaseStatus', () => import('./intentPhaseStatus.js'));
 const phaseStatusReport = lazyFn('intentPhaseStatus', 'phaseStatusReport');
 const phaseStatusSummary = lazyFn('intentPhaseStatus', 'phaseStatusSummary');
 import { handleOperatorEvidence, evidenceStoreStatus, getStoredEvidence, ensureOperatorEvidenceHydrated } from './intentOperatorEvidence.js';
 import { handlePlaneAttestations, planeAttestationsStatus, ensurePlaneAttestationsHydrated } from './intentPlaneAttestations.js';
 import { refreshMeasuredPlaneFacts } from './intentOperationalEvidence.js';
-import { refreshProductArcProbe } from './intentPhaseRuntimeProbeCache.js';
+import { readProductArcEvidence } from './intentPhaseExecutionProbe.js';
 import { activationConfigPresence } from './intentActivationConfig.js';
 import { collectVenueFeeds, buildProfitPlan, PROFIT_PLAN_SCHEMA } from './multiVenue.js';
 import {
@@ -2091,10 +2092,156 @@ app.get('/api/intents/v1/capabilities', (_req, res) => {
  * distinguishes implemented, wired, configured and operational. It contains
  * no env values, URLs, key references or secret material.
  */
+/*
+ * SECRET MANAGER MEASUREMENT — the trigger that was missing.
+ *
+ * `server/intentSecretInfisical.js` measures the deployment's secret manager
+ * with one real authenticated read, and its `health()` is deliberately
+ * synchronous so a status route never blocks on the network. The measurement
+ * therefore has to be TAKEN somewhere, and its own documentation said "called
+ * at boot and by the probe" — but nothing called it. The consequence was
+ * precise and invisible: with valid Infisical credentials supplied, phase 8
+ * still reported `NOT_MEASURED` forever and could never become operational.
+ *
+ * This is that caller. It requires CRON_SECRET (or a verified Telegram
+ * session) for the same reason every other elevated route does, and it does
+ * not leak the secret value: the response carries the measurement's verdict,
+ * its age and the reason code, never the canary's contents.
+ *
+ * ─── WHO CALLS IT, AND WHY NOT A CRON ───────────────────────────────────
+ *
+ * Vercel Hobby allows a cron job at most once per day; a sub-daily cron
+ * expression fails the DEPLOYMENT, not just the schedule. So this build ships
+ * no cron for it. Each run WRITES its reading to the shared store, so a
+ * recycled lambda hydrates the last measurement instead of reporting
+ * NOT_MEASURED — which means any external scheduler (or a manual curl) is
+ * enough to keep the reading fresh. On Pro, a per-minute cron would be the
+ * natural home; nothing in this route needs to change to allow it.
+ */
+app.get('/api/intents/v1/secret-manager/probe', async (req, res) => {
+  res.set('cache-control', 'private, no-store');
+  const secret = process.env.CRON_SECRET || '';
+  const provided = req.get('authorization')?.replace(/^Bearer\s+/i, '')
+    || req.get('x-cron-secret')
+    || String(req.query.key || '')
+    || '';
+  const a = Buffer.from(secret);
+  const b = Buffer.from(provided);
+  const authorized = Boolean(secret) && a.length === b.length && timingSafeEqual(a, b);
+
+  const { createInfisicalProvider } = await import('./intentSecretInfisical.js');
+  const built = createInfisicalProvider({ env: process.env });
+
+  /* An unconfigured deployment answers without measuring, and says why. Asking
+     for a measurement it cannot take would be a worse answer than naming the
+     missing credentials. */
+  if (!built.config.configured) {
+    return res.status(200).json({
+      schema: 'fbt.intent-secret-manager-measurement.v1',
+      configured: false,
+      measured: false,
+      reason: built.health().reason,
+      blocker: 'REAL_SECRET_MANAGER_REQUIRED',
+      cronSecretSet: Boolean(secret)
+    });
+  }
+
+  if (!authorized) {
+    return res.status(401).json({
+      schema: 'fbt.intent-secret-manager-measurement.v1',
+      configured: true,
+      measured: false,
+      error: 'CRON_SECRET_REQUIRED'
+    });
+  }
+
+  const reading = await built.measure();
+  return res.status(200).json({
+    schema: 'fbt.intent-secret-manager-measurement.v1',
+    configured: true,
+    measured: true,
+    ok: reading.ok === true,
+    durable: reading.durable === true,
+    attested: reading.attested === true,
+    reason: reading.reason || null,
+    measuredAt: reading.at || null,
+    ageSeconds: reading.at ? Math.max(0, Math.round((Date.now() - reading.at) / 1000)) : null,
+    /* The canary's VALUE never appears here. Only the fact that a read
+       succeeded, which is the claim phase 8 actually needs. */
+    canaryRead: reading.ok === true,
+    note: 'One real authenticated read of FBT_SECRET_MANAGER_CANARY. The value is not returned.'
+  });
+});
+
+/*
+ * ─── THE PHASE EXECUTION PROBE (2026-12-04) ──────────────────────────────
+ *
+ * This is the ONLY thing that can make a product-arc phase (51–216) say
+ * anything other than `unmeasured`, and it is a separate, authorized,
+ * on-demand job — deliberately not a boot-time warm-up.
+ *
+ * Why on demand: it runs 165 child processes, one per phase, each executing
+ * the phase's own probe file. That is seconds of work, not milliseconds, and
+ * paying for it on every cold start would be exactly the mistake the previous
+ * warm-up made — except the previous one was cheap because it measured
+ * nothing at all.
+ *
+ * Why authorized: the result is a published claim about this deployment. An
+ * unauthenticated caller who can trigger it can also, by triggering it
+ * repeatedly, exhaust the instance. CRON_SECRET (or ?key=) gates it, the same
+ * way the secret-manager probe is gated.
+ *
+ * ?phase=NN runs one phase; without it, every arc runs. The response is the
+ * measurement — never a summary of a summary. Nothing here leaks a secret:
+ * probes run with NODE_ENV=test and their output is drained, not returned.
+ */
+app.get('/api/intents/v1/phase-probe', async (req, res) => {
+  res.set('cache-control', 'private, no-store');
+  const secret = process.env.CRON_SECRET || '';
+  const provided = req.get('authorization')?.replace(/^Bearer\s+/i, '')
+    || req.get('x-cron-secret')
+    || String(req.query.key || '')
+    || '';
+  const a = Buffer.from(secret);
+  const b = Buffer.from(provided);
+  const authorized = Boolean(secret) && a.length === b.length && timingSafeEqual(a, b);
+  if (!authorized) {
+    return res.status(401).json({
+      schema: 'fbt.intent-ai-phase-execution.v1',
+      error: 'CRON_SECRET_REQUIRED'
+    });
+  }
+
+  const { runProductArcProbes } = await import('./intentPhaseExecutionProbe.js');
+  const one = req.query?.phase;
+  const phases = one !== undefined && String(one).trim() !== '' ? [Number(one)] : null;
+  const record = await runProductArcProbes({ phases });
+
+  return res.status(200).json({
+    schema: record.schema,
+    generatedAt: record.generatedAt,
+    total: record.total,
+    passed: record.passed,
+    failed: record.failed,
+    ranBy: record.ranBy,
+    /* The per-phase rows are the evidence; returning them is the point. */
+    byPhase: record.byPhase,
+    note: 'Each phase\'s own probe was executed as a child process with NODE_ENV=test. Exit 0 is a pass.'
+  });
+});
+
 app.get('/api/intents/v1/activation', async (_req, res) => {
   await ensureOperatorEvidenceHydrated().catch(() => {});
+  /* Read any secret-manager measurement a sibling instance published. This is
+     a store read, not a call to Infisical, so a cold lambda can report the
+     deployment's real measurement instead of NOT_MEASURED. Without this, a
+     correctly configured deployment reported "never measured" on every cold
+     start and phase 8 could not become operational. */
+  await hydrateSecretManagerHealth().catch(() => {});
   res.set('cache-control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=240');
-  return res.json(await activationReport());
+  /* The execution evidence for phases 51–216 is read here rather than inside
+     the report, because the report is synchronous and the read is not. */
+  return res.json(await activationReport({ phaseEvidence: await readProductArcEvidence() }));
 });
 
 /* Phases 10–100: the read-only status contract publishes the reviewed live
@@ -2107,7 +2254,6 @@ app.get('/api/intents/v1/phase-status', async (req, res) => {
      reads the deployment's own configuration — so the answer describes THIS
      process, not an assertion made at some earlier time. */
   await refreshMeasuredPlaneFacts().catch(() => {});
-  await refreshProductArcProbe().catch(() => {});
   res.set('cache-control', 'public, max-age=15, s-maxage=15, stale-while-revalidate=60');
 
   /*
@@ -2128,7 +2274,7 @@ app.get('/api/intents/v1/phase-status', async (req, res) => {
    * should have to be asked for by name.
    */
   const detail = String(req.query?.detail ?? '0').trim();
-  const report = await phaseStatusReport();
+  const report = await phaseStatusReport({ phaseEvidence: await readProductArcEvidence() });
 
   if (detail === '1' || detail === 'true' || detail === 'full') {
     return res.json(report);
@@ -2156,17 +2302,15 @@ app.get('/api/intents/v1/phase-status/summary', async (_req, res) => {
   await ensureOperatorEvidenceHydrated().catch(() => {});
   await ensurePlaneAttestationsHydrated().catch(() => {});
   await refreshMeasuredPlaneFacts().catch(() => {});
-  await refreshProductArcProbe().catch(() => {});
   res.set('cache-control', 'public, max-age=15, s-maxage=15, stale-while-revalidate=60');
-  return res.json(await phaseStatusSummary(await phaseStatusReport()));
+  return res.json(await phaseStatusSummary(await phaseStatusReport({ phaseEvidence: await readProductArcEvidence() })));
 });
 
 app.get('/api/intents/v1/public-status', async (_req, res) => {
   await ensureOperatorEvidenceHydrated().catch(() => {});
   await ensurePlaneAttestationsHydrated().catch(() => {});
   await refreshMeasuredPlaneFacts().catch(() => {});
-  await refreshProductArcProbe().catch(() => {});
-  const status = await phaseStatusReport();
+  const status = await phaseStatusReport({ phaseEvidence: await readProductArcEvidence() });
   const activation = status.phase21?.readiness;
   const active = status.launchAllowed === true;
   const activeBanner = [
@@ -10037,53 +10181,37 @@ app.get('/api/v1/ledger', async (req, res) => {
 });
 
 /*
- * ─── THE PHASE PROBE, RUN AT BOOT (2026-11-12) ───────────────────────────
+ * ─── THE PHASE EVIDENCE, READ AT BOOT (2026-12-04) ────────────────────────
  *
- * `phaseStatusReport()` is synchronous; the product-arc probe is
- * asynchronous. The probe's result was cached and refreshed in the
- * background, and only the two status routes forced it fresh.
+ * A previous version of this block WARMED a probe at boot, and that warm-up
+ * is what put the wrong number on the wire.
  *
- * On a serverless platform a cold invocation IS a new process, so the
- * FIRST thing a fresh instance computed was a wrong answer: 165 phases
- * reporting `RUNTIME_PROBE_NOT_COMPLETED` and only 41 live, when the
- * honest number is 153. Every route that did not force the probe
- * published that wrong number, and the wrong number was computed by
- * importing the whole phase registry to produce it.
+ * The probe it warmed did not run anything. It asked whether files existed
+ * and published 165 product-arc phases as `live: true` with `blockers: []`,
+ * inside a response whose own `evidence` said "0/21" and whose `live` said
+ * false. The two halves of one JSON document disagreed, and the half a reader
+ * skims first was the flattering one.
  *
- * So the probe is warmed ONCE, here, during boot — the same place the
- * evidence store hydrates. It costs 134 ms ONCE per instance, not per
- * request, and it removes both the wrong number and the timer race.
- *
- * It is deliberately NOT awaited at the top level: the module must still
- * export synchronously, and the probe must never be able to delay the
- * first byte of the first request. The routes that publish a phase report
- * already force it fresh, so this warm-up is for everyone else.
+ * Measuring instead of asserting is now a separate, explicit job
+ * (`runProductArcProbes()`, wired to /api/intents/v1/phase-probe), and this
+ * block no longer manufactures a result in the background. What it does is
+ * READ what that job last wrote — including how old it is — and hand it to
+ * the report. No stored evidence means `measured: false` and every 51–216
+ * row says `unmeasured`. That is the truth about a deployment that has not
+ * run its probes, and it is what a cold instance now publishes.
  */
-const phaseProbeWarmup = new Promise((resolve) => {
-  /*
-   * Deferred to the IDLE phase, not started inline.
-   *
-   * A cold start's budget is spent on the first request, not on the
-   * module graph. Starting the probe inline would compete with the
-   * request that triggered the cold start; deferring it means the probe
-   * runs after the event loop drains, so the first request is served
-   * first and the probe fills the cache while the instance is idle.
-   *
-   * It still happens without anybody asking, which is the whole point:
-   * a consumer that reads the report without forcing the probe now gets
-   * the right answer.
-   */
+const phaseEvidenceWarmup = new Promise((resolve) => {
   setImmediate(async () => {
     try {
-      await refreshProductArcProbe();
+      await readProductArcEvidence();
     } catch {
-      /* A probe failure must never take the server down. */
+      /* Reading evidence must never take the server down. */
     } finally {
       resolve();
     }
   });
 });
-phaseProbeWarmup.catch(() => {});
+phaseEvidenceWarmup.catch(() => {});
 
 /*
  * ─── STRUCTURED ERROR DOOR (Phase 1, 2026-12-02) ──────────────────────────

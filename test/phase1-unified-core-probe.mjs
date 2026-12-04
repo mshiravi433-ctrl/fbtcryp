@@ -238,4 +238,11 @@ for (const [name, ok, detail] of rows) {
   console.log(`  ${ok ? '✓' : '✗'} ${name}${!ok && detail ? `\n      → ${detail}` : ''}`);
 }
 console.log(`\n${rows.length - failed}/${rows.length} passed`);
-process.exit(failed ? 1 : 0);
+/* NOT `process.exit()`. `test/run.mjs` imports this file, and exiting here
+   ends the WHOLE suite at import time: every probe imported below it — the
+   phase 2/3 probes, the serverless contract, the operator-env wiring probe and
+   the Infisical secret-manager probe — never ran, while `node test/run.mjs`
+   still exited 0. Found on 2026-12-02 when a probe added at line 135 printed
+   nothing and the assertion count never moved. `exitCode` reports the same
+   verdict to the process that ultimately exits. */
+if (failed) process.exitCode = 1;

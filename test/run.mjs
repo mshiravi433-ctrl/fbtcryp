@@ -110,6 +110,51 @@ import './signals-copy-trade-flow-probe.mjs';
    DETECTED with the exact numbers, and that a repair touches one file only.
    Placed above the Business import because that probe exits the process. */
 import './i18n-coverage-sync-probe.mjs';
+/* The documented operator variables for planes 32-49 actually drive their
+   planes, and — just as strictly — do not bypass the checks that require a real
+   EVENT (a dual-control rotation, an observed failover drill). Six producers
+   emitted a shape their own evaluator rejects, so an operator following
+   docs/OPERATING-PLANES-ACTIVATION.md got a silently blocked plane. Static
+   import, above the Business probe: that one calls process.exit(0). */
+import './intent-ai/operating-plane-env-wiring-probe.mjs';
+/* This probe replaces globalThis.fetch with an Infisical stand-in. In-process,
+   a concurrently-evaluating top-level-await probe would see that stand-in and
+   fail its own call-count assertions (it did: a yield provider probe). A child
+   process keeps the checks and isolates the boundary. */
+execFileSync(process.execPath, ['test/intent-ai/secret-manager-infisical-probe.mjs'], {
+  stdio: 'inherit', cwd: new URL('..', import.meta.url).pathname
+});
+/* The evidence layer may not attest to itself. This probe runs a production
+   child process and asserts that importing the evidence modules manufactures
+   nothing — the process reported `21/21` and 41 "live" phases while contacting
+   no provider, because three separate seeders wrote the evidence and then read
+   it back. It also proves a real dual-operator request still lands, so this is
+   removal of fiction, not of function. Child process for the same reason as
+   the two above: it controls NODE_ENV/VERCEL_ENV exactly and must not leak
+   those values into probes evaluating concurrently. */
+execFileSync(process.execPath, ['test/intent-ai/self-attestation-probe.mjs'], {
+  stdio: 'inherit', cwd: new URL('..', import.meta.url).pathname
+});
+/* The secret manager's health is a MEASUREMENT, and something has to take it.
+   Nothing did: `measure()` documented "called at boot and by the probe" and no
+   caller existed, so a correctly configured deployment answered NOT_MEASURED
+   forever and phase 8 could not become operational. This probe drives the real
+   route and asserts the reading reaches the status report — and that a failed
+   read takes the deployment back out. Child process: it stubs fetch. */
+execFileSync(process.execPath, ['test/intent-ai/secret-manager-measurement-probe.mjs'], {
+  stdio: 'inherit', cwd: new URL('..', import.meta.url).pathname
+});
+/* THE 165-PHASE OVERSTATEMENT, AND WHY THIS PROBE EXISTS.
+   `productArcStatus()` published 165 product arcs as `live: true` inside the
+   same /activation response whose `live` was false and whose `evidence` was
+   "0/21". Nothing had run: the "probe" behind it asked `existsSync` three
+   questions. This probe pins the replacement — `unmeasured` until a probe for
+   the phase actually ran here, `exercised` when one passed, and `live` only
+   then. Child process: it seeds the shared evidence store, and a store write
+   must not be visible to probes evaluating concurrently in this one. */
+execFileSync(process.execPath, ['test/intent-ai/phase-execution-evidence-probe.mjs'], {
+  stdio: 'inherit', cwd: new URL('..', import.meta.url).pathname
+});
 /* The /business B2B console: every string it paints resolves in Persian and
    English, the tab and sub-tab labels resolve in all twelve locales, and the
    keys test/wiring.mjs also demands everywhere exist everywhere. It is the

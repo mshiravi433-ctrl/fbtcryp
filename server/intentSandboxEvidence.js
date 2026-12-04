@@ -90,6 +90,15 @@ export function sandboxEvidenceEnabled(env = process.env) {
      launch) run with NODE_ENV=test; a self-attesting sandbox operator would
      defeat the very property they measure. */
   if (String(env.NODE_ENV || '').trim() === 'test') return false;
+  /* The docstring above has always promised this gate; the body did not
+     implement it, so a production deployment seeded its own sandbox
+     self-attestation and reported launch-allowed while contacting no
+     provider. A sandbox operator is a developer convenience — it must never
+     be the reason a production process says it is operational. */
+  /* A bare `NODE_ENV=production` counts too: a self-hosted process is not a
+     preview, and it has no more right to self-attest than a Vercel one. */
+  if (String(env.VERCEL_ENV || '').trim() === 'production') return false;
+  if (String(env.NODE_ENV || '').trim() === 'production') return false;
   return true;
 }
 

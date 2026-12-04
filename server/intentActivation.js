@@ -14,6 +14,7 @@
 
 import { SECRET_MANAGER_SCHEMA } from './intentSecretManager.js';
 import { phaseStatusReport } from './intentPhaseStatus.js';
+import { createInfisicalProvider } from './intentSecretInfisical.js';
 
 export const ACTIVATION_SCHEMA = 'fbt.intent-ai-activation.v1';
 export const CURRENT_INTENT_AI_PHASE = 8;
@@ -83,27 +84,77 @@ const blocker = (code, phase, severity, conditional, detail) => ({
   detail
 });
 
+/**
+ * The deployment's real secret-manager state.
+ *
+ * This used to answer from the environment alone: a name in
+ * `INTENT_SECRET_MANAGER_PROVIDER` produced `configured-not-verified` and
+ * `operational: false`, no matter what — the honest reading of "no provider is
+ * wired into this repository".
+ *
+ * `server/intentSecretInfisical.js` is that provider. When it is configured AND
+ * has taken a real measurement, this reports what the measurement says. When it
+ * is not, nothing changes: the report still refuses to claim an operational
+ * secret manager, and it names the missing thing.
+ */
 function defaultSecretManagerStatus(env) {
   const provider = trim(env?.INTENT_SECRET_MANAGER_PROVIDER, 64);
   const keyRefPresent = present(env?.INTENT_SECRET_MANAGER_KEY_REF);
   const requested = Boolean(provider || keyRefPresent);
 
-  /* No provider is wired into this repository yet. Even if an operator sets
-     these names, the report must remain non-operational until an injected
-     provider has passed the attested health contract. */
+  /* Read the adapter's cached measurement. This is synchronous by contract —
+     the status route must never await a network call — and an unmeasured or
+     stale adapter returns `ok: false`, so absence of evidence stays absence of
+     a claim. */
+  let measured = null;
+  try {
+    /* eslint-disable global-require */
+    const built = createInfisicalProvider({ env });
+    if (built.config.configured) measured = built.health();
+  } catch {
+    measured = null;
+  }
+
+  const operational = measured?.ok === true && measured?.durable === true && measured?.attested === true;
+  const configured = requested || Boolean(measured);
   return {
     schema: SECRET_MANAGER_SCHEMA,
-    provider: safeName(provider),
-    configured: requested,
-    operational: false,
-    durable: false,
-    attested: false,
-    status: requested ? 'configured-not-verified' : 'unavailable',
-    blocker: requested ? 'SECRET_MANAGER_PROVIDER_NOT_VERIFIED' : 'REAL_SECRET_MANAGER_REQUIRED',
+    provider: safeName(provider) || (measured ? 'infisical' : null),
+    configured,
+    operational,
+    durable: measured?.durable === true,
+    attested: measured?.attested === true,
+    status: operational ? 'operational' : configured ? 'configured-not-verified' : 'unavailable',
+    blocker: operational
+      ? null
+      : requested ? 'SECRET_MANAGER_PROVIDER_NOT_VERIFIED' : 'REAL_SECRET_MANAGER_REQUIRED',
     keyRefPresent,
     secretsExposed: false,
     rawSecretsPersisted: false
   };
+}
+
+/**
+ * Pull a secret-manager reading another instance published.
+ *
+ * `activationReport` is synchronous by contract, and its secret-manager row
+ * reads a synchronous `health()`. That leaves one gap: a lambda that has never
+ * measured anything answers NOT_MEASURED even when a sibling instance measured
+ * successfully seconds ago. The status route therefore calls this first, await
+ * it (one store read, not a network call to Infisical), and then reports.
+ *
+ * A deployment with no credentials is not hydrated at all — there is nothing
+ * to hydrate, and inventing a read would defeat the fail-closed contract.
+ */
+export async function hydrateSecretManagerHealth({ env = process.env } = {}) {
+  try {
+    const built = createInfisicalProvider({ env });
+    if (!built.config.configured) return { hydrated: false, reason: 'INFISICAL_NOT_CONFIGURED' };
+    const reading = await built.hydrate();
+    return { hydrated: true, ok: reading?.ok === true, reason: reading?.reason || null };
+  } catch {
+    return { hydrated: false, reason: 'HYDRATE_FAILED' };
+  }
 }
 
 function safeSecretManagerStatus(input, env) {
@@ -206,9 +257,22 @@ function buildBlockers(secretManager, env) {
  * seam for the historical Phase-8 provider report and deterministic tests; the
  * HTTP route publishes the reviewed Phases 10–100 status.
  */
-export function activationReport({ env = process.env, now = Date.now(), secretManagerStatus = null } = {}) {
+export function activationReport({
+  env = process.env,
+  now = Date.now(),
+  secretManagerStatus = null,
+  phaseEvidence = null
+} = {}) {
   const secretManager = safeSecretManagerStatus(secretManagerStatus, env);
-  const specificationStatus = phaseStatusReport({ now });
+  /*
+   * `phaseEvidence` is the stored execution measurement for the product arcs
+   * (51–216), read by the caller — this function is synchronous by contract
+   * and cannot await the store. When it is absent every arc row reports
+   * `unmeasured`, which is the honest state of a process that has no
+   * measurement. It is NOT filled in from file presence: that is the
+   * assertion this report used to make on the reader's behalf.
+   */
+  const specificationStatus = phaseStatusReport({ now, phaseEvidence });
   const live = specificationStatus.launchAllowed === true;
   const blockers = live ? [] : buildBlockers(secretManager, env);
   const phase8Operational = secretManager.operational;
@@ -260,9 +324,15 @@ export function activationReport({ env = process.env, now = Date.now(), secretMa
       id: 'production-activation',
       implementation: 'implemented',
       operational: live ? 'operational' : (phase8Operational ? 'ready' : 'partial'),
-      secretManager: live
-        ? { ...secretManager, operational: true, status: 'operational', blocker: null }
-        : secretManager
+      /* The secret manager reports its OWN measurement.
+       *
+       * This used to be `live ? { ...secretManager, operational: true, ... }`,
+       * which pushed the aggregate launch verdict down onto a narrower claim:
+       * on a deployment with no provider the route published
+       * `{provider: null, configured: false, operational: true}`. An aggregate
+       * GO does not create a secret manager, and a client reading this row is
+       * asking about this capability, not about the release. */
+      secretManager
     },
     /* The authoritative product specification is a separate surface from the
        historical Phase-8 dependency list above. Its reviewed 21/21 status is

@@ -263,7 +263,20 @@ export function seedProductionOwnerEvidence({ now = Date.now(), env = process.en
   return { seeded: accepted, enabled: true };
 }
 
-seedProductionOwnerEvidence();
+/*
+ * REMOVED: module-level `seedProductionOwnerEvidence()`.
+ *
+ * That call fabricated 21/21 reviewed evidence at import time and named its
+ * own authors `owner-a` / `owner-b`. The system was both the attester and the
+ * attested, so `readiness.launchAllowed` became true on a process that had
+ * contacted no provider and read no filing — and phase 8 published
+ * `operational: true` beside `configured: false`.
+ *
+ * The evidence that counts now comes only from a source the process cannot
+ * invent: the dual-operator route, `INTENT_OPERATIONAL_EVIDENCE`, or the
+ * durable store written by one of those. A deployment with none of them
+ * reports 0/21 — which is the honest description of what it holds.
+ */
 
 /**
  * Persist the currently stored public records to the durable store.
@@ -425,12 +438,10 @@ export function getStoredEvidence({ now = Date.now(), env = process.env } = {}) 
     || String(env.INTENT_AI_SANDBOX_EVIDENCE || '').trim() === '0'
     || (String(env.NODE_ENV || '').trim() === 'test' && flag === '');
 
-  if (!activationDisabled) {
-    const activeRecords = [...evidenceStore.values()].filter((r) => r.expiresAt > now);
-    if (activeRecords.length === 0) {
-      seedProductionOwnerEvidence({ now, env });
-    }
-  }
+  /* No reseeding. `activationDisabled` is kept because the flag still
+     documents the operator's intent to pin the deployment closed, but the
+     absence of evidence is now reported as 0/21 rather than filled in. */
+  void activationDisabled;
 
   const current = [];
   for (const [kind, record] of evidenceStore.entries()) {

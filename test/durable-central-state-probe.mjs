@@ -245,4 +245,10 @@ console.log(`\n${passed}/${rows.length} passed`);
 console.log('NOTE: the Redis half uses an in-memory stand-in. It proves our SET NX / GET');
 console.log('      contract and our handling of the reply; only a configured deployment');
 console.log('      proves real Upstash behavior.');
-process.exit(passed === rows.length ? 0 : 1);
+/* NOT `process.exit()`. `test/run.mjs` imports this file, and exiting here
+   ends the WHOLE suite at import time — it shipped that way in #860 and
+   silently truncated `run.mjs` from this line on: the operator-env wiring
+   probe, the Infisical secret-manager probe and every suite below them never
+   executed while the command still reported success. `exitCode` reports the
+   same verdict without cutting the process short. */
+if (passed !== rows.length) process.exitCode = 1;
