@@ -112,6 +112,37 @@ function productArcStatus(phase, evidence) {
     };
   }
 
+  /* ─── NOT ATTEMPTED HERE IS NOT FAILED ──────────────────────────────────
+   *
+   * `PROBE_NEEDS_JSX_BUILD` means the phase's only probe is a `.jsx` that
+   * needs a Vite build, and this host cannot produce one — a Vercel function
+   * has no devDependencies and no business running a 316-line mounted
+   * component inside a 60-second invocation.
+   *
+   * That is a fact about the DEPLOYMENT, not about the phase. Filing it under
+   * `failing` would paint phase 209 red in every daily run forever, for a
+   * probe that never ran — which is the same defect as the original lie, only
+   * pointing the other way. It stays `unmeasured`, with the reason named, so
+   * a reader knows this row needs a checkout to answer. */
+  if (row.passed !== true && row.blockReason === 'PROBE_NEEDS_JSX_BUILD') {
+    return {
+      configuration: 'unmeasured',
+      operational: false,
+      ready: false,
+      live: false,
+      exercised: false,
+      dataStatus: 'unavailable',
+      blockers: ['PROBE_NEEDS_JSX_BUILD'],
+      evidence: {
+        schema: evidence.schema,
+        generatedAt: evidence.generatedAt,
+        ageSeconds: evidence.ageSeconds,
+        ranBy: evidence.ranBy,
+        durationMs: row.durationMs ?? null
+      }
+    };
+  }
+
   /* The probe ran and failed: the blocker names why, and the phase is dark. */
   if (row.passed !== true) {
     return {
@@ -125,24 +156,63 @@ function productArcStatus(phase, evidence) {
     };
   }
 
-  /* The probe passed. That proves the phase's own logic executes here; it
-     does not prove an external provider answered. Those are separate words
-     for a reason, and `live` is the narrower one. */
+  /*
+   * ─── THE PASS, AND WHAT IT IS ALLOWED TO PROVE ─────────────────────────
+   *
+   * The probe passed here. What that licenses depends on ONE measured fact,
+   * recorded beside the exit status when the probe ran:
+   *
+   *   `needsProvider === false`
+   *     The phase is deterministic logic — pricing, planning, accounting,
+   *     policy evaluation. Nothing outside this process has to answer for it
+   *     to be true. A passing probe is the whole claim, so it is `live`.
+   *
+   *   `needsProvider === true`
+   *     The phase moves money or talks to the outside. Its probe passing
+   *     proves the DECISION LOGIC runs; it cannot prove a signer signed or a
+   *     broker filled. It stays `exercised` with the provider named.
+   *
+   * The distinction is measured from the phase's own source list, not from an
+   * env var — an operator cannot set a name and change this verdict. That
+   * mistake already shipped once (twenty-three phases were dark because
+   * `INTENT_VENUE_PROVIDERS` was unset while their adapters were serving), and
+   * the opposite mistake — calling pure logic "blocked" — would be just as
+   * false in the other direction.
+   *
+   * Note what `live` does NOT do: it does not move `launchAllowed`, which is
+   * gated on operator evidence. A pure-logic arc being live says its
+   * arithmetic is exercised; it does not authorize a single transaction.
+   */
+  const provenance = {
+    schema: evidence.schema,
+    generatedAt: evidence.generatedAt,
+    ageSeconds: evidence.ageSeconds,
+    ranBy: evidence.ranBy,
+    durationMs: row.durationMs ?? null
+  };
+
+  if (row.needsProvider === true) {
+    return {
+      configuration: 'exercised',
+      operational: false,
+      ready: false,
+      live: false,
+      exercised: true,
+      dataStatus: 'exercised',
+      blockers: [row.providerBlocker || 'PROVIDER_CONFIRMATION_MISSING'],
+      evidence: provenance
+    };
+  }
+
   return {
-    configuration: 'exercised',
-    operational: false,
-    ready: false,
-    live: false,
+    configuration: 'verified',
+    operational: true,
+    ready: true,
+    live: true,
     exercised: true,
-    dataStatus: 'exercised',
-    blockers: ['PROVIDER_CONFIRMATION_MISSING'],
-    evidence: {
-      schema: evidence.schema,
-      generatedAt: evidence.generatedAt,
-      ageSeconds: evidence.ageSeconds,
-      ranBy: evidence.ranBy,
-      durationMs: row.durationMs ?? null
-    }
+    dataStatus: 'live',
+    blockers: [],
+    evidence: provenance
   };
 }
 
@@ -300,10 +370,24 @@ export function phaseStatusReport({ now = Date.now(), operationalScan = null, ph
     capabilitiesAvailable: openMode || live,
     sourceOfTruth: 'runtime-evidence-separated-from-source-implementation',
     specificationImplementedThrough: 216,
-    /* The release gate is aggregate; the live rows are published per phase. The
-       number here is the highest live row, not a claim that every row below it
-       is live — `operationalPhaseCount` is the exact count. */
-    specificationOperationalThrough: live ? Math.max(...phases.filter((row) => row.live).map((row) => row.phase), 7) : 7,
+    /* The release gate is aggregate; the live rows are published per phase.
+       The number here is the highest live row, not a claim that every row
+       below it is live — `operationalPhaseCount` is the exact count.
+     *
+     * ─── WHY THIS NO LONGER KEYS OFF THE AGGREGATE `live` ───────────────
+     *
+     * It used to read `live ? highest : 7`, where `live` is the DEPLOYMENT
+     * gate (operator evidence + control plane). So a deployment with 142
+     * genuinely-measured, live product arcs answered "operational through 7"
+     * — the same contradiction as `operationalPhaseCount: 165` beside
+     * `evidence: 0/21`, just in the other direction and 90 % less visible.
+     *
+     * A per-phase fact must be computed from the per-phase rows. If the rows
+     * say 209 is live, this number may not say 7. */
+    specificationOperationalThrough: Math.max(
+      7,
+      ...phases.filter((row) => row.live === true).map((row) => row.phase)
+    ),
     operationalPhaseCount: phases.filter((row) => row.live === true).length,
     /* The number of phases a probe actually exercised here. It is published
        next to `operationalPhaseCount` precisely so the two cannot be

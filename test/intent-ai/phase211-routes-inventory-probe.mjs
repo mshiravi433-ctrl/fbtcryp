@@ -20,7 +20,7 @@
  *
  * Run: node test/intent-ai/phase211-routes-inventory-probe.mjs
  */
-import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync, mkdirSync, unlinkSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,8 +40,44 @@ if (!existsSync(BEFORE)) {
 }
 
 /* ── regenerate the AFTER inventory from the current tree ───────────────── */
-execFileSync(process.execPath, [path.join(ROOT, 'scripts/phase211-route-inventory.mjs'), '--label', 'after'], { stdio: 'inherit' });
-const afterPath = path.join(AFTER_DIR, 'routes-after.json');
+/*
+ * ─── WHERE THE RESULT GOES ───────────────────────────────────────────────
+ *
+ * This probe regenerates a route inventory and writes two files into
+ * `docs/phase211/`. One of them, `routes-after.json`, is TRACKED. That is
+ * correct for a developer running it by hand — the diff is the point — and
+ * wrong for the daily production cron, which:
+ *   1. runs on a read-only filesystem, where the write throws;
+ *   2. has no business rewriting a file that lives in git;
+ *   3. would mark a tracked file dirty on any machine that did run it.
+ *
+ * So the output directory follows the environment. A writable checkout writes
+ * beside the tracked file, exactly as before. A deployed runtime writes to
+ * /tmp instead, and the probe still does its real job — build the inventory,
+ * compare it to the committed BEFORE snapshot, assert nothing was removed.
+ *
+ * The check is "can I write here", not "am I on Vercel": a container can be
+ * read-only for reasons Vercel does not advertise, and the failure should be
+ * a downgrade, not a crash.
+ */
+const TRACKED_AFTER_DIR = AFTER_DIR;
+const AFTER_WRITABLE = (() => {
+  try {
+    const probe = path.join(TRACKED_AFTER_DIR, `.write-test-${process.pid}`);
+    writeFileSync(probe, '');
+    unlinkSync(probe);
+    return true;
+  } catch {
+    return false;
+  }
+})();
+const OUT_DIR = AFTER_WRITABLE ? TRACKED_AFTER_DIR : path.join('/tmp', 'phase211');
+/* `--out` is the full FILE path, not a directory — create the parent first or
+   the writer fails with ENOTDIR. */
+mkdirSync(OUT_DIR, { recursive: true });
+const afterPath = path.join(OUT_DIR, 'routes-after.json');
+
+execFileSync(process.execPath, [path.join(ROOT, 'scripts/phase211-route-inventory.mjs'), '--label', 'after', '--out', afterPath], { stdio: 'inherit' });
 if (!existsSync(afterPath)) {
   /* Older Node prints fine but the write may have gone to the default label. */
   t('the after inventory was written', false, afterPath);
@@ -134,8 +170,8 @@ const summary = {
   },
   results: rows.map(([name, ok, extra]) => ({ name, ok, extra: extra && extra.length ? extra : undefined }))
 };
-mkdirSync(AFTER_DIR, { recursive: true });
-writeFileSync(path.join(AFTER_DIR, 'phase211-route-diff.json'), `${JSON.stringify(summary, null, 2)}\n`);
+mkdirSync(OUT_DIR, { recursive: true });
+writeFileSync(path.join(OUT_DIR, 'phase211-route-diff.json'), `${JSON.stringify(summary, null, 2)}\n`);
 console.log(JSON.stringify(summary, null, 2));
 
 if (summary.failed > 0) {

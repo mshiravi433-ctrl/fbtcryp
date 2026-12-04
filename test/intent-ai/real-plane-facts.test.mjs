@@ -228,6 +228,82 @@ test('a source tree does not make a product arc live', async () => {
   assert.equal(report.operationalPhaseCount, report.phases.filter((r) => r.phase <= 50 && r.live === true).length);
 });
 
+test('a measured, pure-logic arc may be live — and still cannot launch', async () => {
+  /* The previous version of this file asserted that NO arc may ever be live.
+     That was the right correction to the 165-phase lie and the wrong thing to
+     freeze: a pure-logic arc whose probe really ran and passed has earned the
+     word. What must never happen is a PROVIDER-bound arc claiming it on a
+     local pass, or a live arc moving the money gate.
+
+     So the invariant is stated as a pair of implications, which survives any
+     future change to the numbers:
+       live  ⇒  exercised
+       live  ⇒  the phase needs nothing external
+     and the deployment gate stays shut either way. */
+  const { runProductArcProbes } = await import('../../server/intentPhaseExecutionProbe.js');
+  const evidence = await runProductArcProbes({ phases: [60, 51], timeoutMs: 60_000 });
+
+  const report = phaseStatusReport({ phaseEvidence: evidence });
+  const arcs = report.phases.filter((row) => row.phase > 50);
+
+  for (const arc of arcs) {
+    if (arc.live !== true) continue;
+    assert.equal(arc.exercised, true, `phase ${arc.phase} is live without being exercised`);
+    assert.equal(arc.evidence?.schema !== undefined, true, `phase ${arc.phase} is live with no provenance`);
+  }
+  /* 60 is deterministic; 51 needs a wallet runtime. If 60's probe passed, it
+     is live; if 51's passed, it is exercised and still dark. */
+  const pure = arcs.find((row) => row.phase === 60);
+  const wallet = arcs.find((row) => row.phase === 51);
+  if (pure.exercised) assert.equal(pure.live, true, 'a passing pure-logic probe is live');
+  assert.equal(wallet.live, false, 'a wallet-bound arc may not go live on a local pass');
+
+  /* The money gate is gated on operator evidence, not on arcs. */
+  assert.equal(report.launchAllowed, false);
+});
+
+test('the daily cron routes are wired to functions that exist', async () => {
+  /* MEASURED REGRESSION, and a bad one.
+   *
+   * `/api/cron/daily` and `/api/cron/daily/:job` both called
+   * `hydrateDailyEvidence()` — a function that has never existed in this
+   * repository. `git log -S` finds the two call sites and no definition, in
+   * any commit. So both routes threw `ReferenceError` and answered 500 to every
+   * authorized call, which means the daily jobs were not running on schedule
+   * at all. Nothing caught it because no test ever called the route.
+   *
+   * A unit test cannot prove a route's BODY runs its jobs; it can prove the
+   * names it calls resolve. That is enough to catch this class of defect,
+   * which is what actually shipped: a typo in an identifier, not a bad job.
+   */
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../../server/app.js', import.meta.url), 'utf8');
+
+  const calls = [...src.matchAll(/await\s+([a-zA-Z_$][\w$]*)\(/g)].map((m) => m[1]);
+  const called = [...new Set(calls)];
+
+  /* Cheap resolution: a name counts as defined if it is declared (function or
+     const) or imported anywhere in the module. That is exactly the relation
+     that was broken. */
+  const undefinedNames = called.filter((name) => {
+    if (/^(if|for|while|switch|catch|return|typeof|new|await)$/.test(name)) return false;
+    const declared =
+      new RegExp(`(?:^|\\n)\\s*(?:async\\s+)?function\\s+${name}\\b`).test(src) ||
+      new RegExp(`(?:^|\\n)\\s*(?:const|let|var)\\s+${name}\\b`).test(src) ||
+      new RegExp(`import[^;]*\\b${name}\\b[^;]*from`).test(src) ||
+      new RegExp(`\\b${name}\\s*=`).test(src) ||
+      new RegExp(`\\b${name}\\s*[,}]`).test(src);
+    return !declared;
+  });
+
+  assert.deepEqual(undefinedNames, [], `server/app.js awaits names that do not exist: ${undefinedNames.join(', ')}`);
+  assert.equal(
+    src.includes('await hydrateDailyEvidence('),
+    false,
+    'the never-defined hydrate call must not come back'
+  );
+});
+
 test('every phase verdict is self-consistent', async () => {
   await refreshMeasuredPlaneFacts();
   const report = phaseStatusReport({ phaseEvidence: null });
