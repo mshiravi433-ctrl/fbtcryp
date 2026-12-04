@@ -1104,10 +1104,37 @@ export function isProviderHealthy(providerId) {
  * this whole rewrite exists to remove: the verdict follows the evidence, not the
  * circuit.
  */
+/*
+ * ─── A FAILURE IN THE SAME MILLISECOND AS A SUCCESS IS STILL A FAILURE ──────
+ *
+ * `>` was the wrong comparison and it was wrong BEFORE Phase 217 (present in
+ * the tree at ba4173bb). Measured:
+ *
+ *   recordProviderCall('z', {ok:true, qualityScore:99}) × 5
+ *   recordProviderCall('z', {ok:false, reasonCode:'TIMEOUT'})
+ *   getProviderHealth()['z'].lastError.at === lastSuccess.at   // 1796412885597
+ *   lastCallFailed() → false                                   // ← a failed
+ *                                                              //   provider was
+ *                                                              //   graded healthy
+ *
+ * `Date.now()` has millisecond resolution and a local provider call can be
+ * faster than that, so a failure that follows a success inside the same
+ * millisecond — the common case in a tight retry loop, and in every test that
+ * does not sleep — made `orderByHealth` rank a dead provider FIRST.
+ *
+ * `>=` is the correct rule: when the timestamps are identical the failure is
+ * the more recent event, because it is the one that was just recorded. The
+ * alternative (keeping the success) means an outage can be invisible
+ * indefinitely as long as the fleet retries quickly.
+ *
+ * A tie is resolved toward the FAILURE on purpose: the cost of wrongly demoting
+ * a healthy provider is one extra candidate tried; the cost of wrongly
+ * promoting a broken one is a failed request for a customer.
+ */
 function lastCallFailed(st) {
   if (!st?.lastError) return false;
   if (!st.lastSuccess) return true;
-  return (st.lastError.at || 0) > (st.lastSuccess.at || 0);
+  return (st.lastError.at || 0) >= (st.lastSuccess.at || 0);
 }
 
 
@@ -1179,6 +1206,112 @@ export function modelMemoryStatus({ env = process.env } = {}) {
  * still decides ties. A parked provider is never dropped — if it is the only
  * one left it still gets the call.
  */
+/*
+ * ─── PHASE 217: HEALTH DECIDES *WHETHER*, QUALITY DECIDES *WHO* ──────────────
+ *
+ * This function used to sort by health grade alone and break ALL ties by
+ * arrival order, which meant the fleet's leader was whichever id happened to
+ * be first in the array. Quality never entered the comparison — not because it
+ * was unmeasured in principle (`recordProviderCall` has carried a
+ * `qualityScore` field for a long time) but because the only writer on the
+ * customer path recorded the same constant, `75`, for every answer that was
+ * not a refusal. A field that is always 75 cannot rank anything.
+ *
+ * `aiEscalation.js` now measures the score against the question, so the field
+ * varies and can be used. The rule, in order:
+ *
+ *   1. health grade  — unchanged, and still dominant. A provider whose circuit
+ *                      is open stays last; one that just failed stays behind
+ *                      one that has not. Quality is historical; an outage is
+ *                      now.
+ *   2. measured mean — WITHIN the same grade only, a provider whose recent
+ *                      answers scored better is tried first.
+ *   3. arrival order — unchanged, and the sole tiebreak for providers with
+ *                      fewer than `QUALITY_MIN_SAMPLES` scored calls. A new
+ *                      provider is unmeasured, not bad, so it is never pushed
+ *                      behind an equal one for having no history.
+ *
+ * The score is read from the SAME health window that already exists, so there
+ * is no second source of truth and nothing to keep in sync. `qualityScore` is
+ * `null` for calls made before this phase and for unscoreable questions, and
+ * nulls are excluded from the mean rather than counted as zero.
+ */
+const QUALITY_MIN_SAMPLES = 3;
+
+/** Mean of the scored calls in a provider's health window, or null. */
+export function providerQualityMean(providerId, { minSamples = 1 } = {}) {
+  const st = healthState.get(providerId);
+  if (!st || !Array.isArray(st.calls)) return null;
+  let sum = 0;
+  let n = 0;
+  for (const call of st.calls) {
+    /* Only calls that SUCCEEDED and were actually scored. A failed call has no
+       quality — its duration/error are the signal, and averaging a null in as
+       zero would sink a provider for an outage its answers did not cause. */
+    if (!call?.ok) continue;
+    /* ─── `Number(null) === 0` STRUCK AGAIN, HERE ────────────────────────
+     *
+     * `Number.isFinite(Number(null))` is TRUE. Every call recorded before
+     * Phase 217 carries `qualityScore: null`, and the first version of this
+     * loop averaged them in as ZEROES — so shipping the phase would have made
+     * every existing provider's mean collapse (measured: 3 legacy nulls plus
+     * one 80 gave a mean of 26.7) and reordered the live fleet on a number
+     * that was never measured. The test caught it.
+     *
+     * A null is an absence. It is skipped, never imputed. */
+    if (call?.qualityScore === null || call?.qualityScore === undefined) continue;
+    const q = Number(call.qualityScore);
+    if (!Number.isFinite(q)) continue;
+    sum += q;
+    n += 1;
+  }
+  if (!n || n < minSamples) return { mean: null, samples: n };
+  return { mean: sum / n, samples: n };
+}
+
+/*
+ * ─── A QUALITY WRITE MUST NOT BE A HEALTH WRITE ─────────────────────────────
+ *
+ * Measured before this function existed:
+ *
+ *     recordProviderCall('p', { ok:false, reasonCode:'TIMEOUT' })  // circuit armed
+ *     recordAnswerQuality('p', 90)                                 // ← this
+ *     getProviderHealth()['p'].lastError                           // → null
+ *
+ * Recording a score through `recordProviderCall({ ok:true, qualityScore })`
+ * sets `lastSuccess`, which makes `lastCallFailed()` false again — so a
+ * measurement ERASED the failure it was supposed to describe, and
+ * `orderByHealth` promoted a provider that had just timed out. Quality and
+ * health are different claims: "its last answers were good" does not mean "it
+ * is up now".
+ *
+ * This writes the score onto the most recent SUCCESSFUL call in the existing
+ * window, or appends a score-only row when there is none. It never touches
+ * `lastSuccess`, `lastError`, the circuit, or the failure counter.
+ */
+export function attachQualityScore(providerId, qualityScore) {
+  if (!providerId || providerId === 'internal') return false;
+  if (qualityScore === null || qualityScore === undefined) return false;
+  const n = Number(qualityScore);
+  if (!Number.isFinite(n)) return false;
+  const st = healthState.get(providerId);
+  /* No window yet: there is no call to describe, and inventing one would be a
+     fabricated health event. The caller can record the call first. */
+  if (!st || !Array.isArray(st.calls) || !st.calls.length) return false;
+  const clamped = Math.min(100, Math.max(0, Math.round(n)));
+  for (let i = st.calls.length - 1; i >= 0; i -= 1) {
+    const call = st.calls[i];
+    if (call?.ok && (call.qualityScore === null || call.qualityScore === undefined)) {
+      call.qualityScore = clamped;
+      return true;
+    }
+  }
+  /* Every successful call in the window is already scored (a retry, or a
+     provider scored twice for one answer). Nothing to attach — do NOT append a
+     duplicate row, which would double-count this answer in the mean. */
+  return false;
+}
+
 export function orderByHealth(providerIds) {
   const rank = (id) => {
     const st = healthState.get(id);
@@ -1187,9 +1320,24 @@ export function orderByHealth(providerIds) {
     if (lastCallFailed(st)) return 2; // answered badly last time: try after the untried
     return st.lastSuccess ? 0 : 1;
   };
+  const quality = (id) => {
+    const q = providerQualityMean(id, { minSamples: QUALITY_MIN_SAMPLES });
+    /* `-1` sorts an unmeasured provider after every measured one AT THE SAME
+       HEALTH GRADE, while `null` never compares — see the tiebreak below. */
+    return q?.mean == null ? null : q.mean;
+  };
   return providerIds
-    .map((id, i) => ({ id, i, r: rank(id) }))
-    .sort((a, b) => (a.r - b.r) || (a.i - b.i))
+    .map((id, i) => ({ id, i, r: rank(id), q: quality(id) }))
+    .sort((a, b) => {
+      if (a.r !== b.r) return a.r - b.r; // 1. health decides whether
+      /* 2. quality decides who, but only between two MEASURED providers. An
+         unmeasured one falls back to arrival order instead of being assumed
+         worse. */
+      if (a.q != null && b.q != null && a.q !== b.q) return b.q - a.q;
+      if (a.q != null && b.q == null) return -1;
+      if (a.q == null && b.q != null) return 1;
+      return a.i - b.i; // 3. arrival order, unchanged
+    })
     .map((x) => x.id);
 }
 

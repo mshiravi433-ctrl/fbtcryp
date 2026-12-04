@@ -25,6 +25,18 @@ import { readProductArcEvidence } from './intentPhaseExecutionProbe.js';
 
 /* Re-exported for status consumers. The registry lives in the leaf module. */
 export { SPEC_PHASES };
+/* The highest registered phase whose every source file exists on disk. */
+function specImplementedThrough() {
+  let highest = 0;
+  for (const phase of SPEC_PHASES) {
+    const files = Array.isArray(phase.source) ? phase.source : [];
+    if (!files.length) continue;
+    if (!files.every((file) => sourceExists(file))) continue;
+    if (Number(phase.phase) > highest) highest = Number(phase.phase);
+  }
+  return highest;
+}
+
 
 function laterInactiveStatus() {
   return {
@@ -369,7 +381,24 @@ export function phaseStatusReport({ now = Date.now(), operationalScan = null, ph
     openMode,
     capabilitiesAvailable: openMode || live,
     sourceOfTruth: 'runtime-evidence-separated-from-source-implementation',
-    specificationImplementedThrough: 216,
+    /*
+     * ─── THIS NUMBER WAS A LITERAL 216 ──────────────────────────────────────
+     *
+     * It is a claim about the SOURCE tree — "every specification phase up to
+     * this one has an implementation" — and it was maintained by hand, so
+     * adding phase 217 left it saying 216 while a 217 row sat in the same
+     * response. That is the same class of stale-fixture defect this module
+     * exists to remove, one level up: a published fact that stopped tracking
+     * what it names.
+     *
+     * `SPEC_PHASES` is already imported above and is the authoritative list,
+     * so the claim is now DERIVED. It can no longer disagree with the registry
+     * it is describing, and adding a phase updates it by existing.
+     *
+     * Only the highest phase whose source files all exist counts: a registry
+     * entry with a missing file is a plan, not an implementation.
+     */
+    specificationImplementedThrough: specImplementedThrough(),
     /* The release gate is aggregate; the live rows are published per phase.
        The number here is the highest live row, not a claim that every row
        below it is live — `operationalPhaseCount` is the exact count.

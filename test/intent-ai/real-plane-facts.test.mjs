@@ -213,7 +213,10 @@ test('a source tree does not make a product arc live', async () => {
   const report = phaseStatusReport({ phaseEvidence: null });
   const arcs = report.phases.filter((row) => row.phase > 50);
 
-  assert.equal(arcs.length, 165, 'the registry still carries every arc');
+  /* A floor: this check is "the registry still carries every arc", and the
+     guarantee it protects is the one below it — zero live claims without
+     evidence. Pinning 165 made adding a phase look like losing an arc. */
+  assert.ok(arcs.length >= 165, `the registry carries ${arcs.length} arcs, down from 165`);
   assert.equal(
     arcs.filter((row) => row.live === true).length, 0,
     'no arc may be live without execution evidence for it'

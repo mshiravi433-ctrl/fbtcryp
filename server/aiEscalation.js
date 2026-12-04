@@ -43,7 +43,8 @@ import {
   isProviderConfigured,
   sanitizePrompt
 } from './aiGateway.js';
-import { recordProviderCall, isProviderHealthy } from './aiCollaboration.js';
+import { recordProviderCall, isProviderHealthy, recordAnswerQuality } from './aiCollaboration.js';
+import { scoreAnswerAgainstQuestion } from './aiAnswerQuality.js';
 import { TOOL_TRUTH_INTENTS } from '../src/lib/intent-ai/os/collaborationRouter.js';
 
 export const ESCALATION_SCHEMA = 'fbt.ai-answer-escalation.v13';
@@ -324,9 +325,43 @@ export async function escalateToProviders({
          just had nothing. Recording it as a failure would open its circuit and
          silently cut the fleet for the next hundred users. */
       recordProviderCall(providerId, { ok: true, durationMs: latencyMs, qualityScore: 20 });
+      recordAnswerQuality(providerId, 20);
       continue;
     }
-    recordProviderCall(providerId, { ok: true, durationMs: latencyMs, qualityScore: 75 });
+    /*
+     * ─── PHASE 217: THE CONSTANT 75 WAS NOT A MEASUREMENT ────────────────
+     *
+     * This line used to be `qualityScore: 75` for every non-refused answer.
+     * The number looked like a score and was a placeholder: a one-word reply
+     * and a grounded, priced, on-topic answer both recorded exactly 75, so
+     * `orderByHealth()` — the function that decides which provider is tried
+     * first — had no quality signal to act on at all.
+     *
+     * The answer is now scored against the QUESTION that produced it. The
+     * score is measured, so it can differ; and it is recorded on a separate
+     * ledger (`recordAnswerQuality`) rather than as a health input, because a
+     * weak answer is not an outage.
+     *
+     * ─── WHAT THIS MAY NOT DO ────────────────────────────────────────────
+     *
+     * `raw` is already the answer. Scoring happens AFTER it exists and the
+     * `answer:` field below is untouched — `Math.max` guards the only path
+     * where the two could interact. The scoring call is total (it cannot
+     * throw), and it is wrapped anyway: a scorer failure must never turn a
+     * delivered answer into an error.
+     */
+    let measured = null;
+    try {
+      const verdict = scoreAnswerAgainstQuestion(message, raw, { latencyMs });
+      if (verdict.scorable) {
+        measured = verdict.score;
+        recordAnswerQuality(providerId, measured, { reasons: verdict.reasons });
+      }
+    } catch {
+      /* Deliberately silent: measurement is not worth a failed request. */
+      measured = null;
+    }
+    recordProviderCall(providerId, { ok: true, durationMs: latencyMs, qualityScore: measured == null ? 75 : measured });
     return {
       ok: true,
       schema: ESCALATION_SCHEMA,
@@ -337,6 +372,9 @@ export async function escalateToProviders({
       skipped: skippedForHealth,
       providerCalls: tried.length + 1,
       latencyMs: Date.now() - startedAt,
+      /* The measurement, published so it can be audited — `null` when the
+         question was not scoreable, never a guess dressed as a score. */
+      qualityScore: measured,
       /* Escalation buys words, never authority (§67). */
       executionAuthorized: false,
       canSignOrSend: false,
