@@ -651,14 +651,14 @@ export default async function run() {
 
   t('an asset row is analysed once per poll and shared by cards and early detector',
     /const analysedRows = useMemo/.test(page)
-    && (page.match(/analyze\(series, c\)/g) || []).length === 1);
+    && (page.match(/analyze\(series, c(?:, \{ intervalDays, horizonDays: horizon\.days \})?\)/g) || []).length === 1);
 
   t('the on-chain token read is memoized by chain+address for five minutes',
     /onchainCache = useRef\(new Map\(\)\)/.test(page)
     && /5 \* 60_000/.test(page));
 
   t('the AI client honours the server offerings instead of POSTing into a 503',
-    /aiOffering\('outlook'\)/.test(aiClient) && /aiOffering\('brief'\)/.test(aiClient));
+    /aiOffering\('outlook'(?:,\s*payload\?\.lang)?\)/.test(aiClient) && /aiOffering\('brief'(?:,\s*payload\?\.lang)?\)/.test(aiClient));
 
   const statusRoute = server.slice(server.indexOf("app.get('/api/ai/status'"));
   t('/api/ai/status is cacheable and publishes its offerings',

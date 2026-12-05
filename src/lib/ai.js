@@ -165,7 +165,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
  * Weights are fixed and hand-chosen, deliberately NOT fitted to historical
  * data — fitting them produces impressive backtests and useless live results.
  */
-export function analyze(prices, coinArg = {}) {
+export function analyze(prices, coinArg = {}, { intervalDays = 1, horizonDays = 7 } = {}) {
   /*
    * `coin = {}` does NOT catch `null` — a default parameter only fires for
    * `undefined`. That exact gap crashed the coin page (see the long note in
@@ -184,7 +184,9 @@ export function analyze(prices, coinArg = {}) {
   const r = rsi(values, 14);
   const m = macd(values);
   const bb = bollinger(values);
-  const vol = volatility(values);
+  const cadence = Number.isFinite(intervalDays) && intervalDays > 0 ? intervalDays : 1;
+  const replayBars = Math.max(1, Math.round(horizonDays / cadence));
+  const vol = volatility(values, 365 / cadence);
   const lv = levels(values);
   const ma20 = sma(values, 20);
   const ma50 = values.length >= 50 ? sma(values, 50) : null;
@@ -254,7 +256,7 @@ export function analyze(prices, coinArg = {}) {
    * coins with too little history to backtest, and is capped at 40 in that
    * case — without evidence we are guessing, and the number must say so.
    */
-  const bt = backtest(values, 7);
+  const bt = backtest(values, replayBars);
   const confidence = confidenceFrom(bt, label, agreement);
   /*
    * Does the behaviour read actually pay? `backtest()` now buckets the SAME

@@ -671,8 +671,16 @@
     "intel": {
       "breadth": "Top-20 up today",
       "avgChange": "Avg 24h move",
-      "turnover": "Volume / mcap"
-    }
+      "turnover": "Volume / mcap",
+      "history": {
+        "result": {
+          "unavailable": "جانچ ممکن نہیں: مقررہ وقت کی قیمت دستیاب نہیں",
+          "legacy": "پرانا · غیر تصدیق شدہ"
+        },
+        "liveNote": "صرف مقررہ وقت کے قریب وقت درج شدہ قیمت والے نتائج جانچے جاتے ہیں۔ قیمت کی حرکت تجارتی منافع نہیں؛ فیس اور عمل درآمد کی نقل نہیں کی گئی۔"
+      }
+    },
+    "invalidationAbove": "اس سے اوپر منسوخ"
   },
   "news": {
     "title": "کرپٹو خبریں",

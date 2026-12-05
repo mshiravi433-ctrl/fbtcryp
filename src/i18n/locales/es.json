@@ -668,8 +668,16 @@
     "intel": {
       "breadth": "Top-20 up today",
       "avgChange": "Avg 24h move",
-      "turnover": "Volume / mcap"
-    }
+      "turnover": "Volume / mcap",
+      "history": {
+        "result": {
+          "unavailable": "No evaluable: falta el precio al vencimiento",
+          "legacy": "Anterior · sin verificar"
+        },
+        "liveNote": "Solo se evalúan resultados con precio fechado cerca del vencimiento. El movimiento del precio no es beneficio de trading; no se simulan comisiones ni ejecución."
+      }
+    },
+    "invalidationAbove": "Invalidación por encima de"
   },
   "news": {
     "title": "Noticias cripto",

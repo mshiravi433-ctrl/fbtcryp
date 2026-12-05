@@ -673,7 +673,7 @@ export async function run(container) {
           check('alert rules: the sheet opened', Boolean(modal));
 
           const input = modal?.querySelector('input[type="number"]') || null;
-          const selects = modal ? [...modal.querySelectorAll('select')] : [];
+          const selects = modal ? [...modal.querySelectorAll('[data-testid^="signal-alert-"] .modern-select-trigger')] : [];
           const submit = modal
             ? [...modal.querySelectorAll('button')].find((b) => b.textContent.trim() === i18n.t('signals.intel.alert.create'))
             : null;
@@ -690,12 +690,14 @@ export async function run(container) {
             await settle(10);
           };
           const setSelect = async (el, v) => {
-            const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
-            await act(async () => {
-              setter.call(el, v);
-              el.dispatchEvent(new window.Event('change', { bubbles: true }));
-            });
-            await settle(10);
+            await act(async () => { el.click(); });
+            await settle(20);
+            const label = i18n.t(`signals.intel.alert.${v}`);
+            const option = [...document.body.querySelectorAll('.sic-glass-options [role="option"]')].find((row) => row.querySelector('.modern-select-opt-label')?.textContent === label);
+            check(`the glass alert popup offers ${v}`, Boolean(option));
+            if (!option) throw new Error(`Missing alert option: ${v}`);
+            await act(async () => { option.click(); });
+            await settle(20);
           };
           const clickCreate = async () => {
             await act(async () => { submit.click(); });
@@ -1050,6 +1052,21 @@ export async function run(container) {
            old native-select check: the global view must land on Bitcoin. */
         const pickerLabel = container.querySelector('[data-testid="signals-token-picker"] .modern-select-label');
         check('global signals default to Bitcoin', pickerLabel?.textContent?.trim() === 'BTC');
+        check('the token selector is embedded in the logo, without a duplicate dropdown box',
+          !container.querySelector('.sic-token-picker') && Boolean(card?.querySelector('.sic-token-avatar .modern-select-trigger'))
+          && container.querySelectorAll('[data-testid="signals-token-picker"]').length === 1);
+        check('the live price does not carry a conflicting 24h percentage',
+          Boolean(container.querySelector('.sic-focus-price')) && !container.querySelector('.sic-focus-price').textContent.includes('%'));
+        check('the why action uses the magenta visual treatment', Boolean(card?.querySelector('.sic-why-cta')));
+        check('the technical gauge has a unique gradient and a labelled numeric scale',
+          Boolean(container.querySelector('[data-testid="signal-gauge"] svg[role="img"]'))
+          && container.querySelectorAll('.sic-gauge-tick').length === 25);
+        const guide = container.querySelector('.sic-indicator-guide .infobox-head');
+        check('the indicators explanation is a modern expandable box', Boolean(guide) && guide.getAttribute('aria-expanded') === 'false');
+        if (guide) { await act(async () => { guide.click(); }); await settle(20); }
+        check('the indicator guide expands without hiding its safety explanation',
+          guide?.getAttribute('aria-expanded') === 'true' && Boolean(container.querySelector('.sic-guide-tags')));
+
 
         const pulseToggle = container.querySelector('.sic-pulse-toggle');
         check('AI market pulse starts collapsed', pulseToggle?.getAttribute('aria-expanded') === 'false' && !container.querySelector('#sic-pulse-content'));
@@ -1131,16 +1148,48 @@ export async function run(container) {
         check('signal breakdown and AI analysis are two compact detail tabs', detailTabs.length === 2);
         if (detailTabs[1]) {
           await act(async () => { detailTabs[1].click(); });
-          await settle(30);
+          await settle(280);
         }
+        check('the AI refresh action has a visible localized label',
+          container.querySelector('.sic-ai-refresh span')?.textContent === i18n.t('common.refresh'));
         const horizonBtns = [...container.querySelectorAll('.sic-horizon-tabs button')];
-        if (horizonBtns.length === 2) {
-          await act(async () => { horizonBtns[1].click(); });
-          await settle(30);
-          await act(async () => { horizonBtns[0].click(); });
-          await settle(30);
+        check('the shared horizon picker exposes all three supported horizons', horizonBtns.length === 3);
+        for (const [index, days] of [[0, 1], [2, 30], [1, 7]]) {
+          const button = horizonBtns[index];
+          if (button) {
+            await act(async () => { button.click(); });
+            await settle(50);
+          }
+          const pressed = [...container.querySelectorAll('.sic-horizon-tabs button[aria-pressed="true"]')];
+          const decision = container.querySelector('[data-testid="signal-decision"]');
+          check(`horizon ${days}d is the only selected control`, pressed.length === 1 && pressed[0] === button);
+          check(`horizon ${days}d reaches the composite decision`, Boolean(decision) && decision.textContent.includes(i18n.t('signals.intel.card.timeframeLabel', { d: days })));
         }
-        check('switching AI horizon does not throw', true);
+        check('switching the shared horizon preserves the selected asset',
+          container.querySelector('[data-testid="signals-token-picker"] .modern-select-label')?.textContent?.trim() === 'BTC');
+
+        // Picker + chart + composite card must follow the same asset.
+        for (const symbol of ['ETH', 'BTC']) {
+          const trigger = container.querySelector('[data-testid="signals-token-picker"] .modern-select-trigger');
+          if (trigger) {
+            await act(async () => { trigger.click(); });
+            await settle(20);
+          }
+          const option = [...document.body.querySelectorAll('[role="option"]')]
+            .find((item) => item.querySelector('.modern-select-opt-label')?.textContent?.trim() === symbol);
+          check(`the asset picker offers ${symbol}`, Boolean(option));
+          if (option) {
+            await act(async () => { option.click(); });
+            await settle(920); // Existing 850ms scan presentation must finish.
+          }
+          check(`selecting ${symbol} updates the picker and selected card`,
+            container.querySelector('[data-testid="signals-token-picker"] .modern-select-label')?.textContent?.trim() === symbol
+            && container.querySelectorAll('.sic-card').length === 1
+            && (container.querySelector('.sic-card')?.textContent || '').includes(symbol));
+          check(`selecting ${symbol} preserves the shared 7d horizon`,
+            container.querySelector('.sic-horizon-tabs button[aria-pressed="true"]') === horizonBtns[1]
+            && Boolean(container.querySelector('[data-testid="signal-decision"]')));
+        }
 
         /* The alert bell opens AlertSheet; the star toggles the watchlist. */
         const cardBtns = card ? [...card.querySelectorAll('button')] : [];

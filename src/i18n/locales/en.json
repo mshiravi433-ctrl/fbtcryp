@@ -3430,6 +3430,60 @@
     "shareFailed": "Could not copy the pool link"
   },
   "signals": {
+    "visual": {
+      "chartSamples": "Last {{n}} samples",
+      "enableNotifications": "Enable device notifications",
+      "testNotification": "Test notification",
+      "testBody": "Your Signals notification test. This is not a triggered price alert.",
+      "testRequested": "Test requested. Check the in-app inbox; device delivery depends on permission and system settings.",
+      "alertScope": "Rules are checked while Signals is open with fresh data. Closing the app stops monitoring; this is not a background price-alert service.",
+      "permission": {
+        "default": "In-app alerts are active. Allow device notifications to also receive system alerts.",
+        "granted": "Device notifications allowed · in-app inbox connected",
+        "denied": "Device notifications blocked. Enable them in browser or system settings; in-app alerts still work.",
+        "unsupported": "System notifications unavailable here. Alerts still reach the in-app inbox."
+      }
+    },
+    "finish": {
+      "technicalOnly": "Technical context only; the composite decision is above.",
+      "toolsTitle": "Costs, validation & recorded path",
+      "evidenceScore": "Evidence score",
+      "conflictHint": "The evidence planes disagree; a high score does not remove that conflict.",
+      "decision": {
+        "wait": "Wait: input freshness unverified",
+        "conflict": "Conflicting evidence",
+        "watch": "Watch / avoid chasing",
+        "review": "Candidate for review, not an order"
+      }
+    },
+    "quality": {
+      "provider": "Quote provider",
+      "unknownProvider": "Provider unknown",
+      "title": "Quote & chart data quality",
+      "unknownTime": "Source time unknown",
+      "ageMinutes": "{{n}} min old",
+      "quote": "Upstream quote age",
+      "series": "Last chart sample age",
+      "generated": "Analysis generated",
+      "expires": "Snapshot horizon ends",
+      "coverage": "{{n}}/4 evidence planes measured; not a count of independent providers.",
+      "alertsHeld": "Derived-signal alerts require verified quote/chart freshness and an unexpired, non-invalidated snapshot.",
+      "hint": "A new analysis does not make its inputs new. This checks quote/chart timestamps, not every evidence feed. Confidence percentages are not calibrated win probabilities.",
+      "validityHint": "Validity refers to the recorded snapshot. An observed stop breach stays marked even if price recovers; missing intervals and trade execution are not simulated.",
+      "state": {
+        "fresh": "Recent",
+        "stale": "Stale",
+        "offline": "Offline sample",
+        "unknown": "Freshness unverified"
+      },
+      "lifecycle": {
+        "title": "Snapshot validity",
+        "active": "Within horizon",
+        "expired": "Horizon ended",
+        "invalidated": "Observed beyond stop",
+        "unknown": "Validity unknown"
+      }
+    },
     "title": "AI Signals",
     "subtitle": "Technical analysis across the market, updated live.",
     "hero": {
@@ -3531,6 +3585,7 @@
       "conditioned": "Weighted over {n} historical windows; {e} look-alike windows effectively. A conditional frequency, not a forecast."
     },
     "invalidationBelow": "below now",
+    "invalidationAbove": "Invalidation above",
     "backtestHistory": "How this setup did before",
     "backtestHitRate": "hit rate",
     "backtestEdge": "edge",
@@ -3906,11 +3961,13 @@
           "success": "HIT",
           "failed": "MISS",
           "flat": "FLAT",
-          "pending": "pending…"
+          "pending": "pending…",
+          "unavailable": "Not evaluable: deadline price missing",
+          "legacy": "Legacy · unverified"
         },
         "pendingTime": "settles {{d}}d after entry",
         "soFar": "so far",
-        "liveNote": "For pending signals the move is shown from entry against the live price; the final result is recorded when the horizon ends."
+        "liveNote": "Only timestamp-verified deadline outcomes are scored. Price movement is not trade profit; fees and execution are not simulated."
       },
       "filters": {
         "title": "Filters",

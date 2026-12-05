@@ -1,3 +1,6 @@
+import { SIGNAL_MODEL_VERSION } from './signalVersion.js';
+import { readSignalQuality } from './signalQuality.js';
+import { horizonBars, signalHorizon } from './signalTime.js';
 /**
  * FBT SIGNAL INTELLIGENCE ENGINE (client side — deterministic)
  * ---------------------------------------------------------------------------
@@ -120,19 +123,20 @@ function signOf(v, threshold = 0.5) {
  * expected direction and realised volatility — all from the real price
  * series and the indicator read.
  */
-export function computeHorizonRisks({ series = [], analysis = null } = {}) {
+export function computeHorizonRisks({ series = [], analysis = null, intervalDays = 1 } = {}) {
   const prices = (series ?? []).filter((n) => Number.isFinite(n) && n > 0);
   if (prices.length < 2) return HORIZONS.map((h) => ({ days: h.days, key: h.key, riskScore: null, trend: 'flat', confidence: null, expectedDirection: 'flat', volatilityPct: null, volLabel: null }));
   const price = prices[prices.length - 1];
   const annualVol = num(analysis?.indicators?.volatility);
   const rsiVal = num(analysis?.indicators?.rsi);
-  const window = prices.slice(-31);
+  const window = prices.slice(-((horizonBars(30, intervalDays) ?? prices.length) + 1));
   const high = Math.max(...window);
   const low = Math.min(...window);
   const rangePct = price > 0 ? ((high - low) / price) * 100 : 0;
 
   return HORIZONS.map((h) => {
-    const prior = prices.length > h.days ? prices[prices.length - 1 - h.days] : null;
+    const bars = horizonBars(h.days, intervalDays);
+    const prior = bars != null && prices.length > bars ? prices[prices.length - 1 - bars] : null;
     const move = prior && prior > 0 ? pct(price, prior) : null;
     const volPct = annualVol != null ? (annualVol / 100) * Math.sqrt(h.days / 365) * 100 : null;
 
@@ -479,6 +483,10 @@ export function computeSignalCard({
   series = [],
   analysis = null,
   horizons = null,
+  timeframe = 7,
+  intervalDays = 1,
+  seriesAsOf = null,
+  seriesProvenance = null,
   solanaIntel = null,
   smToken = null,
   pulse = null,
@@ -503,8 +511,11 @@ export function computeSignalCard({
     return { status: 'INSUFFICIENT_DATA', coin, at: now, confidence: null, classification: null };
   }
 
-  const horizonRisks = horizons || computeHorizonRisks({ series, analysis });
-  const risk7 = horizonRisks.find((h) => h.days === 7) || horizonRisks[1];
+  const dataQuality = { quoteAsOf: coin.lastUpdated ?? coin.last_updated ?? null, seriesAsOf, seriesProvenance, intervalDays };
+  const quality = readSignalQuality({ coin, dataQuality }, now);
+  const days = signalHorizon(timeframe);
+  const horizonRisks = horizons || computeHorizonRisks({ series, analysis, intervalDays });
+  const activeRisk = horizonRisks.find((h) => h.days === days);
   /* The behaviour read is optional: when the caller already computed it for
      the screen (the page does, once per poll) it is reused instead of being
      recomputed for every card. Passed-through null means "not measured". */
@@ -575,14 +586,14 @@ export function computeSignalCard({
 
   /* Risk override: the six classes include risk-aware categories. A strong
      risk read can only downgrade a call, never upgrade it. */
-  const riskLevel = risk7?.riskLabel ?? 'MEDIUM';
+  const riskLevel = activeRisk?.riskLabel ?? 'MEDIUM';
   if (riskLevel === 'HIGH' && (classification === CLASS.BUY || classification === CLASS.STRONG_BUY)) {
     classification = CLASS.HIGH_RISK;
   }
   if (riskLevel === 'HIGH' && score < 8 && classification !== CLASS.AVOID) {
     classification = CLASS.AVOID;
   }
-  if ((risk7?.riskScore ?? 0) >= 85 && classification !== CLASS.STRONG_BUY) {
+  if ((activeRisk?.riskScore ?? 0) >= 85 && classification !== CLASS.STRONG_BUY) {
     classification = CLASS.AVOID;
   }
 
@@ -608,9 +619,9 @@ export function computeSignalCard({
     onchainAgreement,
     aiConsensus: Boolean(aiConsensus),
     consensusAgreement: aiConsensus?.agreement ?? 100,
-    freshness: coin.dataProvenance === 'live' ? 1 : 0.45,
+    freshness: quality.state === 'fresh' ? 1 : 0.45,
     turnoverPct,
-    volatilityScore: risk7?.riskScore ?? 50,
+    volatilityScore: activeRisk?.riskScore ?? 50,
     signalScore: score,
     /*
      * THE FOUR-PLANE READ FEEDS CONFIDENCE TOO — DOWNWARD ONLY.
@@ -641,8 +652,8 @@ export function computeSignalCard({
   let targetPct = null;
   let stopPct = null;
   let tradeDir = null;
-  if (classification === CLASS.BUY || classification === CLASS.STRONG_BUY || classification === CLASS.SELL || classification === CLASS.HIGH_RISK) {
-    const volH = risk7?.volatilityPct ?? 3;
+  if (activeRisk?.volatilityPct != null && (classification === CLASS.BUY || classification === CLASS.STRONG_BUY || classification === CLASS.SELL || classification === CLASS.HIGH_RISK)) {
+    const volH = activeRisk?.volatilityPct ?? null;
     /*
      * ─── THE DIRECTION MUST BE THE CLASS'S, NOT THE SIGN OF A ROUNDED SCORE ─
      * `score >= 0 ? 1 : -1` looked harmless until the risk override landed: a
@@ -678,13 +689,15 @@ export function computeSignalCard({
     status: 'READY',
     coin,
     at: now,
+    dataQuality,
+    modelVersion: SIGNAL_MODEL_VERSION,
     /* Offline-snapshot data is never relabeled as a live fact. */
-    offline: coin.dataProvenance === 'offline',
+    offline: coin.offline === true || coin.dataProvenance === 'offline',
     classification,
     confidence: confidenceFinal,
     risk: riskLevel,
-    riskScore: risk7?.riskScore ?? null,
-    timeframe: 7,
+    riskScore: activeRisk?.riskScore ?? null,
+    timeframe: days,
     score: Math.round(score),
     momentum: {
       label: Math.abs(score) >= 40 ? 'strong' : Math.abs(score) >= 15 ? 'moderate' : 'flat',

@@ -668,8 +668,16 @@
     "intel": {
       "breadth": "Top-20 up today",
       "avgChange": "Avg 24h move",
-      "turnover": "Volume / mcap"
-    }
+      "turnover": "Volume / mcap",
+      "history": {
+        "result": {
+          "unavailable": "Tidak dapat dinilai: harga jatuh tempo tidak tersedia",
+          "legacy": "Lama · belum terverifikasi"
+        },
+        "liveNote": "Hanya hasil dengan harga bertimestamp dekat jatuh tempo yang dinilai. Pergerakan harga bukan laba perdagangan; biaya dan eksekusi tidak disimulasikan."
+      }
+    },
+    "invalidationAbove": "Invalidasi di atas"
   },
   "news": {
     "title": "Berita kripto",

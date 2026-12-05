@@ -668,8 +668,16 @@
     "intel": {
       "breadth": "Top-20 up today",
       "avgChange": "Avg 24h move",
-      "turnover": "Volume / mcap"
-    }
+      "turnover": "Volume / mcap",
+      "history": {
+        "result": {
+          "unavailable": "Non évaluable : prix à échéance manquant",
+          "legacy": "Ancien · non vérifié"
+        },
+        "liveNote": "Seuls les résultats avec un prix horodaté proche de l’échéance sont évalués. La variation du prix n’est pas un profit ; frais et exécution ne sont pas simulés."
+      }
+    },
+    "invalidationAbove": "Invalidation au-dessus de"
   },
   "news": {
     "title": "Actualités crypto",

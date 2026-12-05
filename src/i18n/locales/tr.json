@@ -668,8 +668,16 @@
     "intel": {
       "breadth": "Top-20 up today",
       "avgChange": "Avg 24h move",
-      "turnover": "Volume / mcap"
-    }
+      "turnover": "Volume / mcap",
+      "history": {
+        "result": {
+          "unavailable": "Değerlendirilemiyor: vade fiyatı yok",
+          "legacy": "Eski · doğrulanmamış"
+        },
+        "liveNote": "Yalnızca vade yakınında zaman damgalı fiyatı olan sonuçlar değerlendirilir. Fiyat hareketi işlem kârı değildir; ücret ve gerçekleşme simüle edilmez."
+      }
+    },
+    "invalidationAbove": "Bu seviyenin üzerinde geçersiz"
   },
   "news": {
     "title": "Kripto haberleri",

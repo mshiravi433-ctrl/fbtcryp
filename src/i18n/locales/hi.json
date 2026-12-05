@@ -668,8 +668,16 @@
     "intel": {
       "breadth": "Top-20 up today",
       "avgChange": "Avg 24h move",
-      "turnover": "Volume / mcap"
-    }
+      "turnover": "Volume / mcap",
+      "history": {
+        "result": {
+          "unavailable": "मूल्यांकन संभव नहीं: समय-सीमा का मूल्य अनुपलब्ध",
+          "legacy": "पुराना · अप्रमाणित"
+        },
+        "liveNote": "केवल समय-सीमा के पास समयांकित मूल्य वाले परिणामों का मूल्यांकन होता है। मूल्य परिवर्तन ट्रेड का लाभ नहीं है; शुल्क और निष्पादन का अनुकरण नहीं किया गया है।"
+      }
+    },
+    "invalidationAbove": "इसके ऊपर अमान्य"
   },
   "news": {
     "title": "क्रिप्टो समाचार",

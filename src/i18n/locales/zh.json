@@ -668,8 +668,16 @@
     "intel": {
       "breadth": "Top-20 up today",
       "avgChange": "Avg 24h move",
-      "turnover": "Volume / mcap"
-    }
+      "turnover": "Volume / mcap",
+      "history": {
+        "result": {
+          "unavailable": "无法评估：缺少到期价格",
+          "legacy": "旧记录 · 未验证"
+        },
+        "liveNote": "仅评估具有到期附近时间戳价格的结果。价格变动不等于交易利润；未模拟费用和成交。"
+      }
+    },
+    "invalidationAbove": "高于此价失效"
   },
   "news": {
     "title": "加密新闻",

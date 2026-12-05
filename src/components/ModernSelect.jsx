@@ -122,6 +122,7 @@ export default function ModernSelect({
   disabled = false,
   testId,
   triggerSublabel,
+  sheetClassName,
   /*
    * HOW MANY ROWS TO PUT IN THE DOM.
    *
@@ -211,7 +212,7 @@ export default function ModernSelect({
         </span>
       </button>
 
-      <Sheet open={open} onClose={() => setOpen(false)} title={title || placeholder} size="md" anchor="bottom">
+      <Sheet open={open} onClose={() => setOpen(false)} title={title || placeholder} size="md" anchor="bottom" className={sheetClassName}>
         {canSearch && (
           <div className="modern-select-tools">
             <button

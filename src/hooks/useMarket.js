@@ -137,8 +137,13 @@ export const useOhlc = (id, days) =>
  * 240s) and its closes genuinely move on the scale of minutes. The Signals page
  * passes 120s (`CHART_POLL_MS`) and pays half the calls for the same picture.
  */
-export const useChart = (id, days, intervalMs = 60000) =>
-  usePoll(() => (id ? getChart(id, days) : Promise.resolve([])), [id, days], intervalMs);
+export const useChart = (id, days, intervalMs = 60000) => {
+  const poll = usePoll(async () => ({ id, days, rows: id ? await getChart(id, days) : [] }), [id, days], intervalMs);
+  const current = poll.data?.id === id && poll.data?.days === days;
+  // Do not pair the previous asset's chart with the new asset's entry price
+  // during the render BEFORE usePoll's dependency effect starts its request.
+  return { ...poll, data: current ? poll.data.rows : null, updatedAt: current ? poll.updatedAt : 0 };
+};
 /**
  * 24h volume for the expanded chart. `id` is null until the reader actually
  * opens the terminal with the volume pane on, so the coin page pays nothing

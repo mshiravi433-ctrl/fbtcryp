@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { processSignalAlerts } from '../lib/signalAlertDelivery';
+import { OverlayDepthContext } from '../components/OverlayDepthContext';
+import SignalNotificationAccess from '../components/SignalNotificationAccess.jsx';
+import SignalResearchDisclosure from '../components/SignalResearchDisclosure.jsx';
+import useSignalCharts from '../hooks/useSignalCharts.js';
+import SignalDecisionSummary from '../components/SignalDecisionSummary.jsx';
+import SignalQualityPanel from '../components/SignalQualityPanel.jsx';
+import useSignalClock from '../hooks/useSignalClock.js';
+import { signalLifecycle, sourceTimestamp } from '../lib/signalQuality.js';
+import { horizonBars, timedSignalSeries, sparkSignalSeries, signalReference } from '../lib/signalTime.js';
+import { useId, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
@@ -12,7 +22,7 @@ import CoinLogo from '../components/CoinLogo';
 import AdBanner from '../components/AdBanner';
 import AnimatedNumber from '../components/AnimatedNumber';
 import Sparkline from '../components/Sparkline';
-import { useChart, useCoin, useGlobalStats, useMarkets, usePoll } from '../hooks/useMarket';
+import { useCoin, useGlobalStats, useMarkets, usePoll } from '../hooks/useMarket';
 import { lastForecastRead } from '../lib/kronosLocal/client.js';
 import { createScoreTracker } from '../lib/signalMomentum.js';
 import { scenarioFan } from '../lib/scenarioFan.js';
@@ -35,7 +45,7 @@ import {
 import { verdict } from '../lib/verdict';
 import { useAppStore } from '../store/useAppStore';
 import { POINT_VALUES } from '../lib/ranks';
-import { scenarioSplit, findLevels } from '../lib/history';
+import { scenarioSplit } from '../lib/history';
 import { SOLANA_SIGNAL_ASSETS, getSolanaIntel } from '../lib/solanaSignals';
 import { getPerpMarkets } from '../lib/perp';
 import { useLearningTelemetry } from '../hooks/telemetry';
@@ -56,8 +66,8 @@ import {
 import { readTokenBehavior } from '../lib/tokenBehavior';
 import { validateAlertDraft, alertErrorKey, alertDistance, alertLifeless, ALERT_MAX_ACTIVE } from '../lib/signalAlertRules';
 import {
-  readWatchlist, toggleWatch, createAlert, readAlerts, deleteAlert, saveAlerts,
-  evaluateSignalAlerts, recordSignal, settleHistory, readHistory, ALERT_KINDS
+  readWatchlist, toggleWatch, createAlert, readAlerts, deleteAlert,
+  recordSignal, settleHistory, updateHistoryValidity, readHistory, ALERT_KINDS
 } from '../lib/signalStore';
 import { showLocalNotification } from '../lib/notify';
 import { formatValue } from '../lib/notificationDesign';
@@ -66,6 +76,7 @@ import SectionGuard from '../components/SectionGuard';
 import '../styles/docs-modern.css';
 import '../styles/wallet-modern.css';
 import '../styles/signals-intel.css';
+import '../styles/signals-visual.css';
 import '../styles/signals-early.css';
 import '../styles/signals-hero-cinema.css';
 
@@ -267,35 +278,37 @@ function OnchainRowList({ rows }) {
   );
 }
 
-function Gauge({ score, label, confidence }) {  const { t } = useTranslation();
-  const pct = (score + 100) / 200;
-  const angle = -90 + pct * 180;
-  const color = score > 40 ? 'var(--up)' : score > 12 ? '#7ee787' : score < -40 ? 'var(--down)' : score < -12 ? '#ff8fa3' : 'var(--rgb-5)';
-  return (
-    <div style={{ position: 'relative', width: '100%', maxWidth: 270, margin: '0 auto' }}>
-      <svg viewBox="0 0 200 120" style={{ width: '100%', overflow: 'visible' }}>
-        <defs>
-          <linearGradient id="gaugeGrad2" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="#ff3b6b" />
-            <stop offset="50%" stopColor="#ffb300" />
-            <stop offset="100%" stopColor="#00ff9d" />
-          </linearGradient>
-        </defs>
-        <path d="M12 100 A88 88 0 0 1 188 100" fill="none" stroke="rgba(127,127,127,.13)" strokeWidth="16" strokeLinecap="round" />
-        <motion.path d="M12 100 A88 88 0 0 1 188 100" fill="none" stroke="url(#gaugeGrad2)" strokeWidth="16" strokeLinecap="round" strokeDasharray="276" initial={{ strokeDashoffset: 276 }} animate={{ strokeDashoffset: 276 - 276 * pct }} transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }} style={{ filter: 'drop-shadow(0 0 10px rgba(0,255,157,0.22))' }} />
-        <motion.g initial={{ rotate: -90 }} animate={{ rotate: angle }} transition={{ type: 'spring', stiffness: 58, damping: 14 }} style={{ transformOrigin: '100px 100px' }}>
-          <line x1="100" y1="100" x2="100" y2="28" stroke={color} strokeWidth="3.6" strokeLinecap="round" />
-          <circle cx="100" cy="100" r="9" fill={color} style={{ filter: 'drop-shadow(0 0 8px currentColor)' }} />
-          <circle cx="100" cy="100" r="3.5" fill="#fff" />
-        </motion.g>
-      </svg>
-      <div style={{ textAlign: 'center', marginTop: -10 }}>
-        <div style={{ color, fontSize: 34, fontWeight: 900, letterSpacing: -0.5 }}><AnimatedNumber value={score} format={(v) => (v > 0 ? `+${Math.round(v)}` : String(Math.round(v)))} /></div>
-        <div style={{ fontWeight: 800, fontSize: 14, marginTop: 2 }}>{t(`signals.label.${label}`)}</div>
-        <div className="faint" style={{ marginTop: 4, fontSize: 12 }}>{t('signals.confidence')}: <span style={{ color: 'var(--text-1)', fontWeight: 800 }}>{confidence}%</span></div>
-      </div>
-    </div>
-  );
+export function Gauge({ score, label, confidence, showConfidence = true }) {
+  const { t } = useTranslation();
+  const still = useStill();
+  const id = useId().replace(/:/g, '');
+  const safeScore = Number.isFinite(score) ? Math.max(-100, Math.min(100, score)) : 0;
+  const angle = safeScore * .9;
+  const color = safeScore > 12 ? '#4de4c1' : safeScore < -12 ? '#ff689d' : '#b5a5ff';
+  return <div className="sic-gauge" data-testid="signal-gauge" style={{ '--gauge-tone': color }}>
+    <svg viewBox="0 0 240 148" role="img" aria-label={`${t('signals.finish.technicalOnly')} ${safeScore}`}>
+      <defs>
+        <linearGradient id={`${id}-arc`} x1="0" y1="0" x2="1" y2="0"><stop stopColor="#fa568d"/><stop offset=".5" stopColor="#a590ff"/><stop offset="1" stopColor="#4de4c1"/></linearGradient>
+        <linearGradient id={`${id}-needle`} x1="0" y1="1" x2="0" y2="0"><stop stopColor="#8c83a8"/><stop offset="1" stopColor="#f7f3ff"/></linearGradient>
+      </defs>
+      <path d="M18 116 A102 102 0 0 1 222 116" className="sic-gauge-orbit" />
+      <path d="M30 116 A90 90 0 0 1 210 116" fill="none" stroke={`url(#${id}-arc)`} strokeWidth="7" strokeLinecap="round" />
+      {Array.from({ length: 25 }, (_, i) => {
+        const rad = Math.PI + i / 24 * Math.PI;
+        const major = i % 4 === 0;
+        return <line key={i} x1={120 + Math.cos(rad) * 76} y1={116 + Math.sin(rad) * 76}
+          x2={120 + Math.cos(rad) * (major ? 66 : 71)} y2={116 + Math.sin(rad) * (major ? 66 : 71)} className={major ? 'sic-gauge-tick major' : 'sic-gauge-tick'} />;
+      })}
+      <motion.g initial={false} animate={{ rotate: angle }} transition={still ? { duration: 0 } : { type: 'spring', stiffness: 65, damping: 18 }} style={{ transformOrigin: '120px 116px' }}>
+        <path d="M116 116 120 43 124 116Z" fill={`url(#${id}-needle)`}/>
+      </motion.g>
+      <circle cx="120" cy="116" r="13" className="sic-gauge-hub"/><circle cx="120" cy="116" r="5" fill={color}/>
+      <text x="26" y="140" className="sic-gauge-scale">−100</text><text x="120" y="22" textAnchor="middle" className="sic-gauge-scale">0</text><text x="213" y="140" textAnchor="end" className="sic-gauge-scale">+100</text>
+    </svg>
+    <div className="sic-gauge-value"><AnimatedNumber value={safeScore} format={(v) => (v > 0 ? `+${Math.round(v)}` : String(Math.round(v)))} /></div>
+    <div className="sic-gauge-label">{t(`signals.label.${label || 'neutral'}`)}</div>
+    {showConfidence && <p className="faint">{t('signals.confidence')}: {confidence}%</p>}
+  </div>;
 }
 
 function LayerBar({ label, score, weight }) {
@@ -390,8 +403,6 @@ function PulseCard({ pulse, brief }) {
      methods or building i18n keys — one numeric `risk.label` used to be a
      whole-page TypeError. */
   const tone = s.label === 'bullish' ? 'bullish' : s.label === 'bearish' ? 'bearish' : 'neutral';
-  const live = pulse.source === 'live' || pulse.source === 'market-only' || pulse.source === 'local';
-  const liveTone = live ? 'bullet up' : '';
   const breadth = pulse.breadth;
   const avg = breadth?.avgChange;
   const turn = pulse.liquidity?.turnoverPct;
@@ -487,7 +498,7 @@ function PulseCard({ pulse, brief }) {
                     </b>
                   )}
                 </span>
-                <span className={liveTone}>{t('signals.intel.lastUpdate')}: {timeAgo(pulse.lastUpdate || pulse.at)}</span>
+                <span className="faint">{t('signals.quality.generated')}: {timeAgo(pulse.lastUpdate || pulse.at)}</span>
               </div>
             </div>
           </motion.div>
@@ -744,7 +755,9 @@ function AlertSheet({ symbol, current = null, onClose }) {
     if (!symbol) return undefined;
     const unlock = lockBodyScroll();
     document.body.classList.add('sic-why-open');
-    const onKey = (e) => e.key === 'Escape' && onClose?.();
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !document.querySelector('.sic-glass-options[role="dialog"]')) onClose?.();
+    };
     window.addEventListener('keydown', onKey);
     return () => {
       unlock();
@@ -838,10 +851,13 @@ function AlertSheet({ symbol, current = null, onClose }) {
     });
     setValue('');
   };
+  // Alert backdrop sits at 9999; nested option sheets must be above it.
   return createPortal(
+    <OverlayDepthContext.Provider value={1000}>
     <div className="sic-modal-backdrop" role="presentation" onClick={onClose}>
       <motion.div
-        className="sic-modal"
+        className="sic-modal sic-alert-glass"
+        aria-label={t('signals.intel.alert.title')}
         role="dialog"
         aria-modal="true"
         initial={{ opacity: 0, scale: 0.95, y: 16 }}
@@ -858,21 +874,22 @@ function AlertSheet({ symbol, current = null, onClose }) {
         <div className="stack" style={{ gap: 10, marginTop: 14 }}>
           <div>
             <div className="field-label">{t('signals.intel.alert.kind')}</div>
-            <select value={kind} onChange={(e) => { setKind(e.target.value); setErrorCode(null); }} className="input" style={{ width: '100%', minHeight: 44, background: 'var(--bg-panel-solid)', color: 'var(--text-1)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: '0 12px' }}>
-              {kinds.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-            </select>
+            <ModernSelect value={kind} onChange={(next) => { setKind(next); setErrorCode(null); }}
+              options={kinds.map(([value, label]) => ({ value, label, iconNode: value === 'price' ? <span className="sic-currency-glyph">$</span> : value === 'smartMoney' ? <IconSmartMoney /> : value === 'volume' ? <IconActivity /> : value === 'whale' ? <IconWallet /> : <IconTrend /> }))}
+              title={t('signals.intel.alert.kind')} ariaLabel={t('signals.intel.alert.kind')}
+              testId="signal-alert-kind" sheetClassName="sic-glass-options" />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div>
               <div className="field-label">{t('signals.intel.alert.threshold')}</div>
-              <select value={condition} onChange={(e) => { setCondition(e.target.value); setErrorCode(null); }} className="input" style={{ width: '100%', minHeight: 44, background: 'var(--bg-panel-solid)', color: 'var(--text-1)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: '0 12px' }}>
-                <option value="above">{t('signals.intel.alert.above')}</option>
-                <option value="below">{t('signals.intel.alert.below')}</option>
-              </select>
+              <ModernSelect value={condition} onChange={(next) => { setCondition(next); setErrorCode(null); }}
+                options={['above', 'below'].map((value) => ({ value, label: t(`signals.intel.alert.${value}`), iconNode: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ transform: value === 'below' ? 'rotate(180deg)' : undefined }}><path d="M12 19V5m-6 6 6-6 6 6"/></svg> }))}
+                title={t('signals.intel.alert.threshold')} ariaLabel={t('signals.intel.alert.threshold')}
+                testId="signal-alert-condition" sheetClassName="sic-glass-options" />
             </div>
             <div>
               <div className="field-label">{t('signals.intel.alert.value')}</div>
-              <input value={value} onChange={(e) => { setValue(e.target.value); setErrorCode(null); }} type="number" inputMode="decimal" className="input" placeholder={kind === 'price' ? '100' : '70'} style={{ width: '100%', minHeight: 44, background: 'var(--bg-panel-solid)', color: 'var(--text-1)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: '0 12px' }} />
+              <input aria-label={t('signals.intel.alert.value')} value={value} onChange={(e) => { setValue(e.target.value); setErrorCode(null); }} type="number" inputMode="decimal" className="input" placeholder={kind === 'price' ? '100' : '70'} style={{ width: '100%', minHeight: 44, background: 'var(--bg-panel-solid)', color: 'var(--text-1)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: '0 12px' }} />
             </div>
           </div>
           {distance && (
@@ -889,7 +906,8 @@ function AlertSheet({ symbol, current = null, onClose }) {
               {t(alertErrorKey(errorCode), { n: ALERT_MAX_ACTIVE })}
             </p>
           )}
-          <button type="button" className="btn btn-primary" style={{ minHeight: 46, borderRadius: 14 }} onClick={create}>{t('signals.intel.alert.create')}</button>
+          <SignalNotificationAccess symbol={symbol} />
+          <button type="button" className="btn btn-primary sic-alert-create" style={{ minHeight: 46, borderRadius: 14 }} onClick={create}><IconBell />{t('signals.intel.alert.create')}</button>
           {alerts.length > 0 && (
             <div style={{ marginTop: 4 }}>
               <div className="field-label">{t('signals.intel.alert.active')}</div>
@@ -949,7 +967,8 @@ function AlertSheet({ symbol, current = null, onClose }) {
           <p className="faint" style={{ fontSize: 10.5 }}>{t('signals.intel.alert.evaluate')}</p>
         </div>
       </motion.div>
-    </div>,
+    </div>
+    </OverlayDepthContext.Provider>,
     document.body
   );
 }
@@ -1264,17 +1283,21 @@ function HistorySection({ history, prices = {}, embedded = false }) {
                 /* Settled rows carry their final measured move; pending rows
                    show the LIVE move since entry (marked «so far»), so the
                    column is never blank while the market is moving. */
-                const live = liveMovePct(h, prices);
-                const move = h.settled ? h.outcomePct : live;
+                const legacy = h.schemaVersion !== 2;
+                const unavailable = h.evaluationStatus === 'unavailable';
+                const lifecycle = legacy ? null : signalLifecycle(h);
+                const verified = !legacy && h.settled && h.evaluationStatus === 'evaluated';
+                const live = !legacy && !unavailable ? liveMovePct(h, prices) : null;
+                const move = verified ? h.outcomePct : live;
                 return (
                   <tr key={h.id}>
                     <td style={{ fontWeight: 800, color: 'var(--text-1)' }}>{h.symbol}</td>
                     <td>{new Date(h.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
                     <td>${fmtPrice(h.entryPrice)}</td>
-                    <td>{t(classKey(h.classification))}</td>
+                    <td>{t(classKey(h.classification))}{lifecycle && <small className="sic-ledger-validity" data-validity={lifecycle.state}>{t(`signals.quality.lifecycle.${lifecycle.state}`)}</small>}</td>
                     <td>{h.confidence}%</td>
-                    <td className={`r ${h.result === 'success' ? 'up' : h.result === 'failed' ? 'down' : ''}`}>
-                      {h.settled ? t(`signals.intel.history.result.${h.result}`) : `${t('signals.intel.history.result.pending')} ${t('signals.intel.history.pendingTime', { d: h.horizon })}`}
+                    <td className={`r ${verified && h.result === 'success' ? 'up' : verified && h.result === 'failed' ? 'down' : ''}`}>
+                      {legacy ? t('signals.intel.history.result.legacy') : unavailable ? t('signals.intel.history.result.unavailable') : verified ? t(`signals.intel.history.result.${h.result}`) : `${t('signals.intel.history.result.pending')} ${t('signals.intel.history.pendingTime', { d: h.horizon })}`}
                     </td>
                     <td className={`r ${(move ?? 0) >= 0 ? 'up' : 'down'}`}>
                       {move != null ? (
@@ -1289,7 +1312,7 @@ function HistorySection({ history, prices = {}, embedded = false }) {
               })}
             </tbody>
           </table>
-          <div className="faint sic-panel-note">{t('signals.intel.history.liveNote')}</div>
+          <div className="faint sic-panel-note">{t('signals.intel.history.liveNote')} {t('signals.quality.validityHint')}</div>
         </div>
       )}
     </section>
@@ -1408,8 +1431,7 @@ function TokenPicker({ coin, options, value, onChange, coins }) {
   }, [available, coins, coin]);
 
   return (
-    <div className="sic-token-picker">
-      <span className="sic-token-picker-label">{t('signals.intel.assetPicker.label')}</span>
+    <div className="sic-token-avatar">
       <ModernSelect
         value={value}
         onChange={onChange}
@@ -1418,78 +1440,66 @@ function TokenPicker({ coin, options, value, onChange, coins }) {
         placeholder={t('signals.intel.assetPicker.label')}
         searchable
         testId="signals-token-picker"
+        ariaLabel={`${t('signals.intel.assetPicker.label')} · ${coin?.symbol || '—'}`}
+        sheetClassName="sic-glass-options sic-token-options"
       />
+      <span className="sic-token-switch" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4"/></svg></span>
     </div>
   );
 }
 
-function SignalTrendChart({ series, coin }) {
+export function SignalTrendChart({ series, coin }) {
   const { t } = useTranslation();
+  const id = useId().replace(/:/g, '');
   const values = toSeries(series).slice(-48);
   if (values.length < 2) return null;
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const range = Math.max(max - min, Math.abs(max) * 0.002, 1e-9);
-  const points = values.map((value, index) => {
-    const x = 8 + (index / (values.length - 1)) * 284;
-    const y = 8 + (1 - (value - min) / range) * 58;
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  }).join(' ');
-  const first = values[0];
-  const last = values[values.length - 1];
-  const rising = last >= first;
-  const change = first ? ((last - first) / first) * 100 : 0;
-  return (
-    <div className="sic-trend-chart" aria-label={t('signals.intel.trendTitle', { symbol: coin?.symbol || '—' })}>
-      <div className="sic-trend-head">
-        {/*
-          Reported: "the chart box has two icons, one before and one
-          after the price trend; remove the rising-chart emoji". The header
-          used to carry
-          a line-chart glyph BEFORE the title and an arrow AFTER it — two
-          pictures around one number, and the glyph still read as the old 📈
-          emoji it replaced. The glyph is gone entirely; the direction is told
-          once, by the tiny arrow beside the percent. The plot svg below
-          carries its own class so the full-width chart styling can never leak
-          onto a header mark again — that leak is what once blew these glyphs
-          up to 82px tall.
-        */}
-        <span className="sic-trend-title">
-          {t('signals.intel.trendTitle', { symbol: coin?.symbol || '—' })}
-        </span>
-        <b className={rising ? 'up' : 'down'}>
-          <svg
-            className={`sic-trend-arrow ${rising ? 'up' : 'down'}`}
-            width="8" height="8" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"
-          >
-            {rising ? <path d="M5 0 10 9H0z" /> : <path d="M5 10 0 1h10z" />}
-          </svg>
-          {rising ? '+' : ''}{change.toFixed(2)}%
-        </b>
-      </div>
-      <svg className="sic-trend-plot" viewBox="0 0 300 82" role="img" aria-hidden="true" preserveAspectRatio="none">
-        <defs>
-          <linearGradient id="signalsTrendFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={rising ? '#00ff9d' : '#ff3b6b'} stopOpacity=".3" />
-            <stop offset="100%" stopColor={rising ? '#00ff9d' : '#ff3b6b'} stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <polyline points={`8,72 ${points} 292,72`} fill="url(#signalsTrendFill)" stroke="none" />
-        <polyline points={points} fill="none" stroke={rising ? '#00ff9d' : '#ff3b6b'} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-      </svg>
+  const min = Math.min(...values), max = Math.max(...values);
+  const range = Math.max(max - min, Math.abs(max) * .002, 1e-9);
+  const coords = values.map((value, i) => [12 + i / (values.length - 1) * 336, 16 + (1 - (value - min) / range) * 94]);
+  const points = coords.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ');
+  const first = values[0], last = values.at(-1), rising = last >= first;
+  const change = (last - first) / first * 100;
+  const color = rising ? '#4de4c1' : '#ff689d';
+  const endpoint = coords.at(-1);
+  return <div className="sic-trend-chart sic-trend-modern" aria-label={t('signals.intel.trendTitle', { symbol: coin?.symbol || '—' })}>
+    <div className="sic-trend-head">
+      <div><span className="sic-trend-title">{t('signals.intel.trendTitle', { symbol: coin?.symbol || '—' })}</span><small>{t('signals.visual.chartSamples', { n: values.length })}</small></div>
+      <b className={`sic-trend-change ${rising ? 'up' : 'down'}`}><svg className={`sic-trend-arrow ${rising ? 'up' : 'down'}`} width="8" height="8" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">{rising ? <path d="M5 0 10 9H0z"/> : <path d="M5 10 0 1h10z"/>}</svg>{rising ? '+' : ''}{change.toFixed(2)}%</b>
     </div>
-  );
+    <svg className="sic-trend-plot" viewBox="0 0 360 132" aria-hidden="true" preserveAspectRatio="none">
+      <defs><linearGradient id={`${id}-fill`} x1="0" y1="0" x2="0" y2="1"><stop stopColor={color} stopOpacity=".23"/><stop offset="1" stopColor={color} stopOpacity="0"/></linearGradient></defs>
+      {[26, 66, 106].map((y) => <line key={y} x1="0" y1={y} x2="360" y2={y} className="sic-trend-grid"/>)}
+      <polyline points={`12,132 ${points} 348,132`} fill={`url(#${id}-fill)`} stroke="none"/>
+      <line x1="12" y1={coords[0][1]} x2="348" y2={coords[0][1]} className="sic-trend-baseline"/>
+      <polyline points={points} fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
+      <circle cx={endpoint[0]} cy={endpoint[1]} r="7" fill={color} opacity=".16"/><circle cx={endpoint[0]} cy={endpoint[1]} r="3" fill={color}/>
+    </svg>
+    <div className="sic-trend-range"><span>${fmtPrice(min)}</span><span>${fmtPrice(max)}</span></div>
+  </div>;
 }
 
-function SelectedSignalCard({ coin, signal, analysis, series, scanning, watched, whyLoading, onWhy, onWatch, onAlert }) {
+function SelectedSignalCard({ coin, signal, analysis, series, now, scanning, watched, whyLoading, onWhy, onWatch, onAlert, tokenPicker }) {
   const { t } = useTranslation();
   const ready = signal?.status === 'READY';
   const risk = String(signal?.risk || 'medium').toLowerCase();
 
-  if (!coin) return <div className="sic-insufficient sic-token-empty">{t('signals.intel.card.insufficientBody')}</div>;
+  if (!coin) return <div className="sic-insufficient sic-token-empty">{tokenPicker}{t('signals.intel.card.insufficientBody')}</div>;
 
   return (
     <section className="sic-card sic-focus-card" data-testid="selected-signal-card" aria-live="polite">
+            <div className="sic-focus-head">
+              <div className="sic-focus-asset">
+                {tokenPicker}
+                <div>
+                  <div className="sic-focus-symbol"><b>{coin.symbol}</b></div>
+                  <span className="sic-focus-name">{coin.name}</span>
+                </div>
+              </div>
+              <div className="sic-focus-price">
+                <b>${fmtPrice(coin.price)}</b>
+              </div>
+            </div>
+
       {scanning || !analysis || !coin ? (
         <div className="sic-focus-loading">
           <motion.span className="sic-spinner" animate={{ rotate: 360 }} transition={{ duration: 1.05, repeat: Infinity, ease: 'linear' }} />
@@ -1498,24 +1508,11 @@ function SelectedSignalCard({ coin, signal, analysis, series, scanning, watched,
       ) : (
         <AnimatePresence mode="wait">
           <motion.div key={coin.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}>
-            <div className="sic-focus-head">
-              <div className="sic-focus-asset">
-                <CoinLogo coin={coin} px={42} />
-                <div>
-                  <div className="sic-focus-symbol"><b>{coin.symbol}</b></div>
-                  <span className="sic-focus-name">{coin.name}</span>
-                </div>
-              </div>
-              <div className="sic-focus-price">
-                <b>${fmtPrice(coin.price)}</b>
-                <span className={(coin.change24h ?? 0) >= 0 ? 'up' : 'down'}>{fmtPct(coin.change24h ?? 0)}</span>
-              </div>
-            </div>
-
             <SignalTrendChart series={series} coin={coin} />
 
+            {ready && <SignalDecisionSummary signal={signal} now={now} />}
             <div className="sic-focus-overview">
-              <Gauge score={analysis.score} label={analysis.label} confidence={analysis.confidence} />
+              <div><p className="faint">{t('signals.finish.technicalOnly')}</p><Gauge score={analysis.score} label={analysis.label} confidence={analysis.confidence} showConfidence={false} /></div>
               {ready ? (
                 <div className="sic-focus-metrics">
                   <MetricTile
@@ -1551,10 +1548,10 @@ function SelectedSignalCard({ coin, signal, analysis, series, scanning, watched,
               )}
             </div>
 
-            {ready && <EvidenceChips evidence={signal.evidence} max={4} />}
+            {ready && <details className="sic-data-details"><summary>{t('signals.quality.title')}</summary><SignalQualityPanel signal={signal} now={now} /></details>}
 
             <div className="sic-focus-actions">
-              <button type="button" className="sic-btn primary" disabled={!ready} onClick={() => onWhy(signal)}>
+              <button type="button" className="sic-btn primary sic-why-cta" aria-busy={Boolean(whyLoading)} disabled={!ready || whyLoading} onClick={() => onWhy(signal)}>
                 <IconSparkle />
                 <span>{whyLoading ? t('signals.intel.why.loading') : t('signals.intel.card.why')}</span>
               </button>
@@ -1917,8 +1914,8 @@ function SignalBreakdown({
               <div className="mono down sic-mini-value">${fmtPrice(invalidation.price)}</div>
             </div>
             <div className="sic-align-end">
-              <div className="faint sic-mini-label">{t('signals.invalidationBelow')}</div>
-              <div className="mono sic-mini-value">-{fmtPct(invalidation.pctBelow)}</div>
+              <div className="faint sic-mini-label">{t(invalidation.direction === 'down' ? 'signals.invalidationAbove' : 'signals.invalidationBelow')}</div>
+              <div className="mono sic-mini-value">{invalidation.direction === 'down' ? '+' : '-'}{fmtPct(invalidation.pctBelow)}</div>
             </div>
           </div>
         </SignalSection>
@@ -2034,6 +2031,7 @@ function AiAnalysisPanel({ outlook, aiLoading, aiError, horizon, setHorizon, onR
               className={`sic-ai-refresh${aiLoading ? ' is-loading' : ''}`}
               onClick={onRefreshAi}
               disabled={aiLoading}
+              aria-busy={aiLoading}
               aria-label={t('common.refresh')}
               title={t('common.refresh')}
             >
@@ -2041,19 +2039,11 @@ function AiAnalysisPanel({ outlook, aiLoading, aiError, horizon, setHorizon, onR
                 <path d="M21 12a9 9 0 1 1-2.64-6.36" />
                 <polyline points="21 3 21 9 15 9" />
               </svg>
+              <span>{t('common.refresh')}</span>
             </button>
           )}
         </div>
       </div>
-      <div className="segmented sic-horizon-tabs">
-        {HORIZONS.filter((item) => item.days !== 1).map((item) => (
-          <button key={item.key} type="button" className={horizon.key === item.key ? 'active' : ''} onClick={() => setHorizon(item)}>
-            {horizon.key === item.key && <SegIndicator id="hz-outlook" />}
-            {t(item.key === '7D' ? 'signals.horizon.weekly' : 'signals.horizon.monthly')}
-          </button>
-        ))}
-      </div>
-
       {aiLoading && (
         <div className="stack sic-ai-loading">
           {[92, 78, 60].map((width) => <motion.div key={width} className="skel" style={{ height: 11, width: `${width}%`, borderRadius: 8 }} animate={{ opacity: [0.4, 0.9, 0.4] }} transition={{ duration: 1.4, repeat: Infinity }} />)}
@@ -2232,12 +2222,9 @@ export default function Signals() {
   const [alertFor, setAlertFor] = useState(null);
   const [watchVersion, setWatchVersion] = useState(0);
   const [history, setHistory] = useState(readHistory());
+  const qualityNow = useSignalClock();
 
-  const { data: chart } = useChart(activeId, 30, CHART_POLL_MS);
-  /* BTC is the reference series for relative strength and the macro layer; it
-     moves more slowly than the asset under the cursor, so it gets the slower
-     clock. Same route, same cache, a third of the calls. */
-  const { data: btcChart } = useChart('bitcoin', 30, MARKET_REF_POLL_MS);
+  const { chart, btcChart } = useSignalCharts(activeId, CHART_POLL_MS, MARKET_REF_POLL_MS);
   const { data: solanaCoin } = useCoin(tab === 'solana' ? activeId : null);
 
   const positions = useAppStore((s) => s.positions);
@@ -2291,14 +2278,17 @@ export default function Signals() {
     return (coins ?? []).find((c) => c.id === coinId) ?? null;
   }, [tab, solanaCoin, coins, coinId, activeId]);
 
-  const priceSeries = useMemo(
-    () => (Array.isArray(chart) && chart.length ? toSeries(chart) : toSeries(coin?.sparkline)),
-    [chart, coin]
-  );
-  const btcSeries = useMemo(() => toSeries(btcChart), [btcChart]);
+  const signalInput = useMemo(() => {
+    // Chart fallback samples are explicitly tagged offline by the API layer.
+    if (Array.isArray(chart) && chart.length) return timedSignalSeries(chart);
+    return sparkSignalSeries(coin);
+  }, [chart, coin]);
+  const { series: priceSeries, intervalDays } = signalInput;
+  const btcInput = useMemo(() => timedSignalSeries(btcChart), [btcChart]);
+  const btcSeries = useMemo(() => signalReference(btcInput, intervalDays), [btcInput, intervalDays]);
   const analysis = useMemo(
-    () => (priceSeries.length ? safeCalc(() => analyze(priceSeries, coin ?? {})) : null),
-    [priceSeries, coin]
+    () => (priceSeries.length ? safeCalc(() => analyze(priceSeries, coin ?? {}, { intervalDays, horizonDays: horizon.days })) : null),
+    [priceSeries, coin, intervalDays, horizon.days]
   );
   const projection = useMemo(() => (analysis ? safeCalc(() => projectRange(analysis, horizon.days)) : null), [analysis, horizon]);
 
@@ -2328,8 +2318,8 @@ export default function Signals() {
   }, []);
 
   const verdictData = useMemo(
-    () => (analysis ? safeCalc(() => verdict({ analysis, series: priceSeries, btcSeries, coin, global, perpMarkets })) : null),
-    [analysis, priceSeries, btcSeries, coin, global, perpMarkets]
+    () => (analysis ? safeCalc(() => verdict({ analysis, series: priceSeries, intervalDays, btcSeries, coin, global, perpMarkets })) : null),
+    [analysis, priceSeries, intervalDays, btcSeries, coin, global, perpMarkets]
   );
   const perpForCoin = useMemo(() => {
     if (!perpMarkets || !coin?.symbol) return null;
@@ -2337,7 +2327,7 @@ export default function Signals() {
   }, [perpMarkets, coin]);
 
   const horizonKey = horizon.days >= 30 ? 'long' : 'short';
-  const read = verdictData?.[horizonKey];
+  const read = horizon.days === 1 ? null : verdictData?.[horizonKey];
 
   /* ── reward + learning telemetry (kept) ───────────────────────────────── */
   const analysedCoinId = coin?.id ?? null;
@@ -2352,12 +2342,7 @@ export default function Signals() {
 
   const optedIn = useSettingsStore((s) => s.contributeTelemetry);
   const learn = useLearningParams();
-  const verdictForTelemetry = useMemo(
-    () => (optedIn && analysis && !scanning
-      ? safeCalc(() => verdict({ analysis, series: priceSeries, btcSeries, coin, global, perpMarkets }))
-      : null),
-    [optedIn, analysis, scanning, priceSeries, btcSeries, coin, global, perpMarkets]
-  );
+  const verdictForTelemetry = optedIn && analysis && !scanning ? verdictData : null;
   useLearningTelemetry({
     coin: optedIn ? coin : null,
     v: verdictForTelemetry,
@@ -2493,11 +2478,11 @@ export default function Signals() {
   const analysedRows = useMemo(() => {
     if (!coins?.length) return [];
     return coins.slice(0, 24).map((c) => safeCalc(() => {
-      const series = (c.sparkline ?? []).filter((n) => Number.isFinite(n) && n > 0);
-      const a = series.length >= 30 ? analyze(series, c) : null;
-      return a ? { coin: c, series, analysis: a } : null;
+      const { series, intervalDays } = sparkSignalSeries(c);
+      const a = series.length >= 30 ? analyze(series, c, { intervalDays, horizonDays: horizon.days }) : null;
+      return a ? { coin: c, series, intervalDays, analysis: a } : null;
     })).filter(Boolean);
-  }, [coins]);
+  }, [coins, horizon.days]);
 
   /*
    * ─── THE FOURTH PLANE, ASSEMBLED FROM DATA ALREADY ON SCREEN ─────────────
@@ -2548,12 +2533,14 @@ export default function Signals() {
          selected asset having one. Same poll, no extra request. */
       return computeSignalCard({
         coin: row.coin,
+        timeframe: horizon.days,
+        intervalDays: row.intervalDays,
         series: row.series,
         analysis: row.analysis,
         solanaIntel: null,
         smToken: smForCoin(row.coin),
         pulse,
-        marketSeries: btcSeries,
+        marketSeries: signalReference(btcInput, row.intervalDays),
         /* FBT Global + the candle forecast: the market plane of the consensus
            engine. Same poll, no extra request. The smart-money plane for a
            global row is the verified per-contract row only — the market-wide
@@ -2581,7 +2568,7 @@ export default function Signals() {
       }
     }
     return safeCalc(() => rankSignals(list), list);
-  }, [analysedRows, pulse, smForCoin, btcSeries, marketRead]);
+  }, [analysedRows, pulse, smForCoin, btcInput, marketRead, horizon.days]);
 
   /* One picker, one active token. Bitcoin stays first and selected by default
      in the global view; Solana stays first in the Solana view. */
@@ -2847,14 +2834,18 @@ export default function Signals() {
   const hasOnchain = onchainRows.length > 0;
 
   const selectedSignal = useMemo(() => safeCalc(() => {
-    if (tab === 'all') return globalSignals.find((signal) => signal.coin?.id === coinId) ?? null;
-    if (!coin) return null;
+    if (!coin || coin.id !== activeId) return null;
     if (!analysis || priceSeries.length < 30 || !Number.isFinite(coin.price) || coin.price <= 0) {
       return { status: 'INSUFFICIENT_DATA', at: Date.now(), coin };
     }
     return computeSignalCard({
       coin,
       series: priceSeries,
+      timeframe: horizon.days,
+      intervalDays,
+      seriesAsOf: signalInput.asOf ?? null,
+      seriesProvenance: Array.isArray(chart) && chart.some((row) => row?.offline) ? 'offline'
+        : Array.isArray(chart) && chart.some((row) => row?.dataProvenance === 'stale') ? 'stale' : null,
       analysis,
       solanaIntel: intel,
       smToken: smForCoin(coin),
@@ -2866,7 +2857,7 @@ export default function Signals() {
       scoreHistory: scoreTracker.current ? safeCalc(() => scoreTracker.current.samples(coin?.id), []) : [],
       now: Date.now()
     });
-  }), [tab, globalSignals, coinId, coin, analysis, priceSeries, intel, smForCoin, pulse, tokenBehavior, btcSeries, marketRead, smReadFor]);
+  }), [activeId, coin, analysis, priceSeries, intel, smForCoin, pulse, tokenBehavior, btcSeries, marketRead, smReadFor, horizon.days, intervalDays, signalInput.asOf, chart]);
 
   /* ── Early signals: momentum acceleration + flow/on-chain agreement ─────
         Market-wide (both tabs): every number comes from real market data. */
@@ -2886,54 +2877,42 @@ export default function Signals() {
       /* `marketSeries` lets the early detector read relative strength against
          BTC — the plane that separates «this token is moving» from «the whole
          market bounced» — from a series the page already holds. */
-      marketSeries: btcSeries
+      marketSeries: signalReference(btcInput, row.intervalDays)
     }))).filter(Boolean);
-  }, [analysedRows, smForCoin, btcSeries, marketRead]);
+  }, [analysedRows, smForCoin, btcInput, marketRead]);
   const early = useMemo(() => safeCalc(() => computeEarlySignals({ entries: earlyEntries }), []), [earlyEntries]);
 
-  /* ── history learning loop: record + settle against real prices ───────── */
+  /* ── history: timestamped outcomes, never the revisit price ─────────── */
   useEffect(() => {
-    if (!globalSignals.length) return;
-    let next = history;
-    for (const s of globalSignals.slice(0, 8)) next = recordSignal(s);
-    if (next.length !== history.length) setHistory(next);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [globalSignals]);
+    const cards = [selectedSignal, ...globalSignals.slice(0, 8)].filter(Boolean);
+    if (!cards.length) return;
+    let next = readHistory();
+    for (const card of cards) next = recordSignal(card);
+    setHistory((previous) => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
+  }, [globalSignals, selectedSignal]);
   useEffect(() => {
-    if (!coins?.length) return;
-    const next = settleHistory({ history, prices: priceMap });
-    if (next !== history) setHistory(next);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [priceMap]);
+    const observations = { [activeId]: chart };
+    if (activeId !== 'bitcoin') observations.bitcoin = btcChart;
+    // Functional update avoids racing the recording effect in the same commit.
+    const quotes = {};
+    for (const c of [...(coins || []), ...(solanaCoin?.id === activeId ? [solanaCoin] : [])]) {
+      quotes[c.id] = { t: sourceTimestamp(c.lastUpdated ?? c.last_updated), p: c.price,
+        offline: c.offline, dataProvenance: c.dataProvenance };
+    }
+    setHistory((previous) => {
+      const monitored = updateHistoryValidity({ history: previous, quotes, now: qualityNow });
+      return settleHistory({ history: monitored, observations, now: qualityNow });
+    });
+  }, [chart, btcChart, activeId, coins, solanaCoin, qualityNow]);
 
   /* ── alerts: evaluate against real signal data, one fire per cooldown ──── */
   useEffect(() => {
-    const ready = (tab === 'solana' ? [] : globalSignals).filter((s) => s.status === 'READY');
+    const candidates = [selectedSignal, ...(tab === 'solana' ? [] : globalSignals)].filter((s) => s?.status === 'READY');
+    const ready = candidates.filter((s, i) => candidates.findIndex((r) => r.coin?.id === s.coin?.id) === i);
     if (!ready.length) return;
-    const { fired, next } = evaluateSignalAlerts({ alerts: readAlerts(), signals: ready });
-    if (fired.length) {
-      saveAlerts(next);
-      setWatchVersion((v) => v + 1);
-      fired.forEach((a) => {
-        const op = a.condition === 'above' ? t('signals.intel.alert.above') : t('signals.intel.alert.below');
-        const body = t(`signals.intel.alert.cond.${a.kind === 'whale' || a.kind === 'smartMoney' ? a.kind : a.kind}`, { v: a.value, op });
-        /*
-         * A level broken upwards is a green card, downwards a red one — the
-         * same colour language as P&L, so the shade reads at a glance without
-         * the user having to parse which way the arrow pointed. Tagged per
-         * row: two alerts on the same coin replace each other, six different
-         * coins stay six readable cards.
-         */
-        showLocalNotification(`FBT · ${a.symbol}`, {
-          body,
-          tone: a.condition === 'above' ? 'profit' : 'loss',
-          tag: `fbt-sig-${a.id}`,
-          value: a.kind === 'price' ? formatValue({ rate: a.value }) : '',
-          data: { url: '/signals' }
-        });
-      });
-    }
-  }, [globalSignals, tab, t]);
+    const fired = processSignalAlerts({ signals: ready, now: qualityNow, t });
+    if (fired.length) setWatchVersion((v) => v + 1);
+  }, [selectedSignal, globalSignals, tab, t, qualityNow]);
 
   /* ── why: multi-AI explanation, evidence only ──────────────────────────── */
   const openWhy = async (signal) => {
@@ -3050,10 +3029,12 @@ export default function Signals() {
   const scenarios = useMemo(() => {
     if (!priceSeries.length) return null;
     return safeCalc(() => {
-      const unconditional = scenarioSplit(priceSeries, horizon.days, bandPct);
+      const bars = horizonBars(horizon.days, intervalDays);
+      if (bars == null) return null;
+      const unconditional = scenarioSplit(priceSeries, bars, bandPct);
       const conditional = scenarioFan({
         series: priceSeries,
-        horizon: horizon.days,
+        horizon: bars,
         bandPct,
         technical: analysis?.score ?? null,
         behavior: tokenBehavior,
@@ -3072,7 +3053,7 @@ export default function Signals() {
         edgeDown: unconditional ? Math.round((conditional.down - unconditional.pctDown) * 10) / 10 : null
       };
     });
-  }, [priceSeries, horizon.days, bandPct, analysis?.score, tokenBehavior, smReadFor, coin, marketRead]);
+  }, [priceSeries, intervalDays, horizon.days, bandPct, analysis?.score, tokenBehavior, smReadFor, coin, marketRead]);
   const portfolioImpactData = useMemo(
     () => (selectedSignal?.status === 'READY'
       ? safeCalc(() => portfolioImpact({
@@ -3081,12 +3062,12 @@ export default function Signals() {
         coin: selectedSignal.coin,
         classification: selectedSignal.classification,
         /* The measured inputs that turn the impact from a size label into a
-           risk figure: the card's own 7-day volatility, the scenario fan's
+           risk figure: the card's selected-horizon volatility, the scenario fan's
            adverse outcome, which way the call points, and its stop distance.
            All four already exist by this point in the render — nothing here
            triggers work. */
         volatilityPct: selectedSignal.riskScore != null
-          ? (selectedSignal.horizons ?? []).find((h) => h.days === 7)?.volatilityPct ?? null
+          ? (selectedSignal.horizons ?? []).find((h) => h.days === selectedSignal.timeframe)?.volatilityPct ?? null
           : null,
         scenario: scenarios,
         tradeDirection: selectedSignal.tradeDirection,
@@ -3118,7 +3099,7 @@ export default function Signals() {
       whales: coin?.symbol ? readWhalesOnToken({ wallets: sm?.whales, symbol: coin.symbol, window: '24h' }) : null,
       window: '24h',
       tokenIntel: tokenOnchain,
-      volatilityPct: (selectedSignal?.horizons ?? []).find((h) => h.days === 7)?.volatilityPct ?? null,
+      volatilityPct: (selectedSignal?.horizons ?? []).find((h) => h.days === selectedSignal?.timeframe)?.volatilityPct ?? null,
       plannedUsd: Number(portfolioImpactData?.valueUsd) > 0 ? Number(portfolioImpactData.valueUsd) : null,
       bookUsd: Number(portfolioImpactData?.bookUsd) > 0 ? Number(portfolioImpactData.bookUsd) : null
     });
@@ -3126,22 +3107,19 @@ export default function Signals() {
   /* Never pay for this on every poll: it depends only on state, and an
      unchanged asset produces a byte-identical plan. */
 
-  const invalidation = useMemo(() => safeCalc(() => {
-    if (!priceSeries.length) return null;
-    const price = priceSeries[priceSeries.length - 1];
-    const support = findLevels(priceSeries)
-      .filter((l) => l.kind === 'support' && l.price < price)
-      .sort((a, b) => b.price - a.price)[0];
-    if (!support) return null;
-    return { price: support.price, pctBelow: ((price - support.price) / price) * 100 };
-  }), [priceSeries]);
+  const invalidation = useMemo(() => {
+    if (!selectedSignal?.stop || !selectedSignal?.tradeDirection) return null;
+    return { price: selectedSignal.stop, pctBelow: selectedSignal.stopPct,
+      direction: selectedSignal.tradeDirection };
+  }, [selectedSignal]);
   const backtestInfo = useMemo(() => safeCalc(() => {
     const bt = analysis?.backtest;
     if (!bt || !bt.samples || bt.samples < 8) return null;
-    const side = String(analysis.label ?? '').includes('ell') ? bt.sell : bt.buy;
+    if (!selectedSignal?.tradeDirection) return null;
+    const side = selectedSignal.tradeDirection === 'down' ? bt.sell : bt.buy;
     if (!side || side.total < 8 || side.edge === null || side.edge === undefined) return null;
-    return { rate: side.rate, edge: side.edge, samples: side.total, base: bt.baseRate };
-  }), [analysis]);
+    return { rate: side.rate, edge: side.edge, samples: side.total, base: selectedSignal.tradeDirection === 'down' ? 100 - bt.baseRate : bt.baseRate };
+  }), [analysis, selectedSignal]);
   /*
    * The behaviour-conditioned replay rides on `analysis` — `analyze()` already
    * computed it from the SAME series during the poll, so this line adds no
@@ -3149,7 +3127,7 @@ export default function Signals() {
    * history, or no bucket large enough to report) hides the block entirely.
    */
   const tapeEdge = useMemo(() => safeCalc(() => analysis?.behaviorEdge ?? null), [analysis]);
-  const activeHorizons = useMemo(() => safeCalc(() => computeHorizonRisks({ series: priceSeries, analysis }), []), [priceSeries, analysis]);
+  const activeHorizons = useMemo(() => safeCalc(() => computeHorizonRisks({ series: priceSeries, analysis, intervalDays }), []), [priceSeries, analysis, intervalDays]);
   const layerRows = useMemo(() => {
     if (!read?.layers) return [];
     const order = ['technical', 'historical', 'structural', 'macro', 'derivatives'];
@@ -3229,12 +3207,16 @@ export default function Signals() {
           </button>
         </div>
 
-        <TokenPicker coin={coin} options={tokenOptions} value={activeId} onChange={selectToken} coins={coins} />
+        <div className="segmented sic-horizon-tabs" role="group" aria-label={t('signals.intel.card.timeframe')}>
+          {HORIZONS.map((item) => <button key={item.days} type="button" aria-pressed={horizon.days === item.days} className={horizon.days === item.days ? 'active' : ''} onClick={() => setHorizon(item)}>{item.days === 1 ? t('signals.intel.card.timeframeLabel', { d: 1 }) : t(item.days === 7 ? 'signals.horizon.weekly' : 'signals.horizon.monthly')}</button>)}
+        </div>
 
         <SectionGuard resetKey={`${activeId}:${selectedSignal?.at ?? 'pending'}`}>
           <SelectedSignalCard
             coin={coin}
+            tokenPicker={<TokenPicker coin={coin} options={tokenOptions} value={activeId} onChange={selectToken} coins={coins} />}
             signal={selectedSignal}
+            now={qualityNow}
             analysis={analysis}
             series={priceSeries}
             scanning={scanning}
@@ -3312,6 +3294,8 @@ export default function Signals() {
           </div>
         </div>
 
+        <SignalResearchDisclosure signal={selectedSignal} history={history} chart={chart} intervalDays={intervalDays} now={qualityNow} />
+
         <div className="sic-workspace-actions">
           <button type="button" className="btn btn-primary" onClick={() => navigate(`/intent?to=${encodeURIComponent(coin?.symbol || '')}`)}>{t('signals.createIntent')}</button>
           <button type="button" className="btn btn-ghost" onClick={() => navigate(`/coin/${activeId}`)}>{t('signals.viewChart')}</button>
@@ -3333,9 +3317,12 @@ export default function Signals() {
         />
       </SectionGuard>
 
-      <InfoBox title={t('signals.disclaimerTitle')} tone="warn" id="signals-disclaimer" style={{ marginTop: 2 }}>
-        <p style={{ fontSize: 12.5, lineHeight: 1.9 }}>{t('signals.intel.disclaimer')} — {t('signals.disclaimer')}</p>
-      </InfoBox>
+      <div className="sic-indicator-guide">
+        <InfoBox title={t('signals.disclaimerTitle')} tone="info" id="signals-disclaimer" icon={<IconActivity />}>
+          <div className="sic-guide-tags" aria-hidden="true">{['RSI', 'MACD', 'BOLLINGER', 'MA'].map((name) => <span key={name}>{name}</span>)}</div>
+          <p>{t('signals.intel.disclaimer')} — {t('signals.disclaimer')}</p>
+        </InfoBox>
+      </div>
 
       {/* A dead modal closes instead of taking the page with it. resetKey so
           the NEXT open retries: without it the guard would sit in its error

@@ -668,8 +668,16 @@
     "intel": {
       "breadth": "Top-20 up today",
       "avgChange": "Avg 24h move",
-      "turnover": "Volume / mcap"
-    }
+      "turnover": "Volume / mcap",
+      "history": {
+        "result": {
+          "unavailable": "Оценка невозможна: нет цены на срок",
+          "legacy": "Старое · не проверено"
+        },
+        "liveNote": "Оцениваются только результаты с ценой и меткой времени около срока. Движение цены — не прибыль сделки; комиссии и исполнение не моделируются."
+      }
+    },
+    "invalidationAbove": "Отмена выше"
   },
   "news": {
     "title": "Крипто-новости",
