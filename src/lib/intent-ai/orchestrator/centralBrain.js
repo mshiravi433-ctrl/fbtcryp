@@ -121,7 +121,11 @@ export const MODEL_FLEET_CATALOGUE = Object.freeze({
 
 const KNOWN_ASSETS = Object.freeze([
   ['BTC', /(?:\bbtc\b|\bbitcoin\b|بیت[\s\u200c]*کوین|بیتکوین)/i],
-  ['ETH', /(?:\beth\b|\bethereum\b|اتریوم|اتر\b)/i],
+  /* `اتر`/`اتریوم` are Persian for ETH. `اتر\b` was dead — \b is ASCII-only —
+     so a user writing «اتر» (the everyday short form) fell through to no token
+     at all. The Latin alternatives keep their \b because "ether" must not match
+     inside another word. */
+  ['ETH', /(?:\beth\b|\bethereum\b|اتریوم|اتر)/i],
   ['SOL', /(?:\bsol\b|\bsolana\b|سولانا)/i],
   ['BNB', /(?:\bbnb\b|بایننس\s*کوین)/i],
   ['XRP', /(?:\bxrp\b|\bripple\b|ریپل)/i],

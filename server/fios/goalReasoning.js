@@ -81,7 +81,14 @@ export function extractTargetReturnPct(text = '') {
   }
   m = t.match(new RegExp(`(\\d+(?:[.,]\\d+)?)\\s*(?:برابر|×|x)${NOT_LETTER}`, 'i')) || t.match(/(?:^|\s)(\d+(?:[.,]\d+)?)x(?![a-z])/i);
   if (m) return Math.round((Number(m[1].replace(',', '.')) - 1) * 10000) / 100;
-  m = t.match(/\bدو\s*برابر\b|\bdouble\b|\b2x\b/i);
+  /*
+   * `\bدو\s*برابر\b` could not match: this file already documents that \b is
+   * ASCII-only (see NOT_LETTER, twelve lines up) and applies the lookahead to
+   * its other patterns — this one was missed. «دو برابر» (double) therefore
+   * never resolved, so "دو برابر سود" got no multiplier. The Persian branch now
+   * borders only the ASCII alternatives, which keep their \b.
+   */
+  m = t.match(/دو\s*برابر|\bdouble\b|\b2x\b/i);
   if (m) return 100;
   return null;
 }

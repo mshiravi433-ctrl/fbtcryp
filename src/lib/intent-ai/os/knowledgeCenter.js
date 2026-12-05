@@ -417,7 +417,8 @@ function tokenizeWithAliases(text) {
    */
   const TRANSLITERATIONS = [
     [/ایمپرمننت|ایمپرمنت|یمپرمننت/gi, ' impermanent '],
-    [/\bلاس\b/g, ' loss '],
+    /* «لاس» is the Persian transliteration of "loss". `\b` made it unmatchable. */
+  [/لاس/g, ' loss '],
     [/لیکوییدیشن|لیکوئیدیشن|لیکوییدشن|لیکویدیشن/gi, ' liquidation liquidation liquidate '],
     [/فاندینگ|فاندینگ\s*ریت/gi, ' funding '],
     [/تکنیکال/gi, ' technical '],

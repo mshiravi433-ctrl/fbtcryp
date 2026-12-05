@@ -10,6 +10,7 @@
 import { aliasChainId, aliasToken } from './moduleRouter.js';
 import { getSessionOperationalSlots } from './intentSession.js';
 import { findAllTerms } from './regexCache.js';
+import { wordPattern } from '../multilingualBoundary.js';
 
 export const INTENT_ENGINE_VERSION = '4.0.0';
 export const USER_INTENT_SCHEMA = 'fbt.user-intent.v4';
@@ -30,21 +31,78 @@ const DIGIT_MAP = {
   '০': '0', '১': '1', '২': '2', '৩': '3', '৪': '4', '৫': '5', '৬': '6', '৭': '7', '৮': '8', '৯': '9'
 };
 
-/** Common typos & Persian verb-endings dictionary */
+/*
+ * ─── PHASE 218: THIS DICTIONARY WAS DEAD IN PERSIAN ──────────────────────────
+ *
+ * TWENTY-TWO of the Persian rules below were anchored with `\b`, which
+ * JavaScript defines against `\w = [A-Za-z0-9_]`. There is no word boundary
+ * before a Persian letter, so `/\bبخر+[یر]?\b/g` could not match `بخرر` — or
+ * anything else. Measured at 23a4b89f, before this change:
+ *
+ *     'بخرر'        → 'بخرر'        (unchanged; meant to become 'بخر')
+ *     'سواپ کنش'    → 'سواپ کنش'    (unchanged)
+ *     'اتروم'       → 'اتروم'       (unchanged)
+ *     'بیتکویین'    → 'بیت کوین'    ← THIS ONE ALREADY WORKED
+ *
+ * ─── THE ONE THAT ALREADY WORKED, AND WHY THE COUNT MATTERS ─────────────
+ *
+ * `[/بیت\s*کویین/g, 'بیت کوین']` has no `\b` on either side, so it was live
+ * the whole time. The first draft of this comment said "the entire Persian
+ * half was a no-op", which was wrong: it was twenty-two of twenty-three.
+ *
+ * The difference is not pedantry. A claim that everything was broken cannot be
+ * checked against a case that works, and a reader who tests `بیتکویین` and
+ * sees it repaired would conclude the whole report was wrong. The corrected
+ * table lives in docs/PHASE-218-WHAT-CHANGED.md and is asserted by
+ * test/intent-ai/phase218-behaviour-deltas-probe.mjs.
+ *
+ * What remains true: a user who typed `بخرر` asked to buy, and the engine saw
+ * a word it did not know. The English transliteration half (`\bbekhar\b`)
+ * was also correct, because ASCII is what `\b` understands — which is exactly
+ * why the bug survived review: the dictionary appears to work when it is
+ * tested in English.
+ *
+ * `wordPattern` is the Unicode-aware boundary. The rules are otherwise
+ * unchanged, and the intent of each is preserved exactly:
+ *
+ *   `بخر+[یر]?` matched `بخر`/`بخری`/`بخرر`; the same shape now matches the
+ *   whole word in a Persian sentence. `[یر]?` is kept so `بخری` still
+ *   normalises, but `\b` is replaced rather than worked around.
+ */
+const word = (source) => wordPattern(source, 'gu');
+
+/*
+ * ─── ORDER MATTERS, AND IT ONLY BECAME VISIBLE ONCE THE BOUNDARY WAS FIXED ───
+ *
+ * `بفروش+[سش]?` is greedy over the trailing letter, so it matches `بفروشش`
+ * and rewrites it to plain `بفروش` — the specific rule below it
+ * (`بفروشش` → `بفروش این`, "sell THIS") never got a chance.
+ *
+ * This was not a live bug before Phase 218: with `\b` the patterns matched
+ * nothing at all, so the ordering of two dead rules could not matter. Repairing
+ * the boundary is what made the collision reachable — which is the useful
+ * lesson, and the reason the specific rules are now FIRST.
+ *
+ * `بخرش`/`بفروشش` mean "buy/sell THIS ONE" and carry an object; the repeated-
+ * letter rules are typo repair and carry none. Specific before general.
+ */
 const TYPO_REPLACEMENTS = [
+  /* Specific first: an object-carrying form must not be eaten by the typo rule
+     below it. (`بخرش` has no collision today but is placed with its sibling so
+     the invariant is visible rather than accidental.) */
+  [word('بخرش'), 'بخر این'],
+  [word('بفروشش'), 'بفروش این'],
   // Repeated Persian characters at end of words (e.g. بخرر -> بخر, تترر -> تتر)
-  [/\bبخر+[یر]?\b/g, 'بخر'],
-  [/\bبفروش+[سش]?\b/g, 'بفروش'],
-  [/\bتتر+[\s$]/g, 'تتر '],
-  [/\bسولانا+[\s$]/g, 'سولانا '],
-  [/\bاتر+وم\b/g, 'اتریوم'],
-  [/\bبی\s*کوین\b/g, 'بیت کوین'],
-  [/\bبیتکویین\b/g, 'بیت کوین'],
+  [word('بخر+[یر]?'), 'بخر'],
+  [word('بفروش+[سش]?'), 'بفروش'],
+  [word('تتر+'), 'تتر '],
+  [word('سولانا+'), 'سولانا '],
+  [word('اتر+وم'), 'اتریوم'],
+  [word('بی\\s*کوین'), 'بیت کوین'],
+  [word('بیتکویین'), 'بیت کوین'],
   [/بیت\s*کویین/g, 'بیت کوین'],
-  [/\bسواپ\s*کنش\b/g, 'سواپ کن این'],
-  [/\bتبدیلش\s*کن\b/g, 'تبدیل کن این'],
-  [/\bبخرش\b/g, 'بخر این'],
-  [/\bبفروشش\b/g, 'بفروش این'],
+  [word('سواپ\\s*کنش'), 'سواپ کن این'],
+  [word('تبدیلش\\s*کن'), 'تبدیل کن این'],
   [/\bswapp+\b/g, 'swap'],
   [/\bbitcoi+n\b/g, 'bitcoin'],
   [/\barbitro+m\b/g, 'arbitrum'],
@@ -285,9 +343,25 @@ export function classifyQuestionType(text) {
 export function detectConflict(text) {
   const norm = normalizeUpgrade4(text);
   // User asked both BUY and SELL on the same thing at once: "بیت رو بخر و بفروش"
-  const hasBuy = /\b(بخر|خرید|buy)\b/i.test(norm);
-  const hasSell = /\b(بفروش|فروش|sell)\b/i.test(norm);
-  const hasAnd = /\b(و|and|هم)\b/i.test(norm);
+  /*
+   * ─── PHASE 218: THE CONFLICT GUARD WAS BLIND IN PERSIAN ─────────────────
+   *
+   * These three tests were `\b(بخر|خرید|buy)\b` and friends. With `\b` being
+   * ASCII-only, the Persian alternatives could never match, so for a Persian
+   * sentence `hasBuy` and `hasSell` were both false and the function always
+   * answered `conflict: false`. Measured before this change:
+   *
+   *     'بیت رو بخر و بفروش' → { conflict: false }      ← wrong
+   *     'buy and sell btc'   → { conflict: true, … }    ← right
+   *
+   * The user said "buy and sell the same asset at once" and the engine
+   * accepted it as an unambiguous order. In a trading product that is not a
+   * classification miss; it is the one input that most needs a clarifying
+   * question being waved through.
+   */
+  const hasBuy = wordPattern('بخر|خرید|buy').test(norm);
+  const hasSell = wordPattern('بفروش|فروش|sell').test(norm);
+  const hasAnd = wordPattern('و|and|هم').test(norm);
 
   if (hasBuy && hasSell && (hasAnd || norm.includes('بخر و بفروش') || norm.includes('buy and sell'))) {
     return {

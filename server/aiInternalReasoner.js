@@ -27,7 +27,8 @@ export const INTERNAL_REASONER_SCHEMA = 'fbt.internal-reasoner.v1';
 
 const ASSET_ALIASES_IN_TEXT = [
   ['BTC', /(?:btc|bitcoin|بیت[\s\u200c]*کوین|بیتکوین)/i],
-  ['ETH', /(?:eth|ethereum|اتریوم|اتر\b)/i],
+  /* `اتر\b` could never match (ASCII \b after a Persian letter). */
+  ['ETH', /(?:eth|ethereum|اتریوم|اتر)/i],
   ['SOL', /(?:sol|solana|سولانا)/i],
   ['USDT', /(?:usdt|tether|تتر)/i],
   ['USDC', /(?:usdc|یو[\s\u200c]*اس[\s\u200c]*دی[\s\u200c]*سی)/i],
