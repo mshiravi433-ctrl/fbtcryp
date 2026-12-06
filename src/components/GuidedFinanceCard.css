@@ -1,0 +1,254 @@
+.gfc {
+  --gfc-line: rgba(159, 143, 205, 0.18);
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 16px;
+  border: 1px solid var(--gfc-line);
+  border-radius: 20px;
+  background: linear-gradient(
+    145deg,
+    rgba(131, 91, 211, 0.08),
+    rgba(51, 176, 169, 0.035)
+  );
+  color: var(--text-1);
+  font-family: inherit;
+}
+.gfc * {
+  box-sizing: border-box;
+}
+.gfc header {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.gfc header > div {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.gfc header strong {
+  font-size: 15px;
+}
+.gfc small,
+.gfc-note {
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 1.9;
+}
+.gfc-emblem {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 37px;
+  height: 37px;
+  border-radius: 12px;
+  background: rgba(158, 126, 230, 0.14);
+  color: #b8a0ee;
+}
+.gfc-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 8px;
+}
+.gfc button {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.8;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid var(--gfc-line);
+  border-radius: 12px;
+  background: rgba(134, 119, 175, 0.07);
+  color: var(--text-1);
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.gfc button:hover:not(:disabled) {
+  border-color: rgba(160, 132, 226, 0.65);
+  background: rgba(134, 119, 175, 0.14);
+}
+.gfc button:focus-visible,
+.gfc input:focus-visible,
+.gfc select:focus-visible {
+  outline: 2px solid #a58ae0;
+  outline-offset: 3px;
+}
+.gfc button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.gfc-options button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.gfc .gfc-primary {
+  background: linear-gradient(
+    115deg,
+    rgba(128, 85, 196, 0.3),
+    rgba(44, 162, 155, 0.2)
+  );
+  border-color: rgba(154, 125, 211, 0.45);
+}
+.gfc form {
+  display: grid;
+  gap: 12px;
+}
+.gfc-step {
+  display: grid;
+  gap: 8px;
+}
+.gfc-step > span {
+  font-size: 10px;
+  color: var(--text-3);
+}
+.gfc label {
+  font-size: 13px;
+  line-height: 1.9;
+}
+.gfc input,
+.gfc select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--gfc-line);
+  background: var(--bg-panel-solid, #151520);
+  color: var(--text-1);
+  font: inherit;
+  font-size: 13px;
+}
+.gfc input {
+  direction: ltr;
+}
+.gfc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.gfc p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 2;
+  overflow-wrap: anywhere;
+}
+.gfc dl {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.gfc dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 16px;
+  border-bottom: 1px solid var(--gfc-line);
+  padding-block: 8px;
+}
+.gfc dt {
+  font-size: 11px;
+  color: var(--text-2);
+  line-height: 1.8;
+  min-width: 0;
+}
+.gfc dd {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.8;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  max-width: 60%;
+}
+.gfc details {
+  border: 1px solid var(--gfc-line);
+  padding: 12px;
+  border-radius: 13px;
+}
+.gfc summary {
+  font-size: 12px;
+  line-height: 1.9;
+  cursor: pointer;
+}
+.gfc details > p,
+.gfc details > dl {
+  margin-top: 10px;
+}
+.gfc-report {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.gfc-risk {
+  background: rgba(196, 142, 66, 0.035);
+}
+.gfc footer {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--gfc-line);
+  padding-top: 10px;
+}
+.gfc footer button {
+  justify-self: start;
+  font-size: 11px;
+  min-height: 36px;
+}
+.gfc-chart {
+  margin: 0;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--gfc-line);
+  border-radius: 13px;
+}
+.gfc-chart figcaption {
+  font-size: 10px;
+  color: var(--text-2);
+  line-height: 1.9;
+}
+.gfc-chart svg {
+  display: block;
+  width: 100%;
+  height: 100px;
+}
+.gfc-chart > div {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-3);
+  font-size: 10px;
+}
+.gfc-pools {
+  display: grid;
+  gap: 8px;
+}
+.gfc-pools button {
+  display: grid;
+  gap: 5px;
+}
+.gfc-pools span {
+  font-size: 11px;
+}
+.gfc-followup {
+  font-weight: 400 !important;
+}
+.gfc-loading {
+  color: var(--text-2);
+}
+@media (max-width: 380px) {
+  .gfc {
+    padding: 12px;
+    gap: 12px;
+  }
+  .gfc dl > div {
+    gap: 9px;
+  }
+  .gfc dd {
+    max-width: 55%;
+  }
+}

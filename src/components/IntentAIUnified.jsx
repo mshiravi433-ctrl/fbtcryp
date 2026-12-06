@@ -1,3 +1,4 @@
+import { answerGuided, createGuidedState, guidedEntry, guidedReplyValue, guidedContextText, withGuidedLabels } from '../lib/intent-ai/guidedFinance.js';
 import { AI_TRADE_ENABLED } from '../lib/features';
 import { chatWithTransientRetry } from '../lib/aiChatRetry.js';
 import { isConversationalOnly, isBareWhatsUp, BARE_WHATS_UP_REPLY } from '../lib/intent-ai/chat/conversationRoute.js';
@@ -46,7 +47,8 @@ import { isConversationalOnly, isBareWhatsUp, BARE_WHATS_UP_REPLY } from '../lib
  * - §40 Quality Metrics
  */
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+const GuidedFinanceCard = lazy(() => import('./GuidedFinanceCard.jsx'));
 import { useTranslation } from 'react-i18next';
 /* Upgrade 13 — speech in, in every language the app ships. Pure helpers live in
    intent-ai/os/conversation/dictation.js so they are testable without a mic. */
@@ -712,6 +714,9 @@ export const ConversationRow = memo(function ConversationRow({
   onOpenRoute,
   onOsChip,
   onPortfolioPrompt,
+  onGuidedChange,
+  onGuidedCatalog,
+  guidedContext,
   onGoalExecute,
   onStrategyExecute,
   onStrategyMonitor,
@@ -771,9 +776,16 @@ export const ConversationRow = memo(function ConversationRow({
         */}
         {/* The OS card owns its complete transcript. `content` is retained
             for history/context, not displayed a second time outside the box. */}
-        {!(m.kind === 'os' && m.osEvent) ? (
+        {!(m.kind === 'os' && m.osEvent) && !m.guidedFinance ? (
           <div className="iaos-msg-text">{m.kind === 'hello' ? t('intentAIOS.hello') : m.content}</div>
         ) : null}
+        {m.guidedFinance && <Suspense fallback={<div role="status">…</div>}><GuidedFinanceCard
+          state={m.guidedFinance} locale={locale} disabled={!isLatest}
+          onChange={(state) => onGuidedChange?.(m.id, state)}
+          onCatalog={(catalog) => onGuidedCatalog?.(m.id, catalog)}
+          onOpenRoute={onOpenRoute} onPrompt={onPortfolioPrompt}
+          wallet={guidedContext?.wallet} portfolio={guidedContext?.portfolio}
+        /></Suspense>}
         {m.ui?.type === 'CONNECT_WALLET' ? (
           <button
             type="button"
@@ -1178,6 +1190,15 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       ui: { type: 'TEXT' }
     }];
   });
+  const guidedCatalogRef = useRef(null);
+  const receiveGuidedCatalog = useCallback((messageId,catalog) => { guidedCatalogRef.current = { messageId,catalog }; }, []);
+  const guidedContext = useMemo(() => ({ wallet, portfolio: multi }), [wallet, multi]);
+  const changeGuidedFinance = useCallback((messageId, state) => {
+    if (!state || state.version !== 1) return;
+    state = withGuidedLabels(state, guidedCatalogRef.current?.messageId === messageId ? guidedCatalogRef.current.catalog : null);
+    setMessages((previous) => previous.at(-1)?.id !== messageId ? previous
+      : previous.map((row) => row.id === messageId ? { ...row, guidedFinance: state, content: guidedContextText(state) } : row));
+  }, []);
   /* A live handle on the thread for handlers that must read it without
      re-subscribing (the hand-off outcome needs the strategy plan). */
   const messagesRef = useRef(messages);
@@ -2391,6 +2412,36 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
   const sendMessage = useCallback(async (rawText, opts = {}) => {
     const message = String(rawText || '').trim();
     if (!message || busyRef.current) return null;
+
+    // Bare service requests open a bounded, read-only in-chat flow. Detailed
+    // instructions continue through the existing agent; this never executes.
+    const guided = !opts.skipGuidedFinance && guidedEntry(message);
+    if (guided) {
+      try { cancelForm({ conversationId }); } catch { /* no form open */ }
+      setMultiSlot(null); setMultiSlotParseError(null);
+      const state = createGuidedState(guided.category, guided.action);
+      const user = { id: makeId(), role: 'user', content: message, kind: 'text', ui: { type: 'TEXT' } };
+      const answer = { id: makeId(), role: 'ai', content: guidedContextText(state), kind: 'guided-finance', ui: { type: 'TEXT' }, guidedFinance: state };
+      setMessages((prev) => [...prev, ...(opts.skipUserBubble ? [] : [user]), answer]);
+      setInput(''); setSuggestions([]); setAiTab('chat');
+      return { handled: true, guidedFinance: true };
+    }
+
+
+    const guidedMessage = messagesRef.current?.at(-1);
+    const guidedState = guidedMessage?.guidedFinance;
+    const cachedCatalog = guidedCatalogRef.current;
+    if (!opts.skipGuidedFinance && guidedState?.phase === 'form' && cachedCatalog?.messageId === guidedMessage.id) {
+      const value = guidedReplyValue(guidedState, message, cachedCatalog.catalog);
+      const next = value == null ? null : answerGuided(guidedState, value, cachedCatalog.catalog);
+      if (next) {
+        const user = { id: makeId(), role: 'user', content: message, kind: 'text', ui: { type: 'TEXT' } };
+        const answer = { id: makeId(), role: 'ai', content: guidedContextText(next), kind: 'guided-finance', ui: { type: 'TEXT' }, guidedFinance: withGuidedLabels(next,cachedCatalog.catalog) };
+        setMessages((previous) => [...previous, user, answer]);
+        setInput(''); setSuggestions([]); setAiTab('chat');
+        return { handled: true, guidedFinance: true };
+      }
+    }
 
     // اگر فرم چندمرحله‌ای فعال است، هر پیام عادی باید به آن پاسخ حساب شود
     // (مگر اینکه skipUserBubble باشد که از submit داخلی می‌آید)
@@ -5831,7 +5882,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       handleStartNewChat();
       return;
     }
-    if (thinkingState !== 'idle' || multiSlot?.slot) return;
+    if (thinkingState !== 'idle' || (multiSlot?.slot && !guidedEntry(input))) return;
     if (input.trim()) void sendMessage(input);
   }, [input, sendMessage, isSessionFull, handleStartNewChat, thinkingState, multiSlot?.slot]);
 
@@ -7932,6 +7983,9 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
                 onOpenRoute={openBubbleRoute}
                 onOsChip={sendSuggested}
                 onPortfolioPrompt={sendSuggested}
+                onGuidedChange={changeGuidedFinance}
+                onGuidedCatalog={receiveGuidedCatalog}
+                guidedContext={guidedContext}
                 onGoalExecute={executeGoalOption}
                 onStrategyExecute={runStrategyStage}
                 onStrategyMonitor={monitorStrategy}

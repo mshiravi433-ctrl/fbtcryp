@@ -2266,9 +2266,18 @@ function BorrowTab({ market, t, haptic, notify, onExecute, preset }) {
    POSITIONS TAB — the real position, managed here
    ═══════════════════════════════════════════════════════════════════════════ */
 
-function PositionsTab({ market, t, haptic, notify, onExecute, onCollateral, history }) {
+function PositionsTab({ market, t, haptic, notify, onExecute, onCollateral, history, preset }) {
   const { assets, positions, account, loading, walletState, refresh, userConfiguration, reserves } = market;
   const [draft, setDraft] = useState({});
+  const presetApplied = useRef(false);
+  useEffect(() => {
+    if (presetApplied.current || !preset?.symbol || !(Number(preset.amount) > 0)) return;
+    const asset = assets.find((row) => row.symbol.toUpperCase() === String(preset.symbol).toUpperCase());
+    if (!asset || !positions[asset.id] || !(Number(positions[asset.id].debt) > 0)) return;
+    presetApplied.current = true;
+    setDraft((previous) => ({ ...previous, [asset.id]: String(preset.amount) }));
+  }, [preset?.symbol, preset?.amount, assets, positions]);
+
 
   const rows = assets
     .map((asset) => ({ asset, position: positions[asset.id] }))
@@ -4005,6 +4014,7 @@ export default function Loan() {
         {tab === 'positions' && (
           <motion.div key={`positions-${chain}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
             <PositionsTab
+              preset={preset}
               key={`positions-form-${chain}`}
               market={market} t={t} haptic={haptic} notify={notify}
               onExecute={openExecution} onCollateral={toggleCollateral} history={historyRef.current}
