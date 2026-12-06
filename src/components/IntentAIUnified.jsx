@@ -49,6 +49,7 @@ import { isConversationalOnly, isBareWhatsUp, BARE_WHATS_UP_REPLY } from '../lib
 
 import { lazy, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 const GuidedFinanceCard = lazy(() => import('./GuidedFinanceCard.jsx'));
+const FinancialReviewCard = lazy(() => import('./FinancialReviewCard.jsx'));
 import { useTranslation } from 'react-i18next';
 /* Upgrade 13 — speech in, in every language the app ships. Pure helpers live in
    intent-ai/os/conversation/dictation.js so they are testable without a mic. */
@@ -779,6 +780,7 @@ export const ConversationRow = memo(function ConversationRow({
         {!(m.kind === 'os' && m.osEvent) && !m.guidedFinance ? (
           <div className="iaos-msg-text">{m.kind === 'hello' ? t('intentAIOS.hello') : m.content}</div>
         ) : null}
+        {m.financialReviewRequest && <Suspense fallback={<div role="status">…</div>}><FinancialReviewCard key={m.financialReview?.id || m.id} report={m.financialReview} busy={m.financialReviewBusy} error={m.financialReviewError} locale={locale} onOpenRoute={onOpenRoute} onRefresh={() => onPortfolioPrompt?.('portfolio review')} /></Suspense>}
         {m.guidedFinance && <Suspense fallback={<div role="status">…</div>}><GuidedFinanceCard
           state={m.guidedFinance} locale={locale} disabled={!isLatest}
           onChange={(state) => onGuidedChange?.(m.id, state)}
@@ -1991,6 +1993,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
         key: r.key || null,
         symbol: r.symbol,
         name: r.name || null,
+        coingeckoId: r.coingeckoId || null,
         chain: r.chainId ?? null,
         chainId: r.chainId ?? null,
         address: r.address || null,
@@ -2007,6 +2010,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       key: r.key || r.mint || null,
       symbol: r.symbol,
       name: r.name || null,
+      coingeckoId: r.coingeckoId || null,
       chain: 501,
       chainId: 501,
       address: r.mint || r.address || null,
@@ -2025,6 +2029,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       key: r.key,
       symbol: r.symbol,
       name: r.name,
+      coingeckoId: r.coingeckoId || null,
       address: r.address,
       chain: r.chain,
       chainId: r.chainId,
@@ -2413,6 +2418,27 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
   const sendMessage = useCallback(async (rawText, opts = {}) => {
     const message = String(rawText || '').trim();
     if (!message || busyRef.current) return null;
+
+    // Comprehensive requests precede menu, goal and single-domain intercepts.
+    // Lazy import keeps the analytics out of the first-paint bundle.
+    const { isFinancialReviewRequest } = await import('../lib/intent-ai/financialReview.js');
+    if (busyRef.current) return null;
+    if (!opts.surfaceAction && isFinancialReviewRequest(message, { followup: Boolean(messagesRef.current?.at(-1)?.financialReviewRequest) })) {
+      busyRef.current = true;
+      const id = makeId(), season = seasonIdRef.current;
+      try { cancelForm({ conversationId }); } catch {}
+      setMultiSlot(null); setMultiSlotParseError(null); setInput(''); setSuggestions([]); setAiTab('chat');
+      setMessages(prev => [...prev, ...(opts.skipUserBubble ? [] : [{ id: makeId(), role: 'user', content: message, kind: 'text' }]), { id, role: 'ai', kind: 'financial-review', content: locale.startsWith('fa') ? 'گزارش یکپارچه از داده‌های موجود؛ بدون اجرای معامله.' : 'Unified review of available evidence; no trade execution.', financialReviewRequest: true, financialReviewBusy: true }]);
+      setThinkingState('connecting');
+      try {
+        const { runFinancialReview } = await import('../lib/intent-ai/financialReviewRuntime.js');
+        const report = await runFinancialReview({ context: aiContext, request: message, previous: [...(messagesRef.current || [])].reverse().find(m => m.financialReview)?.financialReview || null });
+        if (seasonIdRef.current === season) setMessages(prev => prev.map(m => m.id === id ? { ...m, financialReview: report, financialReviewBusy: false } : m));
+      } catch {
+        if (seasonIdRef.current === season) setMessages(prev => prev.map(m => m.id === id ? { ...m, financialReviewBusy: false, financialReviewError: 'UNIFIED_REVIEW_UNAVAILABLE' } : m));
+      } finally { busyRef.current = false; setThinkingState('idle'); }
+      return { handled: true, financialReview: true };
+    }
 
     // Bare service requests open a bounded, read-only in-chat flow. Detailed
     // instructions continue through the existing agent; this never executes.
