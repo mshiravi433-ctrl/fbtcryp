@@ -103,7 +103,7 @@ export async function fetchTokenRisk(chainId, address) {
     if (!res.ok) return { error: 'UPSTREAM', status: res.status };
     const body = await res.json();
     const raw = body?.result?.[address.toLowerCase()] ?? null;
-    return { report: shapeGoplus(raw), raw };
+    return { report: shapeGoplus(raw), raw, observedAt: Date.now() };
   } catch (err) {
     return { error: 'UPSTREAM', detail: String(err?.message || err).slice(0, 120) };
   } finally {

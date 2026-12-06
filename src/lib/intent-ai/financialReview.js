@@ -126,6 +126,7 @@ export function normalizeFinancialPortfolio(
         valueUsd: value,
         priceObservedAt: quoteAt,
         costUsd: cost,
+        costBasisVerified: cost != null,
         averageCostUsd: cost != null && amount > 0 ? cost / amount : null,
         pnlUsd: cost != null && value != null ? value - cost : null,
         pnlPct: cost > 0 && value != null ? (value / cost - 1) * 100 : null,
@@ -140,6 +141,7 @@ export function normalizeFinancialPortfolio(
         ? 0
         : null;
   const complete =
+    ["live", "empty"].includes(snapshot.dataStatus) &&
     fresh &&
     !snapshot.partial &&
     !(snapshot.failedChains?.length || snapshot.staleChains?.length) &&

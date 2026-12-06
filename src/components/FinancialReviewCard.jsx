@@ -1,3 +1,4 @@
+import FinancialAccountPanel from "./FinancialAccountPanel.jsx";
 import { useMemo, useState } from "react";
 import {
   finite,
@@ -48,6 +49,7 @@ export default function FinancialReviewCard({
   locale = "fa",
   onOpenRoute,
   onRefresh,
+  onHaltControls,
 }) {
   const fa = locale.startsWith("fa"),
     t = (a, b) => (fa ? a : b);
@@ -189,6 +191,14 @@ export default function FinancialReviewCard({
       error: t("خطای اتصال", "Connection error"),
     })[s] || missing;
   const reasons = {
+    VERIFIED_HELD_ASSET_DISTRIBUTION: t(
+      "فروش خالص تأییدشده در یک قرارداد موجود در سبد دیده شده؛ فقط هشدار بررسی است، نه دستور فروش.",
+      "Verified net distribution observed for a held contract; review alert, not a sell instruction.",
+    ),
+    ACCOUNT_RISK_ALERT: t(
+      "هشدار حساب درباره لیکوییدیشن یا سلامت وام نیازمند بررسی فوری است.",
+      "Account liquidation or lending-health alert requires immediate review.",
+    ),
     INCOMPLETE_PORTFOLIO: t(
       "موجودی/قیمت کامل و تازه نیست؛ سرمایه کل قابل اتکا نیست.",
       "Portfolio/quotes incomplete; total capital is not reliable.",
@@ -315,7 +325,7 @@ export default function FinancialReviewCard({
         <dt>{t("پوشش بهای خرید معتبر", "Verified cost-basis coverage")}</dt>
         <dd>{n(p.costCoverage * 100, "%")}</dd>
         <dt>{t("سود محقق‌شده", "Realized P&L")}</dt>
-        <dd>{missing}</dd>
+        <dd>{money(p.realizedPnlUsd)}</dd>
       </dl>
       <div className="frc-table">
         <table>
@@ -437,6 +447,12 @@ export default function FinancialReviewCard({
           ))}
         </ul>
       </details>
+      <FinancialAccountPanel
+        report={r}
+        targets={targets}
+        locale={locale}
+        onHaltControls={onHaltControls}
+      />
       <h4>
         {t(
           "۳ · تاریخچه مشترک، همبستگی و نمودار",
@@ -975,8 +991,8 @@ export default function FinancialReviewCard({
       <ul>
         {(fa
           ? [
-              "پوزیشن شخصی فیوچرز، لیکوییدیشن و فاندینگ به این گزارش متصل نیست.",
-              "تاریخچه خرید، هزینه کامل، اسکن قرارداد/مجوز، LP و برداشت‌پذیری پاداش در این گزارش کامل نیست.",
+              "خوانش حساب فیوچرز/وام و اسکن قرارداد فقط در محدوده منابع پاسخ‌داده‌شده معتبر است؛ داده ناموجود کامل فرض نمی‌شود.",
+              "دفتر خرید نیازمند تطبیق حساب و موجودی است؛ هزینه کامل، مجوز خرج، LP و برداشت‌پذیری پاداش بدون شواهد کافی نامعلوم‌اند.",
               "اهداف، اختیار اتوماسیون محدود و نتیجه واقعی تصمیم‌های قبلی خودکار فرض نمی‌شود.",
             ]
           : r.missingCapabilities

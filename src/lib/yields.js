@@ -537,11 +537,7 @@ export const YIELD_HISTORY_RANGES = Object.freeze(['7d', '30d', '90d']);
  * of this module refuses to make. Returns null for a missing or non-positive
  * ratio rather than pretending the loss is zero.
  */
-export function impermanentLoss(ratio) {
-  const k = Number(ratio);
-  if (!Number.isFinite(k) || k <= 0) return null;
-  return (2 * Math.sqrt(k)) / (1 + k) - 1;
-}
+export { impermanentLoss } from './intelligence/lpModel.js';
 
 /**
  * A 0–100 quality score for one market row, computed entirely from data the

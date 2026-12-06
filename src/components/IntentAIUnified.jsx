@@ -733,6 +733,7 @@ export const ConversationRow = memo(function ConversationRow({
   onAutonomyStart,
   onAutonomyStop,
   onAutonomyTick,
+  onFinancialHalt,
   isLatest = false
 }) {
   const fa = locale.startsWith('fa');
@@ -780,7 +781,7 @@ export const ConversationRow = memo(function ConversationRow({
         {!(m.kind === 'os' && m.osEvent) && !m.guidedFinance ? (
           <div className="iaos-msg-text">{m.kind === 'hello' ? t('intentAIOS.hello') : m.content}</div>
         ) : null}
-        {m.financialReviewRequest && <Suspense fallback={<div role="status">…</div>}><FinancialReviewCard key={m.financialReview?.id || m.id} report={m.financialReview} busy={m.financialReviewBusy} error={m.financialReviewError} locale={locale} onOpenRoute={onOpenRoute} onRefresh={() => onPortfolioPrompt?.('portfolio review')} /></Suspense>}
+        {m.financialReviewRequest && <Suspense fallback={<div role="status">…</div>}><FinancialReviewCard key={m.financialReview?.id || m.id} report={m.financialReview} busy={m.financialReviewBusy} error={m.financialReviewError} locale={locale} onOpenRoute={onOpenRoute} onRefresh={() => onPortfolioPrompt?.('portfolio review')} onHaltControls={onFinancialHalt} /></Suspense>}
         {m.guidedFinance && <Suspense fallback={<div role="status">…</div>}><GuidedFinanceCard
           state={m.guidedFinance} locale={locale} disabled={!isLatest}
           onChange={(state) => onGuidedChange?.(m.id, state)}
@@ -2431,8 +2432,8 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       setMessages(prev => [...prev, ...(opts.skipUserBubble ? [] : [{ id: makeId(), role: 'user', content: message, kind: 'text' }]), { id, role: 'ai', kind: 'financial-review', content: locale.startsWith('fa') ? 'گزارش یکپارچه از داده‌های موجود؛ بدون اجرای معامله.' : 'Unified review of available evidence; no trade execution.', financialReviewRequest: true, financialReviewBusy: true }]);
       setThinkingState('connecting');
       try {
-        const { runFinancialReview } = await import('../lib/intent-ai/financialReviewRuntime.js');
-        const report = await runFinancialReview({ context: aiContext, request: message, previous: [...(messagesRef.current || [])].reverse().find(m => m.financialReview)?.financialReview || null });
+        const { runFinancialReview, financialAutonomySnapshot } = await import('../lib/intent-ai/financialReviewRuntime.js');
+        const report = await runFinancialReview({ context: aiContext, runtimeState: { autonomy: financialAutonomySnapshot(autonomyEngineRef.current) }, request: message, previous: [...(messagesRef.current || [])].reverse().find(m => m.financialReview)?.financialReview || null });
         if (seasonIdRef.current === season) setMessages(prev => prev.map(m => m.id === id ? { ...m, financialReview: report, financialReviewBusy: false } : m));
       } catch {
         if (seasonIdRef.current === season) setMessages(prev => prev.map(m => m.id === id ? { ...m, financialReviewBusy: false, financialReviewError: 'UNIFIED_REVIEW_UNAVAILABLE' } : m));
@@ -8028,6 +8029,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
                 onAutonomyStart={startAutonomy}
                 onAutonomyStop={stopAutonomy}
                 onAutonomyTick={tickAutonomy}
+                onFinancialHalt={() => controlStopRef.current?.()}
               />
             ))}
 

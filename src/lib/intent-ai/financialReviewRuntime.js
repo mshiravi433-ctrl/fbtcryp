@@ -1,3 +1,14 @@
+import { verifiedSignals } from "../smartMoneyEvidence.js";
+import { sameAccount } from "./financialAccountEvidence.js";
+import {
+  buildFinancialStress,
+  financialAutonomySnapshot,
+} from "./financialReviewEngines.js";
+export { financialAutonomySnapshot };
+import {
+  combineAccountEvidence,
+  reconcileVerifiedLots,
+} from "./financialAccountEvidence.js";
 import { parseFinancialReviewAssumptions } from "./financialReviewRequest.js";
 import {
   FINANCIAL_REVIEW_SCHEMA,
@@ -47,13 +58,24 @@ export function observedMarkets(rows, now = Date.now()) {
 function source(id, status, at, quoteAt = null, reason = null, count = 0) {
   return { id, status, readAt: at, observedAt: quoteAt, reason, count };
 }
-async function defaultServices(context) {
+async function defaultServices(context, runtimeState) {
   const { createChatEcosystemReaders } =
     await import("../strategyBrain/chatBridge.js");
   const readers = createChatEcosystemReaders({ context });
+  readers.smartMoney = async () => {
+    const { fetchIntelligence } = await import("../smartMoneyClient.js");
+    return fetchIntelligence("24h", AbortSignal.timeout(6000), {
+      includePrices: false,
+    });
+  };
   const { apiBase } = await import("../apiBase.js");
   return {
     readers,
+    persistRiskBook: async (data) =>
+      (await import("../risk/bookSnapshot.js")).writeBookSnapshot(data),
+    accounts: await (
+      await import("./financialAccountServices.js")
+    ).createFinancialAccountTasks(context, { runtimeState }),
     gateway: async () => {
       const res = await fetch(`${apiBase()}/v1/ai/gateway/health`, {
         signal: AbortSignal.timeout(6500),
@@ -92,10 +114,11 @@ export async function runFinancialReview({
   timeoutMs = 6500,
   request = "",
   previous = null,
+  runtimeState = null,
 } = {}) {
   const wallStart = Date.now();
   const readClock = () => now + Date.now() - wallStart;
-  const portfolio = normalizeFinancialPortfolio(context.portfolio || {}, {
+  let portfolio = normalizeFinancialPortfolio(context.portfolio || {}, {
     now,
   });
   const sources = [
@@ -125,7 +148,7 @@ export async function runFinancialReview({
       markets.length,
     ),
   );
-  const svc = services || (await defaultServices(context));
+  const svc = services || (await defaultServices(context, runtimeState));
   // Public market readers are discovery only. Their nonempty result is NOT
   // promoted to current wallet positions, executable quotes or fresh evidence.
   const publicDomains = [
@@ -157,7 +180,10 @@ export async function runFinancialReview({
   const histIds = [...new Set(historyRows.map((r) => r.coingeckoId))];
   for (const id of histIds)
     readers[`history-${id}`] = () => (svc.history ? svc.history(id) : null);
+  const accountTasks = (svc.accounts || []).slice(0, 11);
+  for (const task of accountTasks) readers[task.id] = task.read;
   const only = [
+    ...accountTasks.map((t) => t.id),
     ...publicDomains,
     "ai-gateway",
     "lending",
@@ -172,6 +198,51 @@ export async function runFinancialReview({
     cacheTtlMs: 0,
     now: readClock,
   }).read({ only });
+  const accountSources = accountTasks.map((task) => {
+    const result = state.domains[task.id];
+    if (!["live", "empty"].includes(result?.status))
+      return {
+        id: task.id,
+        status:
+          result?.status === "empty"
+            ? "unavailable"
+            : result?.status || "unavailable",
+        reason: result?.reason || "ACCOUNT_EVIDENCE_MISSING",
+        rows: [],
+        complete: false,
+        readAt: result?.fetchedAt || readClock(),
+        observedAt: null,
+      };
+    try {
+      return task.normalize(result.data);
+    } catch {
+      return {
+        id: task.id,
+        status: "unavailable",
+        reason: "INVALID_ACCOUNT_EVIDENCE",
+        rows: [],
+        complete: false,
+        observedAt: null,
+      };
+    }
+  });
+  const accounts = combineAccountEvidence(accountSources, { portfolio });
+  portfolio = reconcileVerifiedLots(portfolio, accounts.lots, {
+    account: context.wallet?.address,
+    now,
+  });
+  sources.push(
+    ...accountSources.map((s) =>
+      source(
+        s.id,
+        s.status,
+        s.readAt,
+        s.observedAt,
+        s.reason || s.scope,
+        s.rows?.length || 0,
+      ),
+    ),
+  );
   const gatewayRaw = state.domains["ai-gateway"]?.data;
   const gateway = {
     reachable: gatewayRaw?.ok === true,
@@ -221,6 +292,28 @@ export async function runFinancialReview({
       ),
     );
   }
+  const flowRead = state.domains.smartMoney;
+  const flowVerified = verifiedSignals(flowRead?.data, { now });
+  const smartMoney = {
+    status: flowVerified.dataStatus,
+    rows: flowVerified.rows.slice(0, 30).map((row) => ({
+      chain: row.chain,
+      token: row.token,
+      signal: row.signal,
+      netFlowUsd: row.netFlowUsd,
+      confidence: row.confidence,
+      lastAt: row.lastAt,
+      holdingKeys: portfolio.rows
+        .filter(
+          (h) =>
+            String(h.chainId) ===
+              (String(row.chain) === "solana" ? "501" : String(row.chain)) &&
+            sameAccount(h.address, row.token),
+        )
+        .map((h) => h.key),
+    })),
+    scope: "verified-paired-swaps-only; not-all-whales-or-exchange-transfers",
+  };
   for (const id of publicDomains) {
     const d = state.domains[id];
     sources.push(
@@ -240,6 +333,14 @@ export async function runFinancialReview({
         d?.rowCount || 0,
       ),
     );
+  }
+  if (smartMoney.rows.length) {
+    const flowSource = sources.find((s) => s.id === "smartMoney");
+    flowSource.status = "observed";
+    flowSource.observedAt =
+      flowRead.data?.verified?.indexedAt ?? flowRead.data?.indexedAt ?? null;
+    flowSource.reason = "VERIFIED_PAIRED_SWAPS_NOT_TRADING_AUTHORITY";
+    flowSource.count = smartMoney.rows.length;
   }
   const yd = state.domains.lending,
     feed = yd?.data;
@@ -366,6 +467,9 @@ export async function runFinancialReview({
     intel,
     markets: riskMarkets,
     correlation,
+    scans: accounts.scans,
+    lending: accounts.lending,
+    leverage: accounts.leverage,
     chainReads: context.portfolio?.chains || [],
     now,
   });
@@ -390,6 +494,41 @@ export async function runFinancialReview({
       opportunities.opportunities.length,
     ),
   );
+  let riskHandoff = {
+    written: false,
+    canAuthorize: false,
+    scope: "wallet-allocation-comparison-only",
+  };
+  if (
+    portfolio.complete &&
+    /^0x[a-fA-F0-9]{40}$/.test(context.wallet?.address || "") &&
+    svc.persistRiskBook
+  ) {
+    try {
+      riskHandoff.written =
+        (await svc.persistRiskBook({
+          address: context.wallet.address,
+          rows: holdings,
+          markets: riskMarkets,
+          total: portfolio.totalValueUsd,
+          at: portfolio.at,
+        })) === true;
+    } catch {
+      /* persistence never grants authority or breaks the report */
+    }
+  }
+  const stress = buildFinancialStress({
+    portfolio,
+    markets: riskMarkets,
+    history,
+    accounts,
+  });
+  const backtestSeries = historyRows.slice(0, 2).map((row) => ({
+    key: row.key,
+    symbol: row.symbol,
+    chainId: row.chainId,
+    series: (byKey[row.key] || []).slice(-90).map((p) => ({ t: p.t, c: p.c })),
+  }));
   const scenarios = [-20, -10, 10].map((allPct) => ({
     label: `${allPct}%`,
     ...portfolioShock(portfolio, { allPct }),
@@ -414,6 +553,14 @@ export async function runFinancialReview({
     sources,
     scenario: scenarios[0],
   });
+  decision.accountAlerts = accounts.alerts;
+  if (
+    smartMoney.rows.some(
+      (row) => row.holdingKeys.length && row.signal === "DISTRIBUTION",
+    )
+  )
+    decision.reasons.push("VERIFIED_HELD_ASSET_DISTRIBUTION");
+  if (accounts.alerts.length) decision.reasons.push("ACCOUNT_RISK_ALERT");
   const missingCapabilities = [
     "account futures positions / liquidation / funding",
     "wallet transaction ledger and verified average cost",
@@ -448,14 +595,19 @@ export async function runFinancialReview({
     requestedTransfer,
     requestedRebalance,
     portfolio,
+    accounts,
     exposures,
     history,
     performance,
     risk,
     opportunities,
+    smartMoney,
     yields: pools,
     news,
     scenarios,
+    stress,
+    riskHandoff,
+    backtestSeries,
     decision,
     sources,
     missingCapabilities,
