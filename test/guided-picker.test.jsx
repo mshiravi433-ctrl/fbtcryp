@@ -133,7 +133,10 @@ it("clicking a new service option runs the reader automatically and exposes its 
   }
   render(<Harness />);
   fireEvent.click(screen.getByRole("button", { name: /My points/ }));
-  await screen.findByText("120");
+  await screen.findByTestId("guided-readable-report");
+  expect(screen.getByTestId("guided-readable-report").textContent).toContain(
+    "120",
+  );
   expect(analyze).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByText("Sources & actual connection status"));
   expect(screen.getByText("RATE_LIMITED")).toBeTruthy();

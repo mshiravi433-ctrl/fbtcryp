@@ -1,4 +1,9 @@
 import {
+  buildGuidedReportModel,
+  legacyGuidedEvidence,
+} from "../lib/intent-ai/guidedReportModel.js";
+import GuidedReadableReport from "./GuidedReadableReport.jsx";
+import {
   SPECULATION_ENABLED,
   PERP_TERMINAL_ENABLED,
   SPOT_TRADE_ENABLED,
@@ -6,7 +11,7 @@ import {
 import GuidedAssetPicker from "./GuidedAssetPicker.jsx";
 import { runGuidedAnalysis } from "../lib/intent-ai/guidedAnalysisRuntime.js";
 import { surfaceFor } from "../lib/intent-ai/guidedSurfaces.js";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   answerGuided,
   createGuidedState,
@@ -98,7 +103,8 @@ export default function GuidedFinanceCard({
     [invalid, setInvalid] = useState(false),
     [loading, setLoading] = useState(false),
     [error, setError] = useState(false),
-    [retry, setRetry] = useState(0);
+    [retry, setRetry] = useState(0),
+    [technicalOpen, setTechnicalOpen] = useState(false);
   const sequence = useRef(0),
     lock = useRef(false),
     stateRef = useRef(state);
@@ -230,8 +236,22 @@ export default function GuidedFinanceCard({
     autoRead.current = key;
     void analyze();
   }, [state.phase, state.action, state.category, catalog, disabled]);
-  const report = state.report,
-    route = catalog && handoffRoute(state, catalog);
+  const report = useMemo(() => {
+    if (!state.report || state.report.presentation || !surfaceFor(state))
+      return state.report;
+    const presentation = buildGuidedReportModel(state, state.report, {
+      locale,
+      spec: surfaceFor(state),
+      data: legacyGuidedEvidence(state.report.metrics),
+    });
+    presentation.overview =
+      (fa
+        ? "این پاسخ قبلاً ذخیره شده است؛ قالب آن خواناتر شده اما داده تازه خوانده نشده. برای داده جدید «دوباره تلاش کن» را بزن. "
+        : "This is a saved response: its display was upgraded, but no data was reread. Retry for a fresh report. ") +
+      presentation.overview;
+    return { ...state.report, presentation };
+  }, [state.report, state.category, state.action, locale]);
+  const route = catalog && handoffRoute(state, catalog);
   const venueEnabled =
     !(state.category === "lab" && !SPECULATION_ENABLED) &&
     !(
@@ -520,14 +540,23 @@ export default function GuidedFinanceCard({
               {new Date(report.observedAt).toLocaleString(locale)}
             </small>
           )}
-          <dl>
-            {report.metrics?.map((row, i) => (
-              <div key={i}>
-                <dt>{row.label}</dt>
-                <dd>{row.value}</dd>
-              </div>
-            ))}
-          </dl>
+          {report.presentation && (
+            <GuidedReadableReport
+              model={report.presentation}
+              locale={locale}
+              readAt={report.readAt}
+            />
+          )}
+          {(!report.presentation || !surfaceFor(state)) && (
+            <dl>
+              {report.metrics?.map((row, i) => (
+                <div key={i}>
+                  <dt>{row.label}</dt>
+                  <dd>{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
           {report.lines?.map((line, i) => (
             <p key={i}>{line}</p>
           ))}
@@ -574,7 +603,13 @@ export default function GuidedFinanceCard({
             {report.warnings?.map((line, i) => (
               <p key={i}>{line}</p>
             ))}
-            <p>{text("noGuarantee")}</p>
+            <p>
+              {report.presentation
+                ? fa
+                  ? "این گزارش خواندنی است؛ نه سفارش اجرا شده، نه تضمین سود یا تأیید مستقل امنیت."
+                  : "Read-only research: not an executed order, return guarantee or independent safety attestation."
+                : text("noGuarantee")}
+            </p>
           </details>
           {report.sources?.length > 0 && (
             <small>
@@ -609,18 +644,18 @@ export default function GuidedFinanceCard({
             </div>
           )}
           {report.cortex && (
-            <div className="gfc-engine">
-              <h4>
+            <details className="gfc-engine">
+              <summary>
                 {fa
-                  ? "برداشت کورتکس دستگاه؛ نه قیمت یا تضمین"
-                  : "Device Cortex readout — not a quote or guarantee"}
-              </h4>
+                  ? "جزئیات فنی فرضیه کورتکس دستگاه؛ نه قیمت یا تضمین"
+                  : "Technical device Cortex hypothesis — not a quote or guarantee"}
+              </summary>
               {Object.entries(report.cortex.readout).map(([key, v]) => (
-                <p key={key}>
+                <p key={key} dir="ltr">
                   {key}: {String(v)}
                 </p>
               ))}
-            </div>
+            </details>
           )}
           {report.advisory && (
             <div className="gfc-engine">
@@ -650,6 +685,29 @@ export default function GuidedFinanceCard({
                   ? "منابع و وضعیت واقعی اتصال"
                   : "Sources & actual connection status"}
               </summary>
+              {report.presentation && surfaceFor(state) && (
+                <details
+                  onToggle={(event) =>
+                    setTechnicalOpen(event.currentTarget.open)
+                  }
+                >
+                  <summary>
+                    {fa
+                      ? "فیلدهای فنی محدود منبع؛ برای عیب‌یابی"
+                      : "Bounded technical source fields — diagnostics"}
+                  </summary>
+                  {technicalOpen && (
+                    <dl>
+                      {report.metrics?.map((row, i) => (
+                        <div key={i}>
+                          <dt>{row.label}</dt>
+                          <dd>{row.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                </details>
+              )}
               {report.reads.map((r, i) => (
                 <div key={`${r.name}-${i}`} className="gfc-source">
                   <strong>{r.name}</strong>

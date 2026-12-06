@@ -1,0 +1,146 @@
+// @vitest-environment jsdom
+import React from "react";
+import { render, screen, cleanup, waitFor } from "@testing-library/react";
+import { it, expect, afterEach } from "vitest";
+import Card from "../src/components/GuidedFinanceCard.jsx";
+import Readable from "../src/components/GuidedReadableReport.jsx";
+import {
+  buildGuidedReportModel,
+  legacyGuidedEvidence,
+} from "../src/lib/intent-ai/guidedReportModel.js";
+import { surfaceFor } from "../src/lib/intent-ai/guidedSurfaces.js";
+import { createGuidedState } from "../src/lib/intent-ai/guidedFinance.js";
+const s = {
+  ...createGuidedState("stocks", "gold"),
+  phase: "analysis",
+  values: {},
+};
+const raw = [
+  { label: "commodities · 1. name", value: "Gold (Tether)" },
+  { label: "commodities · 1. symbol", value: "XAUt0" },
+  { label: "commodities · 1. priceUsd", value: "3763.2572322712363" },
+  { label: "commodities · 1. liquidityUsd", value: "310777" },
+  { label: "commodities · 2. name", value: "Gold ETF (SPDR)" },
+  { label: "commodities · 2. symbol", value: "GLDx" },
+  { label: "commodities · 2. priceUsd", value: "348.25523205347963" },
+];
+const report = {
+  metrics: raw,
+  reads: [{ name: "equityGold", status: "observed" }],
+  readAt: Date.now(),
+  lines: [],
+  warnings: [],
+  sources: [],
+  followups: [],
+};
+afterEach(cleanup);
+it("upgrades already-saved raw gold cards without pretending to have fetched new data", async () => {
+  render(
+    <Card
+      state={{ ...s, report }}
+      locale="fa"
+      services={{ catalog: async () => ({ chains: [], tokens: [] }) }}
+    />,
+  );
+  await waitFor(() =>
+    expect(screen.getByTestId("guided-readable-report")).toBeTruthy(),
+  );
+  expect(screen.getByText(/این پاسخ قبلاً ذخیره شده/)).toBeTruthy();
+  expect(screen.getByText(/حقوق یکسانی ندارند/)).toBeTruthy();
+  expect(screen.getAllByText("قیمت هر واحد")).toHaveLength(2);
+  expect(screen.queryByText("commodities · 1. priceUsd")).toBeNull();
+  expect(
+    screen.getByTestId("guided-readable-report").textContent,
+  ).not.toContain("commodities ·");
+  expect(
+    screen.getByTestId("guided-readable-report").textContent,
+  ).not.toContain("3763.2572322712363");
+  expect(screen.queryByText(/APY بالا ممکن است/)).toBeNull();
+});
+it("does not reconstruct omitted units or source timestamps from legacy gold tickers", () => {
+  const model = buildGuidedReportModel(s, report, {
+    locale: "en",
+    spec: surfaceFor(s),
+    data: legacyGuidedEvidence(raw),
+  });
+  render(<Readable model={model} locale="en" readAt={report.readAt} />);
+  expect(screen.getAllByText("Not reported").length).toBeGreaterThan(0);
+  expect(model.blocks.every((b) => b.at === null)).toBe(true);
+  expect(
+    model.blocks.every((b) => !b.fields.some((f) => f.key === "unit")),
+  ).toBe(true);
+  expect(
+    screen.getByText(/Iranian gram prices additionally need FX/),
+  ).toBeTruthy();
+});
+it("keeps source observations and deterministic cross-market narrative separately labelled from an LLM", () => {
+  const state = { ...createGuidedState("global", "macro"), values: {} };
+  const model = buildGuidedReportModel(state, report, {
+    locale: "fa",
+    spec: surfaceFor(state),
+    data: {
+      crossAsset: {
+        at: Date.now(),
+        narrative: { fa: "جمع‌بندی عددی نمونه؛ منبع مستقل نیست." },
+        classes: { commodities: { avgChangePct: -2.2 } },
+      },
+    },
+  });
+  render(<Readable model={model} locale="fa" />);
+  expect(screen.getByText(/جمع‌بندی محاسبات موتور بین‌بازارها/)).toBeTruthy();
+  expect(
+    screen.getByText("جمع‌بندی عددی نمونه؛ منبع مستقل نیست."),
+  ).toBeTruthy();
+  expect(screen.getByText(/تفسیر محلی و راهنمای ثابت/)).toBeTruthy();
+  expect(screen.getByText("چه چیزهایی هنوز معلوم نیست؟")).toBeTruthy();
+});
+it("a saved formerly-current quote becomes visibly stale when redisplayed later", () => {
+  const at = Date.now() - 900000;
+  const model = {
+    title: "Test",
+    overview: "Saved source",
+    blocks: [
+      {
+        title: "ABC",
+        quality: "reported",
+        at,
+        timeBasis: "row",
+        source: "fixture",
+        fields: [],
+        notes: [],
+      },
+    ],
+    interpretation: [],
+    sections: [],
+    truncated: false,
+  };
+  render(<Readable model={model} locale="en" readAt={at} />);
+  expect(
+    screen.getByText("Stale/inconsistent timestamp, not a current quote"),
+  ).toBeTruthy();
+  expect(screen.getByText(/saved report is over five minutes/)).toBeTruthy();
+});
+it("renders hostile source text literally and creates no executable HTML", () => {
+  const model = {
+    title: "Test",
+    overview: "No HTML",
+    blocks: [
+      {
+        title: "<img src=x onerror=alert(1)>",
+        quality: "reported",
+        at: null,
+        timeBasis: "snapshot",
+        source: null,
+        fields: [{ label: "Source note", value: "<script>alert(1)</script>" }],
+        notes: [],
+      },
+    ],
+    interpretation: [],
+    sections: [],
+    truncated: false,
+  };
+  const { container } = render(<Readable model={model} />);
+  expect(container.querySelector("script")).toBeNull();
+  expect(container.querySelector("img")).toBeNull();
+  expect(screen.getByText("<script>alert(1)</script>")).toBeTruthy();
+});

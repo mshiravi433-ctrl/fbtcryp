@@ -14,14 +14,23 @@
     "not-a-security-certification-or-runtime-health-probe"
   ],
   "counts": {
-    "sourceFiles": 1945,
-    "aiFiles": 499,
-    "reachableAiModules": 484,
-    "noDirectBoundary": 434,
+    "sourceFiles": 1949,
+    "aiFiles": 502,
+    "reachableAiModules": 487,
+    "noDirectBoundary": 437,
     "notOnLiteralPath": 15,
     "parseErrors": 0
   },
   "findings": [
+    {
+      "id": "GUIDED-RAW-REPORTS",
+      "severity": "high",
+      "status": "fixed",
+      "file": "src/lib/intent-ai/guidedReportModel.js",
+      "detail": "Replaced default raw key-path tables with localized scoped evidence, instrument units/timestamps, domain-specific method/risks/gaps for all 17 menus; deep global evidence and explicit-reference history are readable without an external model. Live inference and omitted upstream data remain unproven.",
+      "evidenceLine": 756,
+      "evidencePresent": true
+    },
     {
       "id": "INTERNAL-FABRICATION",
       "severity": "critical",
@@ -4807,14 +4816,15 @@
     },
     {
       "file": "src/lib/intent-ai/guidedAnalysisRuntime.js",
-      "sha256": "a66a398edbe415c36a7c4e2e688c028a54d9e4b16aa48d2210f5778fc618d489",
-      "lines": 271,
+      "sha256": "283a4d7337de411c8c9b790cc892312a8243d51135fea3852a7845afc727b286",
+      "lines": 298,
       "imports": [
         "src/lib/aiGatewayClient.js",
         "src/lib/api.js",
         "src/lib/brain/opportunityEngine.js",
         "src/lib/intent-ai/financialIntelligenceBridge.js",
         "src/lib/intent-ai/guidedFinanceData.js",
+        "src/lib/intent-ai/guidedReportModel.js",
         "src/lib/intent-ai/guidedSurfaceData.js",
         "src/lib/intent-ai/guidedSurfaces.js",
         "src/lib/intent-ai/os/knowledgeCenter.js",
@@ -4897,9 +4907,50 @@
       "staticClassification": "model-or-helper-no-direct-boundary"
     },
     {
+      "file": "src/lib/intent-ai/guidedInstrumentHistory.js",
+      "sha256": "3b2b1c0e0de10e61bbac68e6e0e261de77207abd0297d679b1e1296d5fb89c62",
+      "lines": 100,
+      "imports": [
+        "src/lib/api.js",
+        "src/lib/intent-ai/guidedFinanceData.js"
+      ],
+      "boundaries": [],
+      "positiveLiteralClaims": [],
+      "randomCalls": [],
+      "unresolvedDynamicImports": [],
+      "moduleReachable": true,
+      "staticClassification": "model-or-helper-no-direct-boundary"
+    },
+    {
+      "file": "src/lib/intent-ai/guidedReportModel.js",
+      "sha256": "ca099a9dea5c4f9907a4bfae7a1a8f828c6c7af24d89067be013685a915e4ba1",
+      "lines": 836,
+      "imports": [
+        "src/lib/intent-ai/guidedReportProfiles.js"
+      ],
+      "boundaries": [],
+      "positiveLiteralClaims": [],
+      "randomCalls": [],
+      "unresolvedDynamicImports": [],
+      "moduleReachable": true,
+      "staticClassification": "model-or-helper-no-direct-boundary"
+    },
+    {
+      "file": "src/lib/intent-ai/guidedReportProfiles.js",
+      "sha256": "8c3c811fc646e66b7f44ed79f1af18aa8fb00265a151533a801bdc523355010f",
+      "lines": 330,
+      "imports": [],
+      "boundaries": [],
+      "positiveLiteralClaims": [],
+      "randomCalls": [],
+      "unresolvedDynamicImports": [],
+      "moduleReachable": true,
+      "staticClassification": "model-or-helper-no-direct-boundary"
+    },
+    {
       "file": "src/lib/intent-ai/guidedSurfaceData.js",
-      "sha256": "b37d4aa195f1933dbd16d5e37cd151cbd8e19159cd0efd79d12f7fe1fb5cec6d",
-      "lines": 422,
+      "sha256": "4c08b942ae34248bdab0a5f023a25f56aae88af190a3110c4281aa785509b4fc",
+      "lines": 487,
       "imports": [
         "src/lib/aiGatewayClient.js",
         "src/lib/api.js",
@@ -4911,6 +4962,8 @@
         "src/lib/intelApi.js",
         "src/lib/intent-ai/guidedFinanceCatalog.js",
         "src/lib/intent-ai/guidedFinanceData.js",
+        "src/lib/intent-ai/guidedInstrumentHistory.js",
+        "src/lib/intent-ai/guidedReportModel.js",
         "src/lib/intent-ai/guidedSurfaces.js",
         "src/lib/intent-ai/os/appCapabilities.js",
         "src/lib/intent-ai/os/knowledgeCenter.js",
@@ -4926,7 +4979,11 @@
       "boundaries": [
         {
           "name": "fetch",
-          "line": 309
+          "line": 300
+        },
+        {
+          "name": "request",
+          "line": 316
         }
       ],
       "positiveLiteralClaims": [],

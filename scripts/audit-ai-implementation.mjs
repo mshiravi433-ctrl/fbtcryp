@@ -191,6 +191,15 @@ const candidates = [...details.values()]
   }));
 const findings = [
   {
+    id: "GUIDED-RAW-REPORTS",
+    severity: "high",
+    status: "fixed",
+    file: "src/lib/intent-ai/guidedReportModel.js",
+    check: "fbt.guided-readable-report.v1",
+    detail:
+      "Replaced default raw key-path tables with localized scoped evidence, instrument units/timestamps, domain-specific method/risks/gaps for all 17 menus; deep global evidence and explicit-reference history are readable without an external model. Live inference and omitted upstream data remain unproven.",
+  },
+  {
     id: "INTERNAL-FABRICATION",
     severity: "critical",
     status: "fixed",
