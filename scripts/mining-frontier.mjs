@@ -8,11 +8,12 @@
  *
  *   npm run frontier
  *   npm run frontier -- --kwh 0.20 --json quantum/fixtures/mining-frontier.json
+ *   npm run frontier -- --xmr 265          # قیمت مونرو
  *   npm run frontier -- --asset 0x...        # تحلیل آدرس پرداخت (مونرو/EVM/BTC)
  */
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { miningFrontier, describeFrontier, faNumber, faDuration } from '../server/miningFrontier.js';
+import { miningFrontier, describeFrontier, faNumber, faUsd, faDuration } from '../server/miningFrontier.js';
 import { analysePayoutAddress } from '../server/miningPayoutGuard.js';
 
 function arg(name, fallback = null) {
@@ -23,6 +24,7 @@ function arg(name, fallback = null) {
 }
 
 const kwhArg = arg('kwh');
+const xmrArg = arg('xmr');
 const assetArg = arg('asset');
 const jsonPath = arg('json');
 
@@ -48,6 +50,14 @@ if (typeof kwhArg === 'string') {
     process.exit(2);
   }
   overrides.electricityUsdPerKwh = v;
+}
+if (typeof xmrArg === 'string') {
+  const v = Number(xmrArg);
+  if (!Number.isFinite(v) || v <= 0) {
+    console.error('--xmr باید یک عدد مثبت باشد (دلار برای هر XMR).');
+    process.exit(2);
+  }
+  overrides.prices = { ...(overrides.prices || {}), XMR: v };
 }
 
 const report = miningFrontier(overrides);
@@ -79,6 +89,25 @@ for (const r of report.rows) {
   );
 }
 console.log('  ' + '─'.repeat(88));
+const winnerRow = report.rows.find((r) => r.symbol === report.verdict.cpuWinner);
+if (winnerRow) {
+  console.log('');
+  console.log(`  درآمد یک ساعت (${winnerRow.symbol}، CPU مرجع ${faNumber(winnerRow.cpuWattsUsed, 0)} وات):`);
+  console.log(
+    `   · ${faNumber(winnerRow.coinsPerHour, 8)} XMR در ساعت ≈ ${faUsd(winnerRow.revenueUsdPerHour)} دلار ناخالص`
+  );
+  console.log(
+    `   · برق همان یک ساعت ${faUsd(winnerRow.energyUsdPerHour)} دلار ⇒ سود خالص ${faUsd(winnerRow.profitUsdPerHour)} دلار`
+  );
+  for (const sc of report.scenarios) {
+    console.log(
+      `   · با ${sc.cpu}: ${faNumber(sc.xmrPerHour, 8)} XMR ≈ ${faUsd(sc.revenueUsdPerHour)} دلار در ساعت ` +
+      `⇒ خالص ${sc.profitUsdPerHour >= 0 ? '+' : '−'}${faUsd(Math.abs(sc.profitUsdPerHour))}`
+    );
+  }
+  console.log('  (سود خالص = درآمد منهای برق؛ سخت‌افزار و استهلاک حساب نشده است.)');
+}
+console.log('');
 console.log('  اتریوم در این جدول نیست: از ۲۰۲۲ Proof-of-Stake است و هیچ هشی برای فروش ندارد.');
 console.log('');
 console.log('  سناریوهای CPU برای برنده (همان شبکه، فقط بسته به پردازنده و برق):');

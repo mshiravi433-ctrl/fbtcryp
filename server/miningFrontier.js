@@ -59,7 +59,10 @@ export const ASSUMPTIONS = Object.freeze({
       networkHashrate: 6.0e9,           // ~۶ GH/s (نوامبر ۲۰۲۶)
       blockReward: 0.6,                 // tail emission؛ هیچ هاوینگی ندارد
       blockTimeSeconds: 120,
-      priceUsd: 500,
+      /* قیمت ۲۰۲۶-۱۲-۰۶ (میانگین Coinbase/CMC) — عمداً محافظه‌کارانه،
+         نه سقف تاریخی. با هر تغییر بازار باید به‌روز شود. */
+      priceUsd: 265,
+      priceCheckedAt: '2026-12-06',
       cpuHashrate: 8_000,               // دسکتاپ متوسط ۸ kH/s
       gpuHashrate: 12_000,              // GPU روی RandomX معمولاً بهتر نیست
       asicHashrate: 1_000_000,
@@ -145,20 +148,29 @@ export const XMR_CPU_TIERS = Object.freeze([
 ]);
 
 /** هستهٔ محاسبه: هیچ عددی جز ورودی‌ها در آن نیست. */
-export function evaluateAsset(asset, { electricityUsdPerKwh, cpuWatts, cpuHashrate } = {}) {
+export function evaluateAsset(asset, { electricityUsdPerKwh, cpuWatts, cpuHashrate, priceUsd } = {}) {
   const watts = cpuWatts ?? ASSUMPTIONS.cpuWatts;
   const rate = electricityUsdPerKwh ?? ASSUMPTIONS.electricityUsdPerKwh;
   const ownHash = cpuHashrate ?? asset.cpuHashrate;
+  const price = priceUsd ?? asset.priceUsd;
 
   const blocksPerDay = ONE_DAY_S / asset.blockTimeSeconds;
   const emissionPerDay = blocksPerDay * asset.blockReward;
 
   const share = ownHash / asset.networkHashrate;
   const coinsPerDay = share * emissionPerDay;
-  const revenueUsdPerDay = coinsPerDay * asset.priceUsd;
+  const revenueUsdPerDay = coinsPerDay * price;
   const kwhPerDay = (watts * ONE_DAY_S) / 3_600_000;
   const energyUsdPerDay = kwhPerDay * rate;
   const profitUsdPerDay = revenueUsdPerDay - energyUsdPerDay;
+
+  /* «در یک ساعت چقدر؟» — همان نرخ روزانه تقسیم بر ۲۴، ولی جدا نوشته
+     می‌شود تا در خروجی و تست، نرخ ساعتی قابل استناد باشد. */
+  const hoursPerDay = ONE_DAY_S / 3600;
+  const coinsPerHour = coinsPerDay / hoursPerDay;
+  const revenueUsdPerHour = revenueUsdPerDay / hoursPerDay;
+  const energyUsdPerHour = energyUsdPerDay / hoursPerDay;
+  const profitUsdPerHour = profitUsdPerDay / hoursPerDay;
 
   /* روزهای انتظار برای یک بلاک سولو — با همین سهم از شبکه */
   const myBlocksPerDay = share * blocksPerDay;
@@ -173,6 +185,11 @@ export function evaluateAsset(asset, { electricityUsdPerKwh, cpuWatts, cpuHashra
     emissionPerDay: Number(emissionPerDay.toFixed(4)),
     blocksPerDay: Number(blocksPerDay.toFixed(4)),
     coinsPerDay,
+    coinsPerHour,
+    revenueUsdPerHour,
+    energyUsdPerHour,
+    profitUsdPerHour,
+    priceUsd: price,
     revenueUsdPerDay: Number(revenueUsdPerDay.toFixed(6)),
     energyUsdPerDay: Number(energyUsdPerDay.toFixed(2)),
     profitUsdPerDay: Number(profitUsdPerDay.toFixed(6)),
@@ -191,10 +208,12 @@ export function evaluateAsset(asset, { electricityUsdPerKwh, cpuWatts, cpuHashra
  * جدول کامل + حکم. عمداً مرتب‌شده بر اساس «شانس واقعی CPU»، نه قیمت.
  */
 export function miningFrontier(overrides = {}) {
-  const assumptions = { ...ASSUMPTIONS, ...overrides };
+  const assumptions = { ...ASSUMPTIONS, priceOverrides: overrides.prices || {}, ...overrides };
+  const priceOverrides = assumptions.prices || {};
   const rows = assumptions.assets.map((a) => evaluateAsset(a, {
     electricityUsdPerKwh: assumptions.electricityUsdPerKwh,
-    cpuWatts: assumptions.cpuWatts
+    cpuWatts: assumptions.cpuWatts,
+    priceUsd: priceOverrides[a.symbol]
   }));
 
   const cpuViable = rows.filter((r) => r.cpuCompetitive && r.revenueUsdPerDay > 0);
@@ -215,6 +234,8 @@ export function miningFrontier(overrides = {}) {
     assumptions: {
       electricityUsdPerKwh: assumptions.electricityUsdPerKwh,
       cpuWatts: assumptions.cpuWatts,
+      prices: Object.fromEntries(rows.map((r) => [r.symbol, r.priceUsd])),
+      priceCheckedAt: assumptions.assets.find((a) => a.symbol === 'XMR')?.priceCheckedAt || null,
       cpuHashrateNote: 'هر دارایی CPU hashrate خودش را دارد؛ RandomX در مونرو هزاران برابر کارآمدتر از SHA-256d است.'
     },
     rows,
@@ -243,13 +264,17 @@ export function miningFrontier(overrides = {}) {
       const row = evaluateAsset(xmr, {
         electricityUsdPerKwh: assumptions.electricityUsdPerKwh,
         cpuWatts: tier.watts,
-        cpuHashrate: tier.hashrate
+        cpuHashrate: tier.hashrate,
+        priceUsd: priceOverrides.XMR
       });
       return {
         cpu: tier.cpu,
         hashrate: tier.hashrate,
         watts: tier.watts,
         xmrPerDay: Number(row.coinsPerDay.toFixed(6)),
+        xmrPerHour: row.coinsPerHour,
+        revenueUsdPerHour: row.revenueUsdPerHour,
+        profitUsdPerHour: row.profitUsdPerHour,
         revenueUsdPerDay: Number(row.revenueUsdPerDay.toFixed(3)),
         energyUsdPerDay: row.energyUsdPerDay,
         profitUsdPerDay: Number(row.profitUsdPerDay.toFixed(3)),
@@ -272,7 +297,7 @@ export function breakEvenElectricity(assetSymbol, overrides = {}) {
 
 /** یک جملهٔ فارسی برای UI/چت: «کدام یکی؟» */
 const FA_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
-const SUP = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '٧', 8: '⁸', 9: '⁹' };
+const SUP = { '-': '⁻', 0: '⁰', 1: '۱', 2: '۲', 3: '۳', 4: '۴', 5: '۵', 6: '۶', 7: '۷', 8: '۸', 9: '۹' };
 
 /** رقم فارسی، بدون نماد علمی لاتین (e+ / e- در متن فارسی ممنوع است). */
 export function faNumber(n, digits = 2) {
@@ -293,6 +318,17 @@ export function faNumber(n, digits = 2) {
   return `${mantStr}×۱۰${expStr}`;
 }
 
+/** دلار با رقمی که برای مبلغ‌های کوچک هم معنی داشته باشد (سنت، هزارم سنت). */
+export function faUsd(n) {
+  if (!Number.isFinite(n)) return '—';
+  const abs = Math.abs(n);
+  /* کمتر از یک‌میلیونیم دلار = صفر. چاپ «۲٫۳×۱۰⁻¹⁸ دلار» فقط خطای ممیز
+     شناور را به‌نمایش می‌گذارد و کاربر را گمراه می‌کند. */
+  if (abs < 1e-6) return '۰';
+  const digits = abs >= 100 ? 0 : abs >= 1 ? 2 : abs >= 0.01 ? 4 : 6;
+  return faNumber(n, digits);
+}
+
 /** نمایش «چند وقت تا یک بلاک سولو» — بدون عدد علمی لاتین. */
 export function faDuration(days) {
   if (days === null || !Number.isFinite(days)) return '—';
@@ -310,9 +346,10 @@ export function describeFrontier(report = miningFrontier()) {
   const verdictWord = profit > 0.01 ? 'سربه‌سر با برق، کمی مثبت' : profit >= -0.01 ? 'دقیقاً سربه‌سر با برق' : 'زیر خط برق';
   return [
     `از بین ${faNumber(report.rows.length, 0)} ارز، فقط ${w.name} (${w.symbol}) با CPU واقعاً ماین می‌شود:`,
-    `سهم شبکه ${faNumber(w.shareOfNetwork, 2)}، درآمد ${faNumber(w.revenueUsdPerDay, 2)} دلار در روز، ` +
-      `برق ${faNumber(w.energyUsdPerDay, 2)} دلار ⇒ سود ${faNumber(w.profitUsdPerDay, 2)} دلار (${verdictWord}).`,
-    `سربه‌سر با برق ${faNumber(w.breakEvenElectricityUsdPerKwh, 2)} دلار بر کیلووات‌ساعت.`,
+    `سهم شبکه ${faNumber(w.shareOfNetwork, 2)}، در ساعت ${faNumber(w.coinsPerHour, 8)} سکه ≈ ` +
+      `${faUsd(w.revenueUsdPerHour)} دلار، و در روز ${faUsd(w.revenueUsdPerDay)} دلار درآمد ناخالص.`,
+    `برق همان ساعت ${faUsd(w.energyUsdPerHour)} دلار ⇒ سود خالص ساعتی ${faUsd(w.profitUsdPerHour)} دلار (${verdictWord}).`,
+    `سربه‌سر با برق ${faNumber(w.breakEvenElectricityUsdPerKwh, 3)} دلار بر کیلووات‌ساعت.`,
     `بقیه (${others.map((o) => o.symbol).join('، ')}) ASIC-only هستند؛ CPU در آن‌ها سهمی در حد ۱۰⁻¹¹ یا کمتر دارد.`,
     'و بیت‌کوین همان جواب قبلی است: نه — با CPU حتی یک ساتوشی در عمر ما نمی‌رسد.',
     'این محاسبه فقط روی سخت‌افزار خودت معنی دارد؛ روی سرور ابری/Vercel نه CPU آزاد است و نه اجازهٔ اجرای دائمی.'

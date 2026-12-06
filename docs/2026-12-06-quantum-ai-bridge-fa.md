@@ -530,6 +530,7 @@ quantumAdvantageClaimed = false · pricePredictionClaimed = false
 npm run frontier                    # جدول ۵ دارایی + سناریوهای CPU
 npm run frontier -- --kwh 0.25      # با برق گران‌تر (هلند ~۰٫۳۰–۰٫۴۰)
 npm run frontier -- --json out.json # همان سند، برای بایگانی
+npm run frontier -- --xmr 265        # قیمت XMR (پیش‌فرض ۲۶۵ دلار، ۲۰۲۶-۱۲-۰۶)
 npm run frontier -- --asset 4...    # تحلیل آدرس پرداخت (مونرو/EVM/BTC)
 curl -H "x-cron-secret: $CRON_SECRET" localhost:3001/api/admin/miner/frontier?kwh=0.3
 ```
@@ -544,7 +545,8 @@ curl -H "x-cron-secret: $CRON_SECRET" localhost:3001/api/admin/miner/frontier?kw
 | ETH | Proof-of-Stake | — | — | — | — | **ماین ندارد** |
 
 فرض‌ها: یک CPU با ۱۲۰ وات و برق ۰٫۱۰ دلار بر کیلووات‌ساعت. سهم شبکهٔ
-مونرو ۱٫۳۳×۱۰⁻⁶ با ۸ kH/s؛ انتظار اولین بلاک سولو ≈۲٫۹ سال.
+مونرو ۱٫۳۳×۱۰⁻⁶ با ۸ kH/s؛ انتظار اولین بلاک سولو ≈۲٫۹ سال. قیمت XMR در
+این جدول **۲۶۵ دلار** و تاریخش ۲۰۲۶-۱۲-۰۶ است (با `--xmr` عوض می‌شود).
 
 سناریوهای پردازندهٔ واقعی (همان شبکه، همان قیمت XMR ≈۵۰۰ دلار):
 
@@ -556,6 +558,25 @@ curl -H "x-cron-secret: $CRON_SECRET" localhost:3001/api/admin/miner/frontier?kw
 
 > با برق هلند (۰٫۳۰–۰٫۴۰ دلار) حتی ۹۹۵۰X هم **ضرر** می‌دهد. عدد را با
 > `--kwh` خودت جایگزین کن؛ هیچ‌کدام از این‌ها توصیهٔ سرمایه‌گذاری نیست.
+
+### «همین ارز در یک ساعت چقدر؟»
+
+| چه چیزی | با دسکتاپ ۸ kH/s | با ۹۹۵۰X (۲۸٫۴ kH/s) |
+|---|---|---|
+| XMR در ساعت | ۰٫۰۰۰۰۲۴ | ۰٫۰۰۰۰۸۵ |
+| درآمد ناخالص ساعت | ۰٫۰۰۶۴ دلار | ۰٫۰۲۲۶ دلار |
+| برق ساعت (۱۲۰/۱۷۰ وات) | ۰٫۰۱۲ دلار | ۰٫۰۱۷ دلار |
+| **سود خالص ساعت** | **−۰٫۰۰۵۶ دلار** | **+۰٫۰۰۵۶ دلار** |
+| سربه‌سر برق | ۰٫۰۵۳ دلار/kWh | ۰٫۱۳۳ دلار/kWh |
+
+یعنی در ساعت: **کمتر از یک سنت** با دسکتاپ، و حدود **نیم سنت** با بهترین
+پردازنده — آن هم فقط اگر برق زیر ۰٫۱۳ دلار باشد. با تعرفهٔ هلند (۰٫۳۰–۰٫۴۰)
+سود خالص منفی است. برای رسیدن به ۰٫۰۱ XMR (≈۲٫۶۵ دلار امروز) با همین
+دسکتاپ ۱۷ روز باید روشن بماند.
+
+> احتمال پیدا کردن یک بلاک سولو در یک ساعت با دسکتاپ: حدود ۱ در ۲۵٬۰۰۰.
+> پس «درآمد ساعتی» یک **میانگین آماری** است، نه پولی که هر ساعت واریز شود؛
+> با استخر، پرداخت‌ها ریز و روزانه‌اند.
 
 ### چرا بقیه نه
 
@@ -578,7 +599,7 @@ decode بلوک‌محورِ CryptoNote base58 (۸ بایت → ۱۱ کاراک�
 
 - `server/miningFrontier.js` — مقایسهٔ خالص، بدون شبکه، بدون I/O، بدون اجرا.
 - `scripts/mining-frontier.mjs` + `npm run frontier` (+`--kwh`/`--json`/`--asset`).
-- `test/mining-frontier.test.js` — ۲۴ تست: برنده فقط XMR، فرمول‌ها دقیق،
+- `test/mining-frontier.test.js` — ۳۰ تست: برنده فقط XMR، فرمول‌ها دقیق،
   سربه‌سر = نقطهٔ صفر سود، هیچ `NaN`/نماد علمی لاتین، `laws` هر سه false.
 - **ماینر جدیدی برای مونرو ساخته نشد.** `npm run miner` همان ماینر مدیر است
   (SHA-256d، ETH=0). اجرای واقعی RandomX روی این سرور نه CPU آزاد دارد نه
@@ -694,11 +715,11 @@ server/miningFrontier.js                # مقایسهٔ ۵ ارز + سناری�
 scripts/mining-frontier.mjs             # `npm run frontier`
 test/admin-miner.test.js                # ۲۵ تست (هش، سقف، صفر بودن ETH، دسترسی)
 test/mining-payout-guard.test.js       # ۱۳ تست (EVM≠BTC، checksum، حکم)
-test/mining-frontier.test.js            # ۲۴ تست (برنده XMR، فرمول، سربه‌سر، زبان)
+test/mining-frontier.test.js            # ۳۰ تست (برنده XMR، فرمول، سربه‌سر، زبان)
 ```
 
 ```bash
-npm run test:quantum                     # ۴۰ پایتون + ۱۱۶ Node
+npm run test:quantum                     # ۴۰ پایتون + ۱۲۳ Node
 npm run miner -- --ms 2000               # ماینر مدیر (کار واقعی، ETH=0)
 npm run frontier                         # کدام ارز با CPU؟ (جدول + سناریو)
 npm run frontier -- --kwh 0.30           # با برق خودت

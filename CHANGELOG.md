@@ -19,13 +19,24 @@
 - `server/miningPayoutGuard.js` — اعتبارسنجی **واقعی** آدرس مونرو: base58
   بلوک‌محور CryptoNote + checksum با Keccak-256؛ `MONERO_CHECKSUM_INVALID`،
   `MONERO_PREFIX_UNEXPECTED`، و حکم `cpuCompetitive: true` برای XMR.
-- `test/mining-frontier.test.js` — ۲۴ تست؛ فرض‌ها، فرمول‌ها، سربه‌سر، زبان فارسی،
+- `test/mining-frontier.test.js` — ۳۰ تست؛ فرض‌ها، فرمول‌ها، سربه‌سر، زبان فارسی،
   قوانین `canExecute/canSign/canMoveFunds = false`.
 - `GET /api/admin/miner/frontier?kwh=…` — همان جدول، فقط خواندن، روی دروازهٔ
   موجود مدیر (mount جدید لازم نشد).
 - `quantum/fixtures/mining-frontier.json` — خروجی همین اجرا (برق ۰٫۱ دلار).
 
-`npm run test:quantum` → **۴۰ پایتون + ۱۱۶ Node**، سبز.
+## ۲٫۵) «همین ارز در یک ساعت چقدر؟» (پاسخ به پرسش بعدی)
+- `coinsPerHour / revenueUsdPerHour / energyUsdPerHour / profitUsdPerHour` به
+  هر ردیف و هر سناریو اضافه شد؛ `faUsd` مبلغ‌های زیر یک‌میلیونیم دلار را «۰»
+  نشان می‌دهد (نه `۲٫۳×۱۰⁻¹⁸` که فقط خطای ممیز شناور بود).
+- **قیمت XMR از ۵۰۰ به ۲۶۵ دلار به‌روز شد** (بررسی ۲۰۲۶-۱۲-۰۶) — با قیمت
+  قدیمی، سود ۰٫۶۱ دلار در روز ادعا می‌شد که امروز غلط است. `--xmr` برای
+  قیمت دلخواه.
+- نتیجهٔ ساعت: دسکتاپ ۸ kH/s ⇒ ۰٫۰۰۰۰۲۴ XMR ≈ ۰٫۰۰۶۴ دلار ناخالص، برق
+  ۰٫۰۱۲ دلار ⇒ **خالص منفی**؛ ۹۹۵۰X ⇒ ۰٫۰۲۲۶ دلار ناخالص ⇒ **+۰٫۰۰۵۶**.
+- `test/mining-frontier.test.js` — ۳۰ تست.
+
+`npm run test:quantum` → **۴۰ پایتون + ۱۲۳ Node**، سبز.
 
 ## ۳) چه چیزی عمداً ساخته نشد
 ماینر RandomX. این سرور نه CPU آزاد دارد و نه اجازهٔ اجرای دائمی؛ ماین واقعی

@@ -21,6 +21,7 @@ import {
   evaluateAsset,
   faDuration,
   faNumber,
+  faUsd,
   miningFrontier
 } from '../server/miningFrontier.js';
 import { analysePayoutAddress, decodeMoneroAddress } from '../server/miningPayoutGuard.js';
@@ -142,6 +143,53 @@ describe('miningFrontier — سناریوهای CPU', () => {
     for (const s of report.scenarios) {
       assert.ok(s.profitUsdPerDay < 5, 'سود روزانهٔ یک CPU باید کوچک باشد');
     }
+  });
+});
+
+describe('miningFrontier — نرخ ساعتی', () => {
+  it('نرخ ساعتی دقیقاً یک‌بیست‌وچهارم نرخ روزانه است', () => {
+    const report = miningFrontier();
+    for (const r of report.rows) {
+      assert.ok(Math.abs(r.revenueUsdPerHour * 24 - r.revenueUsdPerDay) < 1e-6, r.symbol);
+      assert.ok(Math.abs(r.coinsPerHour * 24 - r.coinsPerDay) / r.coinsPerDay < 1e-9, r.symbol);
+      assert.ok(Math.abs(r.profitUsdPerHour * 24 - r.profitUsdPerDay) < 1e-5, r.symbol);
+    }
+  });
+
+  it('یک ساعت مونرو با دسکتاپ متوسط ≈ یک سنت است، نه یک دلار', () => {
+    const xmr = row(miningFrontier(), 'XMR');
+    assert.ok(xmr.revenueUsdPerHour > 0.005 && xmr.revenueUsdPerHour < 0.02);
+    assert.ok(xmr.profitUsdPerHour > -0.01 && xmr.profitUsdPerHour < 0.01);
+  });
+
+  it('سناریوی ۹۹۵۰X در ساعت هم چند سنت بیشتر نیست', () => {
+    const top = miningFrontier().scenarios.at(-1);
+    assert.ok(top.revenueUsdPerHour < 0.1);
+    assert.ok(Math.abs(top.profitUsdPerHour * 24 - top.profitUsdPerDay) < 1e-3);
+  });
+
+  it('قیمت را می‌شود دستی داد و اثرش خطی است', () => {
+    const base = miningFrontier();
+    const twice = miningFrontier({ prices: { XMR: base.assumptions.prices.XMR * 2 } });
+    const a = row(base, 'XMR');
+    const b = row(twice, 'XMR');
+    assert.ok(Math.abs(b.revenueUsdPerHour - 2 * a.revenueUsdPerHour) < 1e-9);
+    assert.ok(Math.abs(b.energyUsdPerHour - a.energyUsdPerHour) < 1e-9);
+    assert.equal(b.coinsPerHour, a.coinsPerHour); // سکه‌ها عوض نمی‌شوند، فقط ارزششان
+    assert.equal(row(twice, 'BTC').priceUsd, 100000); // بقیه دست‌نخورده
+  });
+
+  it('قیمت مونرو در فرض‌ها با تاریخ ثبت شده و معقول است', () => {
+    const a = miningFrontier().assumptions;
+    assert.ok(a.prices.XMR > 50 && a.prices.XMR < 5000, 'قیمت باید در بازهٔ باورپذیر باشد');
+    assert.match(a.priceCheckedAt, /^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('faUsd خطای ممیز شناور را «۰» نشان می‌دهد نه ۲٫۳×۱۰⁻¹⁸', () => {
+    assert.equal(faUsd(2.31e-18), '۰');
+    assert.equal(faUsd(-1e-12), '۰');
+    assert.equal(faUsd(0.0123), '۰٫۰۱۲۳');
+    assert.ok(!/e[+-]?\d/i.test(faUsd(0.0426)));
   });
 });
 
