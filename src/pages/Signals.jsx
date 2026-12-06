@@ -1,3 +1,4 @@
+import useSignalRevisionText from '../components/useSignalRevisionText.js';
 import { processSignalAlerts } from '../lib/signalAlertDelivery';
 import { OverlayDepthContext } from '../components/OverlayDepthContext';
 import SignalNotificationAccess from '../components/SignalNotificationAccess.jsx';
@@ -7,7 +8,7 @@ import SignalDecisionSummary from '../components/SignalDecisionSummary.jsx';
 import SignalQualityPanel from '../components/SignalQualityPanel.jsx';
 import useSignalClock from '../hooks/useSignalClock.js';
 import { signalLifecycle, sourceTimestamp } from '../lib/signalQuality.js';
-import { horizonBars, timedSignalSeries, sparkSignalSeries, signalReference, selectSignalInput } from '../lib/signalTime.js';
+import { horizonBars, timedSignalSeries, sparkSignalSeries, signalReference, selectSignalInput, signalWindow, signalChartSamples } from '../lib/signalTime.js';
 import { useId, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -1319,7 +1320,26 @@ function HistorySection({ history, prices = {}, embedded = false }) {
   );
 }
 
-function PortfolioCard({ impact, embedded = false }) {
+export function PortfolioCard({ impact: localImpact, embedded = false, context = {} }) {
+  const text = useSignalRevisionText();
+  const formId = useId();
+  const [assetValue, setAssetValue] = useState('');
+  const [otherValue, setOtherValue] = useState('');
+  const [allocation, setAllocation] = useState(null);
+  const [invalid, setInvalid] = useState(false);
+  const simulated = allocation ? portfolioImpact({ ...context,
+    positions: [{ coinId: context.coin?.id, qty: allocation.asset }, { coinId: '__scenario_cash__', qty: allocation.other }],
+    priceMap: { [context.coin?.id]: 1, __scenario_cash__: 1 }
+  }) : null;
+  const impact = allocation ? simulated && { ...simulated, concentrationPct: null,
+    notes: simulated.notes.filter((note) => note !== 'highConcentration') } : localImpact;
+  const calculate = (event) => {
+    event.preventDefault();
+    const asset = Number(assetValue), other = Number(otherValue);
+    const valid = context.coin?.id && assetValue.trim() !== '' && otherValue.trim() !== '' && Number.isFinite(asset) && Number.isFinite(other) && asset >= 0 && other >= 0 && Number.isFinite(asset + other) && asset + other > 0;
+    setInvalid(!valid);
+    if (valid) setAllocation({ asset, other });
+  };
   const { t } = useTranslation();
   const tone = impact?.impact === 'HIGH' ? 'down' : impact?.impact === 'MEDIUM' ? 'warn' : 'up';
   return (
@@ -1330,12 +1350,22 @@ function PortfolioCard({ impact, embedded = false }) {
           <div className="title">{t('signals.intel.portfolio.title')}</div>
         </div>
       )}
+      <p className="sic-note">{text('portfolioHint')}</p>
+      <form className="sic-portfolio-form" onSubmit={calculate} noValidate>
+        <label htmlFor={`${formId}-asset`}>{text('allocation')}<input id={`${formId}-asset`} type="number" min="0" step="any" inputMode="decimal" value={assetValue} onChange={(e) => setAssetValue(e.target.value)} required /></label>
+        <label htmlFor={`${formId}-other`}>{text('other')}<input id={`${formId}-other`} type="number" min="0" step="any" inputMode="decimal" value={otherValue} onChange={(e) => setOtherValue(e.target.value)} required /></label>
+        <div className="sic-focus-actions"><button type="submit" className="sic-btn primary" disabled={!context.coin?.id}>{text('simulate')}</button><button type="button" className="sic-btn" onClick={() => { setAllocation(null); setInvalid(false); setAssetValue(''); setOtherValue(''); }}>{text('reset')}</button></div>
+      </form>
+      {invalid && <p role="alert" className="sic-quality-warning">{text('invalid')}</p>}
+      <p className="sic-note" role="status">{text(allocation ? 'simulation' : 'local')}</p>
+      {impact?.unpricedCount > 0 && <p className="sic-quality-warning">{text('unpriced', { n: impact.unpricedCount })}</p>}
       {impact ? (
-        <>
+        <div data-testid="signal-portfolio-result">
+          <p className="sic-note">{text('book')}: <b>${fmtCompact(impact.bookUsd)}</b></p>
           <div className="sic-history-grid">
-            <div className="sic-stat"><div className="k">{t('signals.intel.portfolio.impact')}</div><div className={`v ${tone}`}>{t(`signals.intel.portfolio.${impact.impact.toLowerCase()}`)}</div></div>
-            <div className="sic-stat"><div className="k">{t('signals.intel.portfolio.exposure')}</div><div className="v">{impact.exposurePct}%</div></div>
-            <div className="sic-stat"><div className="k">{t('signals.intel.portfolio.concentration')}</div><div className="v">{impact.concentrationPct}%</div></div>
+            <div className="sic-stat"><div className="k">{t('signals.intel.portfolio.impact')}</div><div className={`v ${tone}`}>{impact.impact === 'UNKNOWN' ? t('signals.intel.card.insufficient') : t(`signals.intel.portfolio.${impact.impact.toLowerCase()}`)}</div></div>
+            <div className="sic-stat"><div className="k">{t('signals.intel.portfolio.exposure')}</div><div className="v">{impact.exposurePct == null ? t('signals.intel.card.insufficient') : `${impact.exposurePct}%`}</div></div>
+            <div className="sic-stat"><div className="k">{t('signals.intel.portfolio.concentration')}</div><div className="v">{impact.concentrationPct == null ? text('groupedHoldings') : `${impact.concentrationPct}%`}</div></div>
             <div className="sic-stat"><div className="k">{t('signals.intel.portfolio.position')}</div><div className="v">{t(`signals.intel.portfolio.${impact.hasPosition ? 'yes' : 'no'}`)}</div></div>
           </div>
           {/*
@@ -1344,14 +1374,14 @@ function PortfolioCard({ impact, embedded = false }) {
             * was not measured, and the block simply does not render then — an
             * em-dash row is worse than an absent one.
             */}
-          {(impact.riskUsd != null || impact.scenarioLossPct != null) && (
+          {(impact.valueUsd != null || impact.riskUsd != null || impact.scenarioLossPct != null) && (
             <div className="sic-key-value-list sic-onchain-list">
               {impact.valueUsd != null && (
                 <div><span>{t('signals.intel.portfolio.valueUsd')}</span><b className="mono">${fmtCompact(impact.valueUsd)}</b></div>
               )}
               {impact.riskUsd != null && (
                 <div>
-                  <span>{t('signals.intel.portfolio.riskUsd')}</span>
+                  <span>{text(impact.scenarioLossUsd == null && impact.stopLossUsd == null ? 'volatilityRisk' : 'modeledLoss')}</span>
                   <b className="mono down">${fmtCompact(impact.riskUsd)}</b>
                 </div>
               )}
@@ -1384,10 +1414,13 @@ function PortfolioCard({ impact, embedded = false }) {
           <div className="sic-note">
             {impact.notes.map((n) => t(`signals.intel.portfolio.notes.${n}`)).join(' ')}
           </div>
-        </>
+          {impact.riskUsd == null && <p className="sic-note">{text('missingRisk')}</p>}
+          <p className="sic-note">{text('longRisk')}</p>
+        </div>
       ) : (
-        <div className="sic-insufficient">{t('signals.intel.portfolio.local')}</div>
+        <div className="sic-insufficient">{text('emptyPortfolio')}</div>
       )}
+      <a className="sic-btn" href="#/portfolio">{text('openPortfolio')}</a>
     </section>
   );
 }
@@ -1448,12 +1481,14 @@ function TokenPicker({ coin, options, value, onChange, coins }) {
   );
 }
 
-export function SignalTrendChart({ series, coin }) {
+export function SignalTrendChart({ series, coin, timeframe, intervalDays }) {
+  const text = useSignalRevisionText();
   const { t } = useTranslation();
   const id = useId().replace(/:/g, '');
-  const values = toSeries(series).slice(-48);
+  const samples = toSeries(series);
+  const values = signalChartSamples(samples);
   if (values.length < 2) return null;
-  const min = Math.min(...values), max = Math.max(...values);
+  const min = Math.min(...samples), max = Math.max(...samples);
   const range = Math.max(max - min, Math.abs(max) * .002, 1e-9);
   const coords = values.map((value, i) => [12 + i / (values.length - 1) * 336, 16 + (1 - (value - min) / range) * 94]);
   const points = coords.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ');
@@ -1463,7 +1498,7 @@ export function SignalTrendChart({ series, coin }) {
   const endpoint = coords.at(-1);
   return <div className="sic-trend-chart sic-trend-modern" aria-label={t('signals.intel.trendTitle', { symbol: coin?.symbol || '—' })}>
     <div className="sic-trend-head">
-      <div><span className="sic-trend-title">{t('signals.intel.trendTitle', { symbol: coin?.symbol || '—' })}</span><small>{t('signals.visual.chartSamples', { n: values.length })}</small></div>
+      <div><span className="sic-trend-title">{t('signals.intel.trendTitle', { symbol: coin?.symbol || '—' })}</span><small>{timeframe && intervalDays ? text('period', { days: timeframe, observed: ((samples.length - 1) * intervalDays).toFixed(1), samples: samples.length }) : t('signals.visual.chartSamples', { n: values.length })}</small></div>
       <b className={`sic-trend-change ${rising ? 'up' : 'down'}`}><svg className={`sic-trend-arrow ${rising ? 'up' : 'down'}`} width="8" height="8" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">{rising ? <path d="M5 0 10 9H0z"/> : <path d="M5 10 0 1h10z"/>}</svg>{rising ? '+' : ''}{change.toFixed(2)}%</b>
     </div>
     <svg className="sic-trend-plot" viewBox="0 0 360 132" aria-hidden="true" preserveAspectRatio="none">
@@ -1477,7 +1512,10 @@ export function SignalTrendChart({ series, coin }) {
   </div>;
 }
 
-export function SelectedSignalCard({ coin, signal, analysis, series, now, scanning, watched, whyLoading, onWhy, onWatch, onAlert, tokenPicker, onRetry }) {
+export function SelectedSignalCard({ coin, signal, analysis, series, now, scanning, watched, whyLoading, onWhy, onWatch, onAlert, tokenPicker, onRetry, timeframe = 7, intervalDays = 1 }) {
+  const text = useSignalRevisionText();
+  const range = analysis ? projectRange(analysis, timeframe) : null;
+  const hasLevels = Number.isFinite(signal?.target) && Number.isFinite(signal?.stop);
   const { t } = useTranslation();
   const ready = signal?.status === 'READY';
   const risk = String(signal?.risk || 'medium').toLowerCase();
@@ -1514,7 +1552,8 @@ export function SelectedSignalCard({ coin, signal, analysis, series, now, scanni
       ) : (
         <AnimatePresence mode="wait">
           <motion.div key={coin.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}>
-            <SignalTrendChart series={series} coin={coin} />
+            <SignalTrendChart series={signalWindow(series, timeframe, intervalDays)} coin={coin} timeframe={timeframe} intervalDays={intervalDays} />
+            <p className="sic-note">{text('window')}</p>
 
             {ready && <SignalDecisionSummary signal={signal} now={now} />}
             <div className="sic-focus-overview">
@@ -1536,13 +1575,13 @@ export function SelectedSignalCard({ coin, signal, analysis, series, now, scanni
                     * direction the engine actually used.
                     */}
                   <MetricTile
-                    k={t('signals.intel.card.target')}
-                    v={signal.targetPct != null ? `${signal.tradeDirection === 'down' ? '−' : '+'}${signal.targetPct}%` : '—'}
+                    k={hasLevels ? t('signals.intel.card.target') : text('rangeHigh')}
+                    v={!hasLevels ? (range ? `$${fmtPrice(range.high)}` : t('signals.intel.card.insufficient')) : signal.targetPct != null ? `${signal.tradeDirection === 'down' ? '−' : '+'}${signal.targetPct}%` : '—'}
                     tone={signal.tradeDirection === 'down' ? 'down' : 'up'}
                   />
                   <MetricTile
-                    k={t('signals.intel.card.stop')}
-                    v={signal.stopPct != null ? `${signal.tradeDirection === 'down' ? '+' : '−'}${signal.stopPct}%` : '—'}
+                    k={hasLevels ? t('signals.intel.card.stop') : text('rangeLow')}
+                    v={!hasLevels ? (range ? `$${fmtPrice(range.low)}` : t('signals.intel.card.insufficient')) : signal.stopPct != null ? `${signal.tradeDirection === 'down' ? '+' : '−'}${signal.stopPct}%` : '—'}
                     tone={signal.tradeDirection === 'down' ? 'up' : 'down'}
                   />
                 </div>
@@ -1554,6 +1593,7 @@ export function SelectedSignalCard({ coin, signal, analysis, series, now, scanni
               )}
             </div>
 
+            {ready && !hasLevels && <p className="sic-note" role="note">{text('noLevels')}</p>}
             {ready && <details className="sic-data-details"><summary>{t('signals.quality.title')}</summary><SignalQualityPanel signal={signal} now={now} /></details>}
 
             <div className="sic-focus-actions">
@@ -2045,7 +2085,6 @@ function AiAnalysisPanel({ outlook, aiLoading, aiError, horizon, setHorizon, onR
                 <path d="M21 12a9 9 0 1 1-2.64-6.36" />
                 <polyline points="21 3 21 9 15 9" />
               </svg>
-              <span>{t('common.refresh')}</span>
             </button>
           )}
         </div>
@@ -2097,11 +2136,19 @@ function AiAnalysisPanel({ outlook, aiLoading, aiError, horizon, setHorizon, onR
   );
 }
 
-function IntelligenceHub({ early, sm, momentumCards, portfolioImpactData, history, prices }) {
+function IntelligenceHub({ early, sm, momentumCards, portfolioImpactData, portfolioContext, history, prices }) {
   const { t } = useTranslation();
   const still = useStill();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState('early');
+  const [compact, setCompact] = useState(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 600px)').matches));
+  useEffect(() => {
+    const media = window.matchMedia?.('(max-width: 600px)');
+    if (!media) return undefined;
+    const update = () => setCompact(media.matches);
+    update(); media.addEventListener?.('change', update);
+    return () => media.removeEventListener?.('change', update);
+  }, []);
   const tabs = [
     { id: 'early', label: t('signals.intel.early.title'), subtitle: t('signals.intel.early.subtitle'), Icon: IconSparkle },
     { id: 'smartMoney', label: t('signals.intel.smartMoney.title'), subtitle: t('signals.intel.smartMoney.subtitle'), Icon: IconSmartMoney },
@@ -2111,14 +2158,14 @@ function IntelligenceHub({ early, sm, momentumCards, portfolioImpactData, histor
   ];
   const selected = tabs.find((item) => item.id === active) || tabs[0];
   const moveTab = (event, index) => {
-    const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End'];
+    const keys = ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'];
     if (!keys.includes(event.key)) return;
     event.preventDefault();
     const nextIndex = event.key === 'Home'
       ? 0
       : event.key === 'End'
         ? tabs.length - 1
-        : (index + (event.key === 'ArrowDown' ? 1 : -1) + tabs.length) % tabs.length;
+        : (index + ((event.key === 'ArrowDown' || event.key === (document.documentElement.dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight')) ? 1 : -1) + tabs.length) % tabs.length;
     const next = tabs[nextIndex];
     setActive(next.id);
     requestAnimationFrame(() => document.getElementById(`sic-tab-${next.id}`)?.focus());
@@ -2127,7 +2174,7 @@ function IntelligenceHub({ early, sm, momentumCards, portfolioImpactData, histor
     early: <EarlySection early={early} embedded />,
     smartMoney: <SmartMoneySection sm={sm} embedded />,
     momentum: <MomentumSection cards={momentumCards} embedded />,
-    portfolio: <PortfolioCard impact={portfolioImpactData} embedded />,
+    portfolio: <PortfolioCard key={portfolioContext?.coin?.id} impact={portfolioImpactData} context={portfolioContext} embedded />,
     history: <HistorySection history={history} prices={prices} embedded />
   };
 
@@ -2155,7 +2202,7 @@ function IntelligenceHub({ early, sm, momentumCards, portfolioImpactData, histor
             className="sic-collapsible-body"
           >
             <div className="sic-hub-layout">
-              <div className="sic-tab-rail" role="tablist" aria-orientation="vertical" aria-label={t('signals.intel.hub.title')}>
+              <div className="sic-tab-rail" role="tablist" aria-orientation={compact ? 'horizontal' : 'vertical'} aria-label={t('signals.intel.hub.title')}>
                 {tabs.map(({ id, label, Icon }, index) => (
                   <button
                     type="button"
@@ -2236,8 +2283,9 @@ export default function Signals() {
   const priceMap = useMemo(() => {
     const m = {};
     (coins ?? []).forEach((c) => { m[c.id] = c.price; });
+    if (solanaCoin?.id) m[solanaCoin.id] = solanaCoin.price;
     return m;
-  }, [coins]);
+  }, [coins, solanaCoin]);
 
   /*
    * ── server-driven feeds (all fail closed) ───────────────────────────────
@@ -2287,9 +2335,10 @@ export default function Signals() {
   const { series: priceSeries, intervalDays } = signalInput;
   const btcInput = useMemo(() => timedSignalSeries(btcChart), [btcChart]);
   const btcSeries = useMemo(() => signalReference(btcInput, intervalDays), [btcInput, intervalDays]);
+  const analysisSeries = useMemo(() => signalWindow(priceSeries, horizon.days, intervalDays), [priceSeries, horizon.days, intervalDays]);
   const analysis = useMemo(
-    () => (priceSeries.length ? safeCalc(() => analyze(priceSeries, coin ?? {}, { intervalDays, horizonDays: horizon.days })) : null),
-    [priceSeries, coin, intervalDays, horizon.days]
+    () => (analysisSeries.length ? safeCalc(() => analyze(analysisSeries, coin ?? {}, { intervalDays, horizonDays: horizon.days })) : null),
+    [analysisSeries, coin, intervalDays, horizon.days]
   );
   const scanning = useSignalLoading(activeId, !analysis && chartLoading);
   const projection = useMemo(() => (analysis ? safeCalc(() => projectRange(analysis, horizon.days)) : null), [analysis, horizon]);
@@ -2404,6 +2453,9 @@ export default function Signals() {
   const outlookDay = new Date().toISOString().slice(0, 10);
   const outlookKey = `${coin?.id ?? 'none'}:${i18n.language}:${horizon.days}:${outlookDay}`;
   const outlookReqRef = useRef('');
+  const outlookReady = Boolean(analysis && coin);
+  const outlookIdentityRef = useRef(outlookKey);
+  outlookIdentityRef.current = outlookKey;
   useEffect(() => {
     if (!analysis || !coin) return undefined;
     if (outlookReqRef.current === outlookKey) return undefined;
@@ -2421,15 +2473,15 @@ export default function Signals() {
       })
       .finally(() => alive && setAiLoading(false));
     return () => { alive = false; };
-  }, [outlookKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [outlookKey, outlookReady]); // eslint-disable-line react-hooks/exhaustive-deps
   const refreshAiOutlook = useCallback(() => {
     if (!analysis || !coin) return;
     outlookReqRef.current = outlookKey;
     setAiLoading(true); setAiError(null);
     getOutlook({ id: coin.id, symbol: coin.symbol, name: coin.name, price: coin.price, indicators: analysis.indicators, change24h: coin.change24h, change7d: coin.change7d, lang: i18n.language, analysis, coin, days: horizon.days }, { force: true })
-      .then((r) => (r ? setOutlook(r) : setAiError('AI_FAILED')))
-      .catch((e) => setAiError(e?.code || 'AI_FAILED'))
-      .finally(() => setAiLoading(false));
+      .then((r) => { if (outlookIdentityRef.current === outlookKey) r ? setOutlook(r) : setAiError('AI_FAILED'); })
+      .catch((e) => { if (outlookIdentityRef.current === outlookKey) setAiError(e?.code || 'AI_FAILED'); })
+      .finally(() => { if (outlookIdentityRef.current === outlookKey) setAiLoading(false); });
   }, [analysis, coin, horizon.days, i18n.language, outlookKey]);
 
 
@@ -3057,26 +3109,24 @@ export default function Signals() {
     });
   }, [priceSeries, intervalDays, horizon.days, bandPct, analysis?.score, tokenBehavior, smReadFor, coin, marketRead]);
   const portfolioImpactData = useMemo(
-    () => (selectedSignal?.status === 'READY'
+    () => (coin
       ? safeCalc(() => portfolioImpact({
         positions,
         priceMap,
-        coin: selectedSignal.coin,
-        classification: selectedSignal.classification,
+        coin,
+        classification: selectedSignal?.classification,
         /* The measured inputs that turn the impact from a size label into a
            risk figure: the card's selected-horizon volatility, the scenario fan's
            adverse outcome, which way the call points, and its stop distance.
            All four already exist by this point in the render — nothing here
            triggers work. */
-        volatilityPct: selectedSignal.riskScore != null
-          ? (selectedSignal.horizons ?? []).find((h) => h.days === selectedSignal.timeframe)?.volatilityPct ?? null
-          : null,
+        volatilityPct: analysis?.indicators?.volatility != null ? analysis.indicators.volatility * Math.sqrt(horizon.days / 365) : null,
         scenario: scenarios,
-        tradeDirection: selectedSignal.tradeDirection,
-        stopPct: selectedSignal.stopPct
+        tradeDirection: selectedSignal?.tradeDirection,
+        stopPct: selectedSignal?.stopPct
       }))
       : null),
-    [selectedSignal, positions, priceMap, scenarios]
+    [selectedSignal, coin, analysis, horizon.days, positions, priceMap, scenarios]
   );
 
   /*
@@ -3221,6 +3271,8 @@ export default function Signals() {
             now={qualityNow}
             analysis={analysis}
             series={priceSeries}
+            timeframe={horizon.days}
+            intervalDays={intervalDays}
             scanning={scanning}
             onRetry={refreshChart}
             watched={watchedIds.has(activeId)}
@@ -3298,7 +3350,7 @@ export default function Signals() {
         </div>
 
         <div className="sic-workspace-actions">
-          <button type="button" className="btn btn-primary" onClick={() => navigate(`/intent?to=${encodeURIComponent(coin?.symbol || '')}`)}>{t('signals.createIntent')}</button>
+          <button type="button" className="sic-btn primary sic-create-intent" onClick={() => navigate(`/intent?to=${encodeURIComponent(coin?.symbol || '')}`)}><IconSparkle /><span>{t('signals.createIntent')}</span><span aria-hidden="true">↗</span></button>
           <button type="button" className="btn btn-ghost" onClick={() => navigate(`/coin/${activeId}`)}>{t('signals.viewChart')}</button>
         </div>
       </motion.section>
@@ -3313,6 +3365,9 @@ export default function Signals() {
           sm={sm}
           momentumCards={momentumCards}
           portfolioImpactData={portfolioImpactData}
+          portfolioContext={{ coin, classification: selectedSignal?.classification,
+            volatilityPct: analysis?.indicators?.volatility != null ? analysis.indicators.volatility * Math.sqrt(horizon.days / 365) : null,
+            scenario: scenarios, tradeDirection: selectedSignal?.tradeDirection, stopPct: selectedSignal?.stopPct }}
           history={history}
           prices={priceMap}
         />

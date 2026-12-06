@@ -985,18 +985,24 @@ export function portfolioImpact({
   tradeDirection = null,
   stopPct = null
 } = {}) {
-  const rows = (positions ?? [])
-    .map((p) => ({
-      ...p,
-      value: num(p.qty) != null && priceMap?.[p.coinId] != null ? num(p.qty) * num(priceMap[p.coinId]) : null
-    }))
-    .filter((p) => p.value != null);
+  const grouped = new Map();
+  let unpricedCount = 0;
+  for (const p of positions ?? []) {
+    const qty = num(p.qty), price = num(priceMap?.[p.coinId]);
+    if (qty == null || qty <= 0) continue;
+    if (price == null || price <= 0 || !Number.isFinite(qty * price)) { unpricedCount++; continue; }
+    const previous = grouped.get(p.coinId);
+    grouped.set(p.coinId, { ...p, value: (previous?.value ?? 0) + qty * price });
+  }
+  const rows = [...grouped.values()];
   if (!rows.length || !coin?.id) return null;
   const total = rows.reduce((s, p) => s + p.value, 0);
-  if (total <= 0) return null;
+  if (!Number.isFinite(total) || total <= 0) return null;
 
   const pos = rows.find((p) => p.coinId === coin.id);
-  const exposurePct = pos ? (pos.value / total) * 100 : 0;
+  const held = (positions ?? []).some((p) => p.coinId === coin.id && num(p.qty) > 0);
+  const selectedUnpriced = held && !pos;
+  const exposurePct = selectedUnpriced ? null : pos ? (pos.value / total) * 100 : 0;
   const sorted = [...rows].sort((a, b) => b.value - a.value);
   const top3 = sorted.slice(0, 3).reduce((s, p) => s + p.value, 0);
   const concentrationPct = (top3 / total) * 100;
@@ -1023,24 +1029,20 @@ export function portfolioImpact({
    * Everything is null when the input it needs was not measured. Nothing is
    * assumed: no volatility figure, no cost estimate.
    */
-  const value = pos?.value ?? null;
+  const value = selectedUnpriced ? null : pos?.value ?? 0;
   const vol = num(volatilityPct);
-  const sigRiskUsd = value != null && vol != null ? Math.round((value * Math.abs(vol)) / 100) : null;
+  const sigRiskUsd = value != null && vol != null ? Math.round((value * Math.min(100, Math.abs(vol))) / 100) : null;
 
-  /* Downside is taken from whichever side the card points: a SELL call is a
-     risk to a LONG holder, and a BUY call is a risk to a short. */
-  const adverseSide = tradeDirection === 'down' ? 'up' : 'down';
-  const scenarioLossPct = scenario && num(scenario.lossPct) !== null && adverseSide === 'down'
-    ? Math.abs(num(scenario.lossPct))
-    : scenario && num(scenario.gainPct) !== null && adverseSide === 'up'
-      ? Math.abs(num(scenario.gainPct))
-      : null;
+  // These are SPOT holdings, not an automatically opened short.
+  // A SELL signal does not make a rising-price scenario a loss to a holder.
+  const scenarioLossPct = num(scenario?.lossPct) != null
+    ? Math.min(100, Math.abs(num(scenario.lossPct))) : null;
   const scenarioLossUsd = value != null && scenarioLossPct != null
     ? Math.round((value * scenarioLossPct) / 100)
     : null;
 
-  const stopLossUsd = value != null && num(stopPct) != null
-    ? Math.round((value * Math.abs(num(stopPct))) / 100)
+  const stopLossUsd = tradeDirection !== 'down' && value != null && num(stopPct) != null
+    ? Math.round((value * Math.min(100, Math.abs(num(stopPct)))) / 100)
     : null;
 
   /*
@@ -1065,7 +1067,7 @@ export function portfolioImpact({
   const riskShare = riskUsd != null && total > 0 ? riskUsd / total : null;
   const loud = (riskShare != null && riskShare >= 0.03)
     || (classification === CLASS.AVOID || classification === CLASS.HIGH_RISK);
-  const impact = exposurePct >= 40 && loud ? 'HIGH'
+  const impact = selectedUnpriced ? 'UNKNOWN' : exposurePct >= 40 && loud ? 'HIGH'
     : riskShare != null && riskShare < 0.005 ? 'LOW'
       : exposurePct >= 15 || (riskShare != null && riskShare >= 0.015) ? 'MEDIUM'
         : 'LOW';
@@ -1085,10 +1087,11 @@ export function portfolioImpact({
   if (notes.length === 0) notes.push('balanced');
 
   return {
-    exposurePct: Math.round(exposurePct * 10) / 10,
+    unpricedCount,
+    exposurePct: exposurePct == null ? null : Math.round(exposurePct * 10) / 10,
     concentrationPct: Math.round(concentrationPct * 10) / 10,
     impact,
-    hasPosition: Boolean(pos),
+    hasPosition: held,
     /* The dollar figures, all nullable. */
     valueUsd: value != null ? Math.round(value) : null,
     bookUsd: Math.round(total),
@@ -1100,7 +1103,7 @@ export function portfolioImpact({
     scenarioLossUsd,
     stopLossUsd,
     /* If the worst measured path happens, this is what the book looks like. */
-    bookAfterRiskUsd: riskUsd != null ? Math.round(total - riskUsd) : null,
+    bookAfterRiskUsd: riskUsd != null ? Math.max(0, Math.round(total - riskUsd)) : null,
     /* Which way the card points, so the panel can say «a SELL call against a
        holding» instead of a generic warning. */
     againstHolding: Boolean(pos) && (classification === CLASS.SELL || classification === CLASS.AVOID),

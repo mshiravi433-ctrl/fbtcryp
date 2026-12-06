@@ -68,3 +68,15 @@ export function selectSignalInput(chart, coin) {
   if (spark.series.length >= 30) return { ...spark, asOf: null, source: 'sparkline' };
   return { ...timed, source: 'chart' };
 }
+
+/** Selected lookback, with a disclosed 30-sample indicator warm-up floor. */
+export function signalWindow(series, days, intervalDays) {
+  const bars = horizonBars(signalHorizon(days), intervalDays);
+  return (series ?? []).slice(-Math.max(30, (bars ?? 29) + 1));
+}
+
+/** Preserve the complete time span when reducing SVG points. */
+export function signalChartSamples(series, limit = 96) {
+  if (series.length <= limit) return series;
+  return Array.from({ length: limit }, (_, i) => series[Math.round(i * (series.length - 1) / (limit - 1))]);
+}

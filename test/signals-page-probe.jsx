@@ -1100,8 +1100,9 @@ export async function run(container) {
           await act(async () => { hubToggle.click(); });
           await settle(30);
         }
-        const verticalRail = container.querySelector('.sic-tab-rail[aria-orientation="vertical"]');
-        check('expanded signal center has five vertical tabs', verticalRail?.querySelectorAll('[role="tab"]').length === 5);
+        const verticalRail = container.querySelector('.sic-tab-rail[role="tablist"]');
+        check('expanded signal center has five responsive tabs', verticalRail?.querySelectorAll('[role="tab"]').length === 5);
+        check('signal center tab orientation matches its responsive breakpoint', verticalRail?.getAttribute('aria-orientation') === (window.matchMedia('(max-width: 600px)').matches ? 'horizontal' : 'vertical'));
         check('only one intelligence panel is shown at a time', container.querySelectorAll('.sic-hub-panel[role="tabpanel"]').length === 1);
         check('removed performance and portfolio-AI panels stay absent', !/AI SIGNAL PERFORMANCE|Portfolio-aware AI|عملکرد سیگنال هوش مصنوعی|هوش مصنوعی آگاه از پرتفوی/.test(container.textContent || ''));
 
@@ -1168,8 +1169,8 @@ export async function run(container) {
           await act(async () => { detailTabs[1].click(); });
           await settle(280);
         }
-        check('the AI refresh action has a visible localized label',
-          container.querySelector('.sic-ai-refresh span')?.textContent === i18n.t('common.refresh'));
+        check('the AI refresh action is icon-only with a localized accessible label',
+          !container.querySelector('.sic-ai-refresh')?.textContent.trim() && container.querySelector('.sic-ai-refresh')?.getAttribute('aria-label') === i18n.t('common.refresh'));
         const horizonBtns = [...container.querySelectorAll('.sic-horizon-tabs button')];
         check('the shared horizon picker exposes all three supported horizons', horizonBtns.length === 3);
         for (const [index, days] of [[0, 1], [2, 30], [1, 7]]) {
