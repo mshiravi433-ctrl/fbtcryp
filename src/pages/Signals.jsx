@@ -1,13 +1,13 @@
 import { processSignalAlerts } from '../lib/signalAlertDelivery';
 import { OverlayDepthContext } from '../components/OverlayDepthContext';
 import SignalNotificationAccess from '../components/SignalNotificationAccess.jsx';
-import SignalResearchDisclosure from '../components/SignalResearchDisclosure.jsx';
+import useSignalLoading from '../hooks/useSignalLoading.js';
 import useSignalCharts from '../hooks/useSignalCharts.js';
 import SignalDecisionSummary from '../components/SignalDecisionSummary.jsx';
 import SignalQualityPanel from '../components/SignalQualityPanel.jsx';
 import useSignalClock from '../hooks/useSignalClock.js';
 import { signalLifecycle, sourceTimestamp } from '../lib/signalQuality.js';
-import { horizonBars, timedSignalSeries, sparkSignalSeries, signalReference } from '../lib/signalTime.js';
+import { horizonBars, timedSignalSeries, sparkSignalSeries, signalReference, selectSignalInput } from '../lib/signalTime.js';
 import { useId, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -1468,17 +1468,16 @@ export function SignalTrendChart({ series, coin }) {
     </div>
     <svg className="sic-trend-plot" viewBox="0 0 360 132" aria-hidden="true" preserveAspectRatio="none">
       <defs><linearGradient id={`${id}-fill`} x1="0" y1="0" x2="0" y2="1"><stop stopColor={color} stopOpacity=".23"/><stop offset="1" stopColor={color} stopOpacity="0"/></linearGradient></defs>
-      {[26, 66, 106].map((y) => <line key={y} x1="0" y1={y} x2="360" y2={y} className="sic-trend-grid"/>)}
+      {[38, 96].map((y) => <line key={y} x1="0" y1={y} x2="360" y2={y} className="sic-trend-grid"/>)}
       <polyline points={`12,132 ${points} 348,132`} fill={`url(#${id}-fill)`} stroke="none"/>
-      <line x1="12" y1={coords[0][1]} x2="348" y2={coords[0][1]} className="sic-trend-baseline"/>
-      <polyline points={points} fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
-      <circle cx={endpoint[0]} cy={endpoint[1]} r="7" fill={color} opacity=".16"/><circle cx={endpoint[0]} cy={endpoint[1]} r="3" fill={color}/>
+      <polyline points={points} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
+      <circle cx={endpoint[0]} cy={endpoint[1]} r="3" fill={color}/>
     </svg>
     <div className="sic-trend-range"><span>${fmtPrice(min)}</span><span>${fmtPrice(max)}</span></div>
   </div>;
 }
 
-function SelectedSignalCard({ coin, signal, analysis, series, now, scanning, watched, whyLoading, onWhy, onWatch, onAlert, tokenPicker }) {
+export function SelectedSignalCard({ coin, signal, analysis, series, now, scanning, watched, whyLoading, onWhy, onWatch, onAlert, tokenPicker, onRetry }) {
   const { t } = useTranslation();
   const ready = signal?.status === 'READY';
   const risk = String(signal?.risk || 'medium').toLowerCase();
@@ -1500,10 +1499,17 @@ function SelectedSignalCard({ coin, signal, analysis, series, now, scanning, wat
               </div>
             </div>
 
-      {scanning || !analysis || !coin ? (
+      {scanning && !analysis ? (
         <div className="sic-focus-loading">
           <motion.span className="sic-spinner" animate={{ rotate: 360 }} transition={{ duration: 1.05, repeat: Infinity, ease: 'linear' }} />
           <span>{t('signals.analyzing')}</span>
+        </div>
+      ) : !analysis ? (
+        <div className="sic-analysis-empty" role="status" data-testid="signal-analysis-unavailable">
+          <IconActivity />
+          <strong>{t('signals.intel.card.insufficient')}</strong>
+          <p>{t('signals.intel.card.insufficientBody')}</p>
+          <button type="button" className="sic-btn" onClick={onRetry}>{t('common.refresh')}</button>
         </div>
       ) : (
         <AnimatePresence mode="wait">
@@ -1512,7 +1518,7 @@ function SelectedSignalCard({ coin, signal, analysis, series, now, scanning, wat
 
             {ready && <SignalDecisionSummary signal={signal} now={now} />}
             <div className="sic-focus-overview">
-              <div><p className="faint">{t('signals.finish.technicalOnly')}</p><Gauge score={analysis.score} label={analysis.label} confidence={analysis.confidence} showConfidence={false} /></div>
+              <div className="sic-gauge-panel"><p className="faint">{t('signals.finish.technicalOnly')}</p><Gauge score={analysis.score} label={analysis.label} confidence={analysis.confidence} showConfidence={false} /></div>
               {ready ? (
                 <div className="sic-focus-metrics">
                   <MetricTile
@@ -2212,7 +2218,6 @@ export default function Signals() {
 
   const [horizon, setHorizon] = useState(HORIZONS[1]);
   const [detailTab, setDetailTab] = useState('breakdown');
-  const [scanning, setScanning] = useState(true);
   const [outlook, setOutlook] = useState(null);
   const [brief, setBrief] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
@@ -2224,7 +2229,7 @@ export default function Signals() {
   const [history, setHistory] = useState(readHistory());
   const qualityNow = useSignalClock();
 
-  const { chart, btcChart } = useSignalCharts(activeId, CHART_POLL_MS, MARKET_REF_POLL_MS);
+  const { chart, btcChart, chartLoading, refreshChart } = useSignalCharts(activeId, CHART_POLL_MS, MARKET_REF_POLL_MS);
   const { data: solanaCoin } = useCoin(tab === 'solana' ? activeId : null);
 
   const positions = useAppStore((s) => s.positions);
@@ -2278,11 +2283,7 @@ export default function Signals() {
     return (coins ?? []).find((c) => c.id === coinId) ?? null;
   }, [tab, solanaCoin, coins, coinId, activeId]);
 
-  const signalInput = useMemo(() => {
-    // Chart fallback samples are explicitly tagged offline by the API layer.
-    if (Array.isArray(chart) && chart.length) return timedSignalSeries(chart);
-    return sparkSignalSeries(coin);
-  }, [chart, coin]);
+  const signalInput = useMemo(() => selectSignalInput(chart, coin), [chart, coin]);
   const { series: priceSeries, intervalDays } = signalInput;
   const btcInput = useMemo(() => timedSignalSeries(btcChart), [btcChart]);
   const btcSeries = useMemo(() => signalReference(btcInput, intervalDays), [btcInput, intervalDays]);
@@ -2290,6 +2291,7 @@ export default function Signals() {
     () => (priceSeries.length ? safeCalc(() => analyze(priceSeries, coin ?? {}, { intervalDays, horizonDays: horizon.days })) : null),
     [priceSeries, coin, intervalDays, horizon.days]
   );
+  const scanning = useSignalLoading(activeId, !analysis && chartLoading);
   const projection = useMemo(() => (analysis ? safeCalc(() => projectRange(analysis, horizon.days)) : null), [analysis, horizon]);
 
   /*
@@ -2430,7 +2432,6 @@ export default function Signals() {
       .finally(() => setAiLoading(false));
   }, [analysis, coin, horizon.days, i18n.language, outlookKey]);
 
-  useEffect(() => { setScanning(true); const id = setTimeout(() => setScanning(false), 850); return () => clearTimeout(id); }, [activeId]);
 
   /* A ticker is NOT an identity: several chains can mint the same symbol.
    * Only join verified consensus to a CoinGecko asset via our curated swap
@@ -2844,7 +2845,8 @@ export default function Signals() {
       timeframe: horizon.days,
       intervalDays,
       seriesAsOf: signalInput.asOf ?? null,
-      seriesProvenance: Array.isArray(chart) && chart.some((row) => row?.offline) ? 'offline'
+      seriesProvenance: signalInput.source === 'sparkline' ? coin.dataProvenance ?? null
+        : Array.isArray(chart) && chart.some((row) => row?.offline) ? 'offline'
         : Array.isArray(chart) && chart.some((row) => row?.dataProvenance === 'stale') ? 'stale' : null,
       analysis,
       solanaIntel: intel,
@@ -2857,7 +2859,7 @@ export default function Signals() {
       scoreHistory: scoreTracker.current ? safeCalc(() => scoreTracker.current.samples(coin?.id), []) : [],
       now: Date.now()
     });
-  }), [activeId, coin, analysis, priceSeries, intel, smForCoin, pulse, tokenBehavior, btcSeries, marketRead, smReadFor, horizon.days, intervalDays, signalInput.asOf, chart]);
+  }), [activeId, coin, analysis, priceSeries, intel, smForCoin, pulse, tokenBehavior, btcSeries, marketRead, smReadFor, horizon.days, intervalDays, signalInput.asOf, signalInput.source, chart]);
 
   /* ── Early signals: momentum acceleration + flow/on-chain agreement ─────
         Market-wide (both tabs): every number comes from real market data. */
@@ -3208,7 +3210,7 @@ export default function Signals() {
         </div>
 
         <div className="segmented sic-horizon-tabs" role="group" aria-label={t('signals.intel.card.timeframe')}>
-          {HORIZONS.map((item) => <button key={item.days} type="button" aria-pressed={horizon.days === item.days} className={horizon.days === item.days ? 'active' : ''} onClick={() => setHorizon(item)}>{item.days === 1 ? t('signals.intel.card.timeframeLabel', { d: 1 }) : t(item.days === 7 ? 'signals.horizon.weekly' : 'signals.horizon.monthly')}</button>)}
+          {HORIZONS.map((item) => <button key={item.days} data-horizon={item.days} type="button" aria-pressed={horizon.days === item.days} className={horizon.days === item.days ? 'active' : ''} onClick={() => setHorizon(item)}>{item.days === 1 ? t('signals.intel.card.timeframeLabel', { d: 1 }) : t(item.days === 7 ? 'signals.horizon.weekly' : 'signals.horizon.monthly')}</button>)}
         </div>
 
         <SectionGuard resetKey={`${activeId}:${selectedSignal?.at ?? 'pending'}`}>
@@ -3220,6 +3222,7 @@ export default function Signals() {
             analysis={analysis}
             series={priceSeries}
             scanning={scanning}
+            onRetry={refreshChart}
             watched={watchedIds.has(activeId)}
             whyLoading={why?.signal?.coin?.id === activeId && why?.loading}
             onWhy={openWhy}
@@ -3293,8 +3296,6 @@ export default function Signals() {
             </AnimatePresence>
           </div>
         </div>
-
-        <SignalResearchDisclosure signal={selectedSignal} history={history} chart={chart} intervalDays={intervalDays} now={qualityNow} />
 
         <div className="sic-workspace-actions">
           <button type="button" className="btn btn-primary" onClick={() => navigate(`/intent?to=${encodeURIComponent(coin?.symbol || '')}`)}>{t('signals.createIntent')}</button>

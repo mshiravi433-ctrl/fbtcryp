@@ -57,3 +57,14 @@ export function signalReference(input, intervalDays) {
   for (let i = input.series.length - 1; i >= 0; i -= step) out.push(input.series[i]);
   return out.reverse();
 }
+
+/** Prefer a usable timestamped run, otherwise a real hourly sparkline.
+ * Never fill gaps or assign a chart timestamp to a sparkline fallback.
+ */
+export function selectSignalInput(chart, coin) {
+  const timed = timedSignalSeries(chart);
+  if (timed.series.length >= 30) return { ...timed, source: 'chart' };
+  const spark = sparkSignalSeries(coin);
+  if (spark.series.length >= 30) return { ...spark, asOf: null, source: 'sparkline' };
+  return { ...timed, source: 'chart' };
+}

@@ -22,7 +22,7 @@ it('charts real price movement over the shown samples, not the coin 24h change',
  const { container } = render(<SignalTrendChart series={[100, 95, 88.6]} coin={{ symbol: 'BTC', change24h: 3.4 }}/>);
  expect(container.querySelector('.sic-trend-change').textContent).toContain('-11.40%');
  expect(container.textContent).not.toContain('3.4%');
- expect(container.querySelectorAll('.sic-trend-grid')).toHaveLength(3);
+ expect(container.querySelectorAll('.sic-trend-grid')).toHaveLength(2);
 });
 it('does not draw a chart for fewer than two valid prices', () => {
  const { container } = render(<SignalTrendChart series={[null, NaN, 0, -1, 100]} coin={{symbol:'BTC'}}/>);

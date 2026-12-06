@@ -202,6 +202,16 @@ const whyAnswer = {
 
 const CASES = [
   {
+    name: 'short chart without a sparkline stops loading honestly',
+    markets: [{ ...btc, sparkline: [] }], chart: series(5, (i) => 62000 + i), pulse: livePulse,
+    expectCards: 1, expectUnavailable: true
+  },
+  {
+    name: 'a thin chart falls back to real market sparkline samples',
+    markets: [btc, eth], chart: series(5, (i) => 62000 + i), pulse: livePulse,
+    expectCards: 1, expectDecision: true
+  },
+  {
     name: 'live markets + live pulse (the ordinary path)',
     markets: [btc, eth],
     chart: series(60, (i) => 62_000 + Math.sin(i / 5) * 900 + i * 55),
@@ -500,6 +510,11 @@ export async function run(container) {
       check(`${c.name}: the AI panel still rendered (not a silent blank)`, Boolean(container.querySelector('.sic-ai-panel')));
       const rawToxic = rawKeyIn(text);
       check(`${c.name}: no raw i18n key leaked from the drifted fields${rawToxic ? ` (found "${rawToxic}")` : ''}`, !rawToxic);
+      if (c.expectUnavailable) {
+        check('a completed but thin feed is not an endless analysis spinner', !container.querySelector('.sic-focus-loading') && Boolean(container.querySelector('[data-testid="signal-analysis-unavailable"]')));
+        check('thin data offers an explicit retry', Boolean(container.querySelector('[data-testid="signal-analysis-unavailable"] button')));
+      }
+      if (c.expectDecision) check('real sparkline fallback reaches the decision card', Boolean(container.querySelector('[data-testid="signal-decision"]')));
       if (threw) errors.push(`${c.name}: ${threw.message}`);
       try {
         await act(async () => root.unmount());
@@ -586,7 +601,7 @@ export async function run(container) {
         { id: 'legacy-2', symbol: 'BTC', kind: 'mysteryKind', condition: 'above', value: 70000, active: true, firedCount: 2 },
         { id: 'legacy-3', symbol: 'BTC', kind: 'price', condition: 'below', value: 60000, active: true }
       ]));
-      const c = CASES[0];
+      const c = CASES.find((row) => row.name === 'live markets + live pulse (the ordinary path)');
       globalThis.fetch = stubFetch(c);
       clearApiCache();
       const before = errors.length;
@@ -642,7 +657,7 @@ export async function run(container) {
        raw `signals.intel.alert.err.*` to a phone. */
     {
       window.localStorage.removeItem('fbt-signal-alerts-v1');
-      const c = CASES[0];
+      const c = CASES.find((row) => row.name === 'live markets + live pulse (the ordinary path)');
       globalThis.fetch = stubFetch(c);
       clearApiCache();
       const before = errors.length;
@@ -801,7 +816,7 @@ export async function run(container) {
         { id: 'dead-1', symbol: 'BTC', kind: 'confidence', condition: 'above', value: 250, active: true, firedCount: 0, createdAt: 2 },
         { id: 'dup-1', symbol: 'BTC', kind: 'price', condition: 'below', value: 65_000, active: true, firedCount: 1, createdAt: 3 }
       ]));
-      const c = CASES[0];
+      const c = CASES.find((row) => row.name === 'live markets + live pulse (the ordinary path)');
       globalThis.fetch = stubFetch(c);
       clearApiCache();
       const before = errors.length;
@@ -1025,7 +1040,7 @@ export async function run(container) {
 
     /* ── the interactions behind the card: Why · alert · horizon ────────── */
     {
-      const c = CASES[0];
+      const c = CASES.find((row) => row.name === 'live markets + live pulse (the ordinary path)');
       globalThis.fetch = stubFetch(c);
       clearApiCache();
       const before = errors.length;
@@ -1058,6 +1073,9 @@ export async function run(container) {
         check('the live price does not carry a conflicting 24h percentage',
           Boolean(container.querySelector('.sic-focus-price')) && !container.querySelector('.sic-focus-price').textContent.includes('%'));
         check('the why action uses the magenta visual treatment', Boolean(card?.querySelector('.sic-why-cta')));
+        check('the decision summary is collapsed by default', container.querySelector('[data-testid="signal-decision"]')?.open === false);
+        check('the removed research disclosure is absent from the Signals page', !container.querySelector('.sic-research-toggle'));
+
         check('the technical gauge has a unique gradient and a labelled numeric scale',
           Boolean(container.querySelector('[data-testid="signal-gauge"] svg[role="img"]'))
           && container.querySelectorAll('.sic-gauge-tick').length === 25);
