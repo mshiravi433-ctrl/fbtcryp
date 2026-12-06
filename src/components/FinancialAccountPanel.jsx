@@ -118,6 +118,38 @@ export default function FinancialAccountPanel({
   };
   return (
     <div data-testid="financial-account-panel">
+      {r.capabilityAudit && (
+        <details data-testid="financial-capability-audit">
+          <summary>
+            {t(
+              "چه چیزی در این هوش مالی کامل یا عملیاتی نیست؟",
+              "What is incomplete or not operational in this financial AI?",
+            )}
+          </summary>
+          <p>
+            {t(
+              "وجود فایل، تست موفق یا تنظیمات، گواهی اجرای زنده نیست. این وضعیت فقط به شواهد همین گزارش مربوط است؛ درصد تکمیل یا اجازه معامله تولید نمی‌شود.",
+              "Source files, passing fixtures and configuration are not live execution evidence. Status refers only to this report; no completion percentage or trade permission is inferred.",
+            )}
+          </p>
+          <ul>
+            {r.capabilityAudit.rows.map((c) => (
+              <li key={c.id}>
+                <strong>
+                  {c.id}: {c.status}
+                </strong>
+                <p>{c.scope}</p>
+                <ul>
+                  {c.missing.map((m) => (
+                    <li key={m}>{m}</li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
       <details onToggle={(e) => setOperationsOpen(e.currentTarget.open)}>
         <summary>
           {t(
@@ -185,10 +217,27 @@ export default function FinancialAccountPanel({
                   {x.collectableRaw}
                 </p>
               ))}
+              {p.history && (
+                <p>
+                  {t(
+                    "تطبیق تاریخچه طول عمر",
+                    "Lifetime history reconciliation",
+                  )}
+                  : {p.history.status} ·{" "}
+                  {p.history.reason ||
+                    p.history.reasons?.join(" / ") ||
+                    p.history.tokens
+                      ?.map(
+                        (x) =>
+                          `${x.address}: ${x.lifetimePositionFeesRaw ?? "unavailable"}`,
+                      )
+                      .join(" · ")}
+                </p>
+              )}
               <p>
                 {t(
-                  "ارزش دلاری، کارمزد طول عمر و سود تحقق‌یافته: داده در دسترس نیست؛ این پوزیشن‌ها به ارزش کیف پول اضافه نشده‌اند.",
-                  "Dollar value, lifetime fees and realized profit: unavailable; these positions have not been added to wallet valuation.",
+                  "ارزش دلاری و سود تحقق‌یافته: داده در دسترس نیست؛ کارمزد خام طول عمر فقط با تاریخچه کامل قابل گزارش است. این پوزیشن‌ها به ارزش کیف پول اضافه نشده‌اند.",
+                  "Dollar value and realized profit: unavailable; raw lifetime fees require complete history. These positions have not been added to wallet valuation.",
                 )}
               </p>
             </div>

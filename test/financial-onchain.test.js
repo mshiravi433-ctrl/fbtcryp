@@ -235,7 +235,9 @@ it("exercises the actual ethers ABI/eth_call adapter including both LP simulatio
   p.call = vi.fn(async (tx) => {
     expect(tx.blockTag).toBe(10000);
     const entry = interfaces.find(
-      (e) => e.i.getFunction(e.method).selector === tx.data.slice(0, 10),
+      (e) =>
+        e.i.fragments.find((f) => f.type === "function").selector ===
+        tx.data.slice(0, 10),
     );
     if (!entry) throw Error("UNKNOWN_SELECTOR");
     const { method, i } = entry;
@@ -259,4 +261,63 @@ it("exercises the actual ethers ABI/eth_call adapter including both LP simulatio
   const r = await readV3Position({ provider: p, owner, tokenId: 123 });
   expect(r.tokens[0].accruedFeesSinceCheckpointRaw).toBe("2000");
   expect(p.call).toHaveBeenCalledTimes(13);
+});
+it("discovers canonical Permit2 suballowances, nonce and expiry, not forged lookalike contracts", async () => {
+  const { PERMIT2 } = await import("../src/lib/intent-ai/financialOnchain.js");
+  const provider = providerForPermit();
+  function providerForPermit() {
+    const p = providerBase();
+    return p;
+  }
+  function providerBase() {
+    return {
+      getNetwork: async () => ({ chainId: 1n }),
+      getBlock: async () => block,
+      getLogs: async () => [
+        {
+          address: PERMIT2,
+          topics: [
+            id("Permit(address,address,address,uint160,uint48,uint48)"),
+            zeroPadValue(owner, 32),
+            zeroPadValue(t0, 32),
+            zeroPadValue(spender, 32),
+          ],
+          data: "0x",
+        },
+        {
+          address: pool,
+          topics: [
+            id("Approval(address,address,address,uint160,uint48)"),
+            zeroPadValue(owner, 32),
+            zeroPadValue(t1, 32),
+            zeroPadValue(spender, 32),
+          ],
+          data: "0x",
+        },
+      ],
+    };
+  }
+  const read = vi.fn(async (a, m) => {
+    expect(a).toBe(PERMIT2);
+    expect(m).toBe("permit2Allowance");
+    return [123n, BigInt(block.timestamp + 60), 7n];
+  });
+  const r = await scanWalletApprovals({
+    provider,
+    owner,
+    chainId: 1,
+    fromBlock: 10000,
+    read,
+  });
+  expect(r.rows).toHaveLength(1);
+  expect(r.rows[0]).toMatchObject({
+    kind: "permit2",
+    token: t0,
+    spender,
+    allowanceRaw: "123",
+    nonce: "7",
+    expired: false,
+  });
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(r.completeWalletAudit).toBe(false);
 });

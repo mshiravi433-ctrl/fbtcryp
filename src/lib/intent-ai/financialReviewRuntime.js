@@ -1,3 +1,4 @@
+import { financialCapabilityAudit } from "./financialCapabilityAudit.js";
 import { runFinancialIntelligence } from "./financialIntelligenceBridge.js";
 import { verifiedSignals } from "../smartMoneyEvidence.js";
 import { sameAccount } from "./financialAccountEvidence.js";
@@ -676,6 +677,7 @@ export async function runFinancialReview({
     scope: "connected wallet observed balances; not all financial accounts",
     expiresAt: now + 300000,
   };
+  report.capabilityAudit = financialCapabilityAudit(report, completedAt);
   report.comparison = compareFinancialReviews(previous, report);
   return report;
 }

@@ -1,5 +1,6 @@
 import { readOperationsScope } from "./financialOperationsScope.js";
 import { eq, readV3Position, scanWalletApprovals } from "./financialOnchain.js";
+import { readV3Lifecycle } from "./financialLpLifecycle.js";
 import { readActionAudit } from "./financialBoundedExecution.js";
 export async function financialOperationsTasks({
   owner,
@@ -42,13 +43,33 @@ export async function financialOperationsTasks({
       const id = `lp:uniswap-v3:${tokenId}`;
       tasks.push({
         id,
-        read: async () =>
-          readV3Position({
-            provider: await getReadProvider(chainId),
+        read: async () => {
+          const provider = await getReadProvider(chainId);
+          const position = await readV3Position({
+            provider,
             owner,
             chainId,
             tokenId,
-          }),
+          });
+          if (scope.histories?.[tokenId]) {
+            try {
+              position.history = await readV3Lifecycle({
+                provider,
+                position,
+                readTimeoutMs: 2000,
+                fromBlock: scope.histories[tokenId].from,
+                toBlock: scope.histories[tokenId].to,
+              });
+            } catch (error) {
+              position.history = {
+                status: "unavailable",
+                reason: String(error.message).slice(0, 120),
+                canExecute: false,
+              };
+            }
+          }
+          return position;
+        },
         normalize: (raw) => normalize(raw, id),
       });
     }

@@ -4,6 +4,7 @@ import {
   ABI,
   MAX128,
   V3_ETHEREUM,
+  PERMIT2,
   contractReader,
   eq,
   isAddress,
@@ -82,6 +83,7 @@ export async function prepareFinancialAction({
       "revoke-erc20",
       "revoke-erc721",
       "revoke-operator",
+      "revoke-permit2",
     ].includes(kind)
   )
     throw Error("ACTION_NOT_ALLOWED");
@@ -147,10 +149,16 @@ export async function prepareFinancialAction({
       "revoke-erc20": "erc20",
       "revoke-erc721": "erc721",
       "revoke-operator": "operator",
+      "revoke-permit2": "permit2",
     }[kind];
     if (row.kind !== expected) throw Error("APPROVAL_KIND_MISMATCH");
     target = row.token;
-    if (row.kind === "operator") {
+    if (row.kind === "permit2") {
+      if (!eq(row.permit2, PERMIT2)) throw Error("PERMIT2_CONTRACT_MISMATCH");
+      target = PERMIT2;
+      method = "lockdown";
+      args = [[[row.token, row.spender]]];
+    } else if (row.kind === "operator") {
       method = "setApprovalForAll";
       args = [row.spender, false];
     } else {
@@ -237,7 +245,7 @@ export async function prepareFinancialAction({
   operation.digest = await auditDigest(stable(operation));
   return operation;
 }
-function typedPermit(op) {
+export function typedPermit(op) {
   return {
     domain: {
       name: "FBT One Use Financial Action",
@@ -262,7 +270,7 @@ function typedPermit(op) {
     },
   };
 }
-async function verifyPrepared(op) {
+export async function verifyPrepared(op) {
   const { digest, ...body } = op;
   if (op.chainId !== 1) throw Error("LIVE_NETWORK_ACCOUNTING_UNSUPPORTED");
   if (
@@ -288,6 +296,7 @@ async function verifyPrepared(op) {
       "revoke-erc20",
       "revoke-erc721",
       "revoke-operator",
+      "revoke-permit2",
     ].includes(op.kind) ||
     op.tx.value !== "0"
   )
@@ -305,15 +314,22 @@ async function verifyPrepared(op) {
     if (!a || !isAddress(a.token) || !isAddress(a.spender))
       throw Error("ACTION_SCOPE_INVALID");
     if (op.kind !== `revoke-${a.kind}`) throw Error("ACTION_SCOPE_INVALID");
-    target = a.token;
-    method = a.kind === "operator" ? "setApprovalForAll" : "approve";
+    target = a.kind === "permit2" ? PERMIT2 : a.token;
+    method =
+      a.kind === "permit2"
+        ? "lockdown"
+        : a.kind === "operator"
+          ? "setApprovalForAll"
+          : "approve";
     args =
-      a.kind === "operator"
-        ? [a.spender, false]
-        : [
-            a.kind === "erc721" ? ZERO : a.spender,
-            a.kind === "erc721" ? a.tokenId : 0n,
-          ];
+      a.kind === "permit2"
+        ? [[[a.token, a.spender]]]
+        : a.kind === "operator"
+          ? [a.spender, false]
+          : [
+              a.kind === "erc721" ? ZERO : a.spender,
+              a.kind === "erc721" ? a.tokenId : 0n,
+            ];
   }
   if (
     !eq(target, op.tx.to) ||
@@ -445,31 +461,42 @@ export async function executeFinancialAction({
           else {
             const a = op.approval;
             outcomeVerified =
-              a.kind === "erc20"
+              a.kind === "permit2"
                 ? uint(
-                    await read(
-                      a.token,
-                      "allowance",
-                      [op.owner, a.spender],
-                      receipt.blockNumber,
-                    ),
+                    (
+                      await read(
+                        PERMIT2,
+                        "permit2Allowance",
+                        [op.owner, a.token, a.spender],
+                        receipt.blockNumber,
+                      )
+                    )[0],
                   ) === 0n
-                : a.kind === "erc721"
-                  ? eq(
+                : a.kind === "erc20"
+                  ? uint(
                       await read(
                         a.token,
-                        "getApproved",
-                        [a.tokenId],
+                        "allowance",
+                        [op.owner, a.spender],
                         receipt.blockNumber,
                       ),
-                      ZERO,
-                    )
-                  : (await read(
-                      a.token,
-                      "isApprovedForAll",
-                      [op.owner, a.spender],
-                      receipt.blockNumber,
-                    )) === false;
+                    ) === 0n
+                  : a.kind === "erc721"
+                    ? eq(
+                        await read(
+                          a.token,
+                          "getApproved",
+                          [a.tokenId],
+                          receipt.blockNumber,
+                        ),
+                        ZERO,
+                      )
+                    : (await read(
+                        a.token,
+                        "isApprovedForAll",
+                        [op.owner, a.spender],
+                        receipt.blockNumber,
+                      )) === false;
           }
         }
         const { Interface } = await import("ethers"),

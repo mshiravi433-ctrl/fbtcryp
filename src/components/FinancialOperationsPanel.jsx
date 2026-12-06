@@ -1,3 +1,4 @@
+import FinancialEvidenceTools from "./FinancialEvidenceTools.jsx";
 import { useState } from "react";
 import "./FinancialOperationsPanel.css";
 import { useWallet } from "../context/WalletContext.jsx";
@@ -106,6 +107,7 @@ export default function FinancialOperationsPanel({ locale = "fa" }) {
               {
                 schema: "fbt.financial-action-audit.v1",
                 scope: "this-browser-origin-not-server-attested",
+                head: rows.at(-1)?.hash || "GENESIS",
                 events: rows,
               },
               null,
@@ -126,7 +128,10 @@ export default function FinancialOperationsPanel({ locale = "fa" }) {
     e?.owner?.toLowerCase() === wallet.address?.toLowerCase() &&
     e?.chainId === Number(wallet.chainId);
   return (
-    <div className="financial-live-operations" data-testid="financial-live-operations">
+    <div
+      className="financial-live-operations"
+      data-testid="financial-live-operations"
+    >
       <h4>
         {t(
           "حساب واقعی LP، ممیزی مجوز و اجرای محدود",
@@ -139,6 +144,14 @@ export default function FinancialOperationsPanel({ locale = "fa" }) {
           "Only the attached EVM wallet is covered. Live actions currently support Ethereum only; other supported EVM chains are read-only. No synthetic data. Reads and audits require no signature. Live execution requires review, a one-use mandate signature and final wallet transaction confirmation.",
         )}
       </p>
+      <FinancialEvidenceTools
+        locale={locale}
+        position={lp}
+        onSelectPosition={(id) => {
+          setTokenId(id);
+          setReview(null);
+        }}
+      />
       <label>
         {t(
           "شناسه NFT پوزیشن Uniswap v3؛ فقط Ethereum",
@@ -205,8 +218,8 @@ export default function FinancialOperationsPanel({ locale = "fa" }) {
           ))}
           <p>
             {t(
-              "tokensOwed می‌تواند شامل اصل سرمایه خارج‌شده باشد. کل مبلغ قابل جمع‌آوری، سود یا کارمزد طول عمر محسوب نمی‌شود. ارزش دلاری و هزینه خروج نامعلوم‌اند. شبیه‌سازی در بلاک مشخص تضمین اجرای آینده نیست.",
-              "tokensOwed may include previously decreased principal. The collectable total is not lifetime fees or profit. Dollar valuation and exit costs are unknown. A pinned-block simulation does not guarantee a later execution.",
+              "tokensOwed می‌تواند شامل اصل سرمایه خارج‌شده باشد. کل مبلغ قابل جمع‌آوری، سود یا کارمزد طول عمر محسوب نمی‌شود. ارزش دلاری و هزینه خروج نامعلوم‌اند؛ برای کارمزد خام طول عمر از تطبیق تاریخچه بالا استفاده کنید. شبیه‌سازی در بلاک مشخص تضمین اجرای آینده نیست.",
+              "tokensOwed may include previously decreased principal. The collectable total is not lifetime fees or profit. Dollar valuation and exit costs are unknown; use the history reconciliation above for raw lifetime fees. A pinned-block simulation does not guarantee a later execution.",
             )}
           </p>
           <button disabled={busy} onClick={() => prepare("collect-v3", lp)}>
@@ -356,6 +369,18 @@ export default function FinancialOperationsPanel({ locale = "fa" }) {
                   ? t("نامحدود / اپراتور", "UNLIMITED / operator")
                   : row.allowanceRaw || row.tokenId}
               </p>
+              {row.kind === "permit2" && (
+                <p>
+                  {t("انقضا به ثانیه / nonce", "Expiry seconds / nonce")}:{" "}
+                  {row.expiration} / {row.nonce} ·{" "}
+                  {row.expired
+                    ? t(
+                        "منقضی؛ امضای استفاده‌نشده جداست",
+                        "Expired; unused signatures are separate",
+                      )
+                    : t("مجوز ثبت‌شده فعلی", "Current recorded allowance")}
+                </p>
+              )}
               <button
                 disabled={busy}
                 onClick={() => prepare(`revoke-${row.kind}`, audit, row)}

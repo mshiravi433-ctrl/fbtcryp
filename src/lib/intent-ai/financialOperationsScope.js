@@ -20,7 +20,7 @@ export function readOperationsScope(
   }
 }
 export function saveOperationsScope(
-  { owner, chainId, tokenId, range },
+  { owner, chainId, tokenId, range, history },
   storage = globalThis.localStorage,
 ) {
   if (!address(owner) || !Number.isSafeInteger(Number(chainId)))
@@ -37,6 +37,24 @@ export function saveOperationsScope(
       String(tokenId),
       ...old.tokenIds.filter((id) => id !== String(tokenId)),
     ].slice(0, 2);
+  }
+  if (history) {
+    if (
+      !/^\d+$/.test(String(history.tokenId)) ||
+      !Number.isSafeInteger(history.from) ||
+      history.from < 0 ||
+      (history.to != null && !Number.isSafeInteger(history.to))
+    )
+      throw Error("INVALID_HISTORY_SELECTION");
+    old.histories = {
+      ...(old.histories || {}),
+      [String(history.tokenId)]: { from: history.from, to: history.to ?? null },
+    };
+    old.histories = Object.fromEntries(
+      old.tokenIds
+        .filter((id) => old.histories[id])
+        .map((id) => [id, old.histories[id]]),
+    );
   }
   if (range) old.range = { from: range.from, to: range.to };
   storage.setItem(OPERATIONS_SCOPE_KEY, JSON.stringify(old));

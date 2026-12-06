@@ -72,8 +72,8 @@ export function walletPermissionEvidence(wallet, now = Date.now()) {
     gaps: [
       "other-wallet-origins-and-sessions-not-visible",
       "offchain-permit-signatures-not-enumerable",
-      "permit2-suballowances-not-covered-by-standard-approval-scan",
-      "smart-account-roles-and-eip7702-delegation-unverified",
+      "permit2-suballowances-require-explicit-event-range;unused-signatures-not-enumerable",
+      "smart-account-roles-unverified;eip7702-code-read-available-separately",
       "other-chain-and-solana-btc-ton-permissions-not-covered",
     ],
     complete: false,

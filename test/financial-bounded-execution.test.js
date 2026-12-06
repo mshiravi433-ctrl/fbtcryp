@@ -443,3 +443,129 @@ it("refuses live networks with unaudited additional fee components", async () =>
     }),
   ).rejects.toThrow("LIVE_NETWORK_ACCOUNTING_UNSUPPORTED");
 });
+it("prepares and executes only canonical Permit2 lockdown, never increasing an allowance or revoking unseen pairs", async () => {
+  const { PERMIT2 } = await import("../src/lib/intent-ai/financialOnchain.js");
+  const f = await fixture();
+  const row = {
+    id: "permit2-pair",
+    kind: "permit2",
+    token,
+    spender,
+    permit2: PERMIT2,
+    allowanceRaw: "100",
+    expiration: "2000000000",
+    nonce: "7",
+  };
+  const op = await prepareFinancialAction({
+    provider: f.provider,
+    owner,
+    chainId: 1,
+    kind: "revoke-permit2",
+    evidence: { ...f.evidence, rows: [row] },
+    row,
+    gasLimit: "60000",
+    maxGasFeeWei: "200000",
+    expiresAt: Date.now() + 60000,
+    read: f.read,
+  });
+  const iface = new Interface([ABI.lockdown]),
+    decoded = iface.decodeFunctionData("lockdown", op.tx.data);
+  expect(op.tx.to).toBe(PERMIT2);
+  expect(decoded[0]).toHaveLength(1);
+  expect(decoded[0][0].token.toLowerCase()).toBe(token);
+  expect(decoded[0][0].spender.toLowerCase()).toBe(spender);
+  f.operation = op;
+  f.provider.getTransaction.mockResolvedValue({
+    ...op.tx,
+    hash,
+    from: owner,
+    gasLimit: 60000n,
+    maxFeePerGas: 2n,
+    maxPriorityFeePerGas: 1n,
+    blockNumber: block.number,
+    blockHash: block.hash,
+  });
+  f.read.mockResolvedValue([0n, 0n, 7n]);
+  expect((await executeFinancialAction(f)).status).toBe("CONFIRMED");
+  await expect(
+    prepareFinancialAction({
+      provider: f.provider,
+      owner,
+      chainId: 1,
+      kind: "revoke-permit2",
+      evidence: { ...f.evidence, rows: [row] },
+      row: { ...row, spender: token },
+      gasLimit: "60000",
+      maxGasFeeWei: "200000",
+      expiresAt: Date.now() + 60000,
+      read: f.read,
+    }),
+  ).rejects.toThrow("OBSERVED_APPROVAL");
+});
+it("verifies exported authorization signatures and canonical receipts with a separately retained head, without any signer call", async () => {
+  const { verifyFinancialAudit } =
+    await import("../src/lib/intent-ai/financialAuditVerifier.js");
+  const f = await fixture();
+  await executeFinancialAction(f);
+  const events = await readActionAudit(f.storage),
+    head = events.at(-1).hash,
+    document = { schema: "fbt.financial-action-audit.v1", events };
+  f.provider.getTransactionReceipt = async () =>
+    f.provider.waitForTransaction();
+  f.provider.call = async () =>
+    new Interface([ABI.allowance]).encodeFunctionResult("allowance", [0n]);
+  f.signer.sendTransaction.mockClear();
+  f.signer.signTypedData.mockClear();
+  const verified = await verifyFinancialAudit({
+    document,
+    expectedHead: head,
+    providerForChain: async () => f.provider,
+  });
+  expect(verified).toMatchObject({
+    hashChainVerified: true,
+    externallyAnchored: true,
+    verifiedReceipts: 1,
+    unverifiedReceipts: 0,
+    independentAuditorAttested: false,
+  });
+  expect(f.signer.sendTransaction).not.toHaveBeenCalled();
+  expect(f.signer.signTypedData).not.toHaveBeenCalled();
+  await expect(
+    verifyFinancialAudit({
+      document: { ...document, events: [] },
+      expectedHead: head,
+    }),
+  ).rejects.toThrow("ANCHOR_MISMATCH");
+  const offline = await verifyFinancialAudit({ document });
+  expect(offline.verifiedReceipts).toBe(0);
+  expect(offline.uncheckedReceipts).toBe(1);
+  f.provider.getBlock.mockResolvedValue({
+    ...block,
+    hash: "0x" + "f".repeat(64),
+  });
+  const reorg = await verifyFinancialAudit({
+    document,
+    providerForChain: async () => f.provider,
+  });
+  expect(reorg.unverifiedReceipts).toBe(1);
+});
+it("rejects forged export signatures even when the attacker recomputes every local hash", async () => {
+  const { verifyFinancialAudit } =
+    await import("../src/lib/intent-ai/financialAuditVerifier.js");
+  const f = await fixture();
+  await executeFinancialAction(f);
+  const events = await readActionAudit(f.storage);
+  events[1].signature = "0x" + "0".repeat(130);
+  let prev = "GENESIS";
+  for (const event of events) {
+    event.previous = prev;
+    const { hash, ...body } = event;
+    event.hash = await auditDigest(JSON.stringify(body));
+    prev = event.hash;
+  }
+  await expect(
+    verifyFinancialAudit({
+      document: { schema: "fbt.financial-action-audit.v1", events },
+    }),
+  ).rejects.toThrow();
+});

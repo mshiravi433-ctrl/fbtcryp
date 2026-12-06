@@ -5,6 +5,7 @@ export const V3_ETHEREUM = Object.freeze({
   manager: "0xC36442b4a4522E871399CD717aBDD847Ab11FE88",
   factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984",
 });
+export const PERMIT2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
 const UINT256 = 1n << 256n,
   Q128 = 1n << 128n;
 export const MAX128 = (1n << 128n) - 1n;
@@ -35,6 +36,12 @@ export function accruedPositionFees({
 }
 export const ABI = Object.freeze({
   ownerOf: "function ownerOf(uint256) view returns(address)",
+  balanceOf: "function balanceOf(address) view returns(uint256)",
+  tokenOfOwnerByIndex:
+    "function tokenOfOwnerByIndex(address,uint256) view returns(uint256)",
+  permit2Allowance:
+    "function allowance(address,address,address) view returns(uint160 amount,uint48 expiration,uint48 nonce)",
+  lockdown: "function lockdown((address token,address spender)[] approvals)",
   positions:
     "function positions(uint256) view returns(uint96 nonce,address operator,address token0,address token1,uint24 fee,int24 tickLower,int24 tickUpper,uint128 liquidity,uint256 feeGrowthInside0LastX128,uint256 feeGrowthInside1LastX128,uint128 tokensOwed0,uint128 tokensOwed1)",
   factory: "function factory() view returns(address)",
@@ -66,13 +73,14 @@ export async function contractReader(provider) {
       i = new Interface([ABI[method]]);
       interfaces.set(method, i);
     }
+    const functionName = i.fragments.find((f) => f.type === "function").name;
     const raw = await provider.call({
       to,
-      data: i.encodeFunctionData(method, args),
+      data: i.encodeFunctionData(functionName, args),
       blockTag,
       ...(from ? { from } : {}),
     });
-    const r = i.decodeFunctionResult(method, raw);
+    const r = i.decodeFunctionResult(functionName, raw);
     return r.length === 1 ? r[0] : r;
   };
 }
@@ -241,7 +249,9 @@ export async function scanWalletApprovals({
   read ||= await contractReader(provider);
   const { id, zeroPadValue } = await import("ethers");
   const approval = id("Approval(address,address,uint256)"),
-    all = id("ApprovalForAll(address,address,bool)");
+    all = id("ApprovalForAll(address,address,bool)"),
+    permit2Approval = id("Approval(address,address,address,uint160,uint48)"),
+    permit2Permit = id("Permit(address,address,address,uint160,uint48,uint48)");
   const candidates = new Map(),
     gaps = [];
   let nextBlock = from;
@@ -251,7 +261,10 @@ export async function scanWalletApprovals({
       const logs = await provider.getLogs({
         fromBlock: start,
         toBlock: end,
-        topics: [[approval, all], zeroPadValue(owner, 32)],
+        topics: [
+          [approval, all, permit2Approval, permit2Permit],
+          zeroPadValue(owner, 32),
+        ],
       });
       if (logs.length > 1000) throw Error("LOG_CAP_REACHED");
       for (const log of logs) {
@@ -262,6 +275,24 @@ export async function scanWalletApprovals({
           String(log.topics[1]).toLowerCase() !==
             zeroPadValue(owner, 32).toLowerCase()
         )
+          throw Error("INVALID_APPROVAL_LOG");
+        if ([permit2Approval, permit2Permit].includes(log.topics[0])) {
+          if (!eq(log.address, PERMIT2) || log.topics.length !== 4) continue;
+          const token = "0x" + String(log.topics[2]).slice(-40),
+            spender = "0x" + String(log.topics[3]).slice(-40);
+          if (!isAddress(token) || !isAddress(spender))
+            throw Error("INVALID_PERMIT2_LOG");
+          const key = `permit2:${token.toLowerCase()}:${spender.toLowerCase()}`;
+          candidates.set(key, {
+            id: key,
+            kind: "permit2",
+            token,
+            spender,
+            permit2: PERMIT2,
+          });
+          continue;
+        }
+        if (![approval, all].includes(log.topics[0]))
           throw Error("INVALID_APPROVAL_LOG");
         const operator = "0x" + String(log.topics[2] || "").slice(-40);
         if (!isAddress(operator)) throw Error("INVALID_APPROVAL_LOG");
@@ -288,7 +319,7 @@ export async function scanWalletApprovals({
       break;
     }
     if (candidates.size > 100) {
-      nextBlock=start;
+      nextBlock = start;
       gaps.push({ from: start, to: end, reason: "CANDIDATE_CAP_REACHED" });
       break;
     }
@@ -296,7 +327,25 @@ export async function scanWalletApprovals({
   const rows = [];
   for (const c of [...candidates.values()].slice(0, 100))
     try {
-      if (c.kind === "erc20") {
+      if (c.kind === "permit2") {
+        const [amount, expiration, nonce] = await read(
+          PERMIT2,
+          "permit2Allowance",
+          [owner, c.token, c.spender],
+          block.number,
+        );
+        if (uint(amount) > 0n)
+          rows.push({
+            ...c,
+            allowanceRaw: uint(amount).toString(),
+            expiration: uint(expiration).toString(),
+            nonce: uint(nonce).toString(),
+            expired: uint(expiration) < BigInt(block.timestamp),
+            unlimited:
+              uint(amount) >= 1n << 159n &&
+              uint(expiration) >= BigInt(block.timestamp),
+          });
+      } else if (c.kind === "erc20") {
         const value = uint(
           await read(c.token, "allowance", [owner, c.spender], block.number),
         );
