@@ -8,6 +8,7 @@
  *   GET  /session/:id         مشاهدهٔ پیشرفت یک session
  *   POST /session/:id/stop    توقف
  *   GET  /session/:id/receipt رسید قابل‌ممیزی (ETH = 0 و دلیلش)
+ *   GET  /frontier            جدول ۵ ارز + برندهٔ CPU (فقط خواندن، بدون اجرا)
  *
  * ─── AUTH ──────────────────────────────────────────────────────────────────
  * همان قرارداد بقیهٔ مسیرهای مدیر: `CRON_SECRET` از
@@ -22,6 +23,7 @@
 
 import { Router } from 'express';
 import { adminGate } from './adminMinerGate.js';
+import { miningFrontier } from './miningFrontier.js';
 import {
   MINER_LIMITS,
   __resetAdminMiner,
@@ -117,6 +119,16 @@ export function createAdminMinerRouter({ reset = false } = {}) {
   }));
 
   router.get('/limits', wrap(() => ({ ok: true, schema: ADMIN_MINER_ROUTES_SCHEMA, limits: MINER_LIMITS })));
+
+  /*
+   * خواندنِ خالص: همین جدولی که `npm run frontier` چاپ می‌کند، بدون هش،
+   * بدون شبکه، بدون تغییر هیچ حالتی. `?kwh=` همان ورودی برق است.
+   */
+  router.get('/frontier', wrap((req) => {
+    const kwh = Number(req.query?.kwh);
+    const overrides = Number.isFinite(kwh) && kwh >= 0 ? { electricityUsdPerKwh: kwh } : {};
+    return { ok: true, schema: ADMIN_MINER_ROUTES_SCHEMA, frontier: miningFrontier(overrides) };
+  }));
 
   return router;
 }

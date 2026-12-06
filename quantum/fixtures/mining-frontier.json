@@ -1,0 +1,200 @@
+{
+  "ok": true,
+  "schema": "fbt.mining.frontier.v1",
+  "at": "2026-12-06T21:44:30.590Z",
+  "assumptions": {
+    "electricityUsdPerKwh": 0.1,
+    "cpuWatts": 120,
+    "cpuHashrateNote": "هر دارایی CPU hashrate خودش را دارد؛ RandomX در مونرو هزاران برابر کارآمدتر از SHA-256d است."
+  },
+  "rows": [
+    {
+      "symbol": "BTC",
+      "name": "Bitcoin",
+      "algorithm": "SHA-256d",
+      "consensus": "proof-of-work",
+      "shareOfNetwork": 3.488e-14,
+      "emissionPerDay": 450,
+      "blocksPerDay": 144,
+      "coinsPerDay": 1.5697674418604652e-11,
+      "revenueUsdPerDay": 0.000002,
+      "energyUsdPerDay": 0.29,
+      "profitUsdPerDay": -0.287998,
+      "profitable": false,
+      "daysToSoloBlock": 199074074074.0741,
+      "cpuHashrateUsed": 30000000,
+      "cpuWattsUsed": 120,
+      "cpuCompetitive": false,
+      "breakEvenElectricityUsdPerKwh": 0,
+      "note": "ASIC-only از ۲۰۱۳؛ CPU سهمی در حد ۱۰⁻¹۲ دارد."
+    },
+    {
+      "symbol": "XMR",
+      "name": "Monero",
+      "algorithm": "RandomX",
+      "consensus": "proof-of-work",
+      "shareOfNetwork": 0.000001333,
+      "emissionPerDay": 432,
+      "blocksPerDay": 720,
+      "coinsPerDay": 0.000576,
+      "revenueUsdPerDay": 0.288,
+      "energyUsdPerDay": 0.29,
+      "profitUsdPerDay": 0,
+      "profitable": true,
+      "daysToSoloBlock": 1041.6666666666667,
+      "cpuHashrateUsed": 8000,
+      "cpuWattsUsed": 120,
+      "cpuCompetitive": true,
+      "breakEvenElectricityUsdPerKwh": 0.1,
+      "note": "RandomX عمداً CPU-محور است؛ تنها موردی که CPU رقابتی است."
+    },
+    {
+      "symbol": "LTC",
+      "name": "Litecoin (+DOGE merge-mined)",
+      "algorithm": "scrypt",
+      "consensus": "proof-of-work",
+      "shareOfNetwork": 1.136e-9,
+      "emissionPerDay": 3600,
+      "blocksPerDay": 576,
+      "coinsPerDay": 0.000004090909090909091,
+      "revenueUsdPerDay": 0.000205,
+      "energyUsdPerDay": 0.29,
+      "profitUsdPerDay": -0.287795,
+      "profitable": false,
+      "daysToSoloBlock": 1527777.7777777778,
+      "cpuHashrateUsed": 3000000,
+      "cpuWattsUsed": 120,
+      "cpuCompetitive": false,
+      "breakEvenElectricityUsdPerKwh": 0.0001,
+      "note": "Scrypt ASIC (L9) با ۱۷ GH/s؛ CPU هزاران برابر عقب‌تر."
+    },
+    {
+      "symbol": "DOGE",
+      "name": "Dogecoin (merge-mined با LTC)",
+      "algorithm": "scrypt (AuxPoW)",
+      "consensus": "proof-of-work",
+      "shareOfNetwork": 1.034e-9,
+      "emissionPerDay": 14400000,
+      "blocksPerDay": 1440,
+      "coinsPerDay": 0.01489655172413793,
+      "revenueUsdPerDay": 0.000983,
+      "energyUsdPerDay": 0.29,
+      "profitUsdPerDay": -0.287017,
+      "profitable": false,
+      "daysToSoloBlock": 671296.2962962963,
+      "cpuHashrateUsed": 3000000,
+      "cpuWattsUsed": 120,
+      "cpuCompetitive": false,
+      "breakEvenElectricityUsdPerKwh": 0.0003,
+      "note": "با LTC هم‌زمان ماین می‌شود؛ همان ASIC لازم است."
+    },
+    {
+      "symbol": "KAS",
+      "name": "Kaspa",
+      "algorithm": "kHeavyHash",
+      "consensus": "proof-of-work",
+      "shareOfNetwork": 4.587e-12,
+      "emissionPerDay": 1676160,
+      "blocksPerDay": 864000,
+      "coinsPerDay": 0.000007688807339449542,
+      "revenueUsdPerDay": 0,
+      "energyUsdPerDay": 0.29,
+      "profitUsdPerDay": -0.288,
+      "profitable": false,
+      "daysToSoloBlock": 252314.81481481483,
+      "cpuHashrateUsed": 1500000,
+      "cpuWattsUsed": 120,
+      "cpuCompetitive": false,
+      "breakEvenElectricityUsdPerKwh": 0,
+      "note": "زمانی GPU-friendly بود؛ امروز kHeavyHash ASIC فقط."
+    }
+  ],
+  "ethereum": {
+    "symbol": "ETH",
+    "consensus": "proof-of-stake",
+    "mineableByHash": false,
+    "note": "از ۲۰۲۲/۰۹/۱۵ هیچ هشی پاداش ETH نمی‌دهد؛ ماینینگ با CPU/GPU/کوانتوم وجود ندارد."
+  },
+  "verdict": {
+    "cpuWinner": "XMR",
+    "cpuViableSymbols": [
+      "XMR"
+    ],
+    "cpuAdvantageVsNextBest": 1170,
+    "bestNonCpuSymbol": "LTC",
+    "reason": "XMR تنها دارایی است که الگوریتمش CPU را رقابتی نگه می‌دارد؛ بقیه ASIC-only هستند.",
+    "honestCaveats": [
+      "درآمد مونرو با یک CPU معمولاً زیر ~۱ دلار در روز است و به قیمت برق وابسته است.",
+      "ماینینگ روی Vercel/Colab ممنوع یا بی‌فایده است؛ محل درست، سخت‌افزار خودت است.",
+      "این جدول توصیهٔ سرمایه‌گذاری نیست؛ عددها با تغییر شبکه/قیمت عوض می‌شوند."
+    ]
+  },
+  "scenarios": [
+    {
+      "cpu": "دسکتاپ متوسط (۶ هسته)",
+      "hashrate": 8000,
+      "watts": 120,
+      "xmrPerDay": 0.000576,
+      "revenueUsdPerDay": 0.288,
+      "energyUsdPerDay": 0.29,
+      "profitUsdPerDay": 0,
+      "breakEvenElectricityUsdPerKwh": 0.1,
+      "daysToSoloBlock": 1041.6666666666667
+    },
+    {
+      "cpu": "Ryzen 9 7950X",
+      "hashrate": 27000,
+      "watts": 170,
+      "xmrPerDay": 0.001944,
+      "revenueUsdPerDay": 0.972,
+      "energyUsdPerDay": 0.41,
+      "profitUsdPerDay": 0.564,
+      "breakEvenElectricityUsdPerKwh": 0.2382,
+      "daysToSoloBlock": 308.641975308642
+    },
+    {
+      "cpu": "Ryzen 9 9950X",
+      "hashrate": 28400,
+      "watts": 170,
+      "xmrPerDay": 0.002045,
+      "revenueUsdPerDay": 1.022,
+      "energyUsdPerDay": 0.41,
+      "profitUsdPerDay": 0.614,
+      "breakEvenElectricityUsdPerKwh": 0.2506,
+      "daysToSoloBlock": 293.42723004694835
+    }
+  ],
+  "sources": [
+    {
+      "id": "xmr-profit-2026",
+      "url": "https://blog.monerica.com/articles/monero-mining-profitability",
+      "claim": "XMR ~$496، شبکه ~۶٫۹ GH/s، tail emission 0.6 XMR/۲ دقیقه، سود ~$0.5–1/روز برای CPU نو"
+    },
+    {
+      "id": "xmr-hashrates-2026",
+      "url": "https://www.ypool.net/how-to-mine-monero/",
+      "claim": "RandomX: 7950X ≈ 27 kH/s، 5600X ≈ 9 kH/s؛ شبکه ~۶ GH/s"
+    },
+    {
+      "id": "ltc-doge-2026",
+      "url": "https://cryptoticker.io/en/dogecoin-mining-merged-mining-litecoin-profit/",
+      "claim": "LTC 2.5–2.6 PH/s، DOGE 2.5–2.9 PH/s، L9 = 16 GH/s؛ CPU در حد مگاهش"
+    },
+    {
+      "id": "kas-2026",
+      "url": "https://tokenmetrics.com/blog/the-best-cryptocurrencies-to-mine-in-2026-a-comprehensive-guide/",
+      "claim": "KAS 327 PH/s، kHeavyHash ASIC-only"
+    },
+    {
+      "id": "btc-2026",
+      "url": "https://arxiv.org/html/2606.14484v1",
+      "claim": "BTC ~۸۶۰ EH/s، سختی ۲^۷۹ هش بر بلاک"
+    }
+  ],
+  "laws": {
+    "canExecute": false,
+    "canSign": false,
+    "canMoveFunds": false,
+    "noAdvice": true
+  }
+}

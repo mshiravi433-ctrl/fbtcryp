@@ -519,6 +519,71 @@ quantumAdvantageClaimed = false · pricePredictionClaimed = false
 > اگر هدف درآمد واقعی است: مسیر درست یا خرید/استیکینگ است، یا ماینینگ با ASIC
 > و برق ارزان — نه کوانتوم، نه Colab، نه AI.
 
+## ۸٫۸ · «بیت‌کوین هم نمی‌شه؟ از بین ۵ ارز، کدام با CPU؟»
+
+جواب کوتاه: **بیت‌کوین همان قبلی است — نه.** از بین پنج دارایی مهمِ
+قابل‌ماین، فقط **Monero (XMR)** با CPU واقعاً ماین می‌شود و درآمدش هم
+«سربه‌سر با برق» است، نه سود. این جدول از `server/miningFrontier.js`
+می‌آید و با `npm run frontier` بازتولید می‌شود.
+
+```
+npm run frontier                    # جدول ۵ دارایی + سناریوهای CPU
+npm run frontier -- --kwh 0.25      # با برق گران‌تر (هلند ~۰٫۳۰–۰٫۴۰)
+npm run frontier -- --json out.json # همان سند، برای بایگانی
+npm run frontier -- --asset 4...    # تحلیل آدرس پرداخت (مونرو/EVM/BTC)
+curl -H "x-cron-secret: $CRON_SECRET" localhost:3001/api/admin/miner/frontier?kwh=0.3
+```
+
+| ارز | الگوریتم | سهم CPU از شبکه | درآمد روزانه | برق روزانه | سود روزانه | CPU؟ |
+|---|---|---|---|---|---|---|
+| BTC | SHA-256d | ۳٫۵×۱۰⁻¹⁴ | ۲×۱۰⁻⁶ دلار | ۰٫۲۹ دلار | −۰٫۲۹ | نه |
+| **XMR** | **RandomX** | **۱٫۳۳×۱۰⁻⁶** | **۰٫۲۹ دلار** | **۰٫۲۹ دلار** | **≈۰** | **بله** |
+| LTC | Scrypt | ۱٫۱×۱۰⁻⁹ | ۰٫۰۰۰۲۱ دلار | ۰٫۲۹ دلار | −۰٫۲۹ | نه |
+| DOGE | Scrypt (merged) | ۱٫۰×۱۰⁻⁹ | ۰٫۰۰۰۹۸ دلار | ۰٫۲۹ دلار | −۰٫۲۹ | نه |
+| KAS | kHeavyHash | ۴٫۶×۱۰⁻¹² | ≈۰ | ۰٫۲۹ دلار | −۰٫۲۹ | نه |
+| ETH | Proof-of-Stake | — | — | — | — | **ماین ندارد** |
+
+فرض‌ها: یک CPU با ۱۲۰ وات و برق ۰٫۱۰ دلار بر کیلووات‌ساعت. سهم شبکهٔ
+مونرو ۱٫۳۳×۱۰⁻⁶ با ۸ kH/s؛ انتظار اولین بلاک سولو ≈۲٫۹ سال.
+
+سناریوهای پردازندهٔ واقعی (همان شبکه، همان قیمت XMR ≈۵۰۰ دلار):
+
+| CPU | هش‌ریت | وات | XMR/روز | سود/روز | سربه‌سر برق |
+|---|---|---|---|---|---|
+| دسکتاپ ۶ هسته | ۸۰۰۰ H/s | ۱۲۰ | ۰٫۰۰۰۵۸ | ≈۰ | ۰٫۱۰ دلار |
+| Ryzen 9 7950X | ۲۷۰۰۰ H/s | ۱۷۰ | ۰٫۰۰۱۹۴ | +۰٫۵۶ دلار | ۰٫۲۴ دلار |
+| Ryzen 9 9950X | ۲۸۴۰۰ H/s | ۱۷۰ | ۰٫۰۰۲۰۵ | +۰٫۶۱ دلار | ۰٫۲۵ دلار |
+
+> با برق هلند (۰٫۳۰–۰٫۴۰ دلار) حتی ۹۹۵۰X هم **ضرر** می‌دهد. عدد را با
+> `--kwh` خودت جایگزین کن؛ هیچ‌کدام از این‌ها توصیهٔ سرمایه‌گذاری نیست.
+
+### چرا بقیه نه
+
+- **BTC**: شبکه ۸۶۰ EH/s؛ CPU با SHA-NI حدود ۳۰ MH/s ⇒ سهم ۱۰⁻¹⁴. حتی با
+  برق مجانی، درآمد روزانه در حد یک‌میلیونیم دلار است.
+- **LTC/DOGE**: Scrypt فقط با ASIC (L9 = ۱۶ GH/s). CPU در حد مگاهش ⇒ سهم
+  ۱۰⁻⁹؛ DOGE از merged mining می‌آید، نه از CPU.
+- **KAS**: kHeavyHash و ۳۲۷ PH/s؛ ASIC-only.
+- **ETH**: از ۱۵ سپتامبر ۲۰۲۲ Proof-of-Stake است؛ هیچ هشی برای فروش نیست.
+
+### آدرس مونرو هم بررسی می‌شود
+
+`server/miningPayoutGuard.js` حالا آدرس مونرو را **واقعاً** اعتبارسنجی می‌کند:
+decode بلوک‌محورِ CryptoNote base58 (۸ بایت → ۱۱ کاراکتر، دقیقاً مثل
+`src/common/base58.cpp`) و checksum با Keccak-256 روی ۶۵ بایت payload.
+آدرس تست، همان آدرس README رسمی مونرو است؛ یک کاراکتر عوض شود ⇒
+`MONERO_CHECKSUM_INVALID`. آدرس EVM به‌عنوان XMR پذیرفته نمی‌شود.
+
+### چه چیزی ساخته شد و چه چیزی نه
+
+- `server/miningFrontier.js` — مقایسهٔ خالص، بدون شبکه، بدون I/O، بدون اجرا.
+- `scripts/mining-frontier.mjs` + `npm run frontier` (+`--kwh`/`--json`/`--asset`).
+- `test/mining-frontier.test.js` — ۲۴ تست: برنده فقط XMR، فرمول‌ها دقیق،
+  سربه‌سر = نقطهٔ صفر سود، هیچ `NaN`/نماد علمی لاتین، `laws` هر سه false.
+- **ماینر جدیدی برای مونرو ساخته نشد.** `npm run miner` همان ماینر مدیر است
+  (SHA-256d، ETH=0). اجرای واقعی RandomX روی این سرور نه CPU آزاد دارد نه
+  اجازهٔ دائمی؛ محل درستش دستگاه خودت + استخر است.
+
 ## ۸٫۷ · ماینر مدیر — «شروعش کن»، روی آدرس خودت
 
 درخواست: «فقط برای مدیر، روی آدرس ما ماین کن — الان شروعش کن.» اجرا شد؛
@@ -625,13 +690,19 @@ server/adminMiner.js                    # ماینر مدیر: هش واقعی،
 server/adminMinerGate.js                # دروازهٔ fail-closed بدون express
 server/adminMinerRoutes.js              # /api/admin/miner (lazy، فقط مدیر)
 scripts/admin-mine.mjs                  # `npm run miner`
+server/miningFrontier.js                # مقایسهٔ ۵ ارز + سناریوهای CPU (بدون اجرا)
+scripts/mining-frontier.mjs             # `npm run frontier`
 test/admin-miner.test.js                # ۲۵ تست (هش، سقف، صفر بودن ETH، دسترسی)
 test/mining-payout-guard.test.js       # ۱۳ تست (EVM≠BTC، checksum، حکم)
+test/mining-frontier.test.js            # ۲۴ تست (برنده XMR، فرمول، سربه‌سر، زبان)
 ```
 
 ```bash
-npm run test:quantum                     # ۴۰ پایتون + ۹۳ Node
+npm run test:quantum                     # ۴۰ پایتون + ۱۱۶ Node
 npm run miner -- --ms 2000               # ماینر مدیر (کار واقعی، ETH=0)
+npm run frontier                         # کدام ارز با CPU؟ (جدول + سناریو)
+npm run frontier -- --kwh 0.30           # با برق خودت
+npm run frontier -- --asset 4...         # checksum آدرس مونرو
 python3 quantum/fbt_quantum.py --demo --json /tmp/r.json --patch /tmp/p.json
 python3 quantum/fbt_quantum.py --candles quantum/fixtures/candles-sample.json
 pip install qiskit qiskit-aer && python3 quantum/verify_with_qiskit.py --self
