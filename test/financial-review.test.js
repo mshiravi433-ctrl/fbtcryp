@@ -405,3 +405,58 @@ describe("additional safety invariants", () => {
     expect(r.gateway.inferenceRequested).toBe(false);
   });
 });
+it("retains gateway and aligned history alongside the maximum explicit account task plan", async () => {
+  const calls = [];
+  const accounts = Array.from({ length: 16 }, (_, i) => ({
+    id: `account:fixture-${i}`,
+    read: async () => ({ value: true }),
+    normalize: () => ({
+      id: `account:fixture-${i}`,
+      status: "observed",
+      rows: [],
+      complete: false,
+    }),
+  }));
+  const readers = Object.fromEntries(
+    [
+      "stocks",
+      "forex",
+      "commodities",
+      "futures",
+      "dydx",
+      "smartMoney",
+      "whales",
+      "macro",
+    ].map((id) => [
+      id,
+      async () => {
+        calls.push(id);
+        return { rows: [] };
+      },
+    ]),
+  );
+  await runFinancialReview({
+    context: { portfolio: snapshot() },
+    now,
+    services: {
+      accounts,
+      readers,
+      gateway: async () => {
+        calls.push("gateway");
+        return {};
+      },
+      history: async (id) => {
+        calls.push(`history:${id}`);
+        return Array.from({ length: 31 }, (_, i) => ({
+          t: now - (31 - i) * 86400000,
+          c: i + 1,
+        }));
+      },
+      news: async () => null,
+      yields: async () => null,
+    },
+  });
+  expect(calls).toContain("gateway");
+  for (const id of [...new Set(holdings.map((r) => r.coingeckoId))])
+    expect(calls).toContain(`history:${id}`);
+});

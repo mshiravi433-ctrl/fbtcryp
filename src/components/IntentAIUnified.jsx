@@ -2433,7 +2433,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       setThinkingState('connecting');
       try {
         const { runFinancialReview, financialAutonomySnapshot } = await import('../lib/intent-ai/financialReviewRuntime.js');
-        const report = await runFinancialReview({ context: aiContext, locale, cortexTick: guidedContext.cortexTick, runtimeState: { autonomy: financialAutonomySnapshot(autonomyEngineRef.current) }, request: message, previous: [...(messagesRef.current || [])].reverse().find(m => m.financialReview)?.financialReview || null });
+        const report = await runFinancialReview({ context: aiContext, locale, cortexTick: guidedContext.cortexTick, runtimeState: { autonomy: financialAutonomySnapshot(autonomyEngineRef.current), getReadProvider: wallet?.getReadProvider, walletPermissions: (await import('../lib/intent-ai/financialWalletPermissions.js')).walletPermissionEvidence(wallet) }, request: message, previous: [...(messagesRef.current || [])].reverse().find(m => m.financialReview)?.financialReview || null });
         if (seasonIdRef.current === season) setMessages(prev => prev.map(m => m.id === id ? { ...m, financialReview: report, financialReviewBusy: false } : m));
       } catch {
         if (seasonIdRef.current === season) setMessages(prev => prev.map(m => m.id === id ? { ...m, financialReviewBusy: false, financialReviewError: 'UNIFIED_REVIEW_UNAVAILABLE' } : m));
@@ -3973,21 +3973,10 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
   useEffect(() => {
     const engine = createAutonomyEngine({
       mode: AUTONOMY_MODES.PAPER,
-      execute: async (action) => runExecutionPlan({
-        actions: [action],
-        hooks: buildBrowserHooks(wallet),
-        wallet: {
-          connected: walletConnected,
-          canSign: walletCanSign,
-          address: wallet?.address || null,
-          evmAddresses: aiContext.wallet?.evmAddresses,
-          solanaAddress: solanaAddressLive || null,
-          solanaAddresses: aiContext.wallet?.solanaAddresses || [],
-          solana: { connected: solanaConnected, address: solanaAddressLive || null },
-          chainId: wallet?.address ? (wallet?.chainId || defaultChainId) : (solanaConnected ? 501 : defaultChainId)
-        },
-        drivers: autonomyDriversRef.current
-      }),
+      // Strategy risk limits and AI output are not a signed transaction mandate.
+      // Until strategy orders have the same audited, one-use scope as the
+      // financial operations panel, LIVE must not bypass that authority gate.
+      execute: async () => ({ success: false, error: { code: 'BOUNDED_STRATEGY_MANDATE_REQUIRED' } }),
       store: {
         save: (state) => { try { localStorage.setItem('fbt.autonomy.state', JSON.stringify(state)); } catch { /* private mode */ } },
         load: () => { try { return JSON.parse(localStorage.getItem('fbt.autonomy.state') || 'null'); } catch { return null; } }
@@ -3995,7 +3984,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
     });
     let restored = null;
     try { restored = JSON.parse(localStorage.getItem('fbt.autonomy.state') || 'null'); } catch { restored = null; }
-    if (restored && typeof restored === 'object') engine.restore(restored);
+    if (restored && typeof restored === 'object') { engine.restore(restored); if (engine.status().mode === AUTONOMY_MODES.LIVE) engine.stop(); }
     autonomyEngineRef.current = engine;
     setAutonomyEngine(engine);
   }, [wallet, walletConnected, walletCanSign, defaultChainId]);
@@ -4003,13 +3992,15 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
   const rerenderAutonomy = useCallback(() => forceAutonomyRender((v) => v + 1), []);
 
   const setAutonomyMode = useCallback((mode) => {
+    if (mode === AUTONOMY_MODES.LIVE) return; // no bounded strategy mandate
     autonomyEngineRef.current?.setMode(mode);
     rerenderAutonomy();
   }, [rerenderAutonomy]);
 
-  const startAutonomy = useCallback(() => { autonomyEngineRef.current?.start(); rerenderAutonomy(); }, [rerenderAutonomy]);
+  const startAutonomy = useCallback(() => { if (autonomyEngineRef.current?.status().mode === AUTONOMY_MODES.LIVE) return; autonomyEngineRef.current?.start(); rerenderAutonomy(); }, [rerenderAutonomy]);
   const stopAutonomy = useCallback(() => { autonomyEngineRef.current?.stop(); rerenderAutonomy(); }, [rerenderAutonomy]);
   controlStopRef.current = () => {
+    try { localStorage.setItem('fbt.financial-actions.halted.v1', '1'); } catch { /* bounded executor fails closed on storage errors */ }
     const engine = autonomyEngineRef.current;
     if (!engine) return { ok: false, code: 'LOCAL_ENGINE_UNAVAILABLE' };
     const result = engine.haltControls();

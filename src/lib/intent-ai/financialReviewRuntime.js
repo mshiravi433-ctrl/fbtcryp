@@ -189,7 +189,7 @@ export async function runFinancialReview({
   const histIds = [...new Set(historyRows.map((r) => r.coingeckoId))];
   for (const id of histIds)
     readers[`history-${id}`] = () => (svc.history ? svc.history(id) : null);
-  const accountTasks = (svc.accounts || []).slice(0, 11);
+  const accountTasks = (svc.accounts || []).slice(0, 16);
   for (const task of accountTasks) readers[task.id] = task.read;
   const only = [
     ...accountTasks.map((t) => t.id),
@@ -204,6 +204,10 @@ export async function runFinancialReview({
     timeoutMs,
     concurrency: 4,
     maxRows: 120,
+    // 16 account tasks + 8 public domains + gateway/yield/news + 4 histories.
+    // Keep the same concurrency/timeouts; do not silently drop price history
+    // or gateway attribution after adding explicitly selected chain readers.
+    maxDomains: 32,
     cacheTtlMs: 0,
     now: readClock,
   }).read({ only });

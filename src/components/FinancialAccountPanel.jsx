@@ -1,5 +1,8 @@
 import { lpSensitivity } from "../lib/intelligence/lpModel.js";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
+const FinancialOperationsPanel = lazy(
+  () => import("./FinancialOperationsPanel.jsx"),
+);
 import { finite } from "../lib/intent-ai/financialReview.js";
 import {
   evidenceBacktest,
@@ -29,6 +32,7 @@ export default function FinancialAccountPanel({
     finite(v) == null
       ? missing
       : new Date(Number(v)).toLocaleString(fa ? "fa-IR" : "en-US");
+  const [operationsOpen, setOperationsOpen] = useState(false);
   const [goalValues, setGoalValues] = useState({}),
     [monitorState, setMonitorState] = useState({}),
     [control, setControl] = useState(null),
@@ -114,6 +118,19 @@ export default function FinancialAccountPanel({
   };
   return (
     <div data-testid="financial-account-panel">
+      <details onToggle={(e) => setOperationsOpen(e.currentTarget.open)}>
+        <summary>
+          {t(
+            "حساب LP واقعی، ممیزی جامع بازه‌ای و عملیات محدود",
+            "Actual LP, range-scoped approval audit and bounded operations",
+          )}
+        </summary>
+        {operationsOpen && (
+          <Suspense fallback={<p>…</p>}>
+            <FinancialOperationsPanel locale={locale} />
+          </Suspense>
+        )}
+      </details>
       <h4>
         {t(
           "حساب‌ها، وام، قرارداد و تراکنش — شواهد مشترک",
@@ -132,12 +149,61 @@ export default function FinancialAccountPanel({
             <li key={i}>
               {a.code === "UNLIMITED_APPROVAL"
                 ? `${t("مجوز خرج نامحدود مشاهده شد", "Observed unlimited allowance")}: ${a.chainId} · ${a.token} → ${a.spender}`
-                : a.code === "NEAR_LIQUIDATION"
-                  ? `${t("فاصله کم تا لیکوییدیشن", "Near liquidation")}: ${a.positionId} · ${fmt(a.distancePct, "%")}`
-                  : `${t("سلامت پایین وام", "Low lending health factor")}: ${a.chainId} · ${fmt(a.healthFactor)}`}
+                : a.code === "LP_OUT_OF_RANGE"
+                  ? `${t("پوزیشن LP خارج از بازه است؛ کارمزد جاری تضمین نمی‌شود", "LP position out of range; ongoing fees are not guaranteed")}: ${a.chainId} · NFT ${a.tokenId}`
+                  : a.code === "NEAR_LIQUIDATION"
+                    ? `${t("فاصله کم تا لیکوییدیشن", "Near liquidation")}: ${a.positionId} · ${fmt(a.distancePct, "%")}`
+                    : `${t("سلامت پایین وام", "Low lending health factor")}: ${a.chainId} · ${fmt(a.healthFactor)}`}
             </li>
           ))}
         </ul>
+      )}
+      {accounts.lpPositions?.length > 0 && (
+        <details>
+          <summary>
+            {t(
+              "پوزیشن‌های LP بازخوانی‌شده در همین گزارش",
+              "LP positions freshly re-read in this report",
+            )}
+          </summary>
+          {accounts.lpPositions.map((p) => (
+            <div key={p.tokenId}>
+              <p>
+                Uniswap v3 · Ethereum · NFT {p.tokenId} · block {p.block.number}{" "}
+                · {date(p.observedAt)}
+              </p>
+              {p.tokens.map((x) => (
+                <p key={x.address}>
+                  {x.address} · {t("اصل خام", "Raw principal")}:{" "}
+                  {x.principalRaw} ·{" "}
+                  {t(
+                    "کارمزد جدید خام از checkpoint",
+                    "Raw new fees since checkpoint",
+                  )}
+                  : {x.accruedFeesSinceCheckpointRaw} ·{" "}
+                  {t("قابل جمع‌آوری ترکیبی", "Mixed collectable")}:{" "}
+                  {x.collectableRaw}
+                </p>
+              ))}
+              <p>
+                {t(
+                  "ارزش دلاری، کارمزد طول عمر و سود تحقق‌یافته: داده در دسترس نیست؛ این پوزیشن‌ها به ارزش کیف پول اضافه نشده‌اند.",
+                  "Dollar value, lifetime fees and realized profit: unavailable; these positions have not been added to wallet valuation.",
+                )}
+              </p>
+            </div>
+          ))}
+        </details>
+      )}
+      {accounts.actionAccounting && (
+        <p>
+          {t(
+            "دفتر عملیات محدود همین دستگاه؛ نه ممیزی مستقل",
+            "Bounded-action ledger on this device; not an independent audit",
+          )}
+          : {accounts.actionAccounting.status} ·{" "}
+          {accounts.actionAccounting.rows?.length || 0}
+        </p>
       )}
       <div className="frc-table">
         <table>

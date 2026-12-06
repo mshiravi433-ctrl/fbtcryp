@@ -325,6 +325,13 @@ export function combineAccountEvidence(sources, { portfolio } = {}) {
     schema: ACCOUNT_EVIDENCE_SCHEMA,
     sources,
     positions,
+    walletPermissions:
+      sources.find((s) => s.id === "permissions:attached-wallet") || null,
+    lpPositions: sources
+      .filter((s) => s.id.startsWith("lp:"))
+      .flatMap((s) => s.rows || []),
+    actionAccounting:
+      sources.find((s) => s.id === "accounting:bounded-actions") || null,
     approvals,
     scans,
     lending,
@@ -335,6 +342,17 @@ export function combineAccountEvidence(sources, { portfolio } = {}) {
       sources.find((s) => s.id === "device-local")?.transactions || [],
     lots: sources.find((s) => s.id === "device-local")?.lots || [],
     alerts: [
+      ...sources
+        .filter((s) => s.id.startsWith("lp:"))
+        .flatMap((s) =>
+          (s.rows || [])
+            .filter((p) => !p.inRange)
+            .map((p) => ({
+              code: "LP_OUT_OF_RANGE",
+              chainId: p.chainId,
+              tokenId: p.tokenId,
+            })),
+        ),
       ...approvals.flatMap((s) =>
         (s.rows || [])
           .filter((a) => a.unlimited)

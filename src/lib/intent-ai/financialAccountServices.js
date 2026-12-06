@@ -272,5 +272,38 @@ export async function createFinancialAccountTasks(
       normalize: (raw) => contractEvidence(raw, { row, now: now() }),
     });
   }
-  return tasks.slice(0, 11);
+  if (
+    evm &&
+    runtimeState?.walletPermissions?.owner?.toLowerCase() ===
+      evm.toLowerCase() &&
+    Number(runtimeState.walletPermissions.chainId) === chainId
+  ) {
+    tasks.push({
+      id: "permissions:attached-wallet",
+      read: async () => runtimeState.walletPermissions,
+      normalize: (raw) => ({
+        id: "permissions:attached-wallet",
+        status: "local",
+        rows: [raw],
+        complete: false,
+        scope: raw.scope,
+        observedAt: raw.observedAt,
+        readAt: now(),
+        canExecute: false,
+      }),
+    });
+  }
+  if (evm && typeof runtimeState?.getReadProvider === "function") {
+    const { financialOperationsTasks } =
+      await import("./financialOperationsTasks.js");
+    tasks.push(
+      ...(await financialOperationsTasks({
+        owner: evm,
+        chainId,
+        getReadProvider: runtimeState.getReadProvider,
+        now,
+      })),
+    );
+  }
+  return tasks.slice(0, 16);
 }
