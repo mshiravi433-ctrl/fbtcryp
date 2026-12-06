@@ -519,6 +519,71 @@ quantumAdvantageClaimed = false · pricePredictionClaimed = false
 > اگر هدف درآمد واقعی است: مسیر درست یا خرید/استیکینگ است، یا ماینینگ با ASIC
 > و برق ارزان — نه کوانتوم، نه Colab، نه AI.
 
+## ۸٫۷ · ماینر مدیر — «شروعش کن»، روی آدرس خودت
+
+درخواست: «فقط برای مدیر، روی آدرس ما ماین کن — الان شروعش کن.» اجرا شد؛
+این چیزی است که واقعاً اتفاق افتاد و چیزی که اتفاق نیفتاد.
+
+### اجرای واقعی (محلی، همین حالا)
+
+```
+گیرنده   : 0xaf5CE154cEfd22Da5BD1D0a54479E81963A224d6   (خزانهٔ پروژه)
+اتریوم   : proof-of-stake از 2022-09-15 ⇒ پاداش هش = ۰ ETH
+هدف      : ۱۵۰۰ ms، سقف ۳۰۰٬۰۰۰ هش
+هش       : ۳۰۰٬۰۰۰ در ۱۱۷۱ ms ⇒ ۲۵۶٬۴۱۰ H/s
+بهترین   : ۱۷ بیت صفر ابتدایی
+شانس سهم : ۰٫۰۰۶۹ ٪
+درآمد ETH: ۰
+```
+
+این «کار» واقعی است: double-SHA-256 روی هدر ۸۰ بایتی، همان تابعی که بیت‌کوین
+استفاده می‌کند. ولی **درآمد صفر** است، و این یک باگ نیست:
+
+> اتریوم Proof-of-Stake است. هش کردن در آن پاداشی تولید نمی‌کند. هیچ مقدار
+> CPU/GPU/کوانتوم این را عوض نمی‌کند.
+
+### سه راه واقعی رسیدن ETH به همان آدرس
+
+| راه | شرط | از هش می‌آید؟ |
+|---|---|---|
+| Solo staking | ۳۲ ETH + سخت‌افزار validator | ❌ |
+| Staking pool | حداقل ~۰٫۰۱ ETH، کمیسیون استخر | ❌ |
+| Transfer | خرید یا دریافت ETH | ❌ |
+
+ماینر هر سه را در رسید چاپ می‌کند و هیچ‌کدام را خودش اجرا نمی‌کند (اجرای پول
+= کلید خصوصی = نقض دیوار پروژه).
+
+### چطور خودت اجرا کنی
+
+```bash
+npm run miner -- --ms 3000 --hashes 500000
+FBT_ADMIN_PAYOUT_ADDRESS=0x… npm run miner -- --ms 2000 --json /tmp/receipt.json
+```
+
+### API فقط-مدیر
+
+```
+GET  /api/admin/miner/status
+POST /api/admin/miner/start         { targetMs, maxHashes, difficulty }
+GET  /api/admin/miner/session/:id
+POST /api/admin/miner/session/:id/stop
+GET  /api/admin/miner/session/:id/receipt
+```
+
+- **fail-closed:** بدون `CRON_SECRET` هیچ‌کدام باز نمی‌شوند (503)، نه این‌که پیش‌فرض باز باشند.
+- کلید از `Authorization: Bearer` یا `x-cron-secret` یا `?key=` — همان قرارداد بقیهٔ مسیرهای مدیر پروژه.
+- آدرس گیرنده: `FBT_ADMIN_PAYOUT_ADDRESS` → `VITE_PAYOUT_EVM` → خزانهٔ پروژه
+  (همان `0xaf5C…24d6` که در ۱۰+ ماژول دیگر همین ریپو استفاده می‌شود). env نامعتبر
+  رد می‌شود، نه این‌که بی‌صدا به پیش‌فرض برگردد.
+- سقف‌ها: ۳۰ ثانیه / ۲ میلیون هش در هر اجرا؛ ۲۰ session در حافظه؛ هیچ‌چیز روی دیسک.
+- `laws: { canExecute:false, canSign:false, canMoveFunds:false, adminOnly:true }`
+
+### چرا «ماین کوانتومی روی ETH» حتی از نظر تئوری هم نیست
+
+علاوه بر PoS بودن اتریوم، مسیر کوانتومی BTC هم بسته است (§۸٫۵): Grover جذر
+می‌دهد و ۵۱٪ شبکه ۲٫۱×۱۰⁷ ماشین می‌خواهد. پس این ماینر صادقانه همان چیزی را
+انجام می‌دهد که ممکن است: **کار + رسید**، نه **پول**.
+
 ## ۹ · قدم بعدی، به ترتیب ارزش
 
 | اگر… | کار بعدی |
@@ -556,11 +621,17 @@ test/quantum-cortex-wiring.test.js     # ۵ تست اتصال به createCentral
 test/quantum-mining.test.js            # ۱۲ تست ارزیابی ماینینگ
 server/quantumMining.js                # ماشین‌حساب ماینینگ (بدون اجرا، با منبع)
 server/miningPayoutGuard.js            # «این آدرس کدام شبکه است؟ ماین ممکن است؟»
+server/adminMiner.js                    # ماینر مدیر: هش واقعی، رسید، درآمد صفر
+server/adminMinerGate.js                # دروازهٔ fail-closed بدون express
+server/adminMinerRoutes.js              # /api/admin/miner (lazy، فقط مدیر)
+scripts/admin-mine.mjs                  # `npm run miner`
+test/admin-miner.test.js                # ۲۵ تست (هش، سقف، صفر بودن ETH، دسترسی)
 test/mining-payout-guard.test.js       # ۱۳ تست (EVM≠BTC، checksum، حکم)
 ```
 
 ```bash
-npm run test:quantum                     # ۴۰ پایتون + ۶۸ Node
+npm run test:quantum                     # ۴۰ پایتون + ۹۳ Node
+npm run miner -- --ms 2000               # ماینر مدیر (کار واقعی، ETH=0)
 python3 quantum/fbt_quantum.py --demo --json /tmp/r.json --patch /tmp/p.json
 python3 quantum/fbt_quantum.py --candles quantum/fixtures/candles-sample.json
 pip install qiskit qiskit-aer && python3 quantum/verify_with_qiskit.py --self

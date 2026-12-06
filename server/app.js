@@ -8302,6 +8302,25 @@ app.use('/api/v1/ai', lazyMount('ai-benchmark', () => import('./aiBenchmarkRoute
  */
 app.use('/api/v1/ai', lazyMount('ai-neuromorphic', () => import('./aiNeuromorphicRoutes.js')));
 
+/* ----------------- ADMIN MINER — کار محاسباتی، فقط مدیر، درآمد صفر ----------------- */
+/*
+ * درخواست مدیر: «روی آدرس خودم ماین کن، فقط برای من نه مشتری».
+ *
+ * آنچه این مسیر واقعاً می‌کند: شمارش هش واقعی double-SHA-256 با سقف زمانی و
+ * تعدادی، و صدور «رسید» شفاف. آنچه نمی‌کند: هیچ ETHای تولید نمی‌کند — چون
+ * اتریوم از ۲۰۲۲ Proof-of-Stake است و هش کردن در آن پاداشی ندارد. رسید
+ * (`payout.ethEarned = 0`) همین را صریح می‌گوید؛ تست `admin-miner` اگر روزی
+ * کسی عدد مثبت جعل کند قرمز می‌شود.
+ *
+ * دسترسی: fail-closed. بدون CRON_SECRET هیچ مسیری باز نمی‌شود (503)، و
+ * آدرس گیرنده از `FBT_ADMIN_PAYOUT_ADDRESS` می‌آید (با checksum سنجیده
+ * می‌شود) تا هیچ commitی نتواند گیرنده را عوض کند.
+ *
+ * هزینه: هیچ‌چیز روی مسیر درخواست‌های معمول نیست (lazy) و هر اجرا حداکثر
+ * ۳۰ ثانیه / ۲ میلیون هش است.
+ */
+app.use('/api/admin/miner', lazyMount('admin-miner', () => import('./adminMinerRoutes.js')));
+
 /* ----------------- FBT CENTRAL INTELLIGENCE OS — the central brain ---------------- */
 /*
  * One brain for all thirty modules (§14), mounted as a single gateway (§37) so no
