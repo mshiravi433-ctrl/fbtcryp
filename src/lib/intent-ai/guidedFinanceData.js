@@ -1,4 +1,9 @@
-import { guidedSourceState, guidedTimestamp } from "./guidedReadQuality.js";
+import { buildGuidedReportModel } from "./guidedReportModel.js";
+import {
+  guidedSourceState,
+  guidedTimestamp,
+  guidedTemporalState,
+} from "./guidedReadQuality.js";
 import {
   numeric,
   rankPools,
@@ -19,7 +24,9 @@ export const boundedRead = (read, timeout = 18000) => {
 };
 const number = (v, d = 2) =>
   Number.isFinite(v)
-    ? v.toLocaleString("en-US", { maximumFractionDigits: d })
+    ? v !== 0 && Math.abs(v) < 10 ** -d
+      ? v.toExponential(4)
+      : v.toLocaleString("en-US", { maximumFractionDigits: d })
     : "—";
 const live = (r) =>
   r &&
@@ -90,7 +97,10 @@ export async function analyzeGuided(
     const start = Date.now();
     try {
       const result = await boundedRead(loaders[name] || fn);
-      const status = guidedSourceState(result);
+      const status =
+        name === "quote"
+          ? guidedTemporalState(result, 30000)
+          : guidedSourceState(result);
       const unavailable = status === "unavailable";
       report.reads.push({
         name,
@@ -233,9 +243,9 @@ export async function analyzeGuided(
     }
     const rows = await markets();
     for (const tk of [token, to]) {
-      // A symbol can identify several assets: ambiguous symbols are not charted.
+      // Identity must be explicit; even a unique ticker can name the wrong asset.
       const hits = (rows || []).filter(
-        (r) => live(r) && r.symbol?.toUpperCase() === tk?.symbol?.toUpperCase(),
+        (r) => tk?.coingeckoId && live(r) && r.id === tk.coingeckoId,
       );
       if (hits.length === 1) await chart(hits[0].id, `${tk.symbol} / USD`);
     }
@@ -277,8 +287,22 @@ export async function analyzeGuided(
       ]);
       return { reserve, account };
     });
-    const reserve = result?.reserve,
-      account = result?.account;
+    const reserve =
+        guidedTemporalState(result?.reserve) === "unavailable"
+          ? null
+          : result?.reserve,
+      account =
+        guidedTemporalState(result?.account) === "unavailable"
+          ? null
+          : result?.account;
+    for (const [name, value] of [
+      ["reserve", reserve],
+      ["account", account],
+    ])
+      report.reads.push({
+        name: `lending-${name}`,
+        status: guidedSourceState(value),
+      });
     const halted =
       reserve?.status === "paused" ||
       reserve?.listed === false ||
@@ -414,6 +438,36 @@ export async function analyzeGuided(
       }));
       source("yields");
       report.observedAt = data.at;
+      report.inputUnit = token?.symbol || null;
+      if (ranked.length && token?.coingeckoId) {
+        const observations = await load("capitalMarket", async () =>
+          (await import("../api.js")).getMarkets({ perPage: 100 }),
+        );
+        const matches = (
+          Array.isArray(observations) ? observations : []
+        ).filter(
+          (r) =>
+            r.id === token.coingeckoId &&
+            live(r) &&
+            guidedTemporalState(r) !== "unavailable" &&
+            guidedTimestamp(r.lastUpdated ?? r.quoteAt ?? r.at) != null,
+        );
+        if (matches.length === 1) {
+          report.capitalUsd = Number(v.amount) * matches[0].price;
+          if (!Number.isFinite(report.capitalUsd) || report.capitalUsd <= 0)
+            delete report.capitalUsd;
+          else {
+            metric(
+              say(
+                "Input reference valuation, not an executable quote (USD)",
+                "ارزش‌گذاری مرجع ورودی؛ نه پیش‌فاکتور اجرا، دلار",
+              ),
+              number(report.capitalUsd),
+            );
+            source(`reference valuation: ${token.coingeckoId}`);
+          }
+        }
+      }
       report.lines.push(
         say(
           "Ranking balances TVL, capped yield and reported impermanent-loss risk; it is NOT an audited safety score. Choose a pool below for the full rate scenario.",
@@ -848,8 +902,7 @@ export async function analyzeGuided(
       const rows = await markets();
       if (state.action === "coinBehavior") {
         const hits = (rows || []).filter(
-          (r) =>
-            live(r) && r.symbol?.toUpperCase() === token?.symbol?.toUpperCase(),
+          (r) => token?.coingeckoId && live(r) && r.id === token.coingeckoId,
         );
         if (hits.length === 1) {
           await chart(hits[0].id, `${token.symbol} / USD`);
@@ -889,9 +942,14 @@ export async function analyzeGuided(
 export function poolScenarioReport(report, pool, values, locale = "en") {
   const fa = locale.startsWith("fa"),
     r = yieldScenario(values.amount, pool.apy, values.days);
-  return {
+  const next = {
     ...report,
+    presentation: null,
+    ai: null,
+    engineFindings: [],
     selectedPool: pool.id,
+    // The form asks for token quantity, not a USD budget. No implicit $1 peg.
+    inputUnit: report.inputUnit || null,
     poolDetail: pool,
     metrics: [
       {
@@ -904,8 +962,8 @@ export function poolScenarioReport(report, pool, values, locale = "en") {
         ? [
             {
               label: fa
-                ? "سود ناخالص سناریوی نرخ ثابت، دلار"
-                : "Constant-rate gross scenario gain (USD)",
+                ? "تغییر فرضی مقدار ورودی با نرخ ثابت؛ نه ارزش دلاری"
+                : "Constant-rate input-unit scenario gain; not USD",
               value: number(r.gain),
             },
           ]
@@ -940,4 +998,17 @@ export function poolScenarioReport(report, pool, values, locale = "en") {
         : `Base: ${number(pool.apyBase)}%; rewards: ${number(pool.apyReward)}%. Token exposure: ${pool.symbol}. Deposit/withdraw support and required assets must be checked at the protocol route.`,
     ],
   };
+  next.presentation = buildGuidedReportModel(
+    { category: "farm", action: "deposit", values },
+    next,
+    {
+      locale,
+      data: {
+        ...pool,
+        source: "yields; input units are not USD",
+        at: report.observedAt ?? null,
+      },
+    },
+  );
+  return next;
 }

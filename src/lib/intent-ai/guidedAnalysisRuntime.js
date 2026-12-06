@@ -1,3 +1,4 @@
+import { guidedTimestamp } from "./guidedReadQuality.js";
 import { buildGuidedReportModel } from "./guidedReportModel.js";
 import {
   researchLanguage,
@@ -113,12 +114,18 @@ export async function runGuidedAnalysis(state, catalog, options = {}) {
       });
     }
   }
-  if (state.category === "farm" && report.pools?.length) {
+  if (
+    state.category === "farm" &&
+    report.pools?.length &&
+    Number.isFinite(report.capitalUsd) &&
+    report.capitalUsd > 0
+  ) {
     try {
-      const { scanOpportunities } =
-        await import("../brain/opportunityEngine.js");
+      const { scanOpportunities } = await import(
+        "../brain/opportunityEngine.js"
+      );
       const scan = scanOpportunities({
-        userCapitalUsd: Number(state.values.amount),
+        userCapitalUsd: report.capitalUsd,
         horizonDays: Number(state.values.days),
         farms: report.pools,
         cortexReadout: report.cortex?.readout,
@@ -156,10 +163,31 @@ export async function runGuidedAnalysis(state, catalog, options = {}) {
     }
   }
   if (
+    state.category === "farm" &&
+    report.pools?.length &&
+    !Number.isFinite(report.capitalUsd)
+  ) {
+    report.reads.push({
+      name: "shared-opportunity-engine-v2",
+      status: "not-consulted",
+      code: "TOKEN_AMOUNT_IS_NOT_USD_CAPITAL",
+    });
+    report.warnings.push(
+      fa
+        ? "مقدار ورودی بر حسب توکن است؛ بدون ارزش‌گذاری معتبر دلاری، سود خالص دلاری و رتبه فرصت پس از هزینه محاسبه نمی‌شود."
+        : "Input amount is in token units; without a verified USD valuation no net-dollar opportunity ranking is computed.",
+    );
+  }
+  if (
     state.category === "wallet" &&
     ["analysis", "intelligence", "whaleBehavior"].includes(state.action) &&
     options.portfolio &&
     !options.portfolio.loading &&
+    !options.portfolio.fromSnapshot &&
+    String(state.values.chain) !== "solana" &&
+    guidedTimestamp(options.portfolio.updatedAt) != null &&
+    Date.now() - guidedTimestamp(options.portfolio.updatedAt) >= -60000 &&
+    Date.now() - guidedTimestamp(options.portfolio.updatedAt) <= 300000 &&
     options.wallet?.address &&
     (state.values.address === "connected" ||
       state.values.address?.toLowerCase() ===
@@ -167,7 +195,11 @@ export async function runGuidedAnalysis(state, catalog, options = {}) {
   ) {
     try {
       const { buildRiskReport } = await import("../risk/riskEngine.js");
-      const risk = buildRiskReport({ holdings: options.portfolio.rows || [] });
+      const risk = buildRiskReport({
+        holdings: (options.portfolio.rows || []).filter(
+          (r) => String(r.chainId) === String(state.values.chain),
+        ),
+      });
       if (risk.score.value != null)
         report.metrics.push({
           label: fa
@@ -213,6 +245,7 @@ export async function runGuidedAnalysis(state, catalog, options = {}) {
       "insuranceCoverage",
       "insuranceClaims",
       "futuresPositions",
+      "automaticOrders",
       "securityActivity",
     ].includes(spec?.reader);
   const evidence = privateTopic

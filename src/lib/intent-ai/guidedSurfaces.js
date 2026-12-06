@@ -285,6 +285,13 @@ export const guidedSurfaces = {
     ),
   },
   signals: {
+    automatic: item(
+      "Automatic-order readiness",
+      "آمادگی سفارش خودکار",
+      "/orders",
+      "automaticOrders",
+      "automatic orders: local watchers, signed keepers, venue reconciliation and signal validity are distinct",
+    ),
     overview: item("Market signals", "سیگنال‌های بازار", "/signals", "signals"),
     solana: item("Solana radar", "رادار سولانا", "/signals", "solanaRadar"),
     risk: item(

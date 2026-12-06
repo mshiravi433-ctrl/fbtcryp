@@ -243,7 +243,7 @@ it("supports numeric verified index timestamps", async () => {
   );
   expect(r.metrics.some((m) => m.label === "measured")).toBe(true);
 });
-describe("all 92 options fail closed without data or wallet", () => {
+describe("all registered options fail closed without data or wallet", () => {
   const cases = Object.entries(guidedMenus).flatMap(([c, actions]) =>
     actions.map((a) => [c, a]),
   );

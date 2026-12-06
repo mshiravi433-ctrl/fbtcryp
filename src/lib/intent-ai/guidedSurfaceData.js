@@ -1,4 +1,4 @@
-import { guidedSourceState } from "./guidedReadQuality.js";
+import { guidedSourceState, guidedTemporalState } from "./guidedReadQuality.js";
 import { enrichGuidedInstrumentHistory } from "./guidedInstrumentHistory.js";
 import { buildGuidedReportModel } from "./guidedReportModel.js";
 import { apiBase } from "../apiBase.js";
@@ -9,7 +9,7 @@ import { guidedToken } from "./guidedFinanceCatalog.js";
 const list = (v) => (Array.isArray(v) ? v : []);
 // Never stringify an arbitrary server response into the UI or into an AI prompt.
 const visibleKey =
-  /^(name|title|symbol|ticker|status|verdict|detail|state|source|provider|providerName|configured|verdict|code|severity|risk|riskLevel|riskScore|value|score|points|xp|balance|level|price|priceUsd|usdPrice|oraclePrice|markPrice|fundingRate|nextFundingRate|fundingIntervalHours|openInterest|liquidityUsd|tvlUsd|apy|chain|chainId|description|reason|label|message|enabled|available|supported|count|total|progress|target|done|coverage|premium|exclusions|freshness|updatedAt|dataStatus|canQuote|canPurchase|answer|body|text|summary|headline|impact|mcap|volume|mcapChange|btcDominance)$/i;
+  /^(name|title|symbol|ticker|status|verdict|detail|state|source|provider|providerName|configured|localWatchCount|keeperRecordCount|perpRecordCount|handoffCount|unknownStateCount|sandbox|providerStatus|verdict|code|severity|risk|riskLevel|riskScore|value|score|points|xp|balance|level|price|priceUsd|usdPrice|oraclePrice|markPrice|fundingRate|nextFundingRate|fundingIntervalHours|openInterest|liquidityUsd|tvlUsd|apy|chain|chainId|description|reason|label|message|enabled|available|supported|count|total|progress|target|done|coverage|premium|exclusions|freshness|updatedAt|dataStatus|canQuote|canPurchase|answer|body|text|summary|headline|impact|mcap|volume|mcapChange|btcDominance)$/i;
 export function evidenceRows(payload, prefix = "", depth = 0) {
   if (depth > 3 || payload == null) return [];
   if (Array.isArray(payload))
@@ -66,7 +66,22 @@ export async function readGuidedSurface(
     const started = Date.now();
     try {
       const value = await boundedRead(loaders[name] || fn, 20000);
-      const status = sourceState(value);
+      let status =
+        kind === "observed" ? guidedTemporalState(value) : sourceState(value);
+      const primary = value?.data ?? value;
+      if (
+        status === "observed" &&
+        ["futures", "perpMarkets", "dydx", "derivatives"].includes(name) &&
+        Array.isArray(primary?.markets) &&
+        !primary.markets.length
+      )
+        status = "partial";
+      if (
+        status === "observed" &&
+        name === "signals" &&
+        primary?.breadth?.total === 0
+      )
+        status = "unavailable";
       report.reads.push({
         name,
         status: status === "observed" ? kind : status,
@@ -194,6 +209,10 @@ export async function readGuidedSurface(
                 description: c.description,
               })),
             };
+          case "automaticOrders":
+            return (
+              await import("./guidedAutomaticOrders.js")
+            ).readAutomaticOrderEvidence(undefined, locale);
           case "signals":
             return (await import("../signalApi.js")).getSignalPulse();
           case "solanaRadar":
@@ -374,7 +393,7 @@ export async function readGuidedSurface(
         spec.reader,
       )
         ? "static"
-        : ["lab"].includes(spec.reader)
+        : ["lab", "automaticOrders"].includes(spec.reader)
           ? "local"
           : "observed",
     );
@@ -423,6 +442,21 @@ export async function readGuidedSurface(
         ? "فهرست دارایی ممکن است کاتالوگ ثابت باشد؛ وجود نام، اثبات قیمت زنده، نقدینگی یا امکان معامله نیست."
         : "Asset lists may be static catalogs; listing is not proof of a live price, liquidity or executable route.",
     );
+  if (spec.reader === "automaticOrders")
+    report.warnings.push(
+      fa
+        ? "این گزارش فقط سوابق همین دستگاه را می‌خواند؛ وضعیت زندهٔ ونوو، اجرای سفارش، همگام‌سازی مانیتور و اعتبار سیگنال تأیید نشده‌اند. سفارش، امضا یا مجوز خودکار ایجاد نمی‌شود."
+        : "Only this device's records were read. Live venue state, execution, monitor sync and signal validity are not verified. No order, signature or autonomous permission is created.",
+    );
+  if (
+    state.category === "insurance" &&
+    list(data?.data?.products).some((p) => p?.sandbox === true)
+  )
+    report.warnings.push(
+      fa
+        ? "این پاسخ شامل محصولات sandbox/آزمایشی است؛ فهرست‌شدن یا سلامت سرویس، بیمهٔ واقعی یا تعهد پرداخت خسارت را ثابت نمی‌کند."
+        : "This response includes sandbox products. Listing or service health does not establish real insurance coverage or a payout commitment.",
+    );
   if (state.category === "insurance")
     report.warnings.push(
       fa
@@ -450,35 +484,42 @@ export async function readGuidedSurface(
 // Keep instrument identity, units and source timestamps. A quote read is not an
 // audit of underlying reserves and must not turn an ETF share into an ounce.
 export function solanaListedEvidence(data, bucket) {
+  const eligible = list(data?.[bucket]).filter(
+    (a) =>
+      guidedTemporalState(a) !== "unavailable" &&
+      Number.isFinite(Number(a.liquidity)) &&
+      Number(a.liquidity) >= 25000,
+  );
   return {
     at: data?.at ?? null,
     ...(data?.ok === false ? { ok: false } : {}),
     ...(data?.offline === true ? { offline: true } : {}),
     ...(data?.stale === true ? { stale: true } : {}),
-    dataStatus: data?.dataStatus ?? data?.dataProvenance ?? null,
+    dataStatus:
+      data?.dataStatus ??
+      data?.dataProvenance ??
+      (eligible.length ? null : "insufficient-evidence"),
     meta: {
       stale: data?.meta?.stale === true,
       freshness: data?.meta?.freshness ?? null,
     },
-    [bucket]: list(data?.[bucket])
-      .filter((a) => Number(a.liquidity) >= 25000)
-      .map((a) => ({
-        name: a.name,
-        symbol: a.symbol,
-        priceUsd: a.usdPrice ?? null,
-        liquidityUsd: a.liquidity ?? null,
-        change24h: a.change24h ?? null,
-        unit: a.unit ?? null,
-        kind: a.kind ?? null,
-        assetKind: a.assetKind ?? null,
-        mint: a.mint ?? null,
-        referenceId: a.coingeckoId ?? null,
-        chain: "Solana",
-        ...(Object.hasOwn(a, "freezeAuthority")
-          ? { freezeAuthority: a.freezeAuthority }
-          : {}),
-        quoteAt: a.quoteAt ?? a.updatedAt ?? null,
-        source: "Jupiter Tokens v2 via FBT /solana/assets",
-      })),
+    [bucket]: eligible.map((a) => ({
+      name: a.name,
+      symbol: a.symbol,
+      priceUsd: a.usdPrice ?? null,
+      liquidityUsd: a.liquidity ?? null,
+      change24h: a.change24h ?? null,
+      unit: a.unit ?? null,
+      kind: a.kind ?? null,
+      assetKind: a.assetKind ?? null,
+      mint: a.mint ?? null,
+      referenceId: a.coingeckoId ?? null,
+      chain: "Solana",
+      ...(Object.hasOwn(a, "freezeAuthority")
+        ? { freezeAuthority: a.freezeAuthority }
+        : {}),
+      quoteAt: a.quoteAt ?? a.updatedAt ?? null,
+      source: "Jupiter Tokens v2 via FBT /solana/assets",
+    })),
   };
 }

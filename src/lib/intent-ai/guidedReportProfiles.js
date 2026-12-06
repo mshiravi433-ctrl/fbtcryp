@@ -327,3 +327,22 @@ export const goldProfile = p(
     "Choose the instrument’s rights and unit first, then compare its spread, exit quote, costs and redemption terms. A 24-hour change alone does not establish a trend or entry point.",
   ],
 );
+
+export const automaticOrdersProfile = p(
+  [
+    "پایش محلی، intent امضاشدهٔ keeper و سفارش ونوو مسیرهای متفاوت‌اند. شمارش رکورد دستگاه، وضعیت فعال روی زنجیره یا اجرای سفارش را ثابت نمی‌کند.",
+    "Local watchers, signed keeper intents and venue orders are distinct. Device record counts prove neither an open on-chain order nor execution.",
+  ],
+  [
+    "قطع اعلان یا مانیتور، انقضا، لغزش، race لغو/اجرا و تغییر وضعیت ونوو ممکن است رخ دهد. سیگنال خرید، مجوز خودکار خرج‌کرد نیست.",
+    "Notifications or monitors may fail; expiry, slippage, cancel/fill races and venue changes remain possible. A buy signal is not autonomous spending permission.",
+  ],
+  [
+    "وضعیت تازه ونوو، مانده و allowance، قیمت قابل اجرا و کارمزد، امضای معتبر، افق و نقطه ابطال سیگنال هنوز باید جداگانه بررسی شوند.",
+    "Fresh venue state, balances/allowance, executable price and fees, valid signatures, signal horizon and invalidation require separate checks.",
+  ],
+  [
+    "در صفحه سفارش‌ها وضعیت هر سفارش را تازه کن؛ پیش از هر امضا شبکه و مبلغ را بررسی کن. نبود رکورد در این دستگاه، نبود سفارش در دستگاه یا ونووی دیگر نیست.",
+    "Refresh each order on Orders; verify network and amount before signing. No record on this device does not prove no orders on other devices or venues.",
+  ],
+);

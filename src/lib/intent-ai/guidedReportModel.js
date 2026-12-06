@@ -1,4 +1,8 @@
-import { guidedReportProfiles, goldProfile } from "./guidedReportProfiles.js";
+import {
+  guidedReportProfiles,
+  goldProfile,
+  automaticOrdersProfile,
+} from "./guidedReportProfiles.js";
 
 const arr = (v) => (Array.isArray(v) ? v : []);
 const n = (v) =>
@@ -11,6 +15,31 @@ const clean = (v) => String(v ?? "").slice(0, 700);
 const sensitive =
   /secret|private.?key|seed|mnemonic|api.?key|access.?token|refresh.?token|signature|credential|authorization|headers|(?:^|[. ·])raw|request|typedPermit/i;
 const labels = {
+  sandbox: [
+    "محصول آزمایشی؛ نه پوشش واقعی",
+    "Sandbox product, not real coverage",
+  ],
+  providerStatus: ["وضعیت ارائه‌دهنده", "Provider status"],
+  localWatchCount: [
+    "پایش محلی ثبت‌شده؛ نیازمند تأیید",
+    "Recorded local watchers; confirmation required",
+  ],
+  keeperRecordCount: [
+    "رکورد محلی keeper؛ نه وضعیت زنده",
+    "Local keeper records; not live state",
+  ],
+  perpRecordCount: [
+    "رکورد محلی سفارش پرپچوال",
+    "Local perpetual-order records",
+  ],
+  handoffCount: [
+    "جفت‌های ذخیره‌شدهٔ سولانا؛ نه سفارش فعال",
+    "Saved Solana pairs; not active orders",
+  ],
+  unknownStateCount: [
+    "سفارش‌های نیازمند تطبیق با ونوو",
+    "Orders requiring venue reconciliation",
+  ],
   priceUsd: ["قیمت هر واحد", "Price per unit"],
   usdPrice: ["قیمت هر واحد", "Price per unit"],
   price: ["قیمت گزارش‌شده", "Reported price"],
@@ -644,9 +673,11 @@ export function buildGuidedReportModel(
   const fa = locale.startsWith("fa"),
     pick = (a) => a[fa ? 0 : 1];
   const profile =
-    spec?.reader === "equityGold"
-      ? goldProfile
-      : guidedReportProfiles[state.category];
+    spec?.reader === "automaticOrders"
+      ? automaticOrdersProfile
+      : spec?.reader === "equityGold"
+        ? goldProfile
+        : guidedReportProfiles[state.category];
   if (!profile) throw Error("GUIDED_REPORT_PROFILE_REQUIRED");
   const title = spec
     ? pick([spec.fa, spec.en])

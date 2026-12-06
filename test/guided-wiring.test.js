@@ -270,7 +270,7 @@ it("does not wake a paused Cortex or invent a readout from stale markets", async
     "unavailable",
   );
 });
-it("runs the shared opportunity engine over fresh pools and states modeled-cost limitations", async () => {
+it("does not silently pass token quantities as dollars to the opportunity engine", async () => {
   const r = await runGuidedAnalysis(
     review("farm", "bestPools", {
       chain: "1",
@@ -300,20 +300,24 @@ it("runs the shared opportunity engine over fresh pools and states modeled-cost 
   );
   expect(
     r.reads.find((r) => r.name === "shared-opportunity-engine-v2").status,
-  ).toBe("local");
-  expect(r.engineFindings.length).toBeGreaterThan(0);
-  expect(r.warnings.join(" ")).toContain("estimated fees");
+  ).toBe("not-consulted");
+  expect(r.engineFindings).toBeUndefined();
+  expect(r.warnings.join(" ")).toContain("Input amount is in token units");
 });
 it("never sends personal balances, addresses or local lab state to the provider", async () => {
   const send = gateway(),
     address = "0x" + "1".repeat(40);
   const r = await runGuidedAnalysis(
-    review("wallet", "analysis", { address: "connected" }),
+    review("wallet", "analysis", { chain: "1", address: "connected" }),
     catalog,
     {
       gateway: send,
       wallet: { address },
-      portfolio: { rows: [{ symbol: "ETH", value: 123456.78 }] },
+      portfolio: {
+        updatedAt: Date.now(),
+        rows: [{ chainId: 1, symbol: "ETH", value: 123456.78 }],
+      },
+      loaders: { walletIntelligence: async () => null },
     },
   );
   const request = JSON.stringify(send.mock.calls[0][0]);

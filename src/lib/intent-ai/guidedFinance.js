@@ -386,7 +386,18 @@ export function rankPools(pools, { chainName, symbol, targetApy } = {}) {
     .filter(
       (p) =>
         p &&
-        p.freshness !== "STALE" &&
+        !p.offline &&
+        !p.stale &&
+        p.ok !== false &&
+        !/stale|offline|unavailable/i.test(
+          String(
+            p.dataStatus ||
+              p.dataProvenance ||
+              p.freshness?.status ||
+              p.freshness ||
+              "",
+          ),
+        ) &&
         Number.isFinite(p.apy) &&
         p.apy >= 0 &&
         Number.isFinite(p.tvlUsd) &&

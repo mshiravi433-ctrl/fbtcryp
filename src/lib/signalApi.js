@@ -47,7 +47,13 @@ async function postJson(path, body, timeout = 60_000) {
 /** Market-wide pulse. Resolves null when unavailable (fail-closed). */
 export async function getSignalPulse() {
   try {
-    return await getJson('/signals/pulse', 12_000);
+    const pulse = await getJson('/signals/pulse', 12_000);
+    // A successful HTTP response may still contain fallback model scores with
+    // zero market inputs. Do not feed those numbers to the page or reports.
+    if (!pulse || pulse.source === 'unavailable' || pulse.breadth?.total === 0 || pulse.offline === true || pulse.stale === true) return null;
+    const at = typeof pulse.at === 'number' ? pulse.at : Date.parse(pulse.at || '');
+    if (Number.isFinite(at) && (Date.now() - at > 300000 || at > Date.now() + 60000)) return null;
+    return pulse;
   } catch {
     return null;
   }
