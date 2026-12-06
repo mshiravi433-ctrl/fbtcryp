@@ -1,6 +1,6 @@
 {
   "schema": "fbt.quantum.patch.v1",
-  "at": "2026-12-06T21:16:35.137994+00:00",
+  "at": "2026-12-06T21:26:32.951408+00:00",
   "symbol": "BTCUSDT",
   "window": {
     "span": 20,
@@ -8,21 +8,23 @@
     "close": 148.099193
   },
   "readout": {
-    "score": 0.084741,
-    "pUp": 0.614294,
-    "pUpTrained": 0.588041,
+    "score": 0.027339,
+    "pUp": 0.538122,
+    "pUpTrained": 0.601752,
     "action": "lean_long",
     "z": [
-      0.231548,
-      -0.076894,
-      -0.01601,
-      0.000613,
-      0.010919,
-      0.14239
+      0.246305,
+      -0.076839,
+      -0.011477,
+      0.001956,
+      -0.009413,
+      0.001284,
+      0.052666,
+      -0.083528
     ],
-    "entropyRenyi2Bits": 2.203847,
-    "qubits": 6,
-    "gates": 46
+    "entropyRenyi2Bits": 2.354083,
+    "qubits": 8,
+    "gates": 62
   },
   "riskFlags": [],
   "thresholds": {
@@ -48,6 +50,7 @@
     "pricePredictionClaimed": false,
     "quantumAdvantageClaimed": false,
     "rawProbabilityCalibrated": false,
+    "approximation": null,
     "rawProbabilityNote": "pUp خام فقط یک نگاشت یکنوا از score است؛ کالیبراسیون فقط برای pUpTrained (holdout) گزارش می‌شود.",
     "note": "خوانش کوانتومی فقط یک سیگنال توصیفی است؛ نرخ درست‌بودن در holdout گزارش شده و ممکن است از خط پایهٔ کلاسیک بهتر نباشد."
   }

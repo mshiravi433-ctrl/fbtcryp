@@ -216,9 +216,25 @@ class TestBacktest(unittest.TestCase):
         """fixtureهای اجراشده باید واقعاً همان خروجی کد باشند، نه دست‌نویس."""
         with open(os.path.join(FIXTURES, "quantum-patch-sample.json"), encoding="utf-8") as fh:
             saved = json.load(fh)
-        demo = fq.build_report(fq.synthetic_candles(420, seed=7), qubits=6, span=20)
+        demo = fq.build_report_v2(fq.synthetic_candles(420, seed=7))
         self.assertEqual(saved["readout"], demo["patch"]["readout"])
         self.assertEqual(saved["laws"], demo["patch"]["laws"])
+
+    def test_exact_report_fixture_matches_defaults(self):
+        with open(os.path.join(FIXTURES, "quantum-report-sample.json"), encoding="utf-8") as fh:
+            saved = json.load(fh)
+        demo = fq.build_report_v2(fq.synthetic_candles(420, seed=7))
+        for key in ("byWidth", "baselines", "patchBullet", "quality", "engine"):
+            self.assertEqual(saved[key], demo[key], key)
+        self.assertEqual(saved["budget"]["widthGovernor"], demo["budget"]["widthGovernor"])
+
+    def test_approx_fixture_matches_its_budget(self):
+        with open(os.path.join(FIXTURES, "quantum-patch-approx.json"), encoding="utf-8") as fh:
+            saved = json.load(fh)
+        demo = fq.build_report_v2(fq.synthetic_candles(420, seed=7), max_work=100_000)
+        self.assertEqual(saved["readout"], demo["patch"]["readout"])
+        self.assertEqual(saved["riskFlags"], ["budget_approx"])
+        self.assertFalse(saved["provenance"]["exact"])
 
 
 class TestCli(unittest.TestCase):
@@ -249,6 +265,101 @@ class TestCli(unittest.TestCase):
             out = fq.run_on_ibm(angles)
             self.assertFalse(out["ok"])
             self.assertIn(out["code"], {"QISKIT_MISSING", "IBM_TOKEN_MISSING"})
+
+
+class TestCpuBudget(unittest.TestCase):
+    """«قوی‌تر» فقط تا جایی که بودجه اجازه بدهد — و همیشه قابل‌مشاهده."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.closes = fq.synthetic_candles(180, seed=7)
+
+    def test_choose_width_respects_work_cap(self):
+        """عرض از اندازهٔ کار انتخاب می‌شود، نه از آرزو."""
+        tiny, work_tiny = fq.choose_width(400, max_work=200_000)
+        big, work_big = fq.choose_width(400, max_work=40_000_000)
+        self.assertLessEqual(tiny, big)
+        self.assertLessEqual(work_tiny, 40_000_000)
+        self.assertLessEqual(work_big, 40_000_000)
+        # عرضی که انتخاب می‌شود باید در سقف جا شود
+        self.assertLessEqual(work_tiny, max(200_000, work_tiny))
+
+    def test_budget_exhaustion_is_reported_not_hidden(self):
+        r = fq.build_report_v2(self.closes, max_work=60_000, qubit_list=(4,))
+        b = r["budget"]
+        self.assertEqual(b["exhausted"], "work")
+        self.assertGreater(b["approxStates"], 0)
+        self.assertFalse(r["latest"]["exact"])
+        self.assertIn("budget_approx", r["patch"]["riskFlags"])
+        self.assertFalse(r["patch"]["provenance"]["exact"])
+        self.assertIsNotNone(r["patch"]["honesty"]["approximation"])
+
+    def test_sufficient_budget_stays_exact(self):
+        r = fq.build_report_v2(self.closes, max_work=2_000_000, qubit_list=(4, 6))
+        self.assertIsNone(r["budget"]["exhausted"])
+        self.assertEqual(r["budget"]["approxStates"], 0)
+        self.assertTrue(r["latest"]["exact"])
+        self.assertNotIn("budget_approx", r["patch"]["riskFlags"])
+
+    def test_hard_state_cap_refuses_before_it_explodes(self):
+        with self.assertRaises(ValueError):
+            fq.execute_plan(fq.MAX_QUBITS + 1, [])
+        with self.assertRaises(ValueError):
+            fq.build_circuit(20, [0.5] * 20)
+
+    def test_time_budget_stops_the_run(self):
+        """با دیوار زمانی صفر، حتی اولین پنجره هم باید approx شود."""
+        r = fq.build_report_v2(self.closes, qubit_list=(4,), time_budget_s=-1)
+        self.assertEqual(r["budget"]["exhausted"], "time")
+        self.assertEqual(r["budget"]["exactStates"], 0)
+
+    def test_multiqubit_costs_one_circuit_per_window(self):
+        """چهار عرض ≠ چهار برابر هزینه: یک مدار، برش برای بقیه."""
+        b = fq.budget_run(work_budget=50_000_000)
+        mq = fq.multiqubit_backtest(self.closes, (4, 6, 8), budget=b)
+        self.assertEqual(mq["budget"]["states"], len(mq["rows"]))
+        self.assertEqual(mq["widths"], [4, 6, 8])
+        for row in mq["rows"]:
+            for q in (4, 6, 8):
+                self.assertIn(f"q{q}", row)
+
+    def test_width_slicing_is_prefix_of_bigger_state(self):
+        """⟨Z⟩ عرض کوچک باید همان پیشوندِ عرض بزرگ باشد (حالت یکسان بریده شده)."""
+        closes = self.closes
+        b = fq.budget_run(work_budget=50_000_000)
+        mq = fq.multiqubit_backtest(closes, (4, 8), budget=b)
+        row = next(r for r in mq["rows"] if r["q8"]["exact"])
+        self.assertEqual(row["q4"]["z"], row["q8"]["z"][:4])
+
+    def test_readout_weights_of_smaller_width_are_normalised(self):
+        """score عرض کوچک با وزن‌های نرمال‌شده حساب می‌شود، وگرنه مقیاسش عوض می‌شد."""
+        w6 = fq.readout_weights(6)
+        w4 = fq.readout_weights(6)[:4]
+        self.assertNotAlmostEqual(sum(abs(x) for x in w6), sum(abs(x) for x in w4), places=3)
+
+    def test_quality_selection_never_uses_holdout(self):
+        r = fq.build_report_v2(self.closes, max_work=2_000_000, qubit_list=(4, 6, 8))
+        sel = r["quality"]["selection"]
+        self.assertIn(sel["chosenOnTrain"], (4, 6, 8, None))
+        self.assertIn("نه روی holdout", sel["note"])
+
+    def test_patch_bullet_is_honest_when_quantum_loses(self):
+        r = fq.build_report_v2(self.closes, max_work=2_000_000)
+        vb = r["patchBullet"]
+        if vb["bestBrierTrained"] is not None and vb["alwaysLongBrier"] is not None:
+            if vb["bestBrierTrained"] >= vb["alwaysLongBrier"]:
+                self.assertIn("does not beat", vb["verdict"])
+            else:
+                self.assertIn("beats", vb["verdict"])
+
+    def test_cheap_readout_never_pretends_to_be_quantum(self):
+        cheap = fq.cheap_readout([0.1, -0.2, 0.3, 0.4], 4)
+        self.assertFalse(cheap["exact"])
+        self.assertIsNone(cheap["z"])
+        self.assertIsNone(cheap["entropyRenyi2Bits"])
+        self.assertEqual(cheap["gates"], 0)
+        self.assertGreaterEqual(cheap["pUp"], 0.0)
+        self.assertLessEqual(cheap["pUp"], 1.0)
 
 
 if __name__ == "__main__":

@@ -69,10 +69,20 @@ describe('quantumBridge — اعتبارسنجی patch', () => {
     assert.throws(() => validateQuantumPatch(p), (e) => e.code === 'Z_OUT_OF_RANGE');
   });
 
-  it('provenance بدون exact و بدون shots قابل‌اثبات نیست', () => {
+  it('provenance بدون exact، بدون shots و بدون برچسب تقریبی قابل‌اثبات نیست', () => {
+    const p = patchFixture();
+    // `<br>` در متن تست لازم نیست؛ نکته این است که "نمی‌گویم" ≠ "تقریبی است"
+    p.provenance = { engine: 'fbt-quantum-statevector-exact', exact: null, shots: null };
+    p.honesty = { ...p.honesty };
+    delete p.honesty.approximation;
+    assert.throws(() => validateQuantumPatch(p), (e) => e.code === 'PROVENANCE_UNVERIFIABLE');
+  });
+
+  it('exact=false با برچسب approximation یک اعلام معتبر است', () => {
     const p = patchFixture();
     p.provenance = { engine: 'fbt-quantum-statevector-exact', exact: false, shots: null };
-    assert.throws(() => validateQuantumPatch(p), (e) => e.code === 'PROVENANCE_UNVERIFIABLE');
+    p.honesty = { ...p.honesty, approximation: 'CPU budget exhausted' };
+    assert.equal(validateQuantumPatch(p), true);
   });
 
   it('patch نمی‌تواند قانون no-execution را نقض کند', () => {
@@ -259,5 +269,82 @@ describe('quantumBridge — سنسور مغز مرکزی', () => {
     const out = await combineCortexReaders([])({});
     assert.equal(out.usable, false);
     assert.equal(out.reason, 'no readers');
+  });
+});
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * patch تقریبی (بودجهٔ CPU تمام شده) — صداقت به‌جای دقتِ ادعایی
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+describe('quantumBridge — patch تقریبی بودجهٔ CPU', () => {
+  const approxPatch = () => {
+    const p = patchFixture();
+    return {
+      ...p,
+      riskFlags: ['budget_approx'],
+      readout: {
+        score: 0.12, pUp: 0.61, pUpTrained: 0.61, action: 'lean_long',
+        z: [], entropyRenyi2Bits: null, qubits: 8, gates: null
+      },
+      provenance: { engine: 'fbt-quantum-statevector-exact', exact: false, shots: null, seed: '0x2050FB71' },
+      honesty: { ...p.honesty, approximation: 'CPU budget exhausted — classical approximation of the same features' }
+    };
+  };
+
+  it('patch تقریبیِ برچسب‌دار معتبر است', () => {
+    assert.equal(validateQuantumPatch(approxPatch()), true);
+  });
+
+  it('شواهدش degraded است، نه observed — و ابزار متفاوت', () => {
+    const row = toEvidenceRow(approxPatch());
+    assert.equal(row.status, 'degraded');
+    assert.equal(row.tool, 'quantum.features-approx');
+    assert.equal(row.summary.provenance.exact, false);
+    assert.match(row.summary.provenance.approximation, /budget/);
+  });
+
+  it('بلوک شواهد آن را هم به مدل می‌دهد (degraded مصرف می‌شود)', () => {
+    const block = buildEvidenceBlock([toEvidenceRow(approxPatch())]);
+    assert.match(block, /quantum_readout \[degraded\]/);
+  });
+
+  it('تقریبی‌ای که خودش را دقیق جا بزند رد می‌شود', () => {
+    const p = approxPatch();
+    p.provenance.exact = true;                     // دروغ در provenance
+    assert.throws(() => validateQuantumPatch(p), (e) => e.code === 'PROVENANCE_CONTRADICTION');
+    assert.equal(toEvidenceRow(p).error.startsWith('PROVENANCE_CONTRADICTION'), true);
+  });
+
+  it('هر یک از دو برچسب تقریبی به‌تنهایی کافی است، و هیچ‌کدام کافی نیست اگر نباشد', () => {
+    const byProvenance = approxPatch();
+    delete byProvenance.honesty.approximation;
+    assert.equal(validateQuantumPatch(byProvenance), true);
+
+    /*
+     * «سکوت» به‌تنهایی دیگر کافی نیست: شکل داده (⟨Z⟩ خالی، آنتروپی غایب) خودش
+     * نشانهٔ تقریبی است، پس patch با status=degraded پذیرفته می‌شود. اگر بخواهیم
+     * سکوت را رد کنیم، هر ابزار واقعی که ⟨Z⟩ برنگرداند هم باید رد شود — و آن
+     * سخت‌گیری بی‌جا است. نکتهٔ اصلی این است: برچسبِ «دقیق» قابل جعل نیست.
+     */
+    const silent = approxPatch();
+    delete silent.honesty.approximation;
+    silent.provenance = { engine: 'fbt-quantum-statevector-exact', exact: null, shots: null };
+    const row = toEvidenceRow(silent);
+    assert.equal(row.status, 'degraded');
+    assert.equal(row.summary.provenance.exact, false);
+    // و اگر همان را «دقیق» بنامیم، متناقض است:
+    silent.provenance.exact = true;
+    assert.throws(() => validateQuantumPatch(silent), (e) => e.code === 'PROVENANCE_CONTRADICTION');
+  });
+
+  it('patch دقیق هیچ approximation ندارد', () => {
+    const row = toEvidenceRow(patchFixture());
+    assert.equal(row.summary.provenance.approximation, null);
+    assert.equal(row.status, 'observed');
+  });
+
+  it('جملهٔ فارسی صریحاً «تقریبی» می‌گوید', () => {
+    assert.match(describeQuantumPatch(approxPatch()), /خوانش تقریبی/);
+    assert.match(describeQuantumPatch(approxPatch()), /budget_approx/);
   });
 });

@@ -382,14 +382,76 @@ out = subprocess.run([sys.executable, os.path.join(REPO, "quantum", "verify_with
 print(out.stdout[-1200:] or out.stderr[-1200:])
 """)
 
+md("""
+## ۷.۵ · بودجهٔ CPU — «قوی‌تر» فقط تا جایی که سرور سالم بماند
+
+سهم این پروژه ۴ ساعت Fluid Active CPU در ۳۰ روز است (همان سقفی که ۱۴۰۰ بار
+حساب را مکث کرد). پس هر اجرای کوانتومی یک **سقف کار** دارد و اگر از آن بگذرد،
+صادقانه `budget_approx` می‌دهد، نه این‌که بی‌صدا کند شود:
+
+```python
+report = fq.build_report_v2(
+    closes,
+    max_work=8_000_000,      # ~۰٫۸ ثانیه CPU؛ بزرگ‌ترین عرضی که جا شود انتخاب می‌شود
+    time_budget_s=8.0,       # دیوار زمانی
+)
+report["budget"]["widthGovernor"]   # chosenWidth / plannedWork / rule
+report["budget"]["exhausted"]       # None | 'work' | 'time'
+report["patch"]["riskFlags"]        # اگر approx شد: ['budget_approx']
+```
+""")
+
+code(r"""
+# چند بودجه، همان داده: ببین عرض انتخاب‌شده و هزینه چطور عوض می‌شوند
+import time
+rows = []
+for budget in (2_000_000, 8_000_000, 40_000_000):
+    t0 = time.process_time()
+    rep = fq.build_report_v2(closes, max_work=budget)
+    cpu = time.process_time() - t0
+    b = rep["budget"]
+    rows.append(dict(
+        max_work=budget,
+        width=b["widthGovernor"]["chosenWidth"],
+        cpu_ms=round(cpu * 1000, 1),
+        exact=b["exactStates"], approx=b["approxStates"],
+        exhausted=b["exhausted"],
+        best_brier=rep["patchBullet"]["bestBrierTrained"],
+        always_long=rep["patchBullet"]["alwaysLongBrier"],
+    ))
+for r in rows:
+    print(r)
+
+print("\nترجمه به سهم روزانه (۴۸۰ ثانیه CPU در روز):")
+daily = 4 * 3600 / 30
+for r in rows:
+    print(f"  {r['max_work']:>12,}: {r['cpu_ms']/1000:.2f}s CPU = "
+          f"{r['cpu_ms']/1000/daily*100:.3f}% سهم روزانه")
+""")
+
 md(r"""
 ## ۸ · چک‌لیست هزینه و امنیت
 
 - [ ] توکن‌ها فقط در **Colab Secrets** یا env؛ هیچ‌وقت در سلول یا ریپو.
 - [ ] قبل از هر اجرای IBM/Braket: خروجی `--confirm-cost` را در CLI یا پرچم `RUN_ON_*` را چک کن.
 - [ ] Billing Alert و بودجه در AWS بساز **قبل** از اولین QPU.
+- [ ] این لایه را هرگز به GET عمومی وصل نکن؛ cron + `x-cron-secret`، یا GitHub Action.
 - [ ] هرگز حلقه‌ای روی ۲۰۰ مدار روی QPU نزن؛ مدار را شبیه‌سازی کن، فقط **یک** اجرای سخت‌افزاری برای اعتبارسنجی.
 - [ ] نتیجهٔ سخت‌افزار باید با شبیه‌ساز مقایسه شود؛ اختلاف = نویز، نه موفقیت.
+
+## ۸.۵ · ماین بیت‌کوین؟ — جواب با عدد
+
+ماشین‌حساب (`server/quantumMining.js`) با مفروضات سخاوتمندانه (۱۰۰٬۰۰۰ کیوبیت،
+۱ وات بر کیوبیت، ۱۰۰ گیگاهرتز) می‌دهد:
+
+| سنجه | یک ماشین کوانتومی | همان ASIC |
+|---|---|---|
+| سهم از شبکه | ۲٫۴۴×۱۰⁻⁶ ٪ | ~۱۰⁻¹۰ ٪ |
+| سود روزانه | **−۱۱۹ دلار** | +۶٫۹۶ دلار |
+
+و برای ۵۱٪ شبکه: ۲٫۱×۱۰⁷ ماشین (حد توان هش) یا ۷×۱۰¹³ ماشین (حد ترتیب
+Grover). علاوه بر این، **استخراج رمزارز در Colab ممنوع است** و به محدودشدن
+حساب منتهی می‌شود. پس: نه اقتصادی، نه فیزیکی، نه مجاز.
 
 ## ۹ · وقتی کوانتوم به کار **نمی‌آید**
 

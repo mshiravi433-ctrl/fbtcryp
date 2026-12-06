@@ -28,6 +28,46 @@ const LAWS = Object.freeze({ canExecute: false, canSign: false, canMoveFunds: fa
 
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 
+/**
+ * patch چه چیزی دربارهٔ دقت خودش می‌گوید؟
+ *
+ *  · saysExact  : provenance.exact === true
+ *  · saysApprox : provenance.exact === false یا honesty.approximation موجود
+ *
+ * هر دو با هم = patch متناقض، و متناقض رد می‌شود. دلیلش ساده است: تنها راه
+ * «دقیق جلوه دادن یک عدد تقریبی» همین جابه‌جایی برچسب است، و اگر اجازه بدهیم
+ * متنِ honesty برنده شود، یک patch می‌تواند هم بگوید تقریبی است و هم در
+ * provenance بگوید دقیق — و مصرف‌کننده دیگر نمی‌داند کدام را باور کند.
+ */
+const saysExact = (patch) => patch?.provenance?.exact === true;
+const saysApprox = (patch) => patch?.provenance?.exact === false;
+const labelled = (patch) => Boolean(patch?.honesty?.approximation);
+
+/**
+ * «تقریبی بودن» از خودِ شکل اعداد هم استنتاج می‌شود: یک خوانش تقریبی،
+ * بردار ⟨Z⟩ و آنتروپی ندارد — چون هیچ حالت کوانتومی‌ای ساخته نشده.
+ *
+ * این مهم است، چون رد کردن این حالت فقط به یک برچسب، یعنی «فراموش کردن
+ * برچسب» مساوی می‌شود با «معتبر بودن ادعای دقت». شکل داده، برچسب را
+ * پشتیبان می‌کند و برچسب شکل را.
+ */
+const shapeApprox = (patch) => {
+  const r = patch?.readout;
+  if (!r) return false;
+  const noZ = !Array.isArray(r.z) || r.z.length === 0;
+  const noEntropy = r.entropyRenyi2Bits == null;
+  return noZ || noEntropy;
+};
+
+/**
+ * یک patch ممکن است دربارهٔ دقت خودش چه بگوید؟
+ *    · exact    : provenance.exact === true  (و هیچ نشانهٔ تقریبی نباشد)
+ *    · approx   : provenance.exact === false، یا honesty.approximation، یا شکل تقریبی
+ *    · ‏ هیچ‌کدام : قابل‌اثبات نیست ⇒ PROVENANCE_UNVERIFIABLE
+ * متناقض (هم exact و هم نشانهٔ تقریبی) ⇒ PROVENANCE_CONTRADICTION
+ */
+const provFlag = (patch) => !saysExact(patch) && (saysApprox(patch) || labelled(patch) || shapeApprox(patch));
+
 /** خطای ساختاریافته — پیام‌ها کوتاه‌اند تا در ledger هم قابل‌خواندن بمانند. */
 export class QuantumPatchError extends Error {
   constructor(code, detail) {
@@ -60,14 +100,40 @@ export function validateQuantumPatch(patch) {
     if (r.pUpTrained < 0 || r.pUpTrained > 1) throw new QuantumPatchError('PUPTRAINED_OUT_OF_RANGE');
   }
   if (!ACTIONS.has(r.action)) throw new QuantumPatchError('ACTION_UNKNOWN', String(r.action));
-  if (!Array.isArray(r.z) || r.z.length < 2 || r.z.length > 14) {
-    throw new QuantumPatchError('Z_VECTOR_INVALID', String(r.z?.length));
+
+  /*
+   * patch «تقریبی» یعنی بودجهٔ CPU تمام شده و عدد از یک میان‌بر کلاسیک آمده،
+   * نه از حالت کوانتومی. چنین patchی مجاز است — ولی فقط اگر خودش همین را
+   * بگوید (honesty.approximation)؛ آن‌وقت نه بردار ⟨Z⟩ دارد و نه آنتروپی.
+   * هر ادعای دیگری رد می‌شود، چون «برداشتِ تقریبی با برچسب دقیق» همان چیزی
+   * است که این ماژول برای جلوگیری از آن نوشته شده.
+   */
+  if (saysExact(patch) && (labelled(patch) || shapeApprox(patch))) {
+    throw new QuantumPatchError('PROVENANCE_CONTRADICTION',
+      'provenance.exact=true is incompatible with an approximate readout');
   }
-  if (!r.z.every((v) => finite(v) && v >= -1.0001 && v <= 1.0001)) {
-    throw new QuantumPatchError('Z_OUT_OF_RANGE');
-  }
-  if (!finite(r.entropyRenyi2Bits) || r.entropyRenyi2Bits < 0) {
-    throw new QuantumPatchError('ENTROPY_INVALID');
+  const approximate = provFlag(patch);
+
+  if (approximate) {
+    if (!finite(r.qubits) || r.qubits < 2 || r.qubits > 14) {
+      throw new QuantumPatchError('QUBITS_INVALID', String(r.qubits));
+    }
+    if (Array.isArray(r.z) && r.z.length && !r.z.every((v) => finite(v) && v >= -1.0001 && v <= 1.0001)) {
+      throw new QuantumPatchError('Z_OUT_OF_RANGE');
+    }
+    if (r.entropyRenyi2Bits != null && (!finite(r.entropyRenyi2Bits) || r.entropyRenyi2Bits < 0)) {
+      throw new QuantumPatchError('ENTROPY_INVALID');
+    }
+  } else {
+    if (!Array.isArray(r.z) || r.z.length < 2 || r.z.length > 14) {
+      throw new QuantumPatchError('Z_VECTOR_INVALID', String(r.z?.length));
+    }
+    if (!r.z.every((v) => finite(v) && v >= -1.0001 && v <= 1.0001)) {
+      throw new QuantumPatchError('Z_OUT_OF_RANGE');
+    }
+    if (!finite(r.entropyRenyi2Bits) || r.entropyRenyi2Bits < 0) {
+      throw new QuantumPatchError('ENTROPY_INVALID');
+    }
   }
 
   const laws = patch.laws || {};
@@ -79,7 +145,8 @@ export function validateQuantumPatch(patch) {
   }
 
   const prov = patch.provenance || {};
-  if (prov.exact !== true && !(finite(prov.shots) && prov.shots > 0)) {
+  const measuredOnDevice = finite(prov.shots) && prov.shots > 0;
+  if (prov.exact !== true && !measuredOnDevice && !approximate) {
     throw new QuantumPatchError('PROVENANCE_UNVERIFIABLE');
   }
   if (!String(prov.engine || '').trim()) throw new QuantumPatchError('PROVENANCE_ENGINE_MISSING');
@@ -109,20 +176,32 @@ export function toEvidenceRow(patch, { at = Date.now() } = {}) {
 
   const r = patch.readout;
   const flags = Array.isArray(patch.riskFlags) ? patch.riskFlags.slice(0, 6) : [];
+  /*
+   * `degraded` یعنی عدد از یک میان‌برِ کلاسیک آمده، نه از حالت کوانتومی.
+   * `buildEvidenceBlock` هر دو را به مدل می‌دهد اما برچسب را با خودش می‌برد،
+   * پس مدل می‌تواند وزن کمتری به آن بدهد — و این تنها شکل صادقانهٔ گزارش
+   * «بودجهٔ CPU تمام شد» است.
+   */
+  if (saysExact(patch) && (labelled(patch) || shapeApprox(patch))) {
+    throw new QuantumPatchError('PROVENANCE_CONTRADICTION',
+      'provenance.exact=true is incompatible with an approximate readout');
+  }
+  const approximate = provFlag(patch);
+  const z = Array.isArray(r.z) ? r.z : [];
   return {
     facetId: QUANTUM_EVIDENCE_FACET,
-    tool: 'quantum.statevector',
-    status: 'observed',
+    tool: approximate ? 'quantum.features-approx' : 'quantum.statevector',
+    status: approximate ? 'degraded' : 'observed',
     summary: {
       symbol: String(patch.symbol || 'UNKNOWN').slice(0, 24),
       action: r.action,
       pUp: r.pUp,
       pUpTrained: r.pUpTrained ?? null,
       score: r.score,
-      qubits: r.qubits ?? r.z.length,
+      qubits: r.qubits ?? z.length,
       gates: r.gates ?? null,
-      entropyRenyi2Bits: r.entropyRenyi2Bits,
-      z: r.z.map((v) => Number(v.toFixed(6))),
+      entropyRenyi2Bits: r.entropyRenyi2Bits ?? null,
+      z: z.map((v) => Number(v.toFixed(6))),
       riskFlags: flags,
       /*
        * عمداً داخل summary می‌نویسیم که هیچ‌کدام از این‌ها اعداد قیمتی نیستند.
@@ -134,8 +213,9 @@ export function toEvidenceRow(patch, { at = Date.now() } = {}) {
       pricePredictionClaimed: false,
       provenance: {
         engine: String(patch.provenance?.engine || '').slice(0, 60),
-        exact: patch.provenance?.exact === true,
-        shots: finite(patch.provenance?.shots) ? patch.provenance.shots : null
+        exact: !approximate && patch.provenance?.exact === true,
+        shots: finite(patch.provenance?.shots) ? patch.provenance.shots : null,
+        approximation: approximate ? String(patch.honesty?.approximation || 'approximate').slice(0, 120) : null
       }
     },
     durationMs: 0,
@@ -160,12 +240,15 @@ export function describeQuantumPatch(patch) {
   }
   const r = patch.readout;
   const used = r.pUpTrained ?? r.pUp;
-  const basis = r.pUpTrained != null ? 'خوانش آموزش‌دیده' : 'خوانش خام';
+  const exact = !provFlag(patch);
+  const basis = exact
+    ? (r.pUpTrained != null ? 'خوانش آموزش‌دیده' : 'خوانش خام')
+    : 'خوانش تقریبی (بودجهٔ CPU تمام شد)';
   const dir = r.action === 'lean_long' ? 'تمایل به بالا' : r.action === 'lean_short' ? 'تمایل به پایین' : 'بی‌طرف';
   const flags = Array.isArray(patch.riskFlags) && patch.riskFlags.length
     ? ` پرچم‌ها: ${patch.riskFlags.join('، ')}.`
     : '';
-  return `${basis} روی ${r.qubits ?? r.z.length} کیوبیت: احتمال صعود ${(used * 100).toFixed(1)}٪، ${dir}. ` +
+  return `${basis} روی ${r.qubits ?? (r.z || []).length} کیوبیت: احتمال صعود ${(used * 100).toFixed(1)}٪، ${dir}. ` +
     `این یک سیگنال توصیفی است، نه توصیهٔ معامله.${flags}`;
 }
 

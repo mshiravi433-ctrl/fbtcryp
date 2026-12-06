@@ -46,6 +46,7 @@ import os
 import random
 import statistics
 import sys
+import time
 from datetime import datetime, timezone
 
 SCHEMA = "fbt.quantum.bridge.v1"
@@ -57,6 +58,18 @@ READOUT_GAIN = 4.0        # ⟨Z⟩ وزن‌دار معمولاً کوچک اس
 LEAN_UP = 0.58            # pUp >= 0.58  → lean_long
 LEAN_DOWN = 0.42          # pUp <= 0.42  → lean_short
 HIGH_VOL_QUANTILE = 0.80  # آستانهٔ پرچم «نوسان بالا»
+
+# ── سقف‌های CPU (۱۴۰۵/۰۹/۱۵) ────────────────────────────────────────────────
+# بودجهٔ Fluid Active CPU این پروژه ۴ ساعت در ۳۰ روز است (~۸ دقیقه در روز).
+# پس «قوی‌تر» فقط با «ارزان‌تر» معنی دارد: هر مسیر یک سقف کاری دارد و اگر
+# از آن بگذرد، صادقانه `budgetExceeded` را گزارش می‌کند، نه این‌که بی‌صدا کند شود.
+MAX_QUBITS = 12           # ۴۰۹۶ دامنه؛ ۱۴ کیوبیت روی CPU ضعیف ثانیه‌ها طول می‌کشد
+STATE_BUDGET = 1 << 16    # سقف مطلق دامنه‌ها در یک اجرا
+DEFAULT_WORK_BUDGET = 900_000   # دامنه‌های پردازش‌شده (دامنه × گیت) برای یک اجرا
+MAX_TOTAL_WORK = 8_000_000      # سقف پیش‌فرض کل یک گزارش (~۰٫۸ ثانیه روی CPU معمولی)
+DEFAULT_TIME_BUDGET_S = 8.0     # دیوار زمانی برای یک گزارش (کنسول و cron)
+DEFAULT_WIDTHS = (4, 6, 8, 10)  # عرض‌های نامزد؛ حاکمِ بودجه یکی را انتخاب می‌کند
+MIN_FEATURE_BARS = 8
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -129,16 +142,24 @@ def probs(state):
 
 
 def z_expectations(state, n):
-    """⟨Z_i⟩ برای هر کیوبیت، در بازهٔ [-1, 1]."""
-    p = probs(state)
-    out = []
-    for q in range(n):
-        bit = 1 << q
-        z = 0.0
-        for i, pi in enumerate(p):
-            z += -pi if (i & bit) else pi
-        out.append(z)
-    return out
+    """
+    ⟨Z_i⟩ برای هر کیوبیت، در بازهٔ [-1, 1].
+
+    جفت‌محور نوشته شده: به‌جای پیمایش n×2^n، یک بار 2^n/2 بار جفت‌ها را
+    می‌خوانیم و هر جفت در هر دو کیوبیت حساب می‌شود. روی wasm پایتون (که
+    حلقه خودش گران است) ~۲ برابر سریع‌تر است و همان عدد را می‌دهد.
+    """
+    z = [0.0] * n
+    half = 1 << (n - 1) if n else 0
+    for base in range(0, 1 << n, 2):
+        a = state[base]
+        b = state[base + 1]
+        p0, p1 = abs(a) ** 2, abs(b) ** 2
+        z[0] += p0 - p1                       # بیت ۰: زوج/فرد
+        if n > 1:
+            for q in range(1, n):
+                z[q] += p0 + p1 if not ((base >> q) & 1) else -(p0 + p1)
+    return z
 
 
 def renyi2_entropy(state, n, cut=None):
@@ -194,8 +215,17 @@ def gate_plan(n, angles, layers=2, seed=0x2050FB71):
     return plan
 
 
+def work_estimate(n, plan):
+    """هزینهٔ تقریبی یک مدار: تعداد دامنه × تعداد گیت (مستقل از سخت‌افزار)."""
+    return (1 << n) * len(plan)
+
+
 def execute_plan(n, plan):
     """اجرای نقشهٔ گیت روی statevector دقیق."""
+    if n > MAX_QUBITS:
+        raise ValueError(f"n={n} از سقف {MAX_QUBITS} کیوبیت بیشتر است")
+    if (1 << n) > STATE_BUDGET:
+        raise ValueError(f"حالت {1 << n} دامنه از سقف {STATE_BUDGET} بیشتر است")
     state = [0j] * (1 << n)
     state[0] = 1 + 0j
     for op in plan:
@@ -224,6 +254,167 @@ def build_circuit(n, angles, layers=2, seed=0x2050FB71):
     """
     plan = gate_plan(n, angles, layers, seed)
     return execute_plan(n, plan), len(plan)
+
+
+def choose_width(windows, allowed=DEFAULT_WIDTHS, layers=2, max_work=MAX_TOTAL_WORK):
+    """
+    «قوی‌تر» یعنی عرض بیشتر فقط تا جایی که بودجه اجازه بدهد.
+
+    عرض را از اندازهٔ کار انتخاب می‌کند، نه از آرزو: بزرگ‌ترین عرضی که
+    `windows × cost(width)` در سقف جا شود. اگر هیچ‌کدام جا نشد، کوچک‌ترین.
+    این تنها راهی است که «قوی‌تر» روی CPU ضعیف هم راست بماند.
+    """
+    allowed = [int(q) for q in allowed if 2 <= int(q) <= MAX_QUBITS]
+    for q in sorted(allowed, reverse=True):
+        plan_len = len(gate_plan(q, [0.5] * q, layers))
+        if windows * (1 << q) * plan_len <= max_work:
+            return q, windows * (1 << q) * plan_len
+    q = min(allowed)
+    plan_len = len(gate_plan(q, [0.5] * q, layers))
+    return q, windows * (1 << q) * plan_len
+
+
+def budget_run(work_budget=DEFAULT_WORK_BUDGET, time_budget_s=DEFAULT_TIME_BUDGET_S, now=None):
+    """
+    بودجهٔ یک اجرا: هم کار (دامنه×گیت) و هم دیوار زمانی.
+
+    چرا هر دو؟ چون «کار» قابل‌حمل بین ماشین‌هاست (CI، لپ‌تاپ، cron) ولی زمان
+    نیست. سقف کار جلوی انفجار نمایی را می‌گیرد؛ سقف زمان جلوی این‌که یک
+    اجرا روی CPU مشغول چیزی را که کاربر منتظرش است کند کند.
+
+    استفاده:
+        b = budget_run()
+        if not b.spend(qubits, plan):   # False ⇒ بودجه تمام شده
+            ...
+        b.exhausted, b.used_work, b.elapsed_s
+    """
+    clock = now or (lambda: time.perf_counter())
+    started = clock()
+
+    class _Budget:
+        used_work = 0
+        states = 0
+        exhausted = None      # None | 'work' | 'time'
+        exact_states = 0
+        approx_states = 0
+
+        @property
+        def elapsed_s(self):
+            return round(clock() - started, 4)
+
+        def affordable(self, qubits, plan):
+            return self.used_work + work_estimate(qubits, plan) <= work_budget
+
+        def spend(self, qubits, plan):
+            if self.exhausted:
+                return False
+            if self.elapsed_s > time_budget_s:
+                self.exhausted = "time"
+                return False
+            cost = work_estimate(qubits, plan)
+            if self.used_work + cost > work_budget:
+                self.exhausted = "work"
+                return False
+            self.used_work += cost
+            self.states += 1
+            return True
+
+        def snapshot(self):
+            return {
+                "workBudget": int(work_budget),
+                "usedWork": int(self.used_work),
+                "states": self.states,
+                "exactStates": self.exact_states,
+                "approxStates": self.approx_states,
+                "exhausted": self.exhausted,
+                "elapsedS": self.elapsed_s,
+                "timeBudgetS": float(time_budget_s)
+            }
+
+    return _Budget()
+
+
+def cheap_readout(feats, n=None, seed=0x2050FB71):
+    """
+    خوانش تقریبی (کلاسیک، بدون مدار) برای وقتی بودجه تمام شده است.
+
+    صادقانه برچسب `approx` می‌خورد و فقط از همان ویژگی‌های پنجره می‌آید —
+    یعنی هیچ عدد تازه‌ای اختراع نمی‌کند؛ فقط به‌جای بازخوانی کوانتومی،
+    میانگین وزنیِ ویژگی‌ها را می‌دهد. کارش این است که دنبالهٔ گزارش قطع
+    نشود، نه این‌که جای کوانتوم را بگیرد.
+    """
+    k = n or len(feats)
+    w = readout_weights(k, seed)
+    f = list(feats)[:k] + [0.0] * max(0, k - len(feats))
+    score = max(-1.0, min(1.0, sum(wi * fi for wi, fi in zip(w, f))))
+    return {
+        "score": score,
+        "pUp": 0.5 + P_UP_SPAN * math.tanh(READOUT_GAIN * score),
+        "z": None,
+        "angles": None,
+        "features": f,
+        "entropyRenyi2Bits": None,
+        "qubits": k,
+        "gates": 0,
+        "exact": False
+    }
+
+
+def quality_of(rows):
+    """
+    بهترین qubit واقعاً چقدر ارزش داشت؟ نه بیشتر از شمای خودش.
+
+    · بنچمارک: Brier هر qubit روی holdout
+    · انتخاب: بهترین qubit از نیمهٔ اول (train)، بعد همان روی holdout سنجیده می‌شود
+      — انتخاب با دادهٔ آینده، همان تقلب کلاسیک است
+    · رژیم: نرخ برگشت کندل | تغییر نوسان | قدرت روند (آماری، برای گزارش)
+    """
+    split = max(1, len(rows) // 2)
+    train, test = rows[:split], rows[split:]
+    bench = {}
+    for q in sorted({r.get("qubits", 6) for r in rows}):
+        rs = [r for r in test if r.get("qubits", 6) == q and r.get("exact", True)]
+        if not rs:
+            continue
+        bench[str(q)] = _metrics([r["pUp"] for r in rs], [r["label"] for r in rs])
+
+    chosen = None
+    best_train = None
+    for q in sorted({r.get("qubits", 6) for r in rows}):
+        rs = [r for r in train if r.get("qubits", 6) == q and r.get("exact", True)]
+        if not rs:
+            continue
+        m = _metrics([r["pUp"] for r in rs], [r["label"] for r in rs])
+        if m["brier"] is not None and (best_train is None or m["brier"] < best_train):
+            best_train, chosen = m["brier"], q
+    holdout_of_chosen = None
+    if chosen is not None:
+        rs = [r for r in test if r.get("qubits", 6) == chosen and r.get("exact", True)]
+        if rs:
+            holdout_of_chosen = _metrics([r["pUp"] for r in rs], [r["label"] for r in rs])
+
+    regimes = []
+    for r in rows:
+        f = r.get("features") or []
+        if len(f) >= 8:
+            flip = f[5]
+            regimes.append("choppy" if flip > 0.2 else "trending")
+    choppy = regimes.count("choppy") / len(regimes) if regimes else None
+
+    return {
+        "benchmarkByQubits": bench,
+        "selection": {
+            "chosenOnTrain": chosen,
+            "trainBrier": None if best_train is None else round(best_train, 6),
+            "holdout": holdout_of_chosen,
+            "note": "انتخاب qubit روی نیمهٔ اول انجام شده، نه روی holdout"
+        },
+        "regime": {
+            "choppyShare": None if choppy is None else round(choppy, 4),
+            "label": "choppy" if (choppy or 0) >= 0.5 else "trending",
+            "note": "از نرخ برگشت کندل‌ها در همان پنجره‌ها؛ هیچ دادهٔ تازه‌ای نمی‌خواهد"
+        }
+    }
 
 
 def readout_weights(n, seed=0x2050FB71):
@@ -388,6 +579,8 @@ def backtest(closes, qubits=6, layers=2, span=20, seed=0x2050FB71):
         label = 1.0 if closes[t + 1] >= closes[t] else 0.0
         rows.append({
             "t": t,
+            "qubits": qubits,
+            "exact": True,
             "close": closes[t],
             "nextClose": closes[t + 1],
             "features": feats,
@@ -447,6 +640,334 @@ def backtest(closes, qubits=6, layers=2, span=20, seed=0x2050FB71):
     }
 
 
+def multiqubit_backtest(closes, qubit_list=(4, 6, 8, 10), layers=2, span=20,
+                        seed=0x2050FB71, budget=None):
+    """
+    یک بک‌تست، چند عرضِ مدار — اما هر پنجره فقط **یک بار** ساخته می‌شود.
+
+    چرا مهم است: اگر برای هر qubit جداگانه بک‌تست بزنیم، هزینه با تعداد
+    qubitها ضرب می‌شود (و روی CPU همین است که خراب می‌کند). اینجا برای هر
+    پنجره، بزرگ‌ترین عرض اجرا می‌شود و ⟨Z⟩ همان حالت برای عرض‌های کمتر
+    «بریده» می‌شود؛ آنتروپی هم فقط یک بار حساب می‌شود. یعنی ۴ عرض با هزینهٔ
+    تقریباً ۱٫۳ برابر عرض بزرگ‌ترین.
+
+    وقتی بودجه تمام شود: پنجره‌های باقی‌مانده با خوانش تقریبی و برچسب
+    `approx` ادامه می‌یابند تا گزارش ناقص نماند — و این در خروجی دیده می‌شود.
+    """
+    b = budget or budget_run()
+    widths = sorted({int(q) for q in qubit_list if 2 <= int(q) <= MAX_QUBITS})
+    if not widths:
+        raise ValueError("هیچ عرض معتبری در qubit_list نیست")
+    big = widths[-1]
+
+    rows = []
+    for t in range(span, len(closes) - 1):
+        label = 1.0 if closes[t + 1] >= closes[t] else 0.0
+        feats_big = window_features(closes, t, span, big)
+        angles_big = [math.pi * (max(-1.0, min(1.0, f)) + 1.0) / 2.0 for f in feats_big]
+        plan_big = gate_plan(big, angles_big, layers, seed)
+        row = {"t": t, "close": closes[t], "nextClose": closes[t + 1], "label": label}
+
+        if b.spend(big, plan_big):
+            state = execute_plan(big, plan_big)
+            zs = z_expectations(state, big)
+            ent = round(renyi2_entropy(state, big), 6)
+            w_big = readout_weights(big, seed)
+            for q in widths:
+                zq = zs[:q]
+                wq = w_big[:q]
+                norm = sum(abs(x) for x in wq) or 1.0
+                score = max(-1.0, min(1.0, sum(wi * zi for wi, zi in zip(wq, zq)) / norm))
+                row[f"q{q}"] = {
+                    "z": [round(v, 6) for v in zq],
+                    "score": round(score, 6),
+                    "pUp": round(0.5 + P_UP_SPAN * math.tanh(READOUT_GAIN * score), 6),
+                    "entropyRenyi2Bits": ent,
+                    "gates": len(plan_big),
+                    "exact": True
+                }
+            row["features"] = feats_big
+            b.exact_states += 1
+        else:
+            cheap = cheap_readout(window_features(closes, t, span, widths[-1]), widths[-1], seed)
+            for q in widths:
+                zc = cheap["z"]
+                row[f"q{q}"] = {
+                    "z": None,
+                    "score": round(cheap["score"], 6),
+                    "pUp": round(cheap["pUp"], 6),
+                    "entropyRenyi2Bits": None,
+                    "gates": 0,
+                    "exact": False
+                }
+            row["features"] = cheap["features"]
+            b.approx_states += 1
+
+        rows.append(row)
+
+    if not rows:
+        return None
+
+    # ── وزن‌ها فقط از نیمهٔ اول (برای هر عرض) ─────────────────────────────
+    split = max(1, len(rows) // 2)
+    train = rows[:split]
+    readouts = {}
+    for q in widths:
+        key = f"q{q}"
+        exact_rows = [r for r in train if r[key]["exact"]]
+        if len(exact_rows) >= 8:
+            zw, zb = _logistic_fit([r[key]["z"] for r in exact_rows],
+                                   [r["label"] for r in exact_rows])
+            readouts[str(q)] = {"z": [round(v, 6) for v in zw], "bias": round(zb, 6)}
+            for r in rows:
+                if r[key]["exact"]:
+                    r[key]["pUpTrained"] = round(_logistic_predict(zw, zb, r[key]["z"]), 6)
+                else:
+                    r[key]["pUpTrained"] = r[key]["pUp"]
+        else:
+            for r in rows:
+                r[key]["pUpTrained"] = r[key]["pUp"]
+
+    def metrics_for(q, subset):
+        rs = [r for r in subset if r[f"q{q}"]["exact"]]
+        if not rs:
+            return {"samples": 0, "hitRate": None, "brier": None, "logLoss": None}
+        raw = _metrics([r[f"q{q}"]["pUp"] for r in rs], [r["label"] for r in rs])
+        trained = _metrics([r[f"q{q}"]["pUpTrained"] for r in rs], [r["label"] for r in rs])
+        return {
+            "samples": raw["samples"],
+            "raw": raw,
+            "trained": trained,
+            "meanEntropyRenyi2Bits": round(
+                statistics.fmean(r[f"q{q}"]["entropyRenyi2Bits"] for r in rs), 4)
+        }
+
+    holdout = rows[split:]
+    return {
+        "rows": rows,
+        "widths": widths,
+        "readouts": readouts,
+        "split": {"trainSamples": len(train), "holdoutSamples": len(holdout)},
+        "byWidth": {
+            "train": {str(q): metrics_for(q, train) for q in widths},
+            "holdout": {str(q): metrics_for(q, holdout) for q in widths}
+        },
+        "budget": b.snapshot()
+    }
+
+
+def build_report_v2(closes, symbol="BTCUSDT", qubit_list=DEFAULT_WIDTHS, layers=2, span=20,
+                    seed=0x2050FB71, work_budget=None, time_budget_s=DEFAULT_TIME_BUDGET_S,
+                    max_work=MAX_TOTAL_WORK):
+    """
+    گزارش «قوی‌تر» با بودجهٔ CPU: چند عرض مدار، یک اجرا، هزینهٔ کنترل‌شده.
+
+    عرض نمایش را `choose_width` از سقف کار انتخاب می‌کند؛ بقیهٔ عرض‌ها از همان
+    حالتِ ساخته‌شده بریده می‌شوند و هزینهٔ اضافه ندارند.
+
+    همان قوانین نسخهٔ اول: هیچ نگاه به آینده، هیچ ادعای مزیت، هیچ اجرای معامله.
+    """
+    windows = max(0, len(closes) - span - 1)
+    chosen, planned_work = choose_width(windows, qubit_list, layers, max_work)
+    qubit_list = sorted({q for q in qubit_list if 2 <= q <= max(2, chosen)} | {chosen})
+    if work_budget is None:
+        # سقف صدا‌زننده همیشه حاکم است: اگر max_work از کارِ برنامه‌ریزی‌شده کمتر
+        # باشد، یعنی خودِ همان بودجه تنگ است و باقی پنجره‌ها approx می‌شوند.
+        work_budget = min(max_work, planned_work)
+    b = budget_run(work_budget, time_budget_s)
+    mq = multiqubit_backtest(closes, qubit_list, layers, span, seed, b)
+    if not mq:
+        return {"ok": False, "code": "NOT_ENOUGH_CANDLES", "need": span + 2, "have": len(closes)}
+
+    widths = mq["widths"]
+    main_q = widths[-1]                       # عرضِ نمایش برای patch = بزرگ‌ترین سالم
+    for q in reversed(widths):                # اگر بزرگ‌ترین با بودجه کامل نشد، کوچک‌تر
+        rs = [r for r in mq["rows"] if r[f"q{q}"]["exact"]]
+        if len(rs) >= max(8, len(mq["rows"]) // 2):
+            main_q = q
+            break
+
+    latest_row = mq["rows"][-1]
+    latest_cell = latest_row[f"q{main_q}"]
+    latest = {
+        "t": latest_row["t"],
+        "close": latest_row["close"],
+        "closeNext": latest_row["nextClose"],
+        "labelNext": latest_row["label"],
+        "qubits": main_q,
+        "exact": latest_cell["exact"],
+        "score": latest_cell["score"],
+        "pUp": latest_cell["pUp"],
+        "pUpTrained": latest_cell["pUpTrained"],
+        "gates": latest_cell["gates"],
+        "z": latest_cell["z"] or [],
+        "angles": [round(math.pi * (max(-1.0, min(1.0, f)) + 1.0) / 2.0, 6)
+                   for f in latest_row["features"]],
+        "entropyRenyi2Bits": latest_cell["entropyRenyi2Bits"],
+        "volPercentile": vol_percentile_of(closes, span)
+    }
+
+    holdout = mq["split"]["holdoutSamples"]
+    trained_key = "quantumTrainedReadout"
+    summary_rows = []
+    for q in widths:
+        ho = mq["byWidth"]["holdout"][str(q)]
+        if not ho["samples"]:
+            continue
+        summary_rows.append({
+            "qubits": q,
+            "samples": ho["samples"],
+            "hitRateRaw": ho["raw"]["hitRate"],
+            "brierRaw": ho["raw"]["brier"],
+            "hitRateTrained": ho["trained"]["hitRate"],
+            "brierTrained": ho["trained"]["brier"],
+            "meanEntropyRenyi2Bits": ho["meanEntropyRenyi2Bits"]
+        })
+
+    # خطوط پایه روی همان پنجره‌ها (کلاسیک روی ویژگی‌های عرض اصلی)
+    train = mq["rows"][:mq["split"]["trainSamples"]]
+    test = mq["rows"][mq["split"]["trainSamples"]:]
+    d = min(8, len(main_q and mq["rows"][0]["features"]))
+    mu = [statistics.fmean(r["features"][j] for r in train) for j in range(d)]
+    sd = [statistics.pstdev([r["features"][j] for r in train]) or 1.0 for j in range(d)]
+    to_x = lambda r: [(r["features"][j] - mu[j]) / sd[j] for j in range(d)]
+    lw, lb = _logistic_fit([to_x(r) for r in train], [r["label"] for r in train])
+    baseline = {
+        "classicalLogistic": _metrics([_logistic_predict(lw, lb, to_x(r)) for r in test],
+                                      [r["label"] for r in test]),
+        "alwaysLong": _metrics([0.5 for _ in test], [r["label"] for r in test])
+    }
+
+    best = min(summary_rows, key=lambda r: (r["brierTrained"] is None, r["brierTrained"] or 9)) \
+        if summary_rows else None
+
+    report = {
+        "ok": True,
+        "schema": SCHEMA,
+        "version": "2",
+        "at": datetime.now(timezone.utc).isoformat(),
+        "symbol": symbol,
+        "engine": {
+            "name": "fbt-quantum-statevector-exact",
+            "widths": widths,
+            "displayQubits": main_q,
+            "layers": layers,
+            "gates": len(gate_plan(main_q, latest["angles"][:main_q], layers, seed)),
+            "hilbertDim": 1 << main_q,
+            "shots": None,
+            "noise": None,
+            "hardware": "none (exact simulation)"
+        },
+        "input": {
+            "candles": len(closes),
+            "span": span,
+            "windows": len(mq["rows"]),
+            "lookAhead": "none — features use bars ≤ t, label uses t+1",
+            "synthetic": False
+        },
+        "budget": {
+            **mq["budget"],
+            "widthGovernor": {
+                "chosenWidth": chosen,
+                "plannedWork": int(planned_work),
+                "maxWork": int(max_work),
+                "rule": "بزرگ‌ترین عرضی که windows × cost(width) در سقف جا شود"
+            },
+            "policy": "کار = دامنه×گیت؛ هر پنجره یک مدار در بزرگ‌ترین عرض، برش برای عرض‌های کمتر",
+            "when_exhausted": "پنجره‌های بعدی با خوانش تقریبی و برچسب approx ادامه می‌یابند"
+        },
+        "split": {**mq["split"], "featureDims": d},
+        "byWidth": summary_rows,
+        "baselines": baseline,
+        "readouts": mq["readouts"],
+        "quality": quality_from_widths(mq["rows"], widths),
+        "latest": latest,
+        "patchBullet": {
+            "bestWidthOnHoldout": None if not best else best["qubits"],
+            "bestBrierTrained": None if not best else best["brierTrained"],
+            "alwaysLongBrier": baseline["alwaysLong"]["brier"],
+            "verdict": ("quantum readout does not beat alwaysLong on this sample"
+                        if (not best or baseline["alwaysLong"]["brier"] is not None
+                            and best["brierTrained"] is not None
+                            and best["brierTrained"] >= baseline["alwaysLong"]["brier"])
+                        else "quantum readout beats alwaysLong on this sample")
+        },
+        "laws": {
+            "canExecute": False, "canSign": False, "canMoveFunds": False,
+            "zeroServerGpu": True, "noAdvice": True
+        },
+        "honesty": {
+            "quantumAdvantageClaimed": False,
+            "pricePredictionClaimed": False,
+            "rawProbabilityCalibrated": False,
+            "baselines": ["alwaysLong (p=0.5)",
+                          "classicalLogistic (same features, trained on first half only)"],
+            "note": "انتخاب عرض مدار روی نیمهٔ اول انجام شده؛ هیچ عددی از holdout انتخاب نشده است."
+        }
+    }
+    report["patch"] = make_patch({**latest, "span": span}, symbol, latest["volPercentile"])
+    report["metrics"] = {
+        "holdout": {f"q{q}": {"hitRate": next((r["hitRateTrained"] for r in summary_rows
+                                               if r["qubits"] == q), None),
+                              "brier": next((r["brierTrained"] for r in summary_rows
+                                             if r["qubits"] == q), None)} for q in widths},
+        "holdoutWindows": holdout
+    }
+    return report
+
+
+def quality_from_widths(rows, widths):
+    """
+    کیفیت به تفکیک عرض مدار — با همان قانون: انتخاب روی نیمهٔ اول.
+
+    `quality_of` تک‌عرضی بود و برای v2 کافی نیست: کاربر باید ببیند عرضِ
+    بزرگ‌تر واقعاً چیزی خریده یا فقط CPU سوزانده.
+    """
+    split = max(1, len(rows) // 2)
+    train, test = rows[:split], rows[split:]
+
+    def metrics(q, subset):
+        rs = [r for r in subset if r[f"q{q}"]["exact"]]
+        if not rs:
+            return None
+        return _metrics([r[f"q{q}"]["pUp"] for r in rs], [r["label"] for r in rs])
+
+    bench = {}
+    for q in widths:
+        m = metrics(q, test)
+        if m:
+            bench[str(q)] = m
+
+    chosen, best = None, None
+    for q in widths:
+        m = metrics(q, train)
+        if m and m["brier"] is not None and (best is None or m["brier"] < best):
+            best, chosen = m["brier"], q
+
+    # عرض کوچک پنجرهٔ کوتاه، بردار ویژگی کوتاه می‌دهد؛ نباید باعث خطا شود
+    regimes = []
+    for r in rows:
+        feats = r.get("features") or []
+        if len(feats) > 5:
+            regimes.append("choppy" if feats[5] > 0.2 else "trending")
+    choppy = regimes.count("choppy") / len(regimes) if regimes else None
+
+    return {
+        "benchmarkByQubits": bench,
+        "selection": {
+            "chosenOnTrain": chosen,
+            "trainBrier": None if best is None else round(best, 6),
+            "holdout": bench.get(str(chosen)) if chosen is not None else None,
+            "note": "انتخاب عرض روی نیمهٔ اول انجام شده، نه روی holdout"
+        },
+        "regime": {
+            "choppyShare": None if choppy is None else round(choppy, 4),
+            "label": "choppy" if (choppy or 0) >= 0.5 else "trending",
+            "note": "از نرخ برگشت کندل‌ها در همان پنجره‌ها؛ هیچ دادهٔ تازه‌ای نمی‌خواهد"
+        }
+    }
+
+
 def calibration_bins(rows, bins=5, key="pUpTrained"):
     """پایداری اطمینان: احتمال پیش‌بینی‌شده در برابر نرخ واقعی صعود."""
     if not rows:
@@ -479,8 +1000,15 @@ def make_patch(latest, symbol="BTCUSDT", vol_percentile=None):
     `readout.pUp` خوانش خام مخزن است؛ `readout.pUpTrained` خوانشی است که
     وزن‌هایش فقط روی دادهٔ گذشته یاد گرفته شده. تصمیم (action) از دومی می‌آید.
     اجرای معامله هرگز از این patch نمی‌آید (canExecute=false در laws).
+
+    اگر بودجهٔ CPU تمام شده باشد، خوانش `approx` است و همین در
+    `provenance.exact` و `honesty.approximation` نوشته می‌شود؛ سرویس Node هم
+    patch تقریبی را با status=`degraded` می‌پذیرد، نه `observed`.
     """
-    p = latest.get("pUpTrained", latest["pUp"])
+    exact = latest.get("exact", True)
+    p = latest.get("pUpTrained")
+    if p is None:
+        p = latest["pUp"]
     if p >= LEAN_UP:
         action = "lean_long"
     elif p <= LEAN_DOWN:
@@ -490,22 +1018,26 @@ def make_patch(latest, symbol="BTCUSDT", vol_percentile=None):
     flags = []
     if vol_percentile is not None and vol_percentile >= HIGH_VOL_QUANTILE and abs(p - 0.5) < 0.05:
         flags.append("high_vol_low_confidence")
-    if latest["entropyRenyi2Bits"] < 0.5:
+    ent = latest.get("entropyRenyi2Bits")
+    if ent is not None and ent < 0.5:
         flags.append("low_entanglement")
+    if not exact:
+        flags.append("budget_approx")
+    z = latest.get("z") or []
     return {
         "schema": PATCH_SCHEMA,
         "at": datetime.now(timezone.utc).isoformat(),
         "symbol": symbol,
-        "window": {"span": latest["span"], "t": latest["t"], "close": latest["close"]},
+        "window": {"span": latest.get("span"), "t": latest["t"], "close": latest["close"]},
         "readout": {
             "score": latest["score"],
             "pUp": latest["pUp"],
             "pUpTrained": latest.get("pUpTrained"),
             "action": action,
-            "z": latest["z"],
-            "entropyRenyi2Bits": latest["entropyRenyi2Bits"],
-            "qubits": len(latest["z"]),
-            "gates": latest["gates"]
+            "z": z,
+            "entropyRenyi2Bits": ent,
+            "qubits": latest.get("qubits") or len(z),
+            "gates": latest.get("gates")
         },
         "riskFlags": flags,
         "thresholds": {
@@ -516,7 +1048,7 @@ def make_patch(latest, symbol="BTCUSDT", vol_percentile=None):
         },
         "provenance": {
             "engine": "fbt-quantum-statevector-exact",
-            "exact": True,
+            "exact": bool(exact),
             "shots": None,
             "seed": "0x2050FB71"
         },
@@ -531,6 +1063,7 @@ def make_patch(latest, symbol="BTCUSDT", vol_percentile=None):
             "pricePredictionClaimed": False,
             "quantumAdvantageClaimed": False,
             "rawProbabilityCalibrated": False,
+            "approximation": None if exact else "CPU budget exhausted — readout is a classical approximation of the same features",
             "rawProbabilityNote": "pUp خام فقط یک نگاشت یکنوا از score است؛ کالیبراسیون فقط برای pUpTrained (holdout) گزارش می‌شود.",
             "note": "خوانش کوانتومی فقط یک سیگنال توصیفی است؛ نرخ درست‌بودن در holdout گزارش شده و ممکن است از خط پایهٔ کلاسیک بهتر نباشد."
         }
@@ -823,13 +1356,19 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="FBT Quantum Bridge — exact statevector layer")
     ap.add_argument("--candles", help="فایل JSON بسته‌شدن‌ها")
     ap.add_argument("--demo", action="store_true", help="سری ساختگی برای آزمون مسیر")
-    ap.add_argument("--qubits", type=int, default=6, help="تعداد کیوبیت (≤14 برای CPU)")
+    ap.add_argument("--qubits", type=int, default=None,
+                    help=f"عرض ثابت (≤{MAX_QUBITS})؛ اگر ندهی، حاکمِ بودجه انتخاب می‌کند")
+    ap.add_argument("--widths", default=",".join(str(q) for q in DEFAULT_WIDTHS),
+                    help="عرض‌های نامزد، مثلاً 4,6,8,10")
+    ap.add_argument("--max-work", type=int, default=MAX_TOTAL_WORK,
+                    help="سقف کار کل گزارش (دامنه×گیت)؛ ~۸ میلیون ≈ ۱ ثانیه CPU")
     ap.add_argument("--layers", type=int, default=2)
     ap.add_argument("--span", type=int, default=20, help="طول پنجرهٔ ویژگی")
     ap.add_argument("--symbol", default="BTCUSDT")
     ap.add_argument("--seed", type=lambda s: int(s, 0), default=0x2050FB71)
     ap.add_argument("--json", help="نوشتن گزارش کامل در این مسیر")
     ap.add_argument("--patch", help="نوشتن patch برای موتور AI در این مسیر")
+    ap.add_argument("--v1", action="store_true", help="گزارش سادهٔ تک‌عرضی (سازگاری)")
     ap.add_argument("--qpu", choices=["ibm", "braket"], help="فرستادن آخرین پنجره به سخت‌افزار")
     ap.add_argument("--shots", type=int, default=1024)
     ap.add_argument("--backend", help="نام backend آی‌بی‌ام (پیش‌فرض: least_busy)")
@@ -850,8 +1389,16 @@ def main(argv=None):
                           "need": args.span + 3, "have": len(closes)}, ensure_ascii=False))
         return 2
 
-    report = build_report(closes, symbol=args.symbol, qubits=args.qubits,
-                          layers=args.layers, span=args.span, seed=args.seed)
+    if args.v1:
+        report = build_report(closes, symbol=args.symbol, qubits=args.qubits or 6,
+                              layers=args.layers, span=args.span, seed=args.seed)
+    else:
+        widths = [int(x) for x in str(args.widths).split(",") if x.strip()]
+        if args.qubits:
+            widths = [args.qubits]
+        report = build_report_v2(closes, symbol=args.symbol, qubit_list=widths,
+                                 layers=args.layers, span=args.span, seed=args.seed,
+                                 max_work=args.max_work)
     if args.demo:
         report["input"]["synthetic"] = True
         report["input"]["source"] = "synthetic_candles(seed=7)"
@@ -872,10 +1419,16 @@ def main(argv=None):
             hw = run_on_braket(angles, args.shots, args.device_arn, args.layers, args.seed)
         report["hardware"] = hw
         if hw.get("ok"):
+            # همان نرمال‌سازی سمت شبیه‌ساز، وگرنه score سخت‌افزار با score محلی
+            # یکی نیست و مقایسه بی‌معنی می‌شود.
             w = readout_weights(len(angles), args.seed)
-            score = max(-1.0, min(1.0, sum(wi * zi for wi, zi in zip(w, hw["z"]))))
+            norm = sum(abs(x) for x in w) or 1.0
+            score = max(-1.0, min(1.0, sum(wi * zi for wi, zi in zip(w, hw["z"])) / norm))
             report["hardware"]["score"] = round(score, 6)
-            report["hardware"]["pUp"] = round(0.5 + P_UP_SPAN * math.tanh(score), 6)
+            report["hardware"]["pUp"] = round(0.5 + P_UP_SPAN * math.tanh(READOUT_GAIN * score), 6)
+            if report.get("latest", {}).get("exact"):
+                report["hardware"]["simulatorDeltaPUp"] = round(
+                    abs(report["hardware"]["pUp"] - report["latest"]["pUpTrained"]), 6)
 
     if args.json:
         with open(args.json, "w", encoding="utf-8") as fh:
@@ -888,6 +1441,32 @@ def main(argv=None):
 
     if not args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
+
+    if report.get("version") == "2":
+        b = report["budget"]
+        print(json.dumps({
+            "ok": report["ok"],
+            "budget": {
+                "chosenWidth": b["widthGovernor"]["chosenWidth"],
+                "usedWork": b["usedWork"],
+                "exactStates": b["exactStates"],
+                "approxStates": b["approxStates"],
+                "elapsedS": b["elapsedS"],
+                "exhausted": b["exhausted"]
+            },
+            "byWidth": [{k: r[k] for k in ("qubits", "hitRateTrained", "brierTrained")}
+                        for r in report["byWidth"]],
+            "baselines": {k: {"hitRate": v["hitRate"], "brier": v["brier"]}
+                          for k, v in report["baselines"].items()},
+            "patchBullet": report["patchBullet"],
+            "quality": {"chosenOnTrain": report["quality"]["selection"]["chosenOnTrain"],
+                        "regime": report["quality"]["regime"]["label"]},
+            "latest": {k: report["latest"][k] for k in
+                       ("t", "qubits", "exact", "pUp", "pUpTrained", "entropyRenyi2Bits")},
+            "patchAction": report["patch"]["readout"]["action"],
+            "riskFlags": report["patch"]["riskFlags"]
+        }, ensure_ascii=False, indent=2))
     else:
         m = report["metrics"]["holdout"]
         print(json.dumps({
