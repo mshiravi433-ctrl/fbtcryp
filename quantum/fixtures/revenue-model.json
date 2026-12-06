@@ -1,0 +1,98 @@
+{
+  "schema": "fbt.revenue.model.v1",
+  "at": "2026-12-06T21:54:39.488Z",
+  "projection": false,
+  "disclaimer": "این یک ماشین‌حساب سناریو است، نه پیش‌بینی درآمد و نه توصیهٔ سرمایه‌گذاری.",
+  "fee": {
+    "bps": 70,
+    "pct": 0.7,
+    "source": "src/lib/feeBps.js"
+  },
+  "costs": {
+    "infraUsdPerMonth": 60,
+    "rpcUsdPerMonth": 0,
+    "supportUsdPerMonth": 0,
+    "note": "هزینهٔ سرور/دامنه؛ RPC فعلی رایگان است."
+  },
+  "scenarios": [
+    {
+      "kind": "swap-fee",
+      "feeBps": 70,
+      "feePct": 0.7,
+      "monthlyVolumeUsd": 100000,
+      "grossUsdPerMonth": 700,
+      "costUsdPerMonth": 60,
+      "netUsdPerMonth": 640,
+      "netUsdPerYear": 7680,
+      "breakevenVolumeUsd": 8571.43,
+      "profitable": true,
+      "note": "بالای نقطهٔ سربه‌سر"
+    },
+    {
+      "kind": "swap-fee",
+      "feeBps": 70,
+      "feePct": 0.7,
+      "monthlyVolumeUsd": 500000,
+      "grossUsdPerMonth": 3500,
+      "costUsdPerMonth": 60,
+      "netUsdPerMonth": 3440,
+      "netUsdPerYear": 41280,
+      "breakevenVolumeUsd": 8571.43,
+      "profitable": true,
+      "note": "بالای نقطهٔ سربه‌سر"
+    },
+    {
+      "kind": "swap-fee",
+      "feeBps": 70,
+      "feePct": 0.7,
+      "monthlyVolumeUsd": 2000000,
+      "grossUsdPerMonth": 14000,
+      "costUsdPerMonth": 60,
+      "netUsdPerMonth": 13940,
+      "netUsdPerYear": 167280,
+      "breakevenVolumeUsd": 8571.43,
+      "profitable": true,
+      "note": "بالای نقطهٔ سربه‌سر"
+    }
+  ],
+  "subscription": {
+    "kind": "subscription",
+    "priceUsdPerMonth": 0,
+    "payingUsers": 0,
+    "grossUsdPerMonth": 0,
+    "costUsdPerMonth": 60,
+    "netUsdPerMonth": -60,
+    "usersToBreakeven": null,
+    "profitable": false
+  },
+  "disclosure": {
+    "kind": "disclosure",
+    "per10kUsd": 70,
+    "per100kUsd": 700,
+    "monthlyOnVolume": 700,
+    "comparison": {
+      "note": "همان معیاری که در src/lib/feeBps.js ثبت شده؛ برای همین ۷۰ بیسیس‌پوینت انتخاب شد.",
+      "us": "0.7%",
+      "walletBenchmarks": {
+        "MetaMask": "0.875%",
+        "Phantom": "0.85%",
+        "Rainbow": "0.85%",
+        "Trust": "0.70%",
+        "ZenGo": "0.50%",
+        "Rabby": "0.25%"
+      }
+    }
+  },
+  "whatThisCannotTellYou": [
+    "حجم واقعی سواپ — هیچ داده‌ای از کاربران نداریم و از خودمان نمی‌سازیم.",
+    "نرخ تبدیل بازدید به سواپ؛ این را فقط با انتشار و اندازه‌گیری می‌فهمیم.",
+    "هزینهٔ بازاریابی، مالیات و پرداخت؛ هیچ‌کدام در این مدل نیست.",
+    "این اعداد «درآمد» نیستند؛ «حاصل‌ضرب حجم در نرخ» هستند."
+  ],
+  "laws": {
+    "canExecute": false,
+    "canSign": false,
+    "canMoveFunds": false,
+    "noAdvice": true
+  }
+}
