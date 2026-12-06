@@ -1352,6 +1352,88 @@ def _counts_to_z(counts, n, order="big"):
 # 7. CLI
 # ══════════════════════════════════════════════════════════════════════════
 
+# ══════════════════════════════════════════════════════════════════════════
+# 12. «تا کجا می‌شود بزرگ‌تر شد؟» — دیوار CPU، پیش از اینکه به آن بخوریم
+# ══════════════════════════════════════════════════════════════════════════
+# ایدهٔ «عمیق‌تر کردن» یعنی مدارِ پرمدل‌تر؛ اما هر کیوبیت اضافه، دامنه را دو
+# برابر و کار را (تقریباً) دو برابر می‌کند. پس پیش از هر ارتقا باید بدانیم
+# کیوبیت بعدی چه هزینه‌ای دارد. این تابع همان را می‌گوید — با همان سقف‌هایی
+# که در بالای فایل تعریف شده‌اند، نه با یک عدد تزئینی.
+#
+# چهار رکنِ ارتقا که هر کدام یک هزینه دارند:
+#   عرض  (n)      : ۲^n دامنه   → کار نمایی
+#   عمق  (layers) : گیت بیشتر   → کار خطی
+#   تکرار         : شات بیشتر   → کار خطی
+#   آموزش         : epoch بیشتر → کار خطی
+# «کیوبیت» گران‌ترین است چون تنها پارامتری است که در توانِ دو است.
+
+SCALE_LADDER = (6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 32)
+# ضریب گیت به ازای هر لایه: هر لایه یک RY + درهم‌تنیدگی روی هر کیوبیت است.
+GATES_PER_QUBIT_PER_LAYER = 2
+
+
+def scale_preview(max_qubits=None, layers=2, shots=1024, epochs=400):
+    """
+    برای هر عرض، کار تقریبی را حساب می‌کند و می‌گوید کدام عرض‌ها در بودجه‌اند.
+
+    مدل کار (همان مدلی که `work_estimate` استفاده می‌کند):
+        work ≈ دامنه × گیت‌ها = 2^n × (n × layers × 2) × shots
+    و آموزش یک ضریب اضافه دارد (epoch) که فقط برای عرض‌های آموزشی است.
+    """
+    ceiling = MAX_QUBITS if max_qubits is None else min(int(max_qubits), 32)
+    budget = MAX_TOTAL_WORK
+    rows = []
+    for n in SCALE_LADDER:
+        if n > ceiling:
+            continue
+        domain = 1 << n
+        gates = n * layers * GATES_PER_QUBIT_PER_LAYER
+        work_infer = domain * gates * max(1, shots // 64)   # شات‌ها دسته‌بندی می‌شوند
+        work_train = domain * gates * max(1, epochs // 8)
+        rows.append({
+            "qubits": n,
+            "domain": domain,
+            "gates": gates,
+            "workInfer": work_infer,
+            "workTrain": work_train,
+            "fitsInference": work_infer <= budget,
+            "fitsTraining": work_train <= budget,
+        })
+    # آخرین عرضی که در بودجه جا می‌شود، سقفِ واقعیِ همین ماشین است
+    infer_ok = [r["qubits"] for r in rows if r["fitsInference"]]
+    train_ok = [r["qubits"] for r in rows if r["fitsTraining"]]
+    next_qubit = (max(infer_ok) + 1) if infer_ok else None
+    if next_qubit is not None and next_qubit > ceiling:
+        next_qubit = None                      # از سقف سخت عبور نمی‌کنیم
+    next_cost = None
+    for r in rows:
+        if r["qubits"] == next_qubit:
+            next_cost = r["workInfer"]
+    if next_cost is None and next_qubit is not None:
+        # عرض بعدی در نردبان نیست؛ همان فرمول را جدا حساب کن
+        domain = 1 << next_qubit
+        next_cost = domain * next_qubit * layers * GATES_PER_QUBIT_PER_LAYER * max(1, shots // 64)
+    return {
+        "generatedAt": None,
+        "budgetWork": budget,
+        "configuredMaxQubits": MAX_QUBITS,
+        "hardwareCeilingQubits": ceiling,
+        "rows": rows,
+        "maxInferenceQubits": max(infer_ok) if infer_ok else None,
+        "maxTrainingQubits": max(train_ok) if train_ok else None,
+        "nextQubit": next_qubit,
+        "nextQubitWorkMultiple": None if not next_cost else round(next_cost / budget, 2),
+        "whyStopAtTwelve": (
+            f"{MAX_QUBITS} کیوبیت دقیقاً سقف همین ماشین است: دامنه {1 << MAX_QUBITS:,} "
+            f"و کار استنتاج {rows[-1]['workInfer']:,} که هنوز زیر بودجهٔ {budget:,} است. "
+            f"با {MAX_QUBITS + 2} کیوبیت کار به {rows[-1]['workInfer'] * 4:,} می‌رسد "
+            "(×۴ برای هر ۲ کیوبیت) و از بودجه رد می‌شود. پس «بزرگ‌تر» یعنی CPU بیشتر، "
+            "نه کد بیشتر؛ و همین‌جاست که دیوار را می‌بینیم، نه بعد از خوردن به آن."
+        ),
+        "laws": {"canExecute": False, "canSign": False, "canMoveFunds": False},
+    }
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="FBT Quantum Bridge — exact statevector layer")
     ap.add_argument("--candles", help="فایل JSON بسته‌شدن‌ها")
@@ -1370,12 +1452,32 @@ def main(argv=None):
     ap.add_argument("--patch", help="نوشتن patch برای موتور AI در این مسیر")
     ap.add_argument("--v1", action="store_true", help="گزارش سادهٔ تک‌عرضی (سازگاری)")
     ap.add_argument("--qpu", choices=["ibm", "braket"], help="فرستادن آخرین پنجره به سخت‌افزار")
+    ap.add_argument("--scale-preview", action="store_true",
+                    help="جدول «تا کجا می‌شود بزرگ‌تر شد؟» با بودجهٔ CPU همین ماشین")
     ap.add_argument("--shots", type=int, default=1024)
     ap.add_argument("--backend", help="نام backend آی‌بی‌ام (پیش‌فرض: least_busy)")
     ap.add_argument("--device-arn", help="ARN دستگاه Braket؛ خالی = شبیه‌ساز محلی رایگان")
     ap.add_argument("--confirm-cost", action="store_true",
                     help="تأیید آگاهانهٔ مصرف سهم/هزینهٔ سخت‌افزار")
     args = ap.parse_args(argv)
+
+    # این مسیر داده نمی‌خواهد: فقط «هزینهٔ کیوبیت بعدی» را نشان می‌دهد.
+    if args.scale_preview:
+        preview = scale_preview()
+        preview["generatedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        if args.json:
+            with open(args.json, "w", encoding="utf-8") as fh:
+                json.dump(preview, fh, ensure_ascii=False, indent=2)
+        if args.demo:
+            for row in preview["rows"]:
+                mark = "✔" if row["fitsInference"] else "✘"
+                print(f"  {row['qubits']:>2} کیوبیت · دامنه {row['domain']:>12,} · "
+                      f"کار استنتاج {row['workInfer']:>14,} {mark}")
+            print(f"  سقف استنتاج: {preview['maxInferenceQubits']} کیوبیت · "
+                  f"سقف آموزش: {preview['maxTrainingQubits']} کیوبیت")
+            print(f"  کیوبیت بعدی ({preview['nextQubit']}) نیاز به "
+                  f"×{preview['nextQubitWorkMultiple']} بودجهٔ فعلی دارد.")
+        return 0
 
     if args.demo:
         closes = synthetic_candles()

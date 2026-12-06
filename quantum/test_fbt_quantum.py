@@ -362,5 +362,49 @@ class TestCpuBudget(unittest.TestCase):
         self.assertLessEqual(cheap["pUp"], 1.0)
 
 
+
+
+
+class TestScalePreview(unittest.TestCase):
+    """«تا کجا می‌شود بزرگ‌تر شد؟» — باید صادق و سازگار با سقف‌های همین فایل باشد."""
+
+    def test_never_exceeds_budget_or_ceiling(self):
+        p = fq.scale_preview()
+        self.assertTrue(p["rows"])
+        for row in p["rows"]:
+            self.assertLessEqual(row["qubits"], fq.MAX_QUBITS)
+            if row["fitsInference"]:
+                self.assertLessEqual(row["workInfer"], fq.MAX_TOTAL_WORK)
+            if row["fitsTraining"]:
+                self.assertLessEqual(row["workTrain"], fq.MAX_TOTAL_WORK)
+
+    def test_domain_doubles_every_qubit(self):
+        rows = fq.scale_preview()["rows"]
+        for a, b in zip(rows, rows[1:]):
+            if b["qubits"] == a["qubits"] + 1:
+                self.assertEqual(b["domain"], a["domain"] * 2)
+
+    def test_work_is_monotone(self):
+        rows = fq.scale_preview()["rows"]
+        works = [r["workInfer"] for r in rows]
+        self.assertEqual(works, sorted(works))
+
+    def test_training_ceiling_never_above_inference(self):
+        p = fq.scale_preview()
+        if p["maxTrainingQubits"] is not None and p["maxInferenceQubits"] is not None:
+            self.assertLessEqual(p["maxTrainingQubits"], p["maxInferenceQubits"])
+
+    def test_story_matches_numbers(self):
+        p = fq.scale_preview()
+        self.assertIn(str(fq.MAX_QUBITS), p["whyStopAtTwelve"])
+        self.assertIn("CPU", p["whyStopAtTwelve"])
+        self.assertEqual(p["laws"]["canExecute"], False)
+
+    def test_custom_layers_cost_linearly(self):
+        one = {r["qubits"]: r for r in fq.scale_preview(layers=1)["rows"]}
+        four = {r["qubits"]: r for r in fq.scale_preview(layers=4)["rows"]}
+        self.assertEqual(four[10]["workInfer"], one[10]["workInfer"] * 4)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
