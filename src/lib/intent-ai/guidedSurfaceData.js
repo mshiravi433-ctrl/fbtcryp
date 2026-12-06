@@ -1,3 +1,4 @@
+import { guidedSourceState } from "./guidedReadQuality.js";
 import { enrichGuidedInstrumentHistory } from "./guidedInstrumentHistory.js";
 import { buildGuidedReportModel } from "./guidedReportModel.js";
 import { apiBase } from "../apiBase.js";
@@ -41,28 +42,7 @@ export function evidenceRows(payload, prefix = "", depth = 0) {
   }
   return rows.slice(0, 32);
 }
-export function sourceState(value) {
-  if (
-    value == null ||
-    value.stale === true ||
-    value.meta?.stale === true ||
-    value.offline === true ||
-    ["offline", "stale"].includes(value.dataProvenance) ||
-    value.ok === false ||
-    value.live === false ||
-    value.unavailable === true
-  )
-    return "unavailable";
-  const status = String(
-    value.dataStatus ||
-      value.meta?.freshness ||
-      value.freshness?.status ||
-      value.freshness ||
-      "",
-  ).toLowerCase();
-  if (/stale|offline|unavailable|error/.test(status)) return "unavailable";
-  return "observed";
-}
+export const sourceState = guidedSourceState;
 export async function readGuidedSurface(
   state,
   catalog,
@@ -93,6 +73,12 @@ export async function readGuidedSurface(
         durationMs: Date.now() - started,
       });
       if (status === "unavailable") return null;
+      if (status === "partial")
+        report.warnings.push(
+          fa
+            ? "منبع پاسخ داد اما پوشش داده ناقص است؛ نبود رکورد به معنی نبود ریسک یا موجودی نیست."
+            : "Source responded with partial coverage; missing records do not prove zero risk or balances.",
+        );
       report.sources.push(`${name} · ${kind}`);
       return value;
     } catch (error) {
@@ -144,14 +130,19 @@ export async function readGuidedSurface(
           case "securityOverview":
             return (await import("../intelApi.js")).securityApi.overview();
           case "securityAlerts":
-            return (await import("../intelApi.js")).securityApi.alerts();
+            return (await import("../intelApi.js")).securityApi.alerts(
+              evmAddress ? { wallet: evmAddress } : {},
+            );
           case "securityActivity":
             return (await import("../intelApi.js")).securityApi.activity();
           case "protocols":
             return (await import("../intelApi.js")).exploreApi.protocols();
           case "approvals":
+            if (!Number.isInteger(Number(v.chain)) || Number(v.chain) <= 0)
+              throw new Error("MATCHING_CHAIN_REQUIRED");
             return (await import("../intelApi.js")).securityApi.approvals(
               evmAddress,
+              { chain: Number(v.chain) },
             );
           case "contract":
           case "tokenSecurity": {
@@ -167,25 +158,21 @@ export async function readGuidedSurface(
               await import("../insuranceClient.js")
             ).insuranceApi.capabilities();
           case "insuranceProducts":
-            return {
-              products: await (
-                await import("../insuranceClient.js")
-              ).insuranceApi.products(),
-            };
+            return (
+              await import("../insuranceClient.js")
+            ).insuranceApi.productsReport();
           case "insuranceProviders":
-            return {
-              providers: await (
-                await import("../insuranceClient.js")
-              ).insuranceApi.providers(),
-            };
+            return (
+              await import("../insuranceClient.js")
+            ).insuranceApi.providersReport();
           case "insuranceCoverage":
             return (
               await import("../insuranceClient.js")
-            ).insuranceApi.coverage(evmAddress);
+            ).insuranceApi.coverageReport(evmAddress);
           case "insuranceClaims":
-            return (await import("../insuranceClient.js")).insuranceApi.claims(
-              evmAddress,
-            );
+            return (
+              await import("../insuranceClient.js")
+            ).insuranceApi.claimsReport(evmAddress);
           case "rewards":
             return (await import("../rewards/rewardsApi.js")).rewardsSummary();
           case "missions":
@@ -223,7 +210,10 @@ export async function readGuidedSurface(
               ["drift", "ostium"].map((id) => getFuturesMarkets(id)),
             );
             return {
-              venues: answers.filter((r) => r?.ok === true),
+              dataStatus: answers.every((r) => sourceState(r) === "observed")
+                ? "live"
+                : "partial",
+              venues: answers.filter((r) => sourceState(r) !== "unavailable"),
             };
           }
           case "futures":
@@ -253,8 +243,9 @@ export async function readGuidedSurface(
             return solanaListedEvidence(data, "equities");
           }
           case "robinhood": {
-            const { loadStockTokenUniverse } =
-              await import("../stockTokens.js");
+            const { loadStockTokenUniverse } = await import(
+              "../stockTokens.js"
+            );
             const tokens = await loadStockTokenUniverse({ chainId: 4663 });
             const { loadStockTokenPrices } = await import("../stockPrices.js");
             const prices = await loadStockTokenPrices(
@@ -368,12 +359,10 @@ export async function readGuidedSurface(
           case "lab": {
             const { useLabStore } = await import("../../store/useLabStore.js");
             const s = useLabStore.getState();
-            return {
-              xp: s.xp,
-              balance: s.balance,
-              paperTrades: list(s.paperTrades).length,
-              lessonsDone: list(s.lessonsDone).length,
-            };
+            const { guidedLabEvidence } = await import(
+              "./guidedLabEvidence.js"
+            );
+            return guidedLabEvidence(s, state.action);
           }
           case "knowledge":
             return { topic: spec.subject };
@@ -395,7 +384,10 @@ export async function readGuidedSurface(
     loaders,
   });
   report.metrics = evidenceRows(data);
-  if (!report.metrics.length && !needsAccount)
+  if (
+    !report.metrics.length &&
+    !report.reads.some((r) => r.status === "not-consulted")
+  )
     report.warnings.push(
       fa
         ? "منبع پاسخ قابل‌نمایشی نداد. وضعیت اتصال زیر را ببین و دوباره تلاش کن؛ دادهٔ نمایشی ساخته نمی‌شود."
@@ -413,6 +405,12 @@ export async function readGuidedSurface(
     "static",
   );
   for (const k of list(knowledge)) report.lines.push(`${k.title}: ${k.body}`);
+  if (spec.reader === "knowledge")
+    report.warnings.push(
+      fa
+        ? "این گزینه راهنمای ثابت محصول است؛ بررسی زندهٔ حساب یا اجرای قابلیت نیست."
+        : "This option is static product guidance, not a live account check or executed capability.",
+    );
   if (state.category === "lab")
     report.warnings.push(
       fa

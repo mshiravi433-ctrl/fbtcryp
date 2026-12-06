@@ -1,3 +1,4 @@
+import { guidedSourceState, guidedTimestamp } from "./guidedReadQuality.js";
 import {
   numeric,
   rankPools,
@@ -61,6 +62,7 @@ export async function analyzeGuided(
     wallet = null,
     portfolio = null,
     solanaMarket = null,
+    solanaAddress = null,
     loaders = {},
   } = {},
 ) {
@@ -88,18 +90,11 @@ export async function analyzeGuided(
     const start = Date.now();
     try {
       const result = await boundedRead(loaders[name] || fn);
-      const unavailable =
-        result == null ||
-        result?.ok === false ||
-        result?.offline ||
-        ["stale", "unavailable", "offline"].includes(
-          String(
-            result?.dataStatus || result?.dataProvenance || "",
-          ).toLowerCase(),
-        );
+      const status = guidedSourceState(result);
+      const unavailable = status === "unavailable";
       report.reads.push({
         name,
-        status: unavailable ? "unavailable" : "observed",
+        status,
         durationMs: Date.now() - start,
         ...(unavailable
           ? {
@@ -112,7 +107,7 @@ export async function analyzeGuided(
             }
           : {}),
       });
-      return result;
+      return unavailable ? null : result;
     } catch (error) {
       report.reads.push({
         name,
@@ -446,13 +441,21 @@ export async function analyzeGuided(
     );
   }
   if (state.category === "wallet") {
-    const own = wallet?.address,
+    const isSolana = String(v.chain) === "solana";
+    const own = isSolana ? solanaAddress : wallet?.address,
       asked = v.address === "connected" ? own : v.address;
+    const sameAddress = (a, b) =>
+      !!a && !!b && (isSolana ? a === b : a.toLowerCase() === b.toLowerCase());
     if (["deposit", "withdraw", "address"].includes(state.action)) {
-      const address = String(v.chain) === "solana" ? null : own;
+      const address = own;
       if (address)
         metric(
-          say("Connected EVM receive address", "آدرس دریافت EVM متصل"),
+          say(
+            isSolana
+              ? "Connected Solana receive address"
+              : "Connected EVM receive address",
+            isSolana ? "آدرس دریافت سولانا متصل" : "آدرس دریافت EVM متصل",
+          ),
           address,
         );
       else
@@ -515,12 +518,36 @@ export async function analyzeGuided(
     } else if (
       asked &&
       own &&
-      asked.toLowerCase() === own.toLowerCase() &&
+      sameAddress(asked, own) &&
+      !isSolana &&
       portfolio &&
       !portfolio.loading
     ) {
+      const snapshotAt = guidedTimestamp(portfolio.updatedAt);
+      const stale =
+        portfolio.fromSnapshot ||
+        !snapshotAt ||
+        Date.now() - snapshotAt > 300000 ||
+        snapshotAt > Date.now() + 60000;
+      report.reads.push({
+        name: "connected-wallet-balances",
+        status: stale
+          ? "unavailable"
+          : portfolio.partial
+            ? "partial"
+            : "observed",
+      });
+      if (stale)
+        warn(
+          "Wallet snapshot is cached or its freshness is unproven; refresh before relying on this valuation.",
+          "تصویر کیف پول ذخیره‌شده است یا تازگی آن مشخص نیست؛ پیش از اتکا به ارزش‌گذاری آن را تازه کن.",
+        );
+      if (snapshotAt) report.observedAt = snapshotAt;
       const rows = (portfolio.rows || []).filter(
-        (r) => Number.isFinite(r.value) && r.value > 0,
+        (r) =>
+          (!v.chain || String(r.chainId) === String(v.chain)) &&
+          Number.isFinite(r.value) &&
+          r.value > 0,
       );
       const total = rows.reduce((s, r) => s + r.value, 0);
       metric(
@@ -530,7 +557,11 @@ export async function analyzeGuided(
         ),
         number(total),
       );
-      source("connected wallet snapshot");
+      source(
+        stale
+          ? "cached wallet snapshot; freshness unproven"
+          : "connected wallet snapshot",
+      );
       const sorted = [...rows].sort((a, b) => b.value - a.value);
       if (total > 0 && sorted[0]?.value / total >= 0.4)
         warn(
@@ -552,10 +583,99 @@ export async function analyzeGuided(
           "No priced positive balance was read; this does not prove every account and network is empty.",
           "موجودی مثبت قیمت‌دار خوانده نشد؛ این به معنی خالی‌بودن همهٔ حساب‌ها و شبکه‌ها نیست.",
         );
-    } else
+    } else if (
+      !["analysis", "intelligence", "whaleBehavior"].includes(state.action)
+    )
       warn(
         "A verified balance snapshot for this address is unavailable here. Use the address-specific intelligence follow-up; no balance is guessed.",
         "تصویر موجودی تأییدشدهٔ این آدرس اینجا موجود نیست. ادامهٔ هوشمندی مختص آدرس را انتخاب کن؛ موجودی حدس زده نمی‌شود.",
+      );
+    // Address-specific history uses the same GET adapter as Smart Money, never the AI gateway.
+    if (
+      ["analysis", "intelligence", "whaleBehavior"].includes(state.action) &&
+      asked
+    ) {
+      const validAddress = isSolana
+        ? /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(asked)
+        : /^0x[0-9a-fA-F]{40}$/.test(asked);
+      if (v.chain && validAddress) {
+        const data = await load("walletIntelligence", async () =>
+          (await import("../smartMoneyClient.js")).fetchWallet(
+            isSolana ? "solana" : Number(v.chain),
+            asked,
+          ),
+        );
+        if (
+          data &&
+          sameAddress(data.address, asked) &&
+          String(data.chain) === String(v.chain)
+        ) {
+          source("address-specific sampled wallet history");
+          for (const [key, status] of Object.entries(data.sources || {}))
+            report.reads.push({
+              name: `wallet-${key}`,
+              status: ["live", "observed"].includes(status)
+                ? "observed"
+                : status === "partial"
+                  ? "partial"
+                  : "unavailable",
+            });
+          if (Number.isFinite(data.txCount))
+            metric(
+              say(
+                "Transactions in loaded sample",
+                "تراکنش در نمونهٔ خوانده‌شده",
+              ),
+              number(data.txCount, 0),
+            );
+          const history = data.sources?.history;
+          if (["live", "partial"].includes(history)) {
+            if (Array.isArray(data.verifiedSwaps))
+              metric(
+                say(
+                  "Verified swap rows in loaded sample",
+                  "ردیف سواپ تأییدشده در نمونه",
+                ),
+                number(data.verifiedSwaps.length, 0),
+              );
+            if (Array.isArray(data.observedSwaps))
+              metric(
+                say("Observed-only swap rows", "ردیف سواپ صرفاً مشاهده‌شده"),
+                number(data.observedSwaps.length, 0),
+              );
+          }
+          warn(
+            "Address history is sampled, not a complete account ledger. Transfers are not realized profit; observed-only swaps are not verified whale trades. No P&L or profitability rank is inferred.",
+            "تاریخچهٔ آدرس نمونه‌برداری‌شده است، نه دفتر کامل حساب. انتقال سود محقق‌شده نیست و سواپ صرفاً مشاهده‌شده معاملهٔ تأییدشدهٔ نهنگ نیست؛ سود یا رتبهٔ سوددهی استنتاج نمی‌شود.",
+          );
+        } else {
+          if (data) {
+            const read = report.reads.findLast(
+              (r) => r.name === "walletIntelligence",
+            );
+            if (read) {
+              read.status = "unavailable";
+              read.code = "RESPONSE_IDENTITY_MISMATCH";
+            }
+          }
+          warn(
+            "Address-specific history is unavailable or its network/address did not match the request.",
+            "تاریخچهٔ اختصاصی آدرس موجود نیست یا شبکه/آدرس پاسخ با درخواست تطبیق ندارد.",
+          );
+        }
+      } else
+        warn(
+          "Choose the matching network and address before reading wallet history; no balance is guessed.",
+          "پیش از خواندن تاریخچه، شبکه و آدرس منطبق را انتخاب کن؛ موجودی حدس زده نمی‌شود.",
+        );
+    }
+    if (
+      ["analysis", "intelligence", "whaleBehavior"].includes(state.action) &&
+      !asked
+    )
+      warn(
+        "Connect a wallet on the selected network or enter its public address.",
+        "کیف پول شبکهٔ انتخابی را متصل کن یا آدرس عمومی آن را وارد کن.",
       );
     if (state.action === "whaleBehavior")
       report.followups.push(
@@ -578,7 +698,8 @@ export async function analyzeGuided(
         const sm = await import("../smartMoneyClient.js");
         return sm.fetchVerifiedWallets();
       });
-      const stamp = Date.parse(data?.indexedAt) || Number(data?.at) || null;
+      const stamp =
+        guidedTimestamp(data?.indexedAt) || guidedTimestamp(data?.at);
       const fresh =
         !["stale", "unavailable"].includes(
           String(data?.dataStatus).toLowerCase(),
@@ -630,8 +751,29 @@ export async function analyzeGuided(
         return api.getGlobal();
       });
       if (data?.dataProvenance === "live") {
-        for (const key of ["mcap", "volume", "mcapChange", "btcDominance"])
-          if (Number.isFinite(data[key])) metric(key, number(data[key]));
+        for (const [key, en, faText, unit] of [
+          [
+            "mcap",
+            "Crypto market capitalization",
+            "ارزش کل بازار کریپتو",
+            "USD",
+          ],
+          ["volume", "24h crypto volume", "حجم ۲۴ ساعتهٔ کریپتو", "USD"],
+          [
+            "mcapChange",
+            "24h market cap change",
+            "تغییر ۲۴ ساعتهٔ ارزش بازار",
+            "%",
+          ],
+          [
+            "btcDominance",
+            "Bitcoin market share",
+            "سهم بیت‌کوین از بازار",
+            "%",
+          ],
+        ])
+          if (Number.isFinite(data[key]))
+            metric(say(en, faText), `${number(data[key])} ${unit}`);
         source("global crypto market");
       }
       warn(
@@ -663,8 +805,9 @@ export async function analyzeGuided(
         const sm = await import("../smartMoneyClient.js");
         return sm.fetchIntelligence("24h", undefined, { includePrices: true });
       });
-      const at = Number(data?.at) || Date.parse(data?.indexedAt);
+      const at = guidedTimestamp(data?.indexedAt) || guidedTimestamp(data?.at);
       const rows =
+        guidedSourceState(data) === "observed" &&
         Number.isFinite(at) &&
         Date.now() - at < 24 * 3600000 &&
         Date.now() - at >= -60000

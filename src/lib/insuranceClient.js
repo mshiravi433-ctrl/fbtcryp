@@ -40,6 +40,11 @@ function qs(obj) {
 const post = (path, body) => fetch(`${base()}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) }).then(json);
 
 export const insuranceApi = {
+  // Read-only reporting keeps freshness/source/warnings, unlike legacy UI helpers.
+  productsReport: () => fetch(`${base()}/products`).then(json),
+  providersReport: () => fetch(`${base()}/providers`).then(json),
+  coverageReport: (wallet) => fetch(`${base()}/coverage${qs({ wallet })}`).then(json),
+  claimsReport: (wallet) => fetch(`${base()}/claims${qs({ wallet })}`).then(json),
   capabilities: () => fetch(`${base()}/capabilities`).then(json),
 
   providers: async () => (await fetch(`${base()}/providers`).then(json)).data.providers,

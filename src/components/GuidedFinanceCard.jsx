@@ -714,6 +714,7 @@ export default function GuidedFinanceCard({
                   <span data-status={r.status}>
                     {{
                       observed: fa ? "پاسخ دریافت شد" : "Response received",
+                      partial: fa ? "دادهٔ ناقص" : "Partial coverage",
                       local: fa ? "محاسبهٔ داخلی" : "Local engine",
                       static: fa ? "دانش ثابت" : "Static knowledge",
                       unavailable: fa ? "در دسترس نیست" : "Unavailable",

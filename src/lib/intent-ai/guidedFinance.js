@@ -137,7 +137,7 @@ export function guidedSteps(category, action) {
           ? ["budget", "days", "targetApy"]
           : action === "counterfactual"
             ? ["budget", "days"]
-            : ["address"];
+            : ["chain", "address"];
   if (
     category === "whales" &&
     ["topCoin", "solanaCoin", "macro", "losers"].includes(action)
