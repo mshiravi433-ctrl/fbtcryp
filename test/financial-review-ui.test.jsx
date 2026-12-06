@@ -181,3 +181,41 @@ it("compares only same-account complete reports, never labels observed value cha
     }),
   ).toBeNull();
 });
+it("distinguishes a current external response from gateway health and renders the verified language safely", async () => {
+  const r = await runFinancialReview({
+    context: {},
+    services: { readers: {} },
+    now,
+  });
+  r.gateway = {
+    reachable: true,
+    healthyExternalCount: 2,
+    externalAnswered: false,
+  };
+  r.advisory = {
+    status: "fallback",
+    text: "Do not display this as a live external response",
+    provider: "internal",
+  };
+  const first = render(<Card report={r} locale="en" />);
+  expect(screen.getByTestId("financial-external-status").textContent).toContain(
+    "Connection not verified",
+  );
+  expect(screen.queryByTestId("financial-research-commentary")).toBeNull();
+  first.unmount();
+  r.gateway.externalAnswered = true;
+  r.advisory = {
+    status: "observed",
+    lang: "fa",
+    text: "توضیح فارسی درباره ریسک و محدودیت داده",
+    provider: "kilofree",
+  };
+  render(<Card report={r} locale="en" />);
+  const commentary = screen.getByTestId("financial-research-commentary");
+  expect(commentary.getAttribute("lang")).toBe("fa");
+  expect(commentary.getAttribute("dir")).toBe("rtl");
+  expect(commentary.textContent).toContain("توضیح فارسی");
+  expect(screen.getByTestId("financial-external-status").textContent).toContain(
+    "Received; no execution authority",
+  );
+});

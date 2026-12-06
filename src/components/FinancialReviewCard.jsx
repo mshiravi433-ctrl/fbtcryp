@@ -968,19 +968,89 @@ export default function FinancialReviewCard({
           ))}
         </ul>
       </details>
+      <h4>
+        {t(
+          "اتصال واقعی Cortex و تحلیل توضیحی",
+          "Cortex and research commentary connections",
+        )}
+      </h4>
       <p>
         {t(
-          "این گزارش از محاسبات داخلی مشترک ساخته شده؛ مدل خارجی برای نوشتن آن فراخوانی نشده است. سلامت درگاه، اثبات پاسخ مدل نیست.",
-          "This report uses shared internal calculations; no external model was invoked to write it. Gateway health is not proof of model response.",
-        )}{" "}
-        · {t("پاسخ سلامت درگاه", "Gateway health response")}:{" "}
-        {r.gateway?.reachable ? t("دریافت شد", "Received") : missing} ·{" "}
-        {t(
-          "مدل خارجی سالم در آخرین وضعیت ثبت‌شده",
-          "Healthy external models in last recorded status",
+          "کورتکس حسگر عددی شکل بازار است، نه مدل زبانی یا منبع قیمت. زبان توضیح بر اساس پیام شما انتخاب می‌شود. تحلیل توضیحی فقط روش‌ها و محدودیت‌ها را بیان می‌کند؛ جای گزارش شخصی محلی را نمی‌گیرد.",
+          "Cortex is a numeric market-shape sensor, not a language model or price source. Commentary language follows your message. Commentary discusses methods and limitations only; it does not replace your local account report.",
         )}
-        : {n(r.gateway?.healthyExternalCount)} · {t("آزمایش‌نشده", "Untested")}:{" "}
-        {n(r.gateway?.untestedCount)}
+      </p>
+      <p data-testid="financial-cortex-status">
+        {t("کورتکس دستگاه", "Device Cortex")}:{" "}
+        {r.cortex?.status === "observed"
+          ? t("خوانده شد؛ فرضیه داخلی", "Read; internal hypothesis")
+          : t("خوانش معتبر دریافت نشد / متوقف", "No valid read / paused")}{" "}
+        · {r.cortex?.reason}
+      </p>
+      {r.cortex?.status === "observed" && (
+        <p>
+          {t(
+            "جهت / نوسان مدل / ناهنجاری",
+            "Direction / modeled volatility / anomaly",
+          )}
+          : {n(r.cortex.readout.directionalDrive)} /{" "}
+          {n(r.cortex.readout.volatilityForecast)} /{" "}
+          {n(r.cortex.readout.anomalySurprise)}
+        </p>
+      )}
+      <p>
+        {t(
+          "Cortex سرور در وضعیت درگاه؛ مستقل از دستگاه",
+          "Server Cortex in gateway status; independent of device",
+        )}
+        :{" "}
+        {r.gateway?.serverCortex === true
+          ? t("در آزمون داخلی قابل استفاده", "Usable in internal probe")
+          : missing}
+      </p>
+      {!!r.gateway?.providerFailures?.length && (
+        <ul>
+          {r.gateway.providerFailures.map((p) => (
+            <li key={p.provider}>
+              {p.provider}: {p.code}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p data-testid="financial-external-status">
+        {t("پاسخ خارجی برای همین گزارش", "External response for this report")}:{" "}
+        {r.gateway?.externalAnswered
+          ? t(
+              "دریافت شد؛ اختیار اجرا ندارد",
+              "Received; no execution authority",
+            )
+          : t("اتصال تأیید نشد", "Connection not verified")}{" "}
+        · {r.advisory?.provider || ""} · {r.advisory?.reason || ""}
+      </p>
+      {r.advisory?.status === "observed" && (
+        <div
+          lang={r.advisory.lang}
+          dir={["fa", "ar", "ur"].includes(r.advisory.lang) ? "rtl" : "ltr"}
+          data-testid="financial-research-commentary"
+        >
+          <p style={{ whiteSpace: "pre-wrap" }}>{r.advisory.text}</p>
+          <small>
+            {t(
+              "فقط اطلاعات عمومی؛ موجودی، آدرس، تراکنش و هدف شما به این تحلیل ارسال نشد.",
+              "Public context only; your balances, addresses, transactions and goals were not sent to this commentary.",
+            )}
+          </small>
+        </div>
+      )}
+      <p>
+        {t(
+          "سلامت درگاه اثبات پاسخ مدل نیست؛ پاسخ همین درخواست جداگانه کنترل می‌شود.",
+          "Gateway health does not prove a model response; this turn is checked separately.",
+        )}{" "}
+        · {t("سلامت درگاه", "Gateway health")}:{" "}
+        {r.gateway?.reachable ? t("دریافت شد", "Received") : missing} ·{" "}
+        {t("مدل خارجی سالم در آخرین وضعیت", "External healthy in last status")}:{" "}
+        {n(r.gateway?.healthyExternalCount)}
       </p>
       <p>
         {t(

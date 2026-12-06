@@ -1,3 +1,4 @@
+import { runFinancialIntelligence } from "./financialIntelligenceBridge.js";
 import { verifiedSignals } from "../smartMoneyEvidence.js";
 import { sameAccount } from "./financialAccountEvidence.js";
 import {
@@ -71,6 +72,12 @@ async function defaultServices(context, runtimeState) {
   const { apiBase } = await import("../apiBase.js");
   return {
     readers,
+    research: {
+      markets: async () =>
+        (await import("../api.js")).getMarkets({ perPage: 40 }),
+      advisory: async (input) =>
+        (await import("../aiGatewayClient.js")).executeAiGatewayChat(input),
+    },
     persistRiskBook: async (data) =>
       (await import("../risk/bookSnapshot.js")).writeBookSnapshot(data),
     accounts: await (
@@ -115,6 +122,8 @@ export async function runFinancialReview({
   request = "",
   previous = null,
   runtimeState = null,
+  locale = "en",
+  cortexTick = null,
 } = {}) {
   const wallStart = Date.now();
   const readClock = () => now + Date.now() - wallStart;
@@ -252,6 +261,11 @@ export async function runFinancialReview({
       .filter((s) => typeof s === "string")
       .slice(0, 8),
     inferenceRequested: false,
+    providerFailures: (gatewayRaw?.providers || [])
+      .filter((p) => p.reasonCode)
+      .slice(0, 8)
+      .map((p) => ({ provider: p.id, code: p.reasonCode })),
+    serverCortex: gatewayRaw?.summary?.cortexBridge?.available === true,
   };
   sources.push(
     source(
@@ -573,6 +587,31 @@ export async function runFinancialReview({
     "reward withdrawability and cash value",
     "signed limited automation mandate and kill-switch validation",
   ];
+  const intelligence = await runFinancialIntelligence({
+    request,
+    locale,
+    cortexTick,
+    markets: svc.research?.markets,
+    send: svc.research?.advisory,
+    now: readClock(),
+  });
+  gateway.inferenceRequested = intelligence.inferenceRequested;
+  gateway.externalAnswered =
+    intelligence.advisory.status === "observed" &&
+    intelligence.advisory.external;
+  for (const [id, row] of [
+    ["device-cortex", intelligence.cortex],
+    ["external-research", intelligence.advisory],
+  ])
+    sources.push(
+      source(
+        id,
+        row.status,
+        readClock(),
+        row.observedAt || null,
+        row.reason || row.scope || null,
+      ),
+    );
   const completedAt = readClock();
   for (const entry of sources) {
     const domain = entry.id === "yield-feed" ? "lending" : entry.id;
@@ -590,6 +629,9 @@ export async function runFinancialReview({
     generatedAt: now,
     completedAt,
     gateway,
+    language: intelligence.language,
+    cortex: intelligence.cortex,
+    advisory: intelligence.advisory,
     assumptions,
     requestedScenario,
     requestedTransfer,

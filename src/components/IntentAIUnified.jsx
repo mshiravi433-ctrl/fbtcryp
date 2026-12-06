@@ -2433,7 +2433,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       setThinkingState('connecting');
       try {
         const { runFinancialReview, financialAutonomySnapshot } = await import('../lib/intent-ai/financialReviewRuntime.js');
-        const report = await runFinancialReview({ context: aiContext, runtimeState: { autonomy: financialAutonomySnapshot(autonomyEngineRef.current) }, request: message, previous: [...(messagesRef.current || [])].reverse().find(m => m.financialReview)?.financialReview || null });
+        const report = await runFinancialReview({ context: aiContext, locale, cortexTick: guidedContext.cortexTick, runtimeState: { autonomy: financialAutonomySnapshot(autonomyEngineRef.current) }, request: message, previous: [...(messagesRef.current || [])].reverse().find(m => m.financialReview)?.financialReview || null });
         if (seasonIdRef.current === season) setMessages(prev => prev.map(m => m.id === id ? { ...m, financialReview: report, financialReviewBusy: false } : m));
       } catch {
         if (seasonIdRef.current === season) setMessages(prev => prev.map(m => m.id === id ? { ...m, financialReviewBusy: false, financialReviewError: 'UNIFIED_REVIEW_UNAVAILABLE' } : m));
@@ -3858,7 +3858,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       scrollMgrRef.current.onNewMessage();
     }
     return true;
-  }, [aiContext, conversationId, t, locale, rememberPending, intentOS, currentPage, messages, wallet, walletConnected, walletCanSign, liveModuleServices, solanaAddressLive, navigate, pendingExecution, portfolioContextForOs8, automations, monitors, multiSlotSubmit, multiSlot?.slot]);
+  }, [aiContext, guidedContext, conversationId, t, locale, rememberPending, intentOS, currentPage, messages, wallet, walletConnected, walletCanSign, liveModuleServices, solanaAddressLive, navigate, pendingExecution, portfolioContextForOs8, automations, monitors, multiSlotSubmit, multiSlot?.slot]);
 
   sendRef.current = sendMessage;
 

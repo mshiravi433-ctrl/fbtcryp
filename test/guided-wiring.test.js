@@ -242,16 +242,17 @@ it("connects the Cortex to verified live data only and records the provider that
     symbol: "BTC",
     change24h: 2,
     dataProvenance: "live",
+    lastUpdated: Date.now(),
   };
   const r = await runGuidedAnalysis(review("whales", "topCoin"), catalog, {
     cortexTick,
     gateway: send,
     loaders: {
-      markets: async () => [live, { ...live, offline: true }],
+      markets: async () => [live, live, live, { ...live, offline: true }],
       chart: async () => [],
     },
   });
-  expect(cortexTick).toHaveBeenCalledWith({ markets: [live] });
+  expect(cortexTick).toHaveBeenCalledWith({ markets: [live, live, live] });
   expect(r.cortex.readout.dominantRegime).toBe("risk-on");
   expect(r.advisory.provider).toBe("test-provider");
   expect(send.mock.calls[0][0].user).toContain("risk-on");
