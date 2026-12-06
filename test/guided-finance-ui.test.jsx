@@ -62,7 +62,10 @@ async function choose(value) {
   await waitFor(() =>
     expect(screen.getByRole("combobox").disabled).toBe(false),
   );
-  fireEvent.change(screen.getByRole("combobox"), { target: { value } });
+  fireEvent.click(screen.getByRole("combobox"));
+  fireEvent.click(
+    screen.getAllByRole("option").find((o) => o.dataset.value === value),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
 }
 const reviewedSwap = () => ({
@@ -121,8 +124,9 @@ it("does not allow the same swap token as output", async () => {
   await waitFor(() =>
     expect(screen.getByRole("combobox").disabled).toBe(false),
   );
+  fireEvent.click(screen.getByRole("combobox"));
   expect(
-    [...screen.getByRole("combobox").options].some((o) => o.value === "usdc"),
+    screen.getAllByRole("option").some((o) => o.dataset.value === "usdc"),
   ).toBe(false);
 });
 it("back/edit removes dependent values when revising the network", async () => {

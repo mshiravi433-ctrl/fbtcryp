@@ -785,6 +785,7 @@ export const ConversationRow = memo(function ConversationRow({
           onCatalog={(catalog) => onGuidedCatalog?.(m.id, catalog)}
           onOpenRoute={onOpenRoute} onPrompt={onPortfolioPrompt}
           wallet={guidedContext?.wallet} portfolio={guidedContext?.portfolio}
+          cortexTick={guidedContext?.cortexTick} solanaAddress={guidedContext?.solanaAddress}
         /></Suspense>}
         {m.ui?.type === 'CONNECT_WALLET' ? (
           <button
@@ -1191,8 +1192,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
     }];
   });
   const guidedCatalogRef = useRef(null);
-  const receiveGuidedCatalog = useCallback((messageId,catalog) => { guidedCatalogRef.current = { messageId,catalog }; }, []);
-  const guidedContext = useMemo(() => ({ wallet, portfolio: multi }), [wallet, multi]);
+  const receiveGuidedCatalog = useCallback((messageId,catalog) => { if (messagesRef.current?.at(-1)?.id === messageId) guidedCatalogRef.current = { messageId,catalog }; }, []);
   const changeGuidedFinance = useCallback((messageId, state) => {
     if (!state || state.version !== 1) return;
     state = withGuidedLabels(state, guidedCatalogRef.current?.messageId === messageId ? guidedCatalogRef.current.catalog : null);
@@ -1293,6 +1293,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
   const [solanaRead, setSolanaRead] = useState({ status: 'unavailable', loading: false, failed: false, partial: false, fetchedAt: null, rows: 0 });
   const solana = useMemo(() => ({ available: solanaWalletAvailable(), address: solanaAddress() }), [solanaTick]);
   const solanaAddressLive = solana.address || solanaAddress();
+  const guidedContext = useMemo(() => ({ wallet, portfolio: multi, cortexTick: neuromorphic.paused ? null : neuromorphic.tickWithMarketPulse, solanaAddress:solanaAddressLive }), [wallet, multi, neuromorphic.paused, neuromorphic.tickWithMarketPulse, solanaAddressLive]);
   // `address` also represents an attached-but-locked local wallet. It remains
   // readable, but walletCanSign separately prevents any signature attempt.
   const evmConnected = Boolean(wallet?.address);

@@ -83,10 +83,10 @@ export async function fetchGatewaySelfTest() {
   return request('/v1/ai/gateway/selftest', { timeout: SELFTEST_TIMEOUT_MS });
 }
 
-export async function executeAiGatewayChat({ taskType = 'general', system, user, preferredProvider, model, temperature, maxTokens, json = true } = {}) {
+export async function executeAiGatewayChat({ taskType = 'general', system, user, preferredProvider, model, temperature, maxTokens, json = true, locale } = {}) {
   return request('/v1/ai/gateway/chat', {
     method: 'POST',
-    body: { taskType, system, user, preferredProvider, model, temperature, maxTokens, json },
+    body: { taskType, system, user, preferredProvider, model, temperature, maxTokens, json, ...(locale ? { locale } : {}) },
     timeout: modeWindow()
   });
 }

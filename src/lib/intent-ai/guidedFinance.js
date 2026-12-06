@@ -1,6 +1,18 @@
+import {
+  guidedSurfaces,
+  surfaceAliases,
+  surfaceFor,
+  surfaceSteps,
+} from "./guidedSurfaces.js";
 /* Read-only conversational planner. It never signs, approves or broadcasts. */
 export const GUIDED_VERSION = 1;
 export const guidedMenus = {
+  ...Object.fromEntries(
+    Object.entries(guidedSurfaces).map(([key, actions]) => [
+      key,
+      Object.keys(actions),
+    ]),
+  ),
   swap: ["explain", "swap"],
   bridge: ["explain", "bridge"],
   loan: ["borrow", "supply", "repay", "position"],
@@ -45,6 +57,7 @@ export function guidedEntry(raw) {
     .replace(/[؟?!]+$/g, "")
     .trim();
   const aliases = {
+    ...surfaceAliases,
     swap: ["swap", "سواپ", "تبدیل ارز"],
     bridge: ["bridge", "بریج", "پل بین شبکه ای"],
     loan: ["loan", "lending", "وام", "وام گرفتن", "وام دادن", "بازپرداخت"],
@@ -96,6 +109,7 @@ export function decimalQuantity(raw) {
   return `${whole.replace(/^0+(?=\d)/, "")}${tail ? `.${tail}` : ""}`;
 }
 export function guidedSteps(category, action) {
+  if (guidedSurfaces[category]) return surfaceSteps({ category, action });
   if (action === "explain") return [];
   if (category === "swap") return ["chain", "from", "to", "amount"];
   if (category === "bridge")
@@ -227,6 +241,30 @@ export function answerGuided(state, value, catalog) {
   };
 }
 export function handoffRoute(state, catalog) {
+  const surface = surfaceFor(state);
+  if (surface && ["analysis", "review"].includes(state.phase)) {
+    if (
+      !catalog ||
+      guidedSteps(state.category, state.action).some(
+        (field) =>
+          !validateGuidedField(field, state.values?.[field], {
+            state,
+            catalog,
+          }),
+      )
+    )
+      return null;
+    const [path, query = ""] = surface.route.split("?"),
+      params = new URLSearchParams(query);
+    if (["contract", "tokenSecurity", "approvals"].includes(surface.reader))
+      params.set("chain", state.values.chain);
+    if (["contract", "tokenSecurity"].includes(surface.reader)) {
+      const token = catalog.tokens?.find((t) => t.key === state.values.from);
+      if (!token?.address) return null;
+      params.set("addr", token.address);
+    }
+    return `${path}${params.size ? "?" + params.toString() : ""}`;
+  }
   if (
     !catalog ||
     guidedSteps(state.category, state.action).some(
@@ -388,6 +426,7 @@ export function guidedReplyValue(state, raw, catalog) {
   if (text.length > 100) return null;
   if (["chain", "toChain"].includes(field)) {
     const aliases = {
+      ...surfaceAliases,
       اتریوم: "1",
       اربیتروم: "42161",
       آربیتروم: "42161",

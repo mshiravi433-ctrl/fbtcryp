@@ -1,3 +1,11 @@
+import {
+  SPECULATION_ENABLED,
+  PERP_TERMINAL_ENABLED,
+  SPOT_TRADE_ENABLED,
+} from "../lib/features.js";
+import GuidedAssetPicker from "./GuidedAssetPicker.jsx";
+import { runGuidedAnalysis } from "../lib/intent-ai/guidedAnalysisRuntime.js";
+import { surfaceFor } from "../lib/intent-ai/guidedSurfaces.js";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   answerGuided,
@@ -8,7 +16,6 @@ import {
 } from "../lib/intent-ai/guidedFinance.js";
 import { guidedCatalog } from "../lib/intent-ai/guidedFinanceCatalog.js";
 import {
-  analyzeGuided,
   boundedRead,
   poolScenarioReport,
 } from "../lib/intent-ai/guidedFinanceData.js";
@@ -79,8 +86,10 @@ export default function GuidedFinanceCard({
   portfolio,
   disabled = false,
   services = {},
+  cortexTick = null,
+  solanaAddress = null,
 }) {
-  const text = guidedText(locale),
+  const text = guidedText(locale, state.category),
     id = useId(),
     fa = locale.startsWith("fa");
   const [catalog, setCatalog] = useState(null),
@@ -110,7 +119,9 @@ export default function GuidedFinanceCard({
             services.solanaMarket ||
               (async () => {
                 const lending = await import("../lib/solanaLending.js");
-                return lending.readSolanaLendingMarket({ wallet: null });
+                return lending.readSolanaLendingMarket({
+                  wallet: solanaAddress,
+                });
               }),
           );
         } catch {
@@ -133,6 +144,7 @@ export default function GuidedFinanceCard({
     };
   }, [
     state.category,
+    solanaAddress,
     state.values.chain,
     state.values.toChain,
     retry,
@@ -187,13 +199,15 @@ export default function GuidedFinanceCard({
     try {
       const report = await boundedRead(
         () =>
-          (services.analyze || analyzeGuided)(state, catalog, {
+          (services.analyze || runGuidedAnalysis)(state, catalog, {
             locale,
             wallet,
             portfolio,
             solanaMarket,
+            cortexTick,
+            solanaAddress,
           }),
-        45000,
+        120000,
       );
       if (sequence.current === seq && stateRef.current === state)
         change({ ...state, phase: "analysis", report });
@@ -206,13 +220,44 @@ export default function GuidedFinanceCard({
       }
     }
   };
+  const autoRead = useRef(null);
+  useEffect(() => {
+    if (state.phase === "menu") autoRead.current = null;
+    if (!surfaceFor(state) || state.phase !== "review" || !catalog || disabled)
+      return;
+    const key = `${state.category}/${state.action}/${JSON.stringify(state.values)}`;
+    if (autoRead.current === key) return;
+    autoRead.current = key;
+    void analyze();
+  }, [state.phase, state.action, state.category, catalog, disabled]);
   const report = state.report,
     route = catalog && handoffRoute(state, catalog);
+  const venueEnabled =
+    !(state.category === "lab" && !SPECULATION_ENABLED) &&
+    !(
+      state.category === "futures" &&
+      (state.action === "spot" ? !SPOT_TRADE_ENABLED : !SPECULATION_ENABLED)
+    ) &&
+    !(
+      state.category === "futures" &&
+      state.action === "terminal" &&
+      !PERP_TERMINAL_ENABLED
+    ) &&
+    !(
+      state.category === "stocks" &&
+      ["ostium", "derivatives"].includes(state.action) &&
+      !SPECULATION_ENABLED
+    );
   let options = null;
   if (field === "chain" || field === "toChain")
     options = (catalog?.chains || [])
       .filter((c) => field !== "toChain" || String(c.id) !== state.values.chain)
-      .map((c) => ({ value: String(c.id), label: c.name }));
+      .map((c) => ({
+        value: String(c.id),
+        label: c.name,
+        name: c.name,
+        chainId: String(c.id),
+      }));
   if (["from", "to", "collateral"].includes(field))
     options = (
       field === "to" && state.category === "bridge"
@@ -227,7 +272,10 @@ export default function GuidedFinanceCard({
       )
       .map((t) => ({
         value: t.key,
-        label: `${t.symbol}${t.name && t.name !== t.symbol ? ` · ${t.name}` : ""} · ${String(t.address || t.mint || "native").slice(0, 8)}`,
+        label: `${t.symbol}${t.name && t.name !== t.symbol ? ` · ${t.name}` : ""}`,
+        name: t.name,
+        symbol: t.symbol,
+        chainId: state.values.chain,
       }));
   const displayValue = (key, v) => {
     if (state.labels?.[key]) return state.labels[key];
@@ -270,10 +318,53 @@ export default function GuidedFinanceCard({
               onClick={() => choose(action)}
             >
               {text(action)}
-              <span aria-hidden="true">↗</span>
+              <span aria-hidden="true">›</span>
             </button>
           ))}
         </div>
+      )}
+      {state.phase === "menu" && (
+        <details className="gfc-directory">
+          <summary>
+            {fa ? "همهٔ بخش‌ها و ابزارها" : "All services & tools"}
+          </summary>
+          <div className="gfc-options">
+            {Object.keys(guidedMenus)
+              .filter((k) => k !== state.category)
+              .map((k) => (
+                <button
+                  type="button"
+                  key={k}
+                  disabled={disabled}
+                  onClick={() =>
+                    onPrompt?.(
+                      {
+                        loan: "وام",
+                        farm: "فارم",
+                        wallet: "کیف پول",
+                        whales: "نهنگ ها",
+                        swap: "سواپ",
+                        bridge: "بریج",
+                        protection: "محافظت",
+                        insurance: "بیمه",
+                        security: "امنیت",
+                        learn: "یادگیری",
+                        lab: "آزمایشگاه",
+                        rewards: "امتیاز",
+                        developers: "توسعه دهنده",
+                        global: "جهانی",
+                        signals: "سیگنال",
+                        futures: "فیوچرز",
+                        stocks: "سهام",
+                      }[k],
+                    )
+                  }
+                >
+                  {guidedText(locale, k)(k)}
+                </button>
+              ))}
+          </div>
+        </details>
       )}
       {state.action === "explain" && (
         <div className="gfc-report">
@@ -310,25 +401,19 @@ export default function GuidedFinanceCard({
             </label>
           </div>
           {options ? (
-            <select
+            <GuidedAssetPicker
               id={id}
+              label={text(field)}
+              options={options}
               value={value}
-              onChange={(e) => {
-                setValue(e.target.value);
+              disabled={disabled || !catalog}
+              locale={locale}
+              kind={["chain", "toChain"].includes(field) ? "chain" : "token"}
+              onChange={(next) => {
+                setValue(next);
                 setInvalid(false);
               }}
-              disabled={disabled || !catalog}
-              required
-            >
-              <option value="">
-                {catalog ? text(field) : text("loading")}
-              </option>
-              {options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
+            />
           ) : (
             <input
               id={id}
@@ -497,7 +582,94 @@ export default function GuidedFinanceCard({
               {new Date(report.readAt).toLocaleString(locale)}
             </small>
           )}
-          {route && !report.executionBlocked && (
+          {!!report.engineFindings?.length && (
+            <div className="gfc-engine">
+              <h4>
+                {fa
+                  ? "مدل موتور فرصت؛ نه بازده قطعی"
+                  : "Opportunity-engine model — not a return promise"}
+              </h4>
+              {report.engineFindings.map((row, i) => (
+                <p key={i}>
+                  <strong>{row.title}</strong>
+                  <br />
+                  {fa
+                    ? "خالص تخمینی پس از هزینه"
+                    : "Modeled net after costs"}:{" "}
+                  {row.netProfitUsd == null ? "—" : `$${row.netProfitUsd}`} ·{" "}
+                  {row.risk}
+                  {!!row.reasons.length && (
+                    <small>
+                      <br />
+                      {row.reasons.join(" · ")}
+                    </small>
+                  )}
+                </p>
+              ))}
+            </div>
+          )}
+          {report.cortex && (
+            <div className="gfc-engine">
+              <h4>
+                {fa
+                  ? "برداشت کورتکس دستگاه؛ نه قیمت یا تضمین"
+                  : "Device Cortex readout — not a quote or guarantee"}
+              </h4>
+              {Object.entries(report.cortex.readout).map(([key, v]) => (
+                <p key={key}>
+                  {key}: {String(v)}
+                </p>
+              ))}
+            </div>
+          )}
+          {report.advisory && (
+            <div className="gfc-engine">
+              <h4>
+                {fa
+                  ? "توضیح تکمیلی موتور / ارائه‌دهنده"
+                  : "Engine / provider commentary"}
+              </h4>
+              <small>
+                {report.advisory.provider}
+                {report.advisory.degraded ? " · fallback" : ""}
+              </small>
+              <p style={{ whiteSpace: "pre-wrap" }}>{report.advisory.text}</p>
+            </div>
+          )}
+          {!venueEnabled && (
+            <p className="gfc-note">
+              {fa
+                ? "این تب در تنظیمات این نسخه فعال نیست؛ تحلیل خواندنی است و لینک صفحهٔ غیرفعال نمایش داده نمی‌شود."
+                : "This venue tab is disabled by this build’s feature flags. Research is read-only; an unavailable page link is not offered."}
+            </p>
+          )}
+          {!!report.reads?.length && (
+            <details className="gfc-diagnostics">
+              <summary>
+                {fa
+                  ? "منابع و وضعیت واقعی اتصال"
+                  : "Sources & actual connection status"}
+              </summary>
+              {report.reads.map((r, i) => (
+                <div key={`${r.name}-${i}`} className="gfc-source">
+                  <strong>{r.name}</strong>
+                  <span data-status={r.status}>
+                    {{
+                      observed: fa ? "پاسخ دریافت شد" : "Response received",
+                      local: fa ? "محاسبهٔ داخلی" : "Local engine",
+                      static: fa ? "دانش ثابت" : "Static knowledge",
+                      unavailable: fa ? "در دسترس نیست" : "Unavailable",
+                      fallback: fa ? "پاسخ جایگزین" : "Fallback",
+                      "not-consulted": fa ? "فراخوانی نشد" : "Not consulted",
+                    }[r.status] || r.status}
+                  </span>
+                  {r.provider && <small>{r.provider}</small>}
+                  {r.code && <small dir="ltr">{r.code}</small>}
+                </div>
+              ))}
+            </details>
+          )}
+          {route && !report.executionBlocked && venueEnabled && (
             <>
               <button
                 className="gfc-primary"
@@ -507,7 +679,12 @@ export default function GuidedFinanceCard({
                   if (!disabled) onOpenRoute?.(route);
                 }}
               >
-                {text("open")} ↗
+                {surfaceFor(state)
+                  ? fa
+                    ? "مشاهدهٔ همین تب در صفحه"
+                    : "Open this page tab"
+                  : text("open")}{" "}
+                ↗
               </button>
               <p className="gfc-note">{text("returnHint")}</p>
             </>

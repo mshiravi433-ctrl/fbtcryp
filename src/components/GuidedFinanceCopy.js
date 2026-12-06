@@ -1,3 +1,7 @@
+import {
+  guidedSurfaces,
+  surfaceNames,
+} from "../lib/intent-ai/guidedSurfaces.js";
 const copy = {
   en: {
     swap: "Swap",
@@ -179,7 +183,13 @@ const copy = {
       "تحلیل محلی فقط از تصویر موجود کیف پول متصل استفاده می‌کند. برای آدرس دیگر، پیشنهاد ادامهٔ هوشمندی داخل چت را انتخاب کن؛ موجودی حدس زده نمی‌شود.",
   },
 };
-export function guidedText(locale = "en") {
+export function guidedText(locale = "en", category = null) {
   const dict = copy[String(locale).startsWith("fa") ? "fa" : "en"];
-  return (key) => dict[key] || copy.en[key] || key;
+  const fa = String(locale).startsWith("fa");
+  return (key) => {
+    if (key === category && surfaceNames[key])
+      return surfaceNames[key][fa ? 1 : 0];
+    const action = guidedSurfaces[category]?.[key];
+    return action?.[fa ? "fa" : "en"] || dict[key] || copy.en[key] || key;
+  };
 }

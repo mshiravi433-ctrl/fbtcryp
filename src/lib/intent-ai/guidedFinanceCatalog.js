@@ -26,6 +26,7 @@ export async function guidedCatalog(state, { solanaMarket } = {}) {
           ? "Solana · Kamino"
           : EVM_CHAINS[id]?.name || String(id),
     }));
+  if (["security", "protection"].includes(category)) chains = evm;
   const chain = v.chain || chains[0]?.id;
   let tokens = tokenRows(
     chain === "solana" ? SOLANA_BASE_TOKENS : TOKENS[chain],
@@ -36,6 +37,10 @@ export async function guidedCatalog(state, { solanaMarket } = {}) {
       Number(chain) === SOLANA_LENDING_CHAIN_ID
         ? solanaMarket?.assets || []
         : lendingAssetsFor(chain),
+    );
+  if (["security", "protection"].includes(category))
+    tokens = tokens.filter(
+      (t) => !t.native && /^0x[a-fA-F0-9]{40}$/.test(t.address || ""),
     );
   return {
     chains,

@@ -1,0 +1,421 @@
+import { apiBase } from "../apiBase.js";
+import { surfaceFor } from "./guidedSurfaces.js";
+import { boundedRead } from "./guidedFinanceData.js";
+import { guidedToken } from "./guidedFinanceCatalog.js";
+
+const list = (v) => (Array.isArray(v) ? v : []);
+// Never stringify an arbitrary server response into the UI or into an AI prompt.
+const visibleKey =
+  /^(name|title|symbol|ticker|status|verdict|detail|state|source|provider|providerName|configured|verdict|code|severity|risk|riskLevel|riskScore|value|score|points|xp|balance|level|price|priceUsd|usdPrice|oraclePrice|markPrice|fundingRate|nextFundingRate|fundingIntervalHours|openInterest|liquidityUsd|tvlUsd|apy|chain|chainId|description|reason|label|message|enabled|available|supported|count|total|progress|target|done|coverage|premium|exclusions|freshness|updatedAt|dataStatus|canQuote|canPurchase|answer|body|text|summary|headline|impact|mcap|volume|mcapChange|btcDominance)$/i;
+export function evidenceRows(payload, prefix = "", depth = 0) {
+  if (depth > 3 || payload == null) return [];
+  if (Array.isArray(payload))
+    return payload
+      .slice(0, 6)
+      .flatMap((r, i) => evidenceRows(r, `${prefix}${i + 1}. `, depth + 1));
+  if (typeof payload !== "object") return [];
+  const rows = [];
+  for (const [key, value] of Object.entries(payload)) {
+    if (rows.length >= 28) break;
+    if (
+      value != null &&
+      visibleKey.test(key) &&
+      ["string", "number", "boolean"].includes(typeof value)
+    ) {
+      if (typeof value === "number" && !Number.isFinite(value)) continue;
+      rows.push({
+        label: `${prefix}${key}`,
+        value: String(value).slice(0, 500),
+      });
+    } else if (
+      value &&
+      typeof value === "object" &&
+      !/secret|privateKey|apiKey|accessToken|refreshToken|signature|credential|raw|request|headers/i.test(
+        key,
+      )
+    ) {
+      rows.push(...evidenceRows(value, `${prefix}${key} · `, depth + 1));
+    }
+  }
+  return rows.slice(0, 32);
+}
+export function sourceState(value) {
+  if (
+    value == null ||
+    value.stale === true ||
+    value.meta?.stale === true ||
+    value.offline === true ||
+    ["offline", "stale"].includes(value.dataProvenance) ||
+    value.ok === false ||
+    value.live === false ||
+    value.unavailable === true
+  )
+    return "unavailable";
+  const status = String(
+    value.dataStatus ||
+      value.meta?.freshness ||
+      value.freshness?.status ||
+      value.freshness ||
+      "",
+  ).toLowerCase();
+  if (/stale|offline|unavailable|error/.test(status)) return "unavailable";
+  return "observed";
+}
+export async function readGuidedSurface(
+  state,
+  catalog,
+  { locale = "en", wallet = null, solanaAddress = null, loaders = {} } = {},
+) {
+  const spec = surfaceFor(state),
+    fa = locale.startsWith("fa");
+  const report = {
+    metrics: [],
+    lines: [],
+    warnings: [],
+    followups: [],
+    charts: [],
+    pools: [],
+    sources: [],
+    reads: [],
+    readAt: Date.now(),
+  };
+  if (!spec) return report;
+  const read = async (name, fn, kind = "observed") => {
+    const started = Date.now();
+    try {
+      const value = await boundedRead(loaders[name] || fn, 20000);
+      const status = sourceState(value);
+      report.reads.push({
+        name,
+        status: status === "observed" ? kind : status,
+        durationMs: Date.now() - started,
+      });
+      if (status === "unavailable") return null;
+      report.sources.push(`${name} · ${kind}`);
+      return value;
+    } catch (error) {
+      report.reads.push({
+        name,
+        status: "unavailable",
+        code: String(error?.code || error?.message || "READ_FAILED").slice(
+          0,
+          70,
+        ),
+        durationMs: Date.now() - started,
+      });
+      return null;
+    }
+  };
+  const token = guidedToken(state, catalog),
+    v = state.values;
+  const evmAddress = /^0x[a-fA-F0-9]{40}$/.test(wallet?.address || "")
+    ? wallet.address
+    : null;
+  const needWallet = () =>
+    report.warnings.push(
+      fa
+        ? "برای اطلاعات شخصی باید کیف پول شبکهٔ درست متصل باشد؛ موجودی یا پوشش حدس زده نمی‌شود."
+        : "Connect the matching wallet for personal data; balances and coverage are not inferred.",
+    );
+  const needsAccount = [
+    "approvals",
+    "insuranceCoverage",
+    "insuranceClaims",
+    "futuresPositions",
+  ].includes(spec.reader);
+  let data = null;
+  if (
+    needsAccount &&
+    !(spec.reader === "futuresPositions" ? solanaAddress : evmAddress)
+  ) {
+    needWallet();
+    report.reads.push({
+      name: spec.reader,
+      status: "not-consulted",
+      code: "MATCHING_WALLET_REQUIRED",
+    });
+  } else
+    data = await read(
+      spec.reader,
+      async () => {
+        switch (spec.reader) {
+          case "securityOverview":
+            return (await import("../intelApi.js")).securityApi.overview();
+          case "securityAlerts":
+            return (await import("../intelApi.js")).securityApi.alerts();
+          case "securityActivity":
+            return (await import("../intelApi.js")).securityApi.activity();
+          case "protocols":
+            return (await import("../intelApi.js")).exploreApi.protocols();
+          case "approvals":
+            return (await import("../intelApi.js")).securityApi.approvals(
+              evmAddress,
+            );
+          case "contract":
+          case "tokenSecurity": {
+            if (!token?.address || token.native || v.chain === "solana")
+              throw new Error("CONTRACT_CHECK_NOT_SUPPORTED");
+            const { securityApi } = await import("../intelApi.js");
+            return securityApi[
+              spec.reader === "contract" ? "contract" : "token"
+            ](token.address, { chain: Number(v.chain) });
+          }
+          case "insuranceCapabilities":
+            return (
+              await import("../insuranceClient.js")
+            ).insuranceApi.capabilities();
+          case "insuranceProducts":
+            return {
+              products: await (
+                await import("../insuranceClient.js")
+              ).insuranceApi.products(),
+            };
+          case "insuranceProviders":
+            return {
+              providers: await (
+                await import("../insuranceClient.js")
+              ).insuranceApi.providers(),
+            };
+          case "insuranceCoverage":
+            return (
+              await import("../insuranceClient.js")
+            ).insuranceApi.coverage(evmAddress);
+          case "insuranceClaims":
+            return (await import("../insuranceClient.js")).insuranceApi.claims(
+              evmAddress,
+            );
+          case "rewards":
+            return (await import("../rewards/rewardsApi.js")).rewardsSummary();
+          case "missions":
+            return (await import("../rewards/rewardsApi.js")).rewardsMissions();
+          case "referral":
+            return (await import("../rewards/rewardsApi.js")).rewardsReferral();
+          case "providerHealth":
+            return (
+              await import("../aiGatewayClient.js")
+            ).fetchAiGatewayHealth();
+          case "tools":
+            return (await import("../aiGatewayClient.js")).fetchAiTools();
+          case "capabilities":
+            return {
+              capabilities: (
+                await import("./os/appCapabilities.js")
+              ).APP_CAPABILITIES.map((c) => ({
+                name: c.name,
+                description: c.description,
+              })),
+            };
+          case "signals":
+            return (await import("../signalApi.js")).getSignalPulse();
+          case "solanaRadar":
+            return (await import("../signalApi.js")).getSolanaRadar(6);
+          case "markets":
+            return {
+              markets: (
+                await (await import("../api.js")).getMarkets({ perPage: 40 })
+              ).filter((r) => r.dataProvenance === "live" && !r.offline),
+            };
+          case "perpMarkets": {
+            const { getFuturesMarkets } = await import("../futuresClient.js");
+            const answers = await Promise.all(
+              ["drift", "ostium"].map((id) => getFuturesMarkets(id)),
+            );
+            return {
+              venues: answers.filter((r) => r?.ok === true).map((r) => r.data),
+            };
+          }
+          case "futures":
+            return (await import("../futuresClient.js")).getFuturesMarkets(
+              "drift",
+            );
+          case "futuresPositions":
+            return (await import("../futuresClient.js")).getFuturesPositions(
+              solanaAddress,
+              "drift",
+            );
+          case "dydx":
+          case "derivatives":
+            return (await import("../dydx.js")).getDydxMarkets();
+          case "horizon":
+            return (await import("../ostium.js")).getOstiumMarkets();
+          case "equityGold": {
+            const data = await (
+              await import("../solanaAssetsClient.js")
+            ).getSolanaAssets();
+            return {
+              commodities: list(data.commodities)
+                .filter((a) => Number(a.liquidity) >= 25000)
+                .map((a) => ({
+                  name: a.name,
+                  symbol: a.symbol,
+                  priceUsd: a.usdPrice,
+                  liquidityUsd: a.liquidity,
+                })),
+            };
+          }
+          case "equities": {
+            const data = await (
+              await import("../solanaAssetsClient.js")
+            ).getSolanaAssets();
+            return {
+              equities: list(data.equities)
+                .filter((a) => Number(a.liquidity) >= 25000)
+                .map((a) => ({
+                  name: a.name,
+                  symbol: a.symbol,
+                  priceUsd: a.usdPrice,
+                  liquidityUsd: a.liquidity,
+                })),
+            };
+          }
+          case "robinhood": {
+            const { loadStockTokenUniverse } = await import(
+              "../stockTokens.js"
+            );
+            const tokens = await loadStockTokenUniverse({ chainId: 4663 });
+            const { loadStockTokenPrices } = await import("../stockPrices.js");
+            const prices = await loadStockTokenPrices(
+              list(tokens).slice(0, 6),
+              { chainId: 4663 },
+            );
+            return {
+              tokens: list(tokens)
+                .slice(0, 6)
+                .map((t) => ({
+                  name: t.name,
+                  symbol: t.symbol,
+                  price: prices[String(t.address).toLowerCase()]?.price ?? null,
+                })),
+            };
+          }
+          case "rwa":
+            return {
+              catalog: await (
+                await import("../rwaTokens.js")
+              ).fetchRwaMarketplace(),
+            };
+          case "rwaTokens":
+            return {
+              markets: (
+                await (
+                  await import("../api.js")
+                ).getCategory("rwa", { perPage: 20, strict: true })
+              ).filter((r) => r.dataProvenance === "live" && !r.offline),
+            };
+          case "global": {
+            const ctrl = new AbortController(),
+              timer = setTimeout(() => ctrl.abort(), 15000);
+            try {
+              const res = await fetch(
+                `${apiBase()}/ai/global/${state.action === "macro" ? "cross-asset" : "intelligence"}?lang=${fa ? "fa" : "en"}`,
+                {
+                  signal: ctrl.signal,
+                  headers: { accept: "application/json" },
+                },
+              );
+              if (!res.ok) throw new Error(`HTTP_${res.status}`);
+              return await res.json();
+            } finally {
+              clearTimeout(timer);
+            }
+          }
+          case "docs":
+          case "videos": {
+            const content = fa
+              ? (await import("../../i18n/locales/fa.json")).default
+              : (await import("../../i18n/locales/en.json")).default;
+            const items =
+              spec.reader === "docs" ? content.docs : content.aparat.courses;
+            return {
+              items: Object.values(items)
+                .filter((r) => r && typeof r === "object" && r.title)
+                .map((r) => ({
+                  title: r.title,
+                  description: r.sub || r.desc,
+                  body: Object.entries(r)
+                    .filter(([k]) => /^step\d$/.test(k))
+                    .map(([, text]) => text)
+                    .join(" "),
+                })),
+            };
+          }
+          case "faq":
+            return {
+              items: (await import("../faqLocal.js"))
+                .faqList(locale)
+                .slice(0, 4)
+                .map((q) => ({ title: q.id, answer: q.answer })),
+            };
+          case "lab": {
+            const { useLabStore } = await import("../../store/useLabStore.js");
+            const s = useLabStore.getState();
+            return {
+              xp: s.xp,
+              balance: s.balance,
+              paperTrades: list(s.paperTrades).length,
+              lessonsDone: list(s.lessonsDone).length,
+            };
+          }
+          case "knowledge":
+            return { topic: spec.subject };
+          default:
+            throw new Error("READER_NOT_REGISTERED");
+        }
+      },
+      ["knowledge", "capabilities", "rwa", "faq", "docs", "videos"].includes(
+        spec.reader,
+      )
+        ? "static"
+        : ["lab"].includes(spec.reader)
+          ? "local"
+          : "observed",
+    );
+  report.metrics = evidenceRows(data);
+  if (!report.metrics.length && !needsAccount)
+    report.warnings.push(
+      fa
+        ? "منبع پاسخ قابل‌نمایشی نداد. وضعیت اتصال زیر را ببین و دوباره تلاش کن؛ دادهٔ نمایشی ساخته نمی‌شود."
+        : "No displayable evidence returned. Check source diagnostics below and retry; no demo data is substituted.",
+    );
+  // Retrieval is the same stable corpus used by the internal product brain.
+  const knowledge = await read(
+    "verified-product-knowledge",
+    async () => {
+      const { searchKnowledge } = await import("./os/knowledgeCenter.js");
+      return searchKnowledge(spec.subject, { locale, limit: 2 }).filter(
+        (k) => k.status === "verified",
+      );
+    },
+    "static",
+  );
+  for (const k of list(knowledge)) report.lines.push(`${k.title}: ${k.body}`);
+  if (state.category === "lab")
+    report.warnings.push(
+      fa
+        ? "اطلاعات آزمایشگاه آموزشی/محلی است؛ موجودی شبیه‌سازی‌شده پول واقعی و قیمت آفلاین قیمت زنده نیست."
+        : "Lab data is local educational simulation; virtual balances are not money and offline prices are not live prices.",
+    );
+  if (["rwa", "robinhood"].includes(spec.reader))
+    report.warnings.push(
+      fa
+        ? "فهرست دارایی ممکن است کاتالوگ ثابت باشد؛ وجود نام، اثبات قیمت زنده، نقدینگی یا امکان معامله نیست."
+        : "Asset lists may be static catalogs; listing is not proof of a live price, liquidity or executable route.",
+    );
+  if (state.category === "insurance")
+    report.warnings.push(
+      fa
+        ? "پوشش، استثناها و پرداخت خسارت تابع شرایط واقعی ارائه‌دهنده است؛ این بررسی خرید یا فعال‌سازی بیمه نیست."
+        : "Coverage, exclusions and claim settlement depend on provider terms; this read does not purchase or activate insurance.",
+    );
+  report.lines.unshift(
+    fa
+      ? `بررسی ${spec.fa} از منبع همان صفحه؛ مشاهدهٔ داده به معنی اجرای عملیات نیست.`
+      : `${spec.en}: read from the page's own data adapter. Observing data is not execution.`,
+  );
+  report.followups.push(
+    fa
+      ? `داده‌ها و محدودیت‌های ${spec.fa} را عمیق‌تر بررسی کن؛ شواهد تازه را از دانش ثابت جدا کن.`
+      : `Analyze ${spec.subject} in depth; separate fresh evidence from stable product knowledge.`,
+  );
+  return report;
+}

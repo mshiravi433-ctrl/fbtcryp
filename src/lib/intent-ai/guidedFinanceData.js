@@ -77,6 +77,7 @@ export async function analyzeGuided(
     charts: [],
     pools: [],
     sources: [],
+    reads: [],
     readAt: Date.now(),
   };
   const metric = (label, value) =>
@@ -84,9 +85,44 @@ export async function analyzeGuided(
   const warn = (en, f) => report.warnings.push(say(en, f));
   const source = (value) => report.sources.push(value);
   const load = async (name, fn) => {
+    const start = Date.now();
     try {
-      return await boundedRead(loaders[name] || fn);
-    } catch {
+      const result = await boundedRead(loaders[name] || fn);
+      const unavailable =
+        result == null ||
+        result?.ok === false ||
+        result?.offline ||
+        ["stale", "unavailable", "offline"].includes(
+          String(
+            result?.dataStatus || result?.dataProvenance || "",
+          ).toLowerCase(),
+        );
+      report.reads.push({
+        name,
+        status: unavailable ? "unavailable" : "observed",
+        durationMs: Date.now() - start,
+        ...(unavailable
+          ? {
+              code: String(
+                result?.error?.code ||
+                  result?.error ||
+                  result?.reason ||
+                  "NO_USABLE_EVIDENCE",
+              ).slice(0, 80),
+            }
+          : {}),
+      });
+      return result;
+    } catch (error) {
+      report.reads.push({
+        name,
+        status: "unavailable",
+        code: String(error?.code || error?.message || "READ_FAILED").slice(
+          0,
+          80,
+        ),
+        durationMs: Date.now() - start,
+      });
       return null;
     }
   };
