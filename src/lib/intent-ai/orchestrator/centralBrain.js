@@ -1326,6 +1326,21 @@ export function createCentralBrain({
    * the evidence, not above it, so a caller can see when the two disagree.
    */
   cortexReader = null,
+  /*
+   * ─── COUNCIL WEIGHTING (optional hook) ───────────────────────────────────
+   * A pure function `(councilReport) => weighted|null` that re-reads a
+   * convened council with MEASURED member weights (Brier from the
+   * mission-control scoreboard). It is optional, and the brain works
+   * without it exactly as before.
+   *
+   * Scope is deliberately narrow: it NEVER replaces `finalDecision`. The
+   * original verdict stays authoritative and `council.weighted` is published
+   * beside it, so a reader can see when the two disagree instead of having to
+   * trust a number whose provenance is invisible. That is also why this hook
+   * cannot throw into the request path — the runtime wraps it, and this file
+   * wraps it again.
+   */
+  councilWeighting = null,
   maxTracesPerOwner = 60,
   now = () => Date.now()
 } = {}) {
@@ -1713,6 +1728,16 @@ export function createCentralBrain({
           clarificationNeeded: preUncertainty
         });
         agentOutputs = councilReport.memberOpinions || [];
+        /* Weighted re-read of the same opinions — no second council run, no
+           extra model call, no extra evidence fetch. One pure function. */
+        if (typeof councilWeighting === 'function') {
+          try {
+            const weighted = councilWeighting(councilReport);
+            if (weighted) councilReport = { ...councilReport, weighted };
+          } catch {
+            /* A weighting failure is not a council failure. */
+          }
+        }
       } else {
         // Fast single-agent / zero-model path for TRIVIAL & SIMPLE requests!
         const directTask = decomposition.subTasks[0];

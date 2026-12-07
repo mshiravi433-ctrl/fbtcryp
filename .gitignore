@@ -101,3 +101,6 @@ public/onnxruntime/
 # one boot on one machine at one moment — not source, and not portable.
 # Tracked would mean every run produces a diff.
 .import-graph.jsonl
+
+# خروجی اجرای نوتبوک/CLI کوانتوم — artefact، نه سورس.
+quantum/fbt-quantum-out.json
