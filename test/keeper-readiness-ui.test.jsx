@@ -14,7 +14,7 @@ const res = body => new Response(JSON.stringify(body));
 it('shows configuration rather than verified execution and exposes a read-only retry', () => {
   const refresh = vi.fn();
   render(<KeeperReadiness chainId={56} refresh={refresh} state={{ phase: 'configured', platformFeeBps: 70, checkedAt: Date.now() }} />);
-  expect(screen.getByRole('status').textContent).toContain('execution are not verified');
+  expect(screen.getAllByRole('status')[0].textContent).toContain('execution are not verified');
   expect(screen.getByText(/0.70%/)).toBeTruthy();
   fireEvent.click(screen.getByText('Check again'));
   expect(refresh).toHaveBeenCalledTimes(1);

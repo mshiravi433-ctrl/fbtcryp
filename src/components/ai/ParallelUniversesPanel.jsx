@@ -24,6 +24,7 @@
 import { memo } from 'react';
 import { useResearchUniverses } from '../../lib/neuromorphic/useResearchUniverses.js';
 import { GENE_KEYS } from '../../lib/neuromorphic/researchUniverses.js';
+import { ResearchDecisionPanel } from './ResearchDecisionPanel.jsx';
 import './neuromorphic-cortex.css';
 
 const HYPOTHESIS_LABELS = Object.freeze({
@@ -194,6 +195,7 @@ const UniverseLogoSvg = () => (
         </div>
       </summary>
       <div className="nmc-pru-body">
+      <ResearchDecisionPanel runtime={pru} locale={locale} />
 
       <div className="nmc-grid-4">
         <div className="nmc-stat">

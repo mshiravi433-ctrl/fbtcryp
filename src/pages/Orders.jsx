@@ -2020,7 +2020,7 @@ function OrderSheet({ kind, onClose, onSubmit, onSwitchKind, walletChainId, pric
             </p>
             {mode === 'keeper' && !isSolanaNet && <p className="ord-mode-note is-quiet">{kc.mode1Note}</p>}
             {mode === 'keeper' && !keeperAvailable && <p className="ord-warn">{kc.modeUnavailable}</p>}
-            {effectiveKeeper && <KeeperReadiness state={readiness.state} refresh={readiness.refresh} chainId={chainId} locale={i18n?.language} />}
+            {effectiveKeeper && <KeeperReadiness state={readiness.state} refresh={readiness.refresh} chainId={chainId} targetSymbol={fromSym} locale={i18n?.language} />}
           </div>
         )}
 

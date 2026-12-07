@@ -1,3 +1,5 @@
+import ConnectedResearchDecision from '../ai/ResearchDecisionPanel.jsx';
+
 const COPY = {
   en: {
     title: 'Conditional-order configuration',
@@ -27,7 +29,7 @@ const COPY = {
   }
 };
 
-export default function KeeperReadiness({ state, refresh, chainId, locale = 'en' }) {
+export default function KeeperReadiness({ state, refresh, chainId, targetSymbol = null, locale = 'en' }) {
   const fa = String(locale).startsWith('fa');
   const c = COPY[fa ? 'fa' : 'en'];
   const phase = state?.phase || 'checking';
@@ -43,6 +45,7 @@ export default function KeeperReadiness({ state, refresh, chainId, locale = 'en'
       </>}
       <p className="faint" style={{ margin: 0 }}>{c.caution}</p>
       {chainId === 'solana' && <p className="faint" style={{ margin: 0 }}>{c.legacy}</p>}
+      <ConnectedResearchDecision keeperReadiness={state} chainId={chainId} targetSymbol={targetSymbol} locale={locale} />
       <button type="button" className="btn btn-ghost btn-sm" onClick={refresh}>{c.refresh}</button>
     </section>
   );
