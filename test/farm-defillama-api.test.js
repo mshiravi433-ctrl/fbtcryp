@@ -53,10 +53,14 @@ describe('DefiLlama upstream contract', () => {
     expect((await fetchYields()).pools).toEqual([]);
   });
   it('propagates HTTP and invalid JSON errors', async () => {
-    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('', { status: 429 })).mockResolvedValueOnce(new Response('<html>'));
+    let primaryCalls = 0;
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
+      if (String(url) === KAMINO_RESERVES_URL) return response([]);
+      return ++primaryCalls === 1 ? new Response('', { status: 429 }) : new Response('<html>');
+    });
     await expect(fetchYields()).rejects.toThrow('429');
     await expect(fetchYields()).rejects.toThrow();
-    expect(spy).toHaveBeenCalledTimes(2);
+    expect(spy).toHaveBeenCalledTimes(4);
   });
   it('normalizes chronological daily history, keeping the latest observation and null gaps', async () => {
     const dayAgo = 86_400_000;
@@ -248,6 +252,38 @@ describe('Kamino Solana free source & audited allow-list', () => {
       chain: 'Solana'
     });
     expect(data.source).toBe('protocolDirect');
+  });
+
+  it('keeps direct protocol data usable when the independent aggregator fails', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async url =>
+      String(url) === KAMINO_RESERVES_URL ? response([kaminoUsdcRaw]) : new Response('', { status: 503 }));
+    const data = await fetchYields();
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(data).toMatchObject({ source: 'protocolDirect', partial: true, dataStatus: 'partial', upstreamCoverage: { defillama: 'unavailable', kamino: 'observed' } });
+    expect(data.pools).toHaveLength(1);
+    expect(data.pools[0]).toMatchObject({ symbol: 'USDC', source: 'kamino' });
+  });
+
+  it('starts both reads before either completes and respects the caller budget', async () => {
+    vi.useFakeTimers();
+    try {
+      const spy = vi.spyOn(globalThis, 'fetch').mockImplementation((_url, { signal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+        }));
+      const result = expect(fetchYields({ timeoutMs: 250 })).rejects.toThrow('aborted');
+      expect(spy).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(250);
+      await result;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('uses independent sources even when the aggregator JSON is malformed', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async url =>
+      String(url) === KAMINO_RESERVES_URL ? response([kaminoSolRaw]) : new Response('<bad-json>'));
+    expect((await fetchYields()).pools).toHaveLength(1);
   });
 
   it('survives a Kamino direct-API outage without failing fetchYields()', async () => {

@@ -681,18 +681,24 @@ export function isEligible(p) {
  * does.
  */
 export async function fetchYields({ timeoutMs = TIMEOUT_MS } = {}) {
-  const startedAt = Date.now();
   const timeout = Math.max(250, Math.min(30_000, Number(timeoutMs) || TIMEOUT_MS));
-  const raw = await fetchJson(LLAMA_YIELDS, { timeout });
-  if (raw?.status !== 'success' || !Array.isArray(raw.data) || !raw.data.length) throw new Error('INVALID_YIELDS_RESPONSE');
-  const rows = raw.data;
-
-  // Supplement with direct Kamino Main Market reserves not already emitted by
-  // DefiLlama's `kamino-lend` adapter for the same Main Market mint.
-  const remainingMs = timeout - (Date.now() - startedAt);
-  const kaminoCandidates = remainingMs >= 250
-    ? await fetchKaminoMainMarketPools({ timeoutMs: Math.min(5_000, remainingMs) })
-    : [];
+  // Independent upstreams: a DefiLlama outage must not prevent the direct
+  // protocol read. Both stay within the caller's budget and fail independently.
+  const [llama, kamino] = await Promise.allSettled([
+    fetchJson(LLAMA_YIELDS, { timeout }),
+    fetchKaminoMainMarketPools({ timeoutMs: Math.min(5_000, timeout), strict: true })
+  ]);
+  const raw = llama.status === 'fulfilled' ? llama.value : null;
+  const llamaUsable = raw?.status === 'success' && Array.isArray(raw.data) && raw.data.length > 0;
+  const rows = llamaUsable ? raw.data : [];
+  const kaminoCandidates = kamino.status === 'fulfilled' ? kamino.value : [];
+  if (!llamaUsable && !kaminoCandidates.length) {
+    throw llama.status === 'rejected' ? llama.reason : new Error('INVALID_YIELDS_RESPONSE');
+  }
+  const upstreamCoverage = {
+    defillama: llamaUsable ? 'observed' : 'unavailable',
+    kamino: kamino.status === 'fulfilled' ? 'observed' : 'unavailable'
+  };
 
   const llamaKaminoMainMints = new Set();
   for (const r of rows) {
@@ -734,7 +740,7 @@ export async function fetchYields({ timeoutMs = TIMEOUT_MS } = {}) {
    * pass — never a second request, and never from the ranked slice, because
    * the ranking is exactly what a low-rate venue must not depend on.
    */
-  const { venues, missing } = extractVenueRows(rows, { updatedAt });
+  const { venues, missing } = extractVenueRows(combinedRows, { updatedAt });
 
   return {
     pools: ranked,
@@ -745,10 +751,13 @@ export async function fetchYields({ timeoutMs = TIMEOUT_MS } = {}) {
      * single line does more to explain what this screen is than any amount of
      * body copy: it makes the filtering visible instead of implicit.
      */
+    upstreamCoverage,
+    partial: !llamaUsable || kamino.status === 'rejected',
+    dataStatus: !llamaUsable || kamino.status === 'rejected' ? 'partial' : 'live',
     considered: combinedRows.length,
     passed: eligible.length,
     at: Date.now(),
-    source: ranked.some((p) => p.source === 'kamino') ? 'protocolDirect' : 'defillama',
+    source: !llamaUsable || ranked.some((p) => p.source === 'kamino') ? 'protocolDirect' : 'defillama',
     freshness: 'FRESH',
     truncated: eligible.length > ranked.length
   };

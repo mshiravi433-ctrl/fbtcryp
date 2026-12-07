@@ -7,6 +7,7 @@ import {
   guidedTimestamp,
 } from "../src/lib/intent-ai/guidedReadQuality.js";
 export const PUBLIC_READ_PATHS = [
+  "/api/version",
   "/api/solana/assets",
   "/api/v1/futures/markets?provider=drift",
   "/api/v1/futures/markets?provider=ostium",
@@ -37,10 +38,29 @@ export function summarizePublicRead(path, payload, http) {
       if (!data[key].length && quality === "observed") quality = "partial";
     }
   }
-  if (Array.isArray(data?.products))
+  let readiness = "read-only-evidence";
+  if (path.endsWith("/capabilities") && Array.isArray(data?.liveProviders)) {
+    counts.configuredLiveProviders = data.liveProviders.length;
+    readiness = data.liveProviders.length
+      ? "live-providers-listed-not-coverage"
+      : "no-live-provider-listed";
+    if (!data.liveProviders.length && quality === "observed")
+      quality = "partial";
+  }
+  if (Array.isArray(data?.products)) {
     counts.sandboxProducts = data.products.filter(
       (p) => p?.sandbox === true,
     ).length;
+    counts.liveProducts = data.products.filter(
+      (p) => p?.sandbox !== true && p?.providerStatus === "LIVE",
+    ).length;
+    readiness = counts.liveProducts
+      ? "live-products-listed-not-coverage"
+      : counts.sandboxProducts
+        ? "sandbox-only"
+        : "no-live-products";
+    if (!counts.liveProducts && quality === "observed") quality = "partial";
+  }
   if (path.includes("/signals/") && data?.breadth?.total === 0)
     quality = "unavailable";
   return {
@@ -48,6 +68,14 @@ export function summarizePublicRead(path, payload, http) {
     http,
     quality,
     counts,
+    readiness,
+    ...(path === "/api/version"
+      ? {
+          runtimeCommit: /^[0-9a-f]{40}$/i.test(data?.commit || "")
+            ? data.commit
+            : null,
+        }
+      : {}),
     sourceAt: guidedTimestamp(
       data?.at ?? payload?.meta?.generatedAt ?? payload?.timestamp,
     ),
@@ -89,7 +117,14 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
+  const expected = process.argv[3] || null;
+  if (expected && !/^[0-9a-f]{7,40}$/i.test(expected))
+    throw new Error("Expected commit must be a 7-40 digit Git hex revision.");
   const results = await probePublicData(process.argv[2]);
+  const running = results.find((r) => r.path === "/api/version")?.runtimeCommit;
+  const apiRevisionMatches = expected
+    ? !!running && running.toLowerCase().startsWith(expected.toLowerCase())
+    : null;
   console.log(
     JSON.stringify(
       {
@@ -97,10 +132,19 @@ if (
           "public GET readers only; not wallet, quote, signing or production deployment verification",
         at: new Date().toISOString(),
         results,
+        deployment: {
+          expectedCommit: expected,
+          apiRevisionMatches,
+          frontendVerified: false,
+        },
       },
       null,
       2,
     ),
   );
-  if (results.some((r) => r.quality === "unavailable")) process.exitCode = 1;
+  if (
+    results.some((r) => r.quality !== "observed") ||
+    apiRevisionMatches === false
+  )
+    process.exitCode = 1;
 }

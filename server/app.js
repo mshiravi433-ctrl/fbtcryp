@@ -7,6 +7,7 @@
  * the one you test locally.
  */
 import 'dotenv/config';
+import { runtimeBuildIdentity } from './runtimeBuildIdentity.js';
 import express from 'express';
 import { readFileSync } from 'node:fs';
 const { Router: ExpressRouter } = express;
@@ -1953,13 +1954,14 @@ function readAppVersion() {
 }
 
 app.get('/api/version', (_req, res) => {
-  const commit = String(process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || '');
+  const { commit, commitSource } = runtimeBuildIdentity;
   res.set('cache-control', 'no-store');
   res.json({
     ok: true,
     name: 'fbt-swap',
     version: readAppVersion(),
     commit: commit || null,
+    commitSource,
     commitShort: commit ? commit.slice(0, 7) : null,
     ref: process.env.VERCEL_GIT_COMMIT_REF || process.env.GITHUB_REF_NAME || null,
     env: process.env.VERCEL_ENV || process.env.NODE_ENV || null,
