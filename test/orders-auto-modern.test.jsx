@@ -187,8 +187,10 @@ describe('auto orders — networks, tokens and price feeds', () => {
     expect(screen.getByTestId('ord-from-select').textContent).toContain('ZZZ');
   });
 
-  it('marks a token with no feed, explains it, and refuses to create', async () => {
+  it('marks a token with no feed and refuses to create a price-watched order', async () => {
     await openLimitSheet();
+    // Keeper limits use explicit amounts/rates, not a CoinGecko price feed.
+    fireEvent.click(document.querySelector('[data-exec="watch"]'));
     const options = await openPicker('ord-from-select');
 
     /* both tickers are offered — hiding one would leave the user hunting for a

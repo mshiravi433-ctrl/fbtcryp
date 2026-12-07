@@ -162,6 +162,7 @@ import { searchSolanaTokens, searchSolanaTokensByMints, solanaSentimentDetail, s
 import { relaySolanaRpc, relayStatus } from './solanaRpcRelay.js';
 import { oceanQuote, oceanStatus, oceanSwap } from './solanaOcean.js';
 import { relayCowCreate, relayCowStatus, relayCowCancel } from './cowOrders.js';
+import { sendOrderCapabilities } from './orderCapabilities.js';
 import {
   cancelSolanaLimitOrder,
   createSolanaLimitOrder,
@@ -7568,6 +7569,9 @@ app.post('/api/solana/jupfee/swap', async (req, res) => {
  *          POST   /api/solana/orders/cancel   the unsigned cancel tx
  *          GET    /api/solana/orders/open?wallet=   the wallet's active orders
  */
+// Static, non-wallet readiness metadata; no upstream requests or execution.
+app.get('/api/orders/capabilities', sendOrderCapabilities);
+
 app.post('/api/orders/cow/create', async (req, res) => {
   const r = await relayCowCreate(req.body ?? {});
   return res.status(r.status).json(r.body);

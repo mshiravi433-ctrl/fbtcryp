@@ -63,8 +63,8 @@ export function removeSolanaHandoff(id) {
  * The functions above are the swap handoff: remember a pair, open the swap
  * screen later. The functions below are the automatic kind. The server builds
  * an UNSIGNED open-order transaction, this module asks the user's own wallet to
- * sign it, and the server submits the signed bytes. Funds stay in the user's
- * wallet until the keeper fills the order.
+ * sign it, and the server submits the signed bytes. The order transaction may
+ * escrow input funds until execution or cancellation; it is not a local watch.
  *
  * Amounts are exact: the human amount and the human rate are converted with the
  * token decimals in BigInt (src/lib/cowOrders.js), never through a float.
