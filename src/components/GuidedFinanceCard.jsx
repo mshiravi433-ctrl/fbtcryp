@@ -627,6 +627,9 @@ export default function GuidedFinanceCard({
               {report.engineFindings.map((row, i) => (
                 <p key={i}>
                   <strong>{row.title}</strong>
+                  {row.evidenceEligible === false && <small><br />{fa
+                    ? 'برای تصمیم کنار گذاشته شد: هویت، تازگی یا پوشش شواهد کامل نیست؛ فقط خروجی مدل.'
+                    : 'Excluded from decisions: identity, freshness or coverage is incomplete; model output only.'}</small>}
                   <br />
                   {fa
                     ? "خالص تخمینی پس از هزینه"

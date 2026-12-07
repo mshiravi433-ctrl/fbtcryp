@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { evidenceLinks } from "../lib/intent-ai/evidenceIntegrity.js";
 /* Render source observations separately from local interpretation/static method.
  * Text is React-escaped; responses never become HTML, routes or write actions. */
 export default function GuidedReadableReport({ model, locale = "en", readAt }) {
@@ -13,15 +14,110 @@ export default function GuidedReadableReport({ model, locale = "en", readAt }) {
       document.removeEventListener("visibilitychange", refresh);
     };
   }, []);
+  const evidenceDeadline = model.integrity?.validUntil;
+  useEffect(() => {
+    if (!Number.isFinite(evidenceDeadline)) return;
+    const timer = setTimeout(
+      () => setNow(Date.now()),
+      Math.min(2147483647, Math.max(0, evidenceDeadline - Date.now() + 1)),
+    );
+    return () => clearTimeout(timer);
+  }, [evidenceDeadline]);
   const fa = locale.startsWith("fa"),
     t = (a, b) => (fa ? a : b);
   const expired = readAt && now - readAt > 300000;
   const displayQuality = (b) =>
     b.quality === "historical" || b.quality === "unavailable"
       ? b.quality
-      : b.at && (now - b.at > 300000 || b.at > now + 60000)
+      : b.invalidExpiry ||
+          (Number.isFinite(b.expiresAt) && b.expiresAt <= now) ||
+          (b.at && (now - b.at > 300000 || b.at > now + 60000))
         ? "stale"
         : b.quality;
+  const fmt = (value) =>
+    Number.isFinite(value)
+      ? value.toLocaleString("en-US", { maximumSignificantDigits: 7 })
+      : "—";
+  const validCandles =
+    model.candles?.schema === "fbt.closed-candle-analysis.v1" &&
+    model.candles?.metrics &&
+    Number.isFinite(model.candles.intervalMs) &&
+    model.candles.intervalMs > 0;
+  const integrity = model.integrity;
+  const integrityExpired =
+    integrity &&
+    (!Number.isFinite(integrity.at) ||
+      now - integrity.at > 300000 ||
+      integrity.at > now + 60000 ||
+      (Number.isFinite(integrity.validUntil) && now > integrity.validUntil));
+  const integrityText =
+    integrity?.verdict === "CONDITIONAL_REVIEW" && !integrityExpired
+      ? t(
+          "فقط بررسی شرطی؛ نه مجوز یا توصیهٔ معامله",
+          "Conditional review only, not trade authority or a recommendation",
+        )
+      : t(
+          "خودداری از تصمیم جهت‌دار؛ شواهد کافی و همگام نیست",
+          "Abstain from directional decisions; insufficient synchronized evidence",
+        );
+  const reasonText = {
+    SOURCE_EXPIRED: t(
+      "اعتبار اعلام‌شدهٔ داده منقضی شده",
+      "Declared evidence validity has expired",
+    ),
+    SOURCE_EXPIRY_INVALID: t(
+      "زمان انقضای منبع معتبر نیست",
+      "Source expiry timestamp is invalid",
+    ),
+    SOURCE_UNSPECIFIED: t("منبع مشخص نیست", "Source unspecified"),
+    SOURCE_TIME_MISSING: t("زمان منبع موجود نیست", "Source timestamp missing"),
+    SOURCE_TIME_FUTURE: t(
+      "زمان منبع در آینده است",
+      "Source timestamp is in the future",
+    ),
+    SOURCE_TIME_STALE: t("زمان منبع قدیمی است", "Source timestamp is stale"),
+    NON_CURRENT_OR_PARTIAL: t(
+      "داده تاریخی، ناقص یا ناموجود است",
+      "Historical, partial or unavailable evidence",
+    ),
+    SNAPSHOT_NOT_QUOTE_TIME: t(
+      "زمان snapshot، زمان قیمت را ثابت نمی‌کند",
+      "Snapshot time does not establish quote time",
+    ),
+    SELECTED_ENTITY_COVERAGE_INCOMPLETE: t(
+      "شواهد تازه برای همهٔ دارایی‌های انتخاب‌شده کامل نیست",
+      "Fresh evidence does not cover all selected assets",
+    ),
+    EXACT_ENTITY_MISSING: t(
+      "شبکه و هویت دقیق ابزار کامل نیست",
+      "Exact instrument/network identity missing",
+    ),
+    REQUEST_ENTITY_NOT_MATCHED: t(
+      "هویت با دارایی درخواست‌شده منطبق نیست",
+      "Identity does not match the requested asset",
+    ),
+    NO_NUMERIC_OBSERVATION: t(
+      "مشاهده عددی مالی وجود ندارد",
+      "No numeric financial observation",
+    ),
+    IDENTITY_CONFLICT: t(
+      "شبکه و قرارداد ناسازگارند",
+      "Network/contract identity conflict",
+    ),
+    INVALID_PRICE: t("قیمت معتبر نیست", "Invalid price"),
+    CONTEMPORANEOUS_PRICE_CONFLICT: t(
+      "قیمت‌های هم‌زمان بیش از حد متفاوت‌اند",
+      "Contemporaneous prices conflict",
+    ),
+    INCOMPLETE_READER_COVERAGE: t(
+      "یک یا چند خوانش لازم ناقص یا قطع است",
+      "One or more required readers are unavailable or partial",
+    ),
+    BOUNDED_SAMPLE: t(
+      "ارزیابی محدود به نمونه است",
+      "Assessment is sample-bounded",
+    ),
+  };
   const date = (v) => new Date(v).toLocaleString(fa ? "fa-IR" : "en-US");
   return (
     <section
@@ -47,6 +143,161 @@ export default function GuidedReadableReport({ model, locale = "en", readAt }) {
             "This saved report is over five minutes old; reread sources for current conditions.",
           )}
         </p>
+      )}
+      {integrity && (
+        <section
+          data-testid="guided-evidence-integrity"
+          aria-label={t(
+            "همگام‌سازی شواهد و تصمیم",
+            "Evidence synchronization and decision",
+          )}
+        >
+          <h4>
+            {t("کنترل منبع، هویت و زمان", "Source, identity and time checks")}
+          </h4>
+          <p>{integrityText}</p>
+          <p>
+            {t(
+              "بخش‌های بررسی‌شده / واجد شرایط / کنارگذاشته‌شده",
+              "Checked / eligible / excluded sections",
+            )}
+            :{" "}
+            <bdi>
+              {integrity.checked} / {integrityExpired ? 0 : integrity.eligible}{" "}
+              / {integrityExpired ? integrity.checked : integrity.excluded}
+            </bdi>
+          </p>
+          <ul>
+            {(integrity.reasons || []).map((reason) => (
+              <li key={reason}>
+                {reasonText[reason] ||
+                  t(
+                    "نیاز به بررسی بیشتر شواهد",
+                    "Further evidence review required",
+                  )}
+              </li>
+            ))}
+          </ul>
+          <p>
+            {t(
+              "هم‌زمانی یا انتقال نهنگ علت حرکت را ثابت نمی‌کند. این رتبه‌بندی در نمونه است، نه فهرست پرسودترین کشورها، شرکت‌ها یا توکن‌ها؛ نام‌های متفاوت منبع نیز استقلال داده را ثابت نمی‌کنند.",
+              "Coincidence or whale transfers do not prove causation. Rankings describe the observed sample, not the most profitable countries, companies or tokens; different source names do not prove independent data.",
+            )}
+          </p>
+        </section>
+      )}
+      {model.candles?.status === "unavailable" && (
+        <section data-testid="guided-candles-unavailable">
+          <h4>{t("تحلیل شمعی ارائه نشد", "Candle analysis unavailable")}</h4>
+          <p>
+            {t(
+              "برای همین دارایی، OHLC تازه و پیوسته با زمان، منبع و تعداد کافی تأیید نشد. از نمودار خطی، شمع یا حجم ساخته نشده و جهت روند حدس زده نمی‌شود.",
+              "Fresh, continuous OHLC with sufficient history, timing and source was not established for this asset. No candles or volume were synthesized from a line chart and no trend direction is guessed.",
+            )}
+          </p>
+        </section>
+      )}
+      {validCandles && model.candles.status === "observed" && (
+        <section data-testid="guided-closed-candles">
+          <h4>
+            {t(
+              "تحلیل شمع‌های بسته؛ نه پیش‌بینی",
+              "Closed-candle analysis, not a forecast",
+            )}
+          </h4>
+          <p>
+            <bdi>{model.candles.assetId}</bdi> ·{" "}
+            <bdi>{model.candles.source}</bdi> · {t("تعداد شمع", "Bars")}:{" "}
+            {model.candles.bars} · {t("بازه به دقیقه", "Interval in minutes")}:{" "}
+            {model.candles.intervalMs / 60000}
+          </p>
+          <p>
+            {
+              {
+                RISING_OBSERVED: t(
+                  "چیدمان صعودی مشاهده‌شده",
+                  "Observed rising alignment",
+                ),
+                FALLING_OBSERVED: t(
+                  "چیدمان نزولی مشاهده‌شده",
+                  "Observed falling alignment",
+                ),
+                MIXED: t("چیدمان مختلط", "Mixed alignment"),
+              }[model.candles.direction]
+            }
+          </p>
+          <p>
+            {
+              {
+                BULLISH_ENGULFING_OBSERVED: t(
+                  "الگوی پوشای صعودی مشاهده شد؛ نه سیگنال خرید مستقل",
+                  "Bullish engulfing observed, not a standalone buy signal",
+                ),
+                BEARISH_ENGULFING_OBSERVED: t(
+                  "الگوی پوشای نزولی مشاهده شد؛ نه سیگنال فروش مستقل",
+                  "Bearish engulfing observed, not a standalone sell signal",
+                ),
+                NO_ENGULFING_PATTERN: t(
+                  "الگوی پوشای دوشمعی مشاهده نشد",
+                  "No two-bar engulfing pattern observed",
+                ),
+              }[model.candles.pattern]
+            }
+          </p>
+          <p>
+            EMA9 / EMA21:{" "}
+            <bdi>
+              {fmt(model.candles.metrics.ema9)} /{" "}
+              {fmt(model.candles.metrics.ema21)}
+            </bdi>{" "}
+            · ATR14: <bdi>{fmt(model.candles.metrics.atr14)}</bdi>
+          </p>
+          <p>
+            {t(
+              "تغییر میانگین بازده هر شمع نسبت به پنجره قبل؛ واحد درصد",
+              "Change in mean per-bar return versus the previous window; percentage points",
+            )}
+            : <bdi>{fmt(model.candles.metrics.accelerationPpPerBar)}</bdi>
+          </p>
+          <p>
+            {model.candles.metrics.volumeRatio == null
+              ? t(
+                  "تأیید حجم موجود نیست؛ حجم از قیمت ساخته نشده است.",
+                  "Volume confirmation missing; volume was not synthesized from price.",
+                )
+              : `${t("نسبت حجم به میانگین ۲۰ شمع قبل", "Volume versus previous 20-bar mean")}: ${fmt(model.candles.metrics.volumeRatio)}`}
+          </p>
+          {(model.candles.scenarios || []).map((scenario) => (
+            <p key={scenario.condition}>
+              {scenario.condition ===
+              "CLOSE_ABOVE_PRIOR_20_BAR_HIGH_WITH_VOLUME"
+                ? t(
+                    "سناریوی شرطی: بسته‌شدن بالای سقف ۲۰ شمع قبلی همراه تأیید حجم؛ نه پیش‌بینی",
+                    "Conditional scenario: close above the prior 20-bar high with volume confirmation, not a forecast",
+                  )
+                : t(
+                    "سناریوی مخالف: بسته‌شدن زیر کف ۲۰ شمع قبلی؛ نه سفارش حد ضرر",
+                    "Opposing scenario: close below the prior 20-bar low, not a stop order",
+                  )}
+              : <bdi>{fmt(scenario.level)}</bdi>
+            </p>
+          ))}
+          <p>
+            {t(
+              "زمان واجد شرایط‌شدن آخرین شمع با تأخیر محافظه‌کارانه؛ نه زمان قیمت فعلی",
+              "Last bar eligibility time with conservative delay, not the current quote time",
+            )}
+            : {date(model.candles.through)}
+          </p>
+          {now - model.candles.through > 2 * model.candles.intervalMs && (
+            <p>
+              {t(
+                "این تحلیل شمعی دیگر تازه نیست؛ دوباره بخوان.",
+                "This candle analysis is no longer fresh; reread it.",
+              )}
+            </p>
+          )}
+        </section>
       )}
       {model.sections
         .filter((s) => s.id === "method")
@@ -150,6 +401,21 @@ export default function GuidedReadableReport({ model, locale = "en", readAt }) {
                   </bdi>
                 </p>
               </footer>
+              {evidenceLinks(b.identity).map((link) => (
+                <p key={link.href}>
+                  <a href={link.href} target="_blank" rel="noopener noreferrer">
+                    {link.kind === "pool-analytics"
+                      ? t(
+                          "دادهٔ همان استخر در DefiLlama؛ نه صفحه واریز",
+                          "Same-pool analytics on DefiLlama, not a deposit page",
+                        )
+                      : t(
+                          "بررسی آدرس روی اکسپلورر همان شبکه؛ نه تأیید ایمنی",
+                          "Inspect address on its network explorer, not a safety endorsement",
+                        )}
+                  </a>
+                </p>
+              ))}
               {b.notes.map((note, j) => (
                 <p className="gfc-evidence-note" key={j}>
                   {note}

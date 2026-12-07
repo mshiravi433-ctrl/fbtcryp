@@ -1,0 +1,46 @@
+name: Read-only report evidence
+
+on:
+  push:
+    branches: [main, 'arena/**']
+    paths:
+      - 'src/lib/intent-ai/guided*'
+      - 'src/lib/intent-ai/evidenceIntegrity.js'
+      - 'src/lib/intent-ai/closedCandleAnalysis.js'
+      - 'src/lib/neuromorphic/researchDecision.js'
+      - 'src/lib/intent-ai/orchestrator/centralBrain.js'
+      - 'src/components/Guided*'
+      - 'server/centralBrainRuntime.js'
+      - 'server/quantumBridge.js'
+      - 'server/researchSensorRuntime.js'
+      - 'test/guided-*'
+      - 'test/report-evidence-integrity.test.js'
+      - 'test/closed-candle-analysis.test.js'
+      - 'test/research-sensor-runtime.test.mjs'
+      - 'test/research-decision*'
+      - '.github/workflows/report-evidence.yml'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: report-evidence-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # Injected read-only fixtures: no wallet, trade, live provider credentials or paid research service.
+      - run: npx vitest run test/guided-*.test.js test/guided-*.test.jsx test/report-evidence-integrity.test.js test/closed-candle-analysis.test.js test/research-decision.test.js test/research-decision-runtime.test.jsx --maxWorkers=2 --no-file-parallelism
+      - run: node --test test/research-sensor-runtime.test.mjs test/quantum-bridge.test.js test/quantum-cortex-wiring.test.js test/council-wiring.test.js test/ai-trade-execution-safety.test.mjs

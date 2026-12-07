@@ -1,4 +1,9 @@
 import {
+  evidenceIdentity,
+  evidenceObservations,
+  assessReportEvidence,
+} from "./evidenceIntegrity.js";
+import {
   guidedReportProfiles,
   goldProfile,
   automaticOrdersProfile,
@@ -380,6 +385,8 @@ Object.assign(valueNames, {
 });
 const timeKeys = [
   "quoteAt",
+  "quotedAt",
+  "priceAt",
   "lastUpdated",
   "updatedAt",
   "asOf",
@@ -413,7 +420,7 @@ function quality(o) {
         o?.unavailable === true ||
         /unavailable|error|failed/.test(s)
       ? "unavailable"
-      : o?.partial === true || s === "partial"
+      : o?.partial === true || ["partial", "degraded"].includes(s)
         ? "partial"
         : null;
 }
@@ -527,8 +534,15 @@ export function guidedEvidenceBlocks(
         : at != null && (now - at > 300000 || at > now + 60000)
           ? "stale"
           : reportedQuality;
+    const identity = evidenceIdentity(o, context.chainId);
     const ctx = {
       ...context,
+      chainId: identity.chainId,
+      expiresAt:
+        o.expiresAt != null ? reportTime(o.expiresAt) : context.expiresAt,
+      invalidExpiry:
+        (o.expiresAt != null && reportTime(o.expiresAt) == null) ||
+        context.invalidExpiry === true,
       at,
       quality: q,
       source: typeof o.source === "string" ? clean(o.source) : context.source,
@@ -661,6 +675,10 @@ export function guidedEvidenceBlocks(
         fields,
         notes,
         meaningful,
+        identity,
+        observations: evidenceObservations(o),
+        expiresAt: ctx.expiresAt ?? null,
+        invalidExpiry: ctx.invalidExpiry,
       });
     }
     for (const [key, value] of Object.entries(o)) {
@@ -686,7 +704,13 @@ export function guidedEvidenceBlocks(
 export function buildGuidedReportModel(
   state,
   report,
-  { locale = "en", data = null, spec = null, now = Date.now() } = {},
+  {
+    locale = "en",
+    data = null,
+    spec = null,
+    catalog = {},
+    now = Date.now(),
+  } = {},
 ) {
   const fa = locale.startsWith("fa"),
     pick = (a) => a[fa ? 0 : 1];
@@ -704,7 +728,10 @@ export function buildGuidedReportModel(
   const cross = data?.crossAsset;
   const projection = data
     ? guidedEvidenceBlocks(data, { locale, title, reader: spec?.reader, now })
-    : { blocks: [], truncated: false };
+    : {
+        blocks: arr(report.evidenceBlocks),
+        truncated: report.evidenceTruncated === true,
+      };
   // A noisy first domain must not crowd out every later domain. Each gets its
   // own bounded slice; the caller sees that the display is a sample.
   if (domains && typeof domains === "object") {
@@ -803,6 +830,12 @@ export function buildGuidedReportModel(
   const hasMetrics = !spec && arr(report.metrics).length > 0;
   return {
     schema: "fbt.guided-readable-report.v1",
+    integrity: assessReportEvidence(blocks, {
+      state,
+      catalog,
+      reads: report.reads || [],
+      now,
+    }),
     title,
     blocks,
     truncated: projection.truncated,

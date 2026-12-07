@@ -1,4 +1,7 @@
-import { buildGuidedReportModel } from "./guidedReportModel.js";
+import {
+  buildGuidedReportModel,
+  guidedEvidenceBlocks,
+} from "./guidedReportModel.js";
 import {
   guidedSourceState,
   guidedTimestamp,
@@ -34,9 +37,20 @@ const live = (r) =>
   r.dataProvenance === "live" &&
   Number.isFinite(r.price) &&
   r.price > 0;
-export function marketCandidates(rows, action) {
+export function freshMarketObservation(row, now = Date.now()) {
+  const at = guidedTimestamp(row?.quoteAt ?? row?.priceAt ?? row?.lastUpdated);
+  return (
+    live(row) &&
+    !row.stale &&
+    at != null &&
+    at > 0 &&
+    at <= now + 60000 &&
+    now - at <= 300000
+  );
+}
+export function marketCandidates(rows, action, now = Date.now()) {
   const eligible = (rows || [])
-    .filter(live)
+    .filter((row) => freshMarketObservation(row, now))
     .filter((r) => Number.isFinite(r.change24h));
   return [...eligible]
     .sort((a, b) =>
@@ -88,6 +102,7 @@ export async function analyzeGuided(
     sources: [],
     reads: [],
     readAt: Date.now(),
+    evidenceBlocks: [],
   };
   const metric = (label, value) =>
     report.metrics.push({ label, value: String(value) });
@@ -117,6 +132,16 @@ export async function analyzeGuided(
             }
           : {}),
       });
+      if (!unavailable && result) {
+        const projection = guidedEvidenceBlocks(result, {
+          locale,
+          title: name,
+        });
+        const room = Math.max(0, 90 - report.evidenceBlocks.length);
+        report.evidenceBlocks.push(...projection.blocks.slice(0, room));
+        report.evidenceTruncated ||=
+          projection.truncated || projection.blocks.length > room;
+      }
       return unavailable ? null : result;
     } catch (error) {
       report.reads.push({
@@ -902,7 +927,10 @@ export async function analyzeGuided(
       const rows = await markets();
       if (state.action === "coinBehavior") {
         const hits = (rows || []).filter(
-          (r) => token?.coingeckoId && live(r) && r.id === token.coingeckoId,
+          (r) =>
+            token?.coingeckoId &&
+            freshMarketObservation(r) &&
+            r.id === token.coingeckoId,
         );
         if (hits.length === 1) {
           await chart(hits[0].id, `${token.symbol} / USD`);

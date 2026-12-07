@@ -232,7 +232,7 @@ it("filters stale pools and matches token boundaries, not substrings", () => {
   ).toEqual(["ok"]);
 });
 it("does not use offline/stale markets as fresh ranking evidence", () => {
-  const base = { price: 2, change24h: 3 };
+  const base = { price: 2, change24h: 3, lastUpdated: Date.now() };
   expect(
     marketCandidates(
       [
@@ -483,4 +483,11 @@ it("starts constant-APY charts at the exact principal", async () => {
   });
   expect(r.charts[0].points[0]).toEqual({ t: 0, p: 2 });
   expect(r.charts[0].points.at(-1).p).toBeCloseTo(2.2);
+});
+it('requires an actual fresh quote time for sample market rankings', () => {
+  const now = Date.now(), row = { id: 'coin', price: 1, change24h: 8, dataProvenance: 'live' };
+  expect(marketCandidates([row], 'topCoin', now)).toEqual([]);
+  expect(marketCandidates([{ ...row, lastUpdated: now - 300001 }], 'topCoin', now)).toEqual([]);
+  expect(marketCandidates([{ ...row, lastUpdated: now + 60001 }], 'topCoin', now)).toEqual([]);
+  expect(marketCandidates([{ ...row, lastUpdated: now }], 'topCoin', now)).toHaveLength(1);
 });

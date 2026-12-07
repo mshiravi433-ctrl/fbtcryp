@@ -27,6 +27,7 @@ import {
 } from './aiGateway.js';
 import { storeGet, storeSet } from './store.js';
 import { readCortex, marketStateFromFrame } from './aiCortexBridge.js';
+import { readQuantumResearch } from './researchSensorRuntime.js';
 import { reweightedCouncilReport, weightsFromScoreboard } from './councilRuntime.js';
 
 const SMART_MEM_KV_KEY = 'ai:smart-memory:v1';
@@ -275,8 +276,9 @@ export function getCentralBrain() {
        * central brain had NO neuromorphic input at all — the cortex was a
        * spectator to the whole pipeline.
        */
-      cortexReader: async ({ message } = {}) => {
+      cortexReader: async ({ assets = [] } = {}) => {
         try {
+          const quantum = await readQuantumResearch({ assets });
           const frame = await buildBrainMarketFrame();
           if (!frame) return null;
           const state = marketStateFromFrame(frame);
@@ -288,7 +290,8 @@ export function getCentralBrain() {
             directional: read.directional || null,
             regime: read.regime || null,
             discrimination: read.discrimination ?? null,
-            reason: read.reason || null
+            reason: read.reason || null,
+            quantum
           };
         } catch {
           /* A cortex that fails must never take the brain down with it. */

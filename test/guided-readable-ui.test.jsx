@@ -175,3 +175,27 @@ it("ages a report while it stays open and cleans up its clock without network re
   unmount();
   expect(vi.getTimerCount()).toBe(0);
 });
+it('renders safe network links and visible abstention instead of trusting a source URL', () => {
+  const model = buildGuidedReportModel(s, report, { locale: 'en', data: { name: 'Token', priceUsd: 1, tokenAddress: '0x' + '1'.repeat(40), chainId: 8453, url: 'javascript:alert(1)' } });
+  render(<Readable model={model} locale="en" />);
+  expect(screen.getByTestId('guided-evidence-integrity').textContent).toContain('Abstain');
+  const link = screen.getByRole('link');
+  expect(link.getAttribute('href')).toBe('https://basescan.org/token/0x' + '1'.repeat(40));
+  expect(link.getAttribute('rel')).toContain('noopener');
+});
+it('ages conditional evidence back to abstention without a parent rerender', () => {
+  vi.useFakeTimers(); const now = Date.now(); vi.setSystemTime(now);
+  const model = buildGuidedReportModel(s, report, { locale: 'en', now, data: { name: 'Token', source: 'named-feed', at: now, priceUsd: 1, chainId: 8453, tokenAddress: '0x' + '1'.repeat(40) } });
+  render(<Readable model={model} locale="en" />);
+  expect(screen.getByTestId('guided-evidence-integrity').textContent).toContain('Conditional review only');
+  act(() => { vi.advanceTimersByTime(330000); });
+  expect(screen.getByTestId('guided-evidence-integrity').textContent).toContain('Abstain');
+});
+it('expires review at the source deadline, not five minutes after generation', () => {
+  vi.useFakeTimers(); const now = Date.now(); vi.setSystemTime(now);
+  const model = buildGuidedReportModel(s, report, { locale: 'en', now, data: { name: 'Token', source: 'named-feed', at: now, expiresAt: now + 10000, priceUsd: 1, chainId: 8453, tokenAddress: '0x' + '1'.repeat(40) } });
+  render(<Readable model={model} locale="en" />);
+  expect(screen.getByTestId('guided-evidence-integrity').textContent).toContain('Conditional review only');
+  act(() => { vi.advanceTimersByTime(30000); });
+  expect(screen.getByTestId('guided-evidence-integrity').textContent).toContain('Abstain');
+});
