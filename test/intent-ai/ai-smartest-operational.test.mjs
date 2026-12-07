@@ -442,7 +442,9 @@ test('Gateway clients wait for Auto and send no local tier preference', () => {
   assert.match(gw, /import \{ intelligenceTurnBudgetMs \} from '.\/aiIntelligenceMode\.js'/);
   assert.match(gw, /const modeWindow = \(floor = 15000\) => Math\.max\(floor, intelligenceTurnBudgetMs\('max'\)\)/);
   const chat = gw.slice(gw.indexOf('export async function executeAiGatewayChat'), gw.indexOf('export async function runAiConsensus'));
-  assert.match(chat, /body: \{ taskType, system, user, preferredProvider, model, temperature, maxTokens, json \}/);
+  // Locale propagation is not a local intelligence-tier preference. Keep the
+  // exact payload contract, including its optional language hint.
+  assert.match(chat, /body: \{ taskType, system, user, preferredProvider, model, temperature, maxTokens, json, \.\.\.\(locale \? \{ locale \} : \{\}\) \}/);
   assert.doesNotMatch(chat, /intelligence\s*:/, 'chat must not carry a chosen mode');
   assert.match(chat, /timeout: modeWindow\(\)/);
   const consensus = gw.slice(gw.indexOf('export async function runAiConsensus'), gw.indexOf('export async function evaluateConfidence'));
@@ -462,7 +464,7 @@ test('public Gateway chat and consensus resolve depth from the question', () => 
   /* The route forwards the gateway's own `system`/`user` prompt alongside the
      resolved tier; what this test guards is that the TIER comes from
      `resolved.mode` and not from the request body. */
-  assert.match(chat, /routedChat\(\{ \.\.\.body, system, user, intelligence: resolved\.mode \}\)/);
+  assert.match(chat, /routedChat\(\{ \.\.\.body, system, user, intelligence: resolved\.mode, signal: lifetime\.signal \}\)/);
   assert.match(chat, /autoModeMetadata\(resolved\)/);
   const consensus = route.slice(route.indexOf("router.post('/gateway/consensus'"), route.indexOf("router.post('/gateway/confidence'"));
   assert.match(consensus, /gatewayAutoDecision\(body/);

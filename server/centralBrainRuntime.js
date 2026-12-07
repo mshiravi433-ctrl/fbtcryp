@@ -27,6 +27,7 @@ import {
 } from './aiGateway.js';
 import { storeGet, storeSet } from './store.js';
 import { readCortex, marketStateFromFrame } from './aiCortexBridge.js';
+import { reweightedCouncilReport, weightsFromScoreboard } from './councilRuntime.js';
 
 const SMART_MEM_KV_KEY = 'ai:smart-memory:v1';
 const PERF_LEARN_KV_KEY = 'ai:perf-learning:v1';
@@ -177,6 +178,49 @@ export function buildSeatLadders({ mode, providers = [] } = {}) {
   return ladders;
 }
 
+/**
+ * منبع آمار اعضا (Brier) — **تزریقی**، نه import ایستا.
+ *
+ * چرا تزریقی: `missionControl` به SQLite وصل است و import ایستای آن، مغز را
+ * به یک وابستگی باینری گره می‌زند. اگر در محیطی نصب نباشد، مغز نباید بالا
+ * نیاید. پس هر لایه‌ای که به آن دسترسی دارد، این تابع را یک‌بار در boot
+ * صدا می‌زند:
+ *
+ *     setCouncilScoreboardSource(() => getAgentScoreboard(owner));
+ *
+ * و اگر کسی این کار را نکند، خروجی «وزن برابر + degraded» است — که یک
+ * حالتِ صادقانه است، نه شکست.
+ */
+let councilScoreboardSource = null;
+
+export function setCouncilScoreboardSource(fn) {
+  councilScoreboardSource = typeof fn === 'function' ? fn : null;
+  return councilScoreboardSource !== null;
+}
+
+/** آیا وزن‌دهی داده‌ای برای تکیه دارد؟ (برای trace و تست) */
+export function councilWeightingSourceAttached() {
+  return typeof councilScoreboardSource === 'function';
+}
+
+/**
+ * وزن شورا از Brier ارزیابی‌شده.
+ *
+ * هزینه: یک تابع تزریقی (معمولاً یک SELECT گروهی) — صفر مدل، صفر شبکه.
+ * هر خطا ⇒ وزن برابر با `degraded:true`، نه وزن صفر برای همه.
+ */
+export function getCouncilWeights(owner = null) {
+  if (typeof councilScoreboardSource !== 'function') {
+    return weightsFromScoreboard([]);
+  }
+  try {
+    const rows = councilScoreboardSource(owner);
+    return weightsFromScoreboard(Array.isArray(rows) ? rows : []);
+  } catch {
+    return weightsFromScoreboard([]);
+  }
+}
+
 export function getCentralBrain() {
   if (!sharedCentralBrain) {
     const activeExternal = () => {
@@ -197,6 +241,23 @@ export function getCentralBrain() {
       smartMemory: getSmartMemory(),
       performanceLearning: getPerformanceLearning(),
       adaptiveCouncil: getAdaptiveCouncil(),
+      /*
+       * ─── وزن‌دهی شورا (لبهٔ جدید) ─────────────────────────────────────
+       * مغز برای «چرا این تصمیم» باید بتواند بگوید هر عضو چقدر وزن داشت.
+       * اینجا فقط یک تابع تزریق می‌شود؛ تصمیم شورا دست‌نخورده می‌ماند و
+       * خوانش وزن‌دار **در کنارش** ثبت می‌شود.
+       */
+      councilWeighting: (report) => {
+        try {
+          const weights = getCouncilWeights();
+          /* حتی وقتی اعمال نمی‌شود، نتیجه برگردانده می‌شود تا trace بگوید
+             «وزن‌دهی نشد و چرا» — سکوت، جعبه‌سیاه می‌سازد. */
+          return reweightedCouncilReport(report, weights);
+        } catch {
+          /* وزن‌دهی هرگز نباید شورا را بشکند. */
+          return null;
+        }
+      },
       availableProviders: () => reachable(),
       internalSynthesizer: synthesizeInternalAnswer,
       /*

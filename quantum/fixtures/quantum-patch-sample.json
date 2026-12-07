@@ -1,0 +1,57 @@
+{
+  "schema": "fbt.quantum.patch.v1",
+  "at": "2026-12-06T21:26:32.951408+00:00",
+  "symbol": "BTCUSDT",
+  "window": {
+    "span": 20,
+    "t": 418,
+    "close": 148.099193
+  },
+  "readout": {
+    "score": 0.027339,
+    "pUp": 0.538122,
+    "pUpTrained": 0.601752,
+    "action": "lean_long",
+    "z": [
+      0.246305,
+      -0.076839,
+      -0.011477,
+      0.001956,
+      -0.009413,
+      0.001284,
+      0.052666,
+      -0.083528
+    ],
+    "entropyRenyi2Bits": 2.354083,
+    "qubits": 8,
+    "gates": 62
+  },
+  "riskFlags": [],
+  "thresholds": {
+    "pUpSpan": 0.35,
+    "leanUp": 0.58,
+    "leanDown": 0.42,
+    "highVolQuantile": 0.8
+  },
+  "provenance": {
+    "engine": "fbt-quantum-statevector-exact",
+    "exact": true,
+    "shots": null,
+    "seed": "0x2050FB71"
+  },
+  "laws": {
+    "canExecute": false,
+    "canSign": false,
+    "canMoveFunds": false,
+    "noAdvice": true,
+    "descriptiveOnly": true
+  },
+  "honesty": {
+    "pricePredictionClaimed": false,
+    "quantumAdvantageClaimed": false,
+    "rawProbabilityCalibrated": false,
+    "approximation": null,
+    "rawProbabilityNote": "pUp خام فقط یک نگاشت یکنوا از score است؛ کالیبراسیون فقط برای pUpTrained (holdout) گزارش می‌شود.",
+    "note": "خوانش کوانتومی فقط یک سیگنال توصیفی است؛ نرخ درست‌بودن در holdout گزارش شده و ممکن است از خط پایهٔ کلاسیک بهتر نباشد."
+  }
+}
