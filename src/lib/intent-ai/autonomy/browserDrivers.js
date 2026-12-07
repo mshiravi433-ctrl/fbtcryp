@@ -24,6 +24,8 @@
  *      failure — it never guesses an address or an index.
  */
 
+import { equityOrderRequest } from './equityOrder.js';
+
 let swapMod = null;
 let chainsMod = null;
 let lendingMod = null;
@@ -321,8 +323,10 @@ export function buildAutonomyDrivers({
           || String(a?.ticker || '').toUpperCase() === key
           || String(a?.name || '').toUpperCase() === key) || null;
       },
-      getOrder: async ({ inputMint, outputMint, amountUsd, walletAddress }) => (await loadSolana())
-        .getSolanaOrder({ inputMint, outputMint, amountUsd, walletAddress }),
+      getOrder: async (args) => {
+        const sol = await loadSolana();
+        return sol.getSolanaOrder(equityOrderRequest({ ...args, usdcMint: sol.USDC_MINT }));
+      },
       /**
        * Mirrors SolanaSwap.jsx exactly: Jupiter routes are signed here and
        * landed by the venue's own /execute (an RFQ route needs the market
