@@ -1,14 +1,25 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 /* Render source observations separately from local interpretation/static method.
  * Text is React-escaped; responses never become HTML, routes or write actions. */
 export default function GuidedReadableReport({ model, locale = "en", readAt }) {
+  // Age the displayed evidence without refetching, signing or waiting for another chat turn.
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const refresh = () => setNow(Date.now());
+    const timer = setInterval(refresh, 30000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
   const fa = locale.startsWith("fa"),
     t = (a, b) => (fa ? a : b);
-  const expired = readAt && Date.now() - readAt > 300000;
+  const expired = readAt && now - readAt > 300000;
   const displayQuality = (b) =>
     b.quality === "historical" || b.quality === "unavailable"
       ? b.quality
-      : b.at && (Date.now() - b.at > 300000 || b.at > Date.now() + 60000)
+      : b.at && (now - b.at > 300000 || b.at > now + 60000)
         ? "stale"
         : b.quality;
   const date = (v) => new Date(v).toLocaleString(fa ? "fa-IR" : "en-US");

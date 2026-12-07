@@ -211,6 +211,7 @@ it("pool selection exposes a rate scenario, required tokens and a pool-specific 
     values: { chain: "1", from: "usdc", amount: "100", days: "365" },
     report: {
       ...report,
+      observedAt: Date.now(),
       pools: [
         {
           id: "real-pool",

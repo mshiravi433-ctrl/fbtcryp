@@ -2,6 +2,7 @@
 export function guidedSourceState(value, depth = 0) {
   if (
     value == null ||
+    typeof value !== "object" ||
     value.ok === false ||
     !!value.error ||
     value.offline === true ||
@@ -49,17 +50,24 @@ export function guidedSourceState(value, depth = 0) {
   return "observed";
 }
 export function guidedTimestamp(value) {
-  if (value == null || value === "" || typeof value === "boolean") return null;
+  if (
+    !["string", "number"].includes(typeof value) ||
+    String(value).trim() === ""
+  )
+    return null;
   const numeric = Number(value);
   const at = Number.isFinite(numeric)
     ? numeric < 1e11
       ? numeric * 1000
       : numeric
     : Date.parse(value);
-  return Number.isFinite(at) && at > 946684800000 ? at : null;
+  return Number.isFinite(at) && at > 946684800000 && at < 8640000000000000
+    ? at
+    : null;
 }
 
-/* Explicit quote time wins over snapshot time. Missing time is unknown, not now. */
+/* Check every envelope layer. A fresh child cannot erase outer expiry/staleness.
+ * Missing time remains unknown; a supplied but malformed timestamp fails closed. */
 export function guidedTemporalState(
   value,
   maxAgeMs = 300000,
@@ -67,21 +75,32 @@ export function guidedTemporalState(
 ) {
   const state = guidedSourceState(value);
   if (state === "unavailable") return state;
-  const obj = value?.data && !Array.isArray(value.data) ? value.data : value;
-  const expires = guidedTimestamp(obj?.expiresAt ?? obj?.validUntil);
-  const at = guidedTimestamp(
-    obj?.quoteAt ??
-      obj?.quotedAt ??
-      obj?.updatedAt ??
-      obj?.lastUpdated ??
-      obj?.at ??
-      value?.meta?.updatedAt ??
-      value?.meta?.generatedAt,
-  );
-  if (
-    (expires != null && expires <= now) ||
-    (at != null && (now - at > maxAgeMs || at > now + 60000))
-  )
-    return "unavailable";
+  let obj = value;
+  for (let depth = 0; depth <= 3 && obj && typeof obj === "object"; depth++) {
+    for (const key of ["expiresAt", "validUntil"]) {
+      if (obj[key] == null || obj[key] === "") continue;
+      const expires = guidedTimestamp(obj[key]);
+      if (expires == null || expires <= now) return "unavailable";
+    }
+    // Check both quote and snapshot time when provided, never substitute now.
+    for (const owner of [obj, obj.meta]) {
+      for (const key of [
+        "quoteAt",
+        "quotedAt",
+        "updatedAt",
+        "lastUpdated",
+        "asOf",
+        "at",
+        "timestamp",
+        "generatedAt",
+      ]) {
+        if (owner?.[key] == null || owner[key] === "") continue;
+        const at = guidedTimestamp(owner[key]);
+        if (at == null || now - at > maxAgeMs || at > now + 60000)
+          return "unavailable";
+      }
+    }
+    obj = !Array.isArray(obj.data) ? obj.data : null;
+  }
   return state;
 }

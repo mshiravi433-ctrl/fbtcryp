@@ -941,13 +941,29 @@ export async function analyzeGuided(
 }
 export function poolScenarioReport(report, pool, values, locale = "en") {
   const fa = locale.startsWith("fa"),
-    r = yieldScenario(values.amount, pool.apy, values.days);
+    at = guidedTimestamp(report.observedAt),
+    fresh =
+      at != null &&
+      Date.now() - at <= 2 * 3600000 &&
+      at <= Date.now() + 60000 &&
+      guidedTemporalState(pool, 2 * 3600000) !== "unavailable",
+    r = fresh ? yieldScenario(values.amount, pool.apy, values.days) : null;
   const next = {
     ...report,
     presentation: null,
     ai: null,
     engineFindings: [],
     selectedPool: pool.id,
+    warnings: [
+      ...(report.warnings || []),
+      ...(!fresh
+        ? [
+            fa
+              ? "دادهٔ این استخر قدیمی است یا زمان منبع آن مشخص نیست؛ پیش از سناریوی نرخ، فهرست استخرها را تازه کن."
+              : "Pool evidence is stale or its source time is unknown; refresh pools before modeling a rate scenario.",
+          ]
+        : []),
+    ],
     // The form asks for token quantity, not a USD budget. No implicit $1 peg.
     inputUnit: report.inputUnit || null,
     poolDetail: pool,

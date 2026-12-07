@@ -40,6 +40,24 @@ const labels = {
     "سفارش‌های نیازمند تطبیق با ونوو",
     "Orders requiring venue reconciliation",
   ],
+  truncated: ["نمایش محدود/نمونه‌برداری‌شده", "Bounded or truncated sample"],
+  checkedOrderCount: [
+    "سفارش‌های نمونه با پاسخ ونوو",
+    "Sample orders with venue responses",
+  ],
+  venueOpenCount: [
+    "باز طبق پاسخ ونوو؛ نه تضمین اجرا",
+    "Open per venue response; not execution assurance",
+  ],
+  venueFulfilledCount: [
+    "پرشده طبق ونوو؛ نه حسابداری تأییدشده",
+    "Fulfilled per venue; not verified accounting",
+  ],
+  venueClosedCount: ["لغو/منقضی طبق ونوو", "Cancelled/expired per venue"],
+  absentFromOpenListCount: [
+    "پیدانشده در نمونه؛ وضعیت نهایی نامشخص",
+    "Absent from sample; final state unknown",
+  ],
   priceUsd: ["قیمت هر واحد", "Price per unit"],
   usdPrice: ["قیمت هر واحد", "Price per unit"],
   price: ["قیمت گزارش‌شده", "Reported price"],

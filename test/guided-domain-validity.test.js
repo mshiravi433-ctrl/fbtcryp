@@ -191,7 +191,11 @@ it.each([
 });
 it("rebuilds selected pool evidence and never labels token amounts as USD gains", () => {
   const r = poolScenarioReport(
-    { inputUnit: "ETH", presentation: { title: "old" } },
+    {
+      observedAt: Date.now(),
+      inputUnit: "ETH",
+      presentation: { title: "old" },
+    },
     pool,
     { amount: "2", days: "365" },
   );

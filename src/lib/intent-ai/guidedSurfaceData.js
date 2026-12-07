@@ -212,7 +212,7 @@ export async function readGuidedSurface(
           case "automaticOrders":
             return (
               await import("./guidedAutomaticOrders.js")
-            ).readAutomaticOrderEvidence(undefined, locale);
+            ).readAutomaticOrdersReport({ locale, wallet, solanaAddress });
           case "signals":
             return (await import("../signalApi.js")).getSignalPulse();
           case "solanaRadar":
@@ -397,6 +397,18 @@ export async function readGuidedSurface(
           ? "local"
           : "observed",
     );
+  if (spec.reader === "automaticOrders" && Array.isArray(data?.venueReads)) {
+    report.reads.push(
+      ...data.venueReads.map(({ name, status, code }) => ({
+        name,
+        status,
+        ...(code ? { code } : {}),
+      })),
+    );
+    // Diagnostics belong in the technical drawer, not the readable evidence tree.
+    const { venueReads, ...readableData } = data;
+    data = readableData;
+  }
   await enrichGuidedInstrumentHistory(data, report, {
     reader: spec.reader,
     locale,
@@ -442,11 +454,17 @@ export async function readGuidedSurface(
         ? "فهرست دارایی ممکن است کاتالوگ ثابت باشد؛ وجود نام، اثبات قیمت زنده، نقدینگی یا امکان معامله نیست."
         : "Asset lists may be static catalogs; listing is not proof of a live price, liquidity or executable route.",
     );
+  if (spec.reader === "automaticOrders" && data?.truncated === true)
+    report.warnings.push(
+      fa
+        ? "حجم سوابق دستگاه بیش از سقف خواندن است؛ شمارش‌ها فقط نمونهٔ محدود را پوشش می‌دهند."
+        : "Device records exceed the read limit; counts cover only a bounded sample.",
+    );
   if (spec.reader === "automaticOrders")
     report.warnings.push(
       fa
-        ? "این گزارش فقط سوابق همین دستگاه را می‌خواند؛ وضعیت زندهٔ ونوو، اجرای سفارش، همگام‌سازی مانیتور و اعتبار سیگنال تأیید نشده‌اند. سفارش، امضا یا مجوز خودکار ایجاد نمی‌شود."
-        : "Only this device's records were read. Live venue state, execution, monitor sync and signal validity are not verified. No order, signature or autonomous permission is created.",
+        ? "گزارش از سوابق همین دستگاه و حداکثر نمونهٔ محدود ونوو برای کیف پول متصل استفاده می‌کند؛ نبودن در فهرست باز، اثبات پرشدن نیست. دفتر کامل اجرا، همگام‌سازی مانیتور و اعتبار سیگنال تأیید نشده‌اند. سفارش، امضا یا مجوز خودکار ایجاد نمی‌شود."
+        : "Device records and at most a bounded owner-matched venue sample were read. Absence from an open list is not proof of a fill. Full execution accounting, monitor sync and signal validity are not verified. No order, signature or autonomous permission is created.",
     );
   if (
     state.category === "insurance" &&

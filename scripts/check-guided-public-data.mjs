@@ -3,7 +3,7 @@
  * Output is intentionally metadata/counts, not upstream response bodies. */
 import { pathToFileURL } from "node:url";
 import {
-  guidedSourceState,
+  guidedTemporalState,
   guidedTimestamp,
 } from "../src/lib/intent-ai/guidedReadQuality.js";
 export const PUBLIC_READ_PATHS = [
@@ -18,7 +18,12 @@ export const PUBLIC_READ_PATHS = [
 export function summarizePublicRead(path, payload, http) {
   const data = payload?.data ?? payload;
   let quality =
-    http >= 200 && http < 300 ? guidedSourceState(payload) : "unavailable";
+    http >= 200 && http < 300
+      ? guidedTemporalState(
+          payload,
+          path.includes("/yields") ? 2 * 3600000 : 300000,
+        )
+      : "unavailable";
   const counts = {};
   for (const key of [
     "equities",

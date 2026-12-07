@@ -311,10 +311,14 @@ it("pool details use actual APY and disclose requirements and a read-only handof
     apyBase: 10,
     apyReward: 0,
   };
-  const report = poolScenarioReport({ pools: [pool], lines: [] }, pool, {
-    amount: "100",
-    days: "365",
-  });
+  const report = poolScenarioReport(
+    { observedAt: Date.now(), pools: [pool], lines: [] },
+    pool,
+    {
+      amount: "100",
+      days: "365",
+    },
+  );
   expect(report.selectedPool).toBe("pool-id");
   expect(report.metrics.at(-1).value).toBe("10");
   expect(report.followups).toHaveLength(1);

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
-import { render, screen, cleanup, waitFor } from "@testing-library/react";
-import { it, expect, afterEach } from "vitest";
+import { render, screen, cleanup, waitFor, act } from "@testing-library/react";
+import { it, expect, afterEach, vi } from "vitest";
 import Card from "../src/components/GuidedFinanceCard.jsx";
 import Readable from "../src/components/GuidedReadableReport.jsx";
 import {
@@ -33,7 +33,10 @@ const report = {
   sources: [],
   followups: [],
 };
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 it("upgrades already-saved raw gold cards without pretending to have fetched new data", async () => {
   render(
     <Card
@@ -143,4 +146,32 @@ it("renders hostile source text literally and creates no executable HTML", () =>
   expect(container.querySelector("script")).toBeNull();
   expect(container.querySelector("img")).toBeNull();
   expect(screen.getByText("<script>alert(1)</script>")).toBeTruthy();
+});
+
+it("ages a report while it stays open and cleans up its clock without network reads", () => {
+  vi.useFakeTimers();
+  const now = Date.now();
+  vi.setSystemTime(now);
+  const model = buildGuidedReportModel(
+    s,
+    { ...report, readAt: now },
+    {
+      locale: "en",
+      spec: surfaceFor(s),
+      data: { at: now, commodities: [{ symbol: "GOLD", priceUsd: 3000 }] },
+    },
+  );
+  const { unmount } = render(
+    <Readable model={model} locale="en" readAt={now} />,
+  );
+  expect(screen.queryByText(/saved report is over five minutes/)).toBeNull();
+  act(() => {
+    vi.advanceTimersByTime(330000);
+  });
+  expect(screen.getByText(/saved report is over five minutes/)).toBeTruthy();
+  expect(
+    screen.getAllByText(/Stale\/inconsistent timestamp/).length,
+  ).toBeGreaterThan(0);
+  unmount();
+  expect(vi.getTimerCount()).toBe(0);
 });
