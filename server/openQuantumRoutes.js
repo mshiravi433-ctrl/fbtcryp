@@ -1,0 +1,63 @@
+import { Router } from "express";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { createOpenQuantumClient } from "./openQuantumClient.js";
+
+// Both endpoints are operator-only. A browser visit or AI request never sends
+// credentials to a provider; only an explicit authenticated POST checks metadata.
+export function createOpenQuantumRouter({
+  env = process.env,
+  fetchImpl = globalThis.fetch,
+  timeoutMs,
+  cooldownMs = 30000,
+} = {}) {
+  const router = Router();
+  const client = createOpenQuantumClient({ env, fetchImpl, timeoutMs });
+  let inFlight = null;
+  let nextCheckAt = 0;
+  router.use((req, res, next) => {
+    res.set("cache-control", "private, no-store");
+    if (!env.CRON_SECRET)
+      return res
+        .status(503)
+        .json({ ok: false, code: "OPERATOR_AUTH_NOT_CONFIGURED" });
+    const supplied = req.get("authorization") || "";
+    if (supplied.length > 1024 || !/^Bearer\s+\S+$/i.test(supplied))
+      return res
+        .status(401)
+        .json({ ok: false, code: "OPERATOR_AUTH_REQUIRED" });
+    const digest = (value) => createHash("sha256").update(value).digest();
+    if (
+      !timingSafeEqual(
+        digest(supplied.replace(/^Bearer\s+/i, "")),
+        digest(env.CRON_SECRET),
+      )
+    )
+      return res
+        .status(401)
+        .json({ ok: false, code: "OPERATOR_AUTH_REQUIRED" });
+    next();
+  });
+  router.get("/status", (_req, res) => res.json(client.status()));
+  router.post("/check", async (_req, res) => {
+    try {
+      if (!inFlight && Date.now() < nextCheckAt)
+        return res
+          .status(429)
+          .json({ ok: false, code: "OPERATOR_CHECK_COOLDOWN" });
+      if (!inFlight) {
+        nextCheckAt =
+          Date.now() +
+          Math.max(30000, Number.isFinite(cooldownMs) ? cooldownMs : 30000);
+        inFlight = client.checkConnection().finally(() => {
+          inFlight = null;
+        });
+      }
+      return res.json(await inFlight);
+    } catch {
+      return res
+        .status(503)
+        .json({ ok: false, code: "OPENQUANTUM_CONNECTION_FAILED" });
+    }
+  });
+  return router;
+}

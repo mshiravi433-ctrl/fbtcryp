@@ -107,3 +107,6 @@ quantum/fbt-quantum-out.json
 
 # Optional IBM Quantum server credentials; never ship to the browser or Git.
 .env.ibm-quantum
+
+# Open Quantum credentials for local operator CLI only.
+.env.openquantum

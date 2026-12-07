@@ -8,6 +8,7 @@
  */
 import 'dotenv/config';
 import { runtimeBuildIdentity } from './runtimeBuildIdentity.js';
+import { createOpenQuantumRouter } from './openQuantumRoutes.js';
 import express from 'express';
 import { readFileSync } from 'node:fs';
 const { Router: ExpressRouter } = express;
@@ -1970,6 +1971,9 @@ app.get('/api/version', (_req, res) => {
     node: process.version
   });
 });
+
+// No Python process, worker or QPU submission in a web request.
+app.use('/api/research/openquantum', createOpenQuantumRouter());
 
 app.get('/api/health', (_req, res) => {
   /*
