@@ -67,6 +67,11 @@ describe('councilWeights — شورا', () => {
     assert.ok(Math.abs(w.sum - 1) < 1e-5);
   });
 
+  it('«اعمال‌شده» فقط وقتی تاریخچه هست', () => {
+    assert.equal(buildCouncilWeights([member('a', 0, null)]).applied, false);
+    assert.equal(buildCouncilWeights([member('a', 100, 0.1)]).applied, true);
+  });
+
   it('با داده ⇒ وزن متناسب با کیفیت', () => {
     const w = buildCouncilWeights([
       member('good', 300, 0.02),

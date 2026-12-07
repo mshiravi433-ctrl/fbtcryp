@@ -87,7 +87,10 @@ export function buildCouncilWeights(members = []) {
       schema: COUNCIL_SCHEMA,
       ok: false,
       degraded: true,
+      memberCount: 0,
       weights: [],
+      /** تاریخچه‌ای نیست: وزن‌دهی «صفر» نیست، «اعمال‌نشده» است. */
+      applied: false,
       note: 'هیچ عضوی داده نشد — وزنی ساخته نمی‌شود.',
       laws: LAWS
     };
@@ -152,6 +155,12 @@ export function buildCouncilWeights(members = []) {
   return {
     schema: COUNCIL_SCHEMA,
     ok: true,
+    /**
+     * آیا این وزن‌ها را می‌توان «وزن اندازه‌گیری‌شده» نامید؟ با نبودِ
+     * تاریخچه، وزن‌ها برابرند و `applied:false` است — تفاوت بین «همه
+     * مساوی‌اند» و «همه اندازه‌گیری شده‌اند» را باید بشود دید.
+     */
+    applied: !degraded,
     degraded,
     memberCount: list.length,
     eligibleCount: eligible.length,

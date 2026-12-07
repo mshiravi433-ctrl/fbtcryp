@@ -519,6 +519,46 @@ quantumAdvantageClaimed = false · pricePredictionClaimed = false
 > اگر هدف درآمد واقعی است: مسیر درست یا خرید/استیکینگ است، یا ماینینگ با ASIC
 > و برق ارزان — نه کوانتوم، نه Colab، نه AI.
 
+## ۸٫۱۲ · اتصال انجام شد: مغز حالا وزن‌دار تصمیم می‌گیرد
+
+لبهٔ قبلی (`server/councilWeights.js`) ریاضیات بود؛ حالا به مسیر واقعیِ مغز
+وصل شده — با سه تصمیم طراحی که هر سه قابل تست‌اند.
+
+### چه چیزی وصل شد
+
+```
+missionControl (Brier هر عضو)  →  getCouncilWeights()  →  reweightedCouncilReport()
+                                                             ↓
+                          createCentralBrain({ councilWeighting })  →  trace.council.weighted
+```
+
+- `server/councilRuntime.js` — `weightsFromScoreboard`، `opinionToVote`،
+  `reweightedCouncilReport`، `weightedModelExecutor`، `describeCouncilWeighting`.
+- `server/centralBrainRuntime.js` — `setCouncilScoreboardSource(fn)` و
+  `getCouncilWeights(owner)`؛ **تزریقی**، چون import ایستای SQLite مغز را به
+  یک وابستگی باینری گره می‌زند.
+- `src/lib/intent-ai/orchestrator/centralBrain.js` — یک گزینهٔ اختیاری
+  `councilWeighting` (۹ خط) که بعد از `convene` صدا زده می‌شود.
+
+### سه تصمیم که مهم‌اند
+
+| تصمیم | چرا |
+|---|---|
+| تصمیم شورا **بازنویسی نمی‌شود** | `finalDecision` همان می‌ماند و `weighted` در کنارش منتشر می‌شود. تغییر تصمیم زندهٔ شورا بدون A/B، ریسک است؛ اختلاف دو عدد باید دیده شود، نه پنهان. |
+| وزن‌دهی در **مسیر درخواست هزینه ندارد** | یک تابع خالص روی ≤۷ نظر. هیچ مدل، هیچ ابزار، هیچ شبکه. عمداً «اجرای دوبارهٔ شورا» نیست. |
+| «وزن برابر» ≠ «وزن اندازه‌گیری‌شده» | `applied` فقط وقتی true است که تاریخچهٔ واقعی باشد؛ بدون داده `degraded:true` + `applied:false`. |
+
+### نشت‌های واقعی که همین اتصال پیدا کرد
+
+- `Number(null) === 0` ⇒ عضو **بی‌تاریخ** وزن کامل می‌گرفت. حالا صریحاً رد می‌شود.
+- `run()` خروجیِ خودِ trace را برمی‌گرداند، نه `{trace}` — تست اتصال با
+  شناسه‌های واقعیِ `COUNCIL_ROSTER` نوشته شد تا این دوباره خراب نشود.
+- hookای که پرتاب می‌کند، درخواست را **نمی‌شکند** (دو لایه try/catch، هر دو تست‌شده).
+
+```bash
+npm run test:quantum   # شامل ۴۳ تست شورا (وزن، رانتایم، اتصال)
+```
+
 ## ۸٫۱۱ · ارتقای واقعی: شورای وزن‌دار + دیوار CPU از قبل دیده‌شده
 
 دو ارتقا، هر دو با عدد و با محدودیت CPU در مرکز طراحی. هیچ‌کدام «هوش مصنوعی
@@ -896,11 +936,14 @@ server/revenueModel.js                  # مدل کارمزد/اشتراک (خا
 scripts/revenue.mjs                     # `npm run revenue`
 test/revenue-model.test.js              # ۱۶ تست (نرخ تک‌منبع، سربه‌سر، صفر ادعا)
 server/councilWeights.js                # وزن شورا از Brier (بدون I/O)
-test/council-weights.test.js            # ۱۹ تست (حداقل نمونه، سقف، حالت پایه)
+server/councilRuntime.js                # اتصال وزن‌ها به خروجی شورا + modelExecutor
+test/council-weights.test.js            # ۲۰ تست (حداقل نمونه، سقف، حالت پایه)
+test/council-runtime.test.js            # ۱۷ تست (بدون دوبار صدا زدن، تصمیم دست‌نخورده)
+test/council-wiring.test.js             # ۷ تست روی createCentralBrain واقعی
 ```
 
 ```bash
-npm run test:quantum                     # ۷۱ پایتون + ۱۵۸ Node
+npm run test:quantum                     # ۷۱ پایتون + ۱۸۳ Node
 npm run miner -- --ms 2000               # ماینر مدیر (کار واقعی، ETH=0)
 npm run grover                           # Grover روی هش واقعی + مدل b=۷۹
 npm run revenue                          # چطور به درآمد؟ (سناریوی کارمزد)

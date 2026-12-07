@@ -1,3 +1,28 @@
+# ۲۰۲۶-۱۲-۰۶ (ط) — اتصال وزن‌دهی شورا به مغز مرکزی
+
+## ۱) چه چیزی وصل شد
+- `server/councilRuntime.js` — تبدیل آمار `missionControl` به وزن، خوانش
+  وزن‌دارِ خروجی `convene`، و `weightedModelExecutor` برای رأی وزن‌دار عضو.
+- `server/centralBrainRuntime.js` — `setCouncilScoreboardSource` و
+  `getCouncilWeights` (تزریقی؛ بدون import ایستای SQLite).
+- `src/lib/intent-ai/orchestrator/centralBrain.js` — گزینهٔ اختیاری
+  `councilWeighting`؛ `trace.council.weighted` منتشر می‌شود.
+
+## ۲) سه قید
+- **تصمیم شورا بازنویسی نمی‌شود** — `weighted` در کنار `finalDecision`.
+- **هزینهٔ مسیر درخواست صفر است** — تابع خالص، بدون مدل/ابزار/شبکه.
+- **`applied` فقط با تاریخچهٔ واقعی**؛ بدون داده `degraded:true`.
+
+## ۳) باگ‌هایی که همین اتصال لو داد
+- `Number(null) === 0` ⇒ وزن کامل برای عضو بی‌تاریخ (رفع + تست).
+- امضای واقعی خروجی `run()` (خودِ trace، نه `{trace}`) در تست قفل شد.
+- hook پرتاب‌کننده، درخواست را نمی‌شکند (دو لایه محافظ، هر دو تست‌شده).
+
+## ۴) تست‌ها
+`test/council-weights.test.js` (۲۰) · `test/council-runtime.test.js` (۱۷) ·
+`test/council-wiring.test.js` (۷، روی `createCentralBrain` واقعی).
+`npm run test:quantum` → **۷۱ پایتون + ۱۸۳ Node**، سبز.
+
 # ۲۰۲۶-۱۲-۰۶ (ح) — ارتقای واقعی: شورای وزن‌دار + دیوار CPU
 
 ## ۱) شورای مغز مرکزی، وزن‌دار از Brier خودش
