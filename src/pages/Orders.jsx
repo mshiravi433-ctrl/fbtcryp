@@ -40,6 +40,9 @@ import { EVM_CHAINS, EVM_CHAIN_ORDER, FEE_BPS, TOKENS } from '../lib/chains';
 import { COW_WRAPPED_NATIVE, cancelCowKeeperOrder, cowSupports, fetchCowKeeperState, placeCowKeeperOrder } from '../lib/cowOrders';
 import { cancelSolanaKeeperOrder, createSolanaKeeperOrder, fetchOpenSolanaKeeperOrders } from '../lib/solanaOrders';
 import { keeperCopyFor } from '../lib/keeperCopy';
+import { useKeeperReadiness } from '../hooks/useKeeperReadiness';
+import { readKeeperReadiness, canUseKeeperReadiness } from '../lib/keeperReadiness';
+import KeeperReadiness from '../components/orders/KeeperReadiness';
 import { SOLANA_BASE_TOKENS, getSolanaUniverseSync, loadSolanaUniverse } from '../lib/solanaUniverse';
 import { findAsset } from '../lib/solanaAssets';
 import { findToken, getTokensSync, loadTokens, tokenKey } from '../lib/tokenLists';
@@ -1744,8 +1747,12 @@ function OrderSheet({ kind, onClose, onSubmit, onSwitchKind, walletChainId, pric
       : cowSupports(chainId) && Boolean(fromToken && toToken));
   const fromNative = isNativeTok(fromToken);
   const keeperTokensOk = Boolean(fromToken && toToken) && fromSym !== toSym;
-  const canCreateKeeper = keeperAvailable && keeperTokensOk && Number(amount) > 0 && Number(target) > 0 && !keeperBusy;
   const effectiveKeeper = kind === 'limit' && mode === 'keeper';
+  const readiness = useKeeperReadiness(chainId, effectiveKeeper);
+  const keeperSubmission = useRef(false);
+  const keeperCheck = useRef(null);
+  useEffect(() => () => keeperCheck.current?.abort(), [chainId, kind, mode, fromKey, toKey, amount, target, expiryKey]);
+  const canCreateKeeper = keeperAvailable && keeperTokensOk && Number(amount) > 0 && Number(target) > 0 && !keeperBusy && readiness.canRequestSignature;
   const chainOptionsWithSolana = useMemo(
     () => [...chainOptions, { value: 'solana', label: 'Solana', sublabel: 'SPL · Jupiter Trigger', symbol: 'SOL' }],
     [chainOptions]
@@ -1758,9 +1765,17 @@ function OrderSheet({ kind, onClose, onSubmit, onSwitchKind, walletChainId, pric
    * Only a relayed, signed order becomes a local order row.
    */
   const placeKeeper = async () => {
+    if (keeperSubmission.current) return;
+    keeperSubmission.current = true;
     setKeeperErr(null);
-    setKeeperBusy(fromNative && !isSolanaNet ? kc.stageWrap : kc.stageApprove);
+    setKeeperBusy(kc.stageCheck);
     try {
+      // Read again on explicit action, before wrapping, approval or signing.
+      const check = new AbortController();
+      keeperCheck.current = check;
+      const latest = await readKeeperReadiness(chainId, { signal: check.signal });
+      if (check.signal.aborted || document.hidden || !canUseKeeperReadiness(latest, chainId)) throw new Error('READINESS_NOT_VERIFIED');
+      setKeeperBusy(fromNative && !isSolanaNet ? kc.stageWrap : kc.stageApprove);
       let keeper;
       if (isSolanaNet) {
         const { solanaAddress } = await import('../lib/solanaWallet');
@@ -1822,6 +1837,7 @@ function OrderSheet({ kind, onClose, onSubmit, onSwitchKind, walletChainId, pric
       const code = String(err?.message || '');
       setKeeperErr(kc.err[code] ? code : 'GENERIC');
     } finally {
+      keeperSubmission.current = false;
       setKeeperBusy('');
     }
   };
@@ -2004,6 +2020,7 @@ function OrderSheet({ kind, onClose, onSubmit, onSwitchKind, walletChainId, pric
             </p>
             {mode === 'keeper' && !isSolanaNet && <p className="ord-mode-note is-quiet">{kc.mode1Note}</p>}
             {mode === 'keeper' && !keeperAvailable && <p className="ord-warn">{kc.modeUnavailable}</p>}
+            {effectiveKeeper && <KeeperReadiness state={readiness.state} refresh={readiness.refresh} chainId={chainId} locale={i18n?.language} />}
           </div>
         )}
 

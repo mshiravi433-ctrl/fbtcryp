@@ -28,6 +28,7 @@ const FA = {
     'توکن بومی را solver مستقیماً نمی‌فروشد. با تأیید شما ابتدا به توکن wrapped (مثلاً WETH) تبدیل می‌شود؛ این یک تراکنش جداگانه و قابل‌مشاهده است.',
   wrapAndPlace: 'تبدیل و ثبت سفارش خودکار',
   placeKeeper: 'ثبت سفارش خودکار',
+  stageCheck: 'بررسی دوبارهٔ تنظیمات پیش از امضا…',
   stageApprove: 'تأیید مجوز برای مقدار دقیق سفارش…',
   stageSign: 'امضا در کیف پول شما…',
   stageSubmit: 'ارسال سفارش به شبکهٔ solver…',
@@ -45,6 +46,7 @@ const FA = {
   modeUnavailable: 'این توکن یا شبکه برای اجرای خودکار پشتیبانی نمی‌شود؛ از رصد قیمت استفاده کنید.',
   err: {
     NATIVE_NOT_WRAPPED: 'برای فروش توکن بومی ابتدا آن را تبدیل کنید.',
+    READINESS_NOT_VERIFIED: 'تنظیمات فعلی سرور قابل تأیید نیست. پیش از امضا بررسی را تکرار کنید.',
     WALLET_REQUIRED: 'ابتدا کیف پول را متصل کنید.',
     WRONG_NETWORK: 'کیف پول روی شبکهٔ سفارش نیست. شبکه را در کیف پول عوض کنید و دوباره تلاش کنید.',
     REJECTED: 'درخواست در کیف پول رد شد. چیزی ثبت نشد.',
@@ -75,6 +77,7 @@ const EN = {
     'A solver cannot sell a native token directly. With your confirmation it is first wrapped (for example to WETH); this is a separate, visible transaction.',
   wrapAndPlace: 'Wrap and place automatic order',
   placeKeeper: 'Place automatic order',
+  stageCheck: 'Rechecking configuration before signing…',
   stageApprove: 'Approving the exact order amount…',
   stageSign: 'Signing in your wallet…',
   stageSubmit: 'Sending the order to the solver network…',
@@ -92,6 +95,7 @@ const EN = {
   modeUnavailable: 'This token or network does not support automatic execution; use price watch instead.',
   err: {
     NATIVE_NOT_WRAPPED: 'Wrap the native token first to sell it.',
+    READINESS_NOT_VERIFIED: 'Current server configuration could not be verified. Check again before signing.',
     WALLET_REQUIRED: 'Connect your wallet first.',
     WRONG_NETWORK: 'Your wallet is not on the order network. Switch networks and try again.',
     REJECTED: 'The request was rejected in your wallet. Nothing was placed.',

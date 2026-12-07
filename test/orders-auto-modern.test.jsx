@@ -36,6 +36,8 @@ const UNIVERSE = [
 ];
 
 const resolved = vi.hoisted(() => ({ id: 'zeta-zed' }));
+const execution = vi.hoisted(() => ({ cow: vi.fn(), signer: vi.fn(() => ({})) }));
+vi.mock('../src/lib/cowOrders', async original => ({ ...(await original()), placeCowKeeperOrder: execution.cow }));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -75,7 +77,7 @@ vi.mock('../src/store/useSettingsStore', () => ({
 }));
 vi.mock('../src/context/TelegramContext', () => ({ useTelegram: () => ({ haptic: () => {} }) }));
 vi.mock('../src/context/WalletContext', () => ({
-  useWallet: () => ({ isConnected: true, address: '0xabc', chainId: 56 })
+  useWallet: () => ({ isConnected: true, address: '0xabc', chainId: 56, getSigner: execution.signer })
 }));
 vi.mock('../src/store/useAppStore', () => ({
   useAppStore: Object.assign((fn) => fn({ notify: () => {} }), { getState: () => ({ notify: () => {} }) })
@@ -134,7 +136,7 @@ const Orders = (await import('../src/pages/Orders')).default;
 beforeEach(() => {
   localStorage.clear();
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); execution.cow.mockReset(); execution.signer.mockClear(); });
 
 const mount = () =>
   render(
@@ -352,4 +354,65 @@ describe('auto orders beacon motion', () => {
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.ordx-sweep[\s\S]*?animation:\s*none/);
     expect(css).toMatch(/\.ordx-hero\.is-still \.ordx-sweep \{ transform: rotate\(38deg\); \}/);
   });
+});
+
+
+const configuredKeeper = () => ({
+  schema: 'fbt.order-capabilities.v1', mode: 'wallet-signed-conditional-orders', at: Date.now(),
+  executionVerified: false, unattendedTradingAuthorized: false, serverHoldsSigningKey: false,
+  cow: { configured: true, executionVerified: false, upstreamReachability: 'not-checked', walletSignatureRequired: true, supportedChainIds: [56], platformFeeBps: 70 }
+});
+const capabilityResponse = () => new Response(JSON.stringify(configuredKeeper()));
+async function fillKeeperForm() {
+  await openLimitSheet();
+  await waitFor(() => expect(screen.getByTestId('keeper-readiness').dataset.state).toBe('configured'));
+  fireEvent.change(screen.getByLabelText('orders.amount'), { target: { value: '1' } });
+  fireEvent.change(screen.getByLabelText('Minimum received (TO per 1 FROM)'), { target: { value: '2' } });
+  const button = screen.getByRole('button', { name: /^(Wrap and place automatic order|Place automatic order)$/ });
+  await waitFor(() => expect(button.disabled).toBe(false));
+  return button;
+}
+
+it('does not request a signer if the fresh click-time check fails', async () => {
+  let reads = 0;
+  vi.stubGlobal('fetch', vi.fn(async path => String(path).endsWith('/orders/capabilities')
+    ? (++reads === 1 ? capabilityResponse() : new Response('{}', { status: 503 }))
+    : new Response('{}')));
+  const button = await fillKeeperForm();
+  expect(execution.signer).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  await screen.findByText('Current server configuration could not be verified. Check again before signing.');
+  expect(reads).toBe(2);
+  expect(execution.signer).not.toHaveBeenCalled();
+  expect(execution.cow).not.toHaveBeenCalled();
+});
+
+it('cancels a pending pre-signature check when the user changes the amount', async () => {
+  let reads = 0; let finish;
+  vi.stubGlobal('fetch', vi.fn(async path => !String(path).endsWith('/orders/capabilities') ? new Response('{}')
+    : (++reads === 1 ? capabilityResponse() : new Promise(resolve => { finish = resolve; }))));
+  const button = await fillKeeperForm();
+  fireEvent.click(button);
+  fireEvent.change(screen.getByLabelText('orders.amount'), { target: { value: '3' } });
+  finish(capabilityResponse());
+  await screen.findByText('Current server configuration could not be verified. Check again before signing.');
+  expect(execution.signer).not.toHaveBeenCalled();
+  expect(execution.cow).not.toHaveBeenCalled();
+});
+
+it('only calls the mocked order path after explicit action and a fresh successful check', async () => {
+  let reads = 0;
+  vi.stubGlobal('fetch', vi.fn(async path => {
+    if (String(path).endsWith('/orders/capabilities')) { reads++; return capabilityResponse(); }
+    return new Response('{}');
+  }));
+  execution.cow.mockResolvedValue({ ok: false, error: 'RELAY_FAILED' });
+  const button = await fillKeeperForm();
+  expect(execution.cow).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  fireEvent.click(button);
+  await waitFor(() => expect(execution.cow).toHaveBeenCalledTimes(1));
+  expect(reads).toBe(2);
+  expect(execution.signer).toHaveBeenCalledTimes(1);
+  expect(localStorage.getItem('fbt-orders-v1') || '[]').not.toContain('keeper');
 });
