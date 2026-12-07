@@ -252,6 +252,25 @@ describe('miningFrontier — قوانین و زبان', () => {
     }
   });
 
+  /*
+   * رگرسیون واقعی: این مسیر در تولید ۵۰۰ می‌داد.
+   *
+   * `lazyMount` عمداً هر چیزی که arity کمتر از ۲ دارد را رد می‌کند، چون
+   * کارخانهٔ روتر را نمی‌توان به‌جای middleware به Express داد. پس mount باید
+   * کارخانه را *صدا بزند*. این تست خودِ mount را از app.js می‌خواند تا اگر
+   * دوباره کارخانه پاس داده شود، همین‌جا سرخ شود — نه در لایو.
+   */
+  it('mount مسیر مدیر کارخانه را صدا می‌زند، نه خودش را', () => {
+    const appSrc = readFileSync(new URL('../server/app.js', import.meta.url), 'utf8');
+    const line = appSrc
+      .split('\n')
+      .filter((l) => l.includes("lazyMount('admin-miner'"))
+      .join('\n');
+    assert.ok(line.length > 0, 'mount برای admin-miner پیدا نشد');
+    assert.match(line, /createAdminMinerRouter\(\)/, 'mount باید createAdminMinerRouter() را صدا بزند');
+    assert.ok(!/import\('\.\/adminMinerRoutes\.js'\)\)\)/.test(line), 'خودِ کارخانهٔ arity-0 پاس داده شده');
+  });
+
   it('فرض‌ها منبع دارند (هیچ عددی بی‌منبع نیست)', () => {
     const report = miningFrontier();
     assert.ok(report.sources.length >= 3);

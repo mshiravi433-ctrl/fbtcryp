@@ -8319,7 +8319,15 @@ app.use('/api/v1/ai', lazyMount('ai-neuromorphic', () => import('./aiNeuromorphi
  * هزینه: هیچ‌چیز روی مسیر درخواست‌های معمول نیست (lazy) و هر اجرا حداکثر
  * ۳۰ ثانیه / ۲ میلیون هش است.
  */
-app.use('/api/admin/miner', lazyMount('admin-miner', () => import('./adminMinerRoutes.js')));
+/*
+ * گارد مدیر باید یک Routerِ واقعی باشد، نه کارخانه.
+ *
+ * `default` این ماژول تابعِ `createAdminMinerRouter` است (arity 0)؛ اگر خودش
+ * به lazyMount داده شود، Express آن را middleware می‌پندارد و هر درخواست با
+ * NOT_A_MIDDLEWARE به ۵۰۰ می‌خورد. همان الگویی که در rewards/insurance/futures
+ * استفاده شده: `.then(m => m.xxxRouter())`.
+ */
+app.use('/api/admin/miner', lazyMount('admin-miner', () => import('./adminMinerRoutes.js').then((m) => m.createAdminMinerRouter())));
 
 /* ----------------- FBT CENTRAL INTELLIGENCE OS — the central brain ---------------- */
 /*
