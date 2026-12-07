@@ -50,8 +50,13 @@ export default function GuidedReadableReport({ model, locale = "en", readAt }) {
       now - integrity.at > 300000 ||
       integrity.at > now + 60000 ||
       (Number.isFinite(integrity.validUntil) && now > integrity.validUntil));
-  const integrityText =
-    integrity?.verdict === "CONDITIONAL_REVIEW" && !integrityExpired
+  const methodOnly = integrity?.scope === "method-or-service";
+  const integrityText = methodOnly
+    ? t(
+        "این بخش راهنما یا وضعیت سرویس است؛ ارزیابی قیمت و جهت بازار برای آن کاربرد ندارد.",
+        "This section is guidance or service status; price and market-direction checks do not apply.",
+      )
+    : integrity?.verdict === "CONDITIONAL_REVIEW" && !integrityExpired
       ? t(
           "فقط بررسی شرطی؛ نه مجوز یا توصیهٔ معامله",
           "Conditional review only, not trade authority or a recommendation",
@@ -144,6 +149,34 @@ export default function GuidedReadableReport({ model, locale = "en", readAt }) {
           )}
         </p>
       )}
+      {model.connections?.length > 0 && (
+        <section data-testid="guided-source-connections">
+          <h4>{t("وضعیت خواندن منابع", "Source read status")}</h4>
+          <ul>
+            {model.connections.map((connection, index) => (
+              <li key={index}>
+                {connection.title}:{" "}
+                {{
+                  observed: t(
+                    "پاسخ دریافت شد؛ اعتبار عدد جداگانه بررسی می‌شود",
+                    "Response received; numerical validity checked separately",
+                  ),
+                  partial: t("پاسخ ناقص", "Partial response"),
+                  unavailable: t(
+                    "پاسخ قابل استفاده دریافت نشد",
+                    "No usable response",
+                  ),
+                  "not-consulted": t("خوانده نشد", "Not consulted"),
+                  static: t(
+                    "راهنمای ثابت؛ بدون قیمت زنده",
+                    "Static guidance; no live quote",
+                  ),
+                }[connection.status] || t("وضعیت غیرقیمتی", "Non-price status")}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {integrity && (
         <section
           data-testid="guided-evidence-integrity"
@@ -156,17 +189,29 @@ export default function GuidedReadableReport({ model, locale = "en", readAt }) {
             {t("کنترل منبع، هویت و زمان", "Source, identity and time checks")}
           </h4>
           <p>{integrityText}</p>
-          <p>
-            {t(
-              "بخش‌های بررسی‌شده / واجد شرایط / کنارگذاشته‌شده",
-              "Checked / eligible / excluded sections",
-            )}
-            :{" "}
-            <bdi>
-              {integrity.checked} / {integrityExpired ? 0 : integrity.eligible}{" "}
-              / {integrityExpired ? integrity.checked : integrity.excluded}
-            </bdi>
-          </p>
+          {!methodOnly && (
+            <p>
+              {t(
+                "مشاهدات مالی بررسی‌شده / واجد شرایط / کنارگذاشته‌شده",
+                "Financial observations checked / eligible / excluded",
+              )}
+              :{" "}
+              <bdi>
+                {integrity.checked} /{" "}
+                {integrityExpired ? 0 : integrity.eligible} /{" "}
+                {integrityExpired ? integrity.checked : integrity.excluded}
+              </bdi>
+            </p>
+          )}
+          {integrity.metadataCount > 0 && (
+            <p>
+              {t(
+                "بخش‌های راهنما و وضعیت سرویس، خارج از شمارش شواهد مالی",
+                "Guidance and service-status sections, excluded from financial counts",
+              )}
+              : {integrity.metadataCount}
+            </p>
+          )}
           <ul>
             {(integrity.reasons || []).map((reason) => (
               <li key={reason}>
@@ -178,12 +223,14 @@ export default function GuidedReadableReport({ model, locale = "en", readAt }) {
               </li>
             ))}
           </ul>
-          <p>
-            {t(
-              "هم‌زمانی یا انتقال نهنگ علت حرکت را ثابت نمی‌کند. این رتبه‌بندی در نمونه است، نه فهرست پرسودترین کشورها، شرکت‌ها یا توکن‌ها؛ نام‌های متفاوت منبع نیز استقلال داده را ثابت نمی‌کنند.",
-              "Coincidence or whale transfers do not prove causation. Rankings describe the observed sample, not the most profitable countries, companies or tokens; different source names do not prove independent data.",
-            )}
-          </p>
+          {!methodOnly && (
+            <p>
+              {t(
+                "هم‌زمانی یا انتقال نهنگ علت حرکت را ثابت نمی‌کند. این رتبه‌بندی در نمونه است، نه فهرست پرسودترین کشورها، شرکت‌ها یا توکن‌ها؛ نام‌های متفاوت منبع نیز استقلال داده را ثابت نمی‌کنند.",
+                "Coincidence or whale transfers do not prove causation. Rankings describe the observed sample, not the most profitable countries, companies or tokens; different source names do not prove independent data.",
+              )}
+            </p>
+          )}
         </section>
       )}
       {model.candles?.status === "unavailable" && (
@@ -377,6 +424,32 @@ export default function GuidedReadableReport({ model, locale = "en", readAt }) {
                   </div>
                 ))}
               </dl>
+              {b.identity?.reference &&
+                !b.identity.address &&
+                !b.identity.mint && (
+                  <p>
+                    {t(
+                      "مرجع بازار؛ نه تأیید قرارداد توکن",
+                      "Market reference, not token-contract verification",
+                    )}
+                    :{" "}
+                    <bdi>
+                      {b.identity.reference.namespace}:{b.identity.reference.id}
+                    </bdi>
+                  </p>
+                )}
+              {b.identity?.venue && b.identity.marketId != null && (
+                <p>
+                  {t(
+                    "شناسه بازار فقط در همین ارائه‌دهنده معتبر است",
+                    "Market ID is scoped to this venue",
+                  )}
+                  :{" "}
+                  <bdi>
+                    {b.identity.venue}:{b.identity.marketId}
+                  </bdi>
+                </p>
+              )}
               <footer>
                 <p>
                   {t("منبع", "Source")}:{" "}

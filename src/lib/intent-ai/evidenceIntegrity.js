@@ -35,7 +35,7 @@ export function evidenceChain(value) {
     (/^[1-9]\d{0,9}$/.test(raw) ? raw : null)
   );
 }
-export function evidenceIdentity(row = {}, parentChain = null) {
+export function evidenceIdentity(row = {}, parentChain = null, context = {}) {
   const hasChain = row.chainId != null || row.chain != null;
   const chainId = evidenceChain(
     hasChain ? (row.chainId ?? row.chain) : parentChain,
@@ -68,6 +68,18 @@ export function evidenceIdentity(row = {}, parentChain = null) {
     poolId,
     conflict,
     native: row.native === true && !mint && !address,
+    venue:
+      typeof context.venue === "string" &&
+      /^[a-z0-9_-]{1,40}$/i.test(context.venue)
+        ? context.venue
+        : null,
+    reference:
+      context.marketReader &&
+      context.referenceProvider &&
+      typeof row.id === "string" &&
+      /^[a-z0-9-]{2,100}$/.test(row.id)
+        ? { namespace: context.referenceProvider, id: row.id }
+        : null,
     symbol: bounded(row.symbol || row.ticker),
     marketId: bounded(
       typeof row.marketId === "number" ? String(row.marketId) : row.marketId,
@@ -117,6 +129,10 @@ export function evidenceLinks(identity) {
   return links;
 }
 const METRIC_KEYS = new Set([
+  "mid",
+  "bid",
+  "ask",
+  "priceChange24hPct",
   "priceUsd",
   "usdPrice",
   "price",
@@ -171,13 +187,46 @@ const entityKey = (identity) =>
   identity?.poolId ||
   identity?.marketId ||
   (identity?.native ? "native" : null);
+// A public market reference and a venue instrument are not token contracts.
+// They can support an observed-data review without inventing a chain/address.
+const comparisonKey = (id) => {
+  const key = entityKey(id);
+  if (id?.marketId && !id.mint && !id.address && !id.poolId)
+    return id.venue ? `venue:${id.venue}:${id.marketId}` : null;
+  if (key && id?.chainId) return `${id.chainId}:${key}`;
+  if (!key && id?.reference?.namespace)
+    return `reference:${id.reference.namespace}:${id.reference.id}`;
+  return null;
+};
+const METHOD_READERS = new Set([
+  "knowledge",
+  "docs",
+  "videos",
+  "providerHealth",
+  "tools",
+  "capabilities",
+  "insuranceCapabilities",
+  "insuranceProviders",
+  "lab",
+]);
 export function assessReportEvidence(
   blocks = [],
-  { state = {}, catalog = {}, reads = [], now = Date.now() } = {},
+  {
+    state = {},
+    catalog = {},
+    reads = [],
+    reader = null,
+    now = Date.now(),
+  } = {},
 ) {
   const expected = expectedEntities(state, catalog);
   const seen = new Map();
-  const rows = blocks.slice(0, 120).map((block) => {
+  const sample = blocks.slice(0, 120);
+  const financial = sample.filter(
+    (block) => (block.observations || []).length > 0,
+  );
+  const metadataCount = sample.length - financial.length;
+  const rows = financial.map((block) => {
     const id = block.identity || {};
     const reasons = [];
     if (typeof block.source !== "string" || !block.source.trim())
@@ -196,11 +245,13 @@ export function assessReportEvidence(
     if (id.conflict) reasons.push("IDENTITY_CONFLICT");
     if (block.timeBasis !== "row") reasons.push("SNAPSHOT_NOT_QUOTE_TIME");
     const key = entityKey(id);
-    if (!key || !id.chainId) reasons.push("EXACT_ENTITY_MISSING");
+    const comparable = comparisonKey(id);
+    if (!comparable) reasons.push("EXACT_ENTITY_MISSING");
     if (
       expected.length &&
       !expected.some(
         (wanted) =>
+          (wanted.mint || wanted.address || wanted.native) &&
           wanted.chainId === id.chainId &&
           entityKey(wanted) &&
           entityKey(wanted) === key,
@@ -214,8 +265,24 @@ export function assessReportEvidence(
         Number.isFinite(o.value),
     );
     if (!observations.length) reasons.push("NO_NUMERIC_OBSERVATION");
-    if (key && id.chainId) {
-      const bucket = `${id.chainId}:${key}`;
+    if (
+      observations.some(
+        (o) =>
+          [
+            "price",
+            "priceUsd",
+            "usdPrice",
+            "oraclePrice",
+            "markPrice",
+            "mid",
+            "bid",
+            "ask",
+          ].includes(o.key) && o.value <= 0,
+      )
+    )
+      reasons.push("INVALID_PRICE");
+    if (comparable) {
+      const bucket = comparable;
       for (const metric of observations.filter((o) =>
         ["priceUsd", "usdPrice"].includes(o.key),
       )) {
@@ -240,7 +307,7 @@ export function assessReportEvidence(
     return {
       reasons: [...new Set(reasons)],
       eligible: reasons.length === 0,
-      entity: key && id.chainId ? `${id.chainId}:${key}` : null,
+      entity: comparable,
       at: block.at,
       expiresAt: block.expiresAt,
     };
@@ -292,19 +359,29 @@ export function assessReportEvidence(
     at: now,
     validUntil,
     checked: rows.length,
+    metadataCount,
+    scope:
+      METHOD_READERS.has(reader) && !financial.length
+        ? "method-or-service"
+        : "financial-observations",
     eligible,
     excluded: rows.length - eligible,
     conflict,
     degraded,
     verdict:
-      eligible > 0 && !conflict && !degraded && !missingSelection
-        ? "CONDITIONAL_REVIEW"
-        : "ABSTAIN",
+      METHOD_READERS.has(reader) && !financial.length
+        ? "NOT_APPLICABLE"
+        : eligible > 0 && !conflict && !degraded && !missingSelection
+          ? "CONDITIONAL_REVIEW"
+          : "ABSTAIN",
     reasons: [
       ...new Set(
         rows
           .flatMap((row) => row.reasons)
           .concat(
+            !financial.length && !METHOD_READERS.has(reader)
+              ? ["NO_NUMERIC_OBSERVATION"]
+              : [],
             missingSelection ? ["SELECTED_ENTITY_COVERAGE_INCOMPLETE"] : [],
             degraded ? ["INCOMPLETE_READER_COVERAGE"] : [],
             blocks.length > 120 ? ["BOUNDED_SAMPLE"] : [],

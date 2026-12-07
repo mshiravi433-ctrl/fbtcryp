@@ -63,6 +63,13 @@ const labels = {
     "پیدانشده در نمونه؛ وضعیت نهایی نامشخص",
     "Absent from sample; final state unknown",
   ],
+  mid: ["قیمت میانی بازار؛ واحد جفت", "Market mid; pair quote unit"],
+  bid: ["بهترین قیمت خرید بازار", "Market bid"],
+  ask: ["بهترین قیمت فروش بازار", "Market ask"],
+  priceChange24hPct: ["تغییر ۲۴ساعته", "24-hour change"],
+  referenceId: ["شناسه مرجع بازار", "Market reference ID"],
+  marketId: ["شناسه بازار در ارائه‌دهنده", "Provider market ID"],
+  tokenAddress: ["قرارداد توکن", "Token contract"],
   priceUsd: ["قیمت هر واحد", "Price per unit"],
   usdPrice: ["قیمت هر واحد", "Price per unit"],
   price: ["قیمت گزارش‌شده", "Reported price"],
@@ -450,9 +457,16 @@ function fieldValue(key, v, context, fa) {
   )
     return clean(v);
   if (
-    ["price", "priceUsd", "usdPrice", "oraclePrice", "markPrice"].includes(
-      key,
-    ) &&
+    [
+      "price",
+      "priceUsd",
+      "usdPrice",
+      "oraclePrice",
+      "markPrice",
+      "mid",
+      "bid",
+      "ask",
+    ].includes(key) &&
     x != null &&
     x <= 0
   )
@@ -476,13 +490,16 @@ function fieldValue(key, v, context, fa) {
       "usdPrice",
       "oraclePrice",
       "markPrice",
+      "mid",
+      "bid",
+      "ask",
     ].includes(key);
     if (price && /^(percent|pct|%|bps|index|ratio)$/i.test(context.unit || ""))
       return `${f} ${valueNames[context.unit] ? pick(valueNames[context.unit]) : context.unit}`;
     if (/Usd$/.test(key) || ["usdPrice", "liquidity"].includes(key))
       return `${f} USD`;
     if (
-      /^(change24h|change24hPct|change1dPct|change7dPct|changePct|mcapChange|btcDominance|apy|apyBase|apyReward|avgChange|avgChangePct|turnoverPct|periodChangePct|sampledDrawdownPct)$/.test(
+      /^(priceChange24hPct|change24h|change24hPct|change1dPct|change7dPct|changePct|mcapChange|btcDominance|apy|apyBase|apyReward|avgChange|avgChangePct|turnoverPct|periodChangePct|sampledDrawdownPct)$/.test(
         key,
       )
     )
@@ -524,7 +541,12 @@ export function guidedEvidenceBlocks(
     }
     const ownTime = timeOf(o),
       at = ownTime ?? context.at ?? null;
-    const reportedQuality = ["stale", "unavailable"].includes(context.quality)
+    const reportedQuality = [
+      "stale",
+      "unavailable",
+      "partial",
+      "historical",
+    ].includes(context.quality)
       ? context.quality
       : quality(o) || context.quality || "reported";
     const q =
@@ -534,10 +556,40 @@ export function guidedEvidenceBlocks(
         : at != null && (now - at > 300000 || at > now + 60000)
           ? "stale"
           : reportedQuality;
-    const identity = evidenceIdentity(o, context.chainId);
+    const futuresReader = [
+      "futures",
+      "perpMarkets",
+      "dydx",
+      "derivatives",
+      "horizon",
+    ].includes(reader);
+    const venue = [o.providerId, o.provider, context.venue].find(
+      (value) => typeof value === "string" && /^[a-z0-9_-]{1,40}$/i.test(value),
+    );
+    const reportedSource = [
+      o.source,
+      o.quoteSource,
+      o.marketProvider,
+      futuresReader ? venue : null,
+    ].find((value) => typeof value === "string" && value.trim());
+    const referenceProvider =
+      typeof o.marketProvider === "string" &&
+      /^[a-z0-9_-]{1,40}$/i.test(o.marketProvider)
+        ? o.marketProvider
+        : context.referenceProvider;
+    const marketReader =
+      ["markets", "rwaTokens"].includes(reader) || context.marketReader;
+    const identity = evidenceIdentity(o, context.chainId, {
+      marketReader,
+      referenceProvider,
+      venue: futuresReader ? venue : null,
+    });
     const ctx = {
       ...context,
       chainId: identity.chainId,
+      marketReader,
+      referenceProvider,
+      venue,
       expiresAt:
         o.expiresAt != null ? reportTime(o.expiresAt) : context.expiresAt,
       invalidExpiry:
@@ -545,7 +597,7 @@ export function guidedEvidenceBlocks(
         context.invalidExpiry === true,
       at,
       quality: q,
-      source: typeof o.source === "string" ? clean(o.source) : context.source,
+      source: reportedSource ? clean(reportedSource) : context.source,
       unit: typeof o.unit === "string" ? o.unit : context.unit,
     };
     const name = [o.name, o.title, o.symbol, o.ticker, o.ccy].find(
@@ -631,7 +683,9 @@ export function guidedEvidenceBlocks(
               ],
         ),
       );
-    const move = n(o.change24hPct ?? o.change24h ?? o.change1dPct);
+    const move = n(
+      o.priceChange24hPct ?? o.change24hPct ?? o.change24h ?? o.change1dPct,
+    );
     if (move != null && name)
       notes.unshift(
         pick(
@@ -834,8 +888,21 @@ export function buildGuidedReportModel(
       state,
       catalog,
       reads: report.reads || [],
+      reader: spec?.reader,
       now,
     }),
+    connections: (report.reads || [])
+      .filter((row) => row.name !== "verified-product-knowledge")
+      .slice(0, 20)
+      .map(({ name, status }) => ({
+        title:
+          name === spec?.reader
+            ? title
+            : groups[name]
+              ? pick(groups[name])
+              : clean(name).replace(/[-_]/g, " "),
+        status,
+      })),
     title,
     blocks,
     truncated: projection.truncated,

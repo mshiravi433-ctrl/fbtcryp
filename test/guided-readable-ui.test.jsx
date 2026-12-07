@@ -175,27 +175,145 @@ it("ages a report while it stays open and cleans up its clock without network re
   unmount();
   expect(vi.getTimerCount()).toBe(0);
 });
-it('renders safe network links and visible abstention instead of trusting a source URL', () => {
-  const model = buildGuidedReportModel(s, report, { locale: 'en', data: { name: 'Token', priceUsd: 1, tokenAddress: '0x' + '1'.repeat(40), chainId: 8453, url: 'javascript:alert(1)' } });
+it("renders safe network links and visible abstention instead of trusting a source URL", () => {
+  const model = buildGuidedReportModel(s, report, {
+    locale: "en",
+    data: {
+      name: "Token",
+      priceUsd: 1,
+      tokenAddress: "0x" + "1".repeat(40),
+      chainId: 8453,
+      url: "javascript:alert(1)",
+    },
+  });
   render(<Readable model={model} locale="en" />);
-  expect(screen.getByTestId('guided-evidence-integrity').textContent).toContain('Abstain');
-  const link = screen.getByRole('link');
-  expect(link.getAttribute('href')).toBe('https://basescan.org/token/0x' + '1'.repeat(40));
-  expect(link.getAttribute('rel')).toContain('noopener');
+  expect(screen.getByTestId("guided-evidence-integrity").textContent).toContain(
+    "Abstain",
+  );
+  const link = screen.getByRole("link");
+  expect(link.getAttribute("href")).toBe(
+    "https://basescan.org/token/0x" + "1".repeat(40),
+  );
+  expect(link.getAttribute("rel")).toContain("noopener");
 });
-it('ages conditional evidence back to abstention without a parent rerender', () => {
-  vi.useFakeTimers(); const now = Date.now(); vi.setSystemTime(now);
-  const model = buildGuidedReportModel(s, report, { locale: 'en', now, data: { name: 'Token', source: 'named-feed', at: now, priceUsd: 1, chainId: 8453, tokenAddress: '0x' + '1'.repeat(40) } });
+it("ages conditional evidence back to abstention without a parent rerender", () => {
+  vi.useFakeTimers();
+  const now = Date.now();
+  vi.setSystemTime(now);
+  const model = buildGuidedReportModel(s, report, {
+    locale: "en",
+    now,
+    data: {
+      name: "Token",
+      source: "named-feed",
+      at: now,
+      priceUsd: 1,
+      chainId: 8453,
+      tokenAddress: "0x" + "1".repeat(40),
+    },
+  });
   render(<Readable model={model} locale="en" />);
-  expect(screen.getByTestId('guided-evidence-integrity').textContent).toContain('Conditional review only');
-  act(() => { vi.advanceTimersByTime(330000); });
-  expect(screen.getByTestId('guided-evidence-integrity').textContent).toContain('Abstain');
+  expect(screen.getByTestId("guided-evidence-integrity").textContent).toContain(
+    "Conditional review only",
+  );
+  act(() => {
+    vi.advanceTimersByTime(330000);
+  });
+  expect(screen.getByTestId("guided-evidence-integrity").textContent).toContain(
+    "Abstain",
+  );
 });
-it('expires review at the source deadline, not five minutes after generation', () => {
-  vi.useFakeTimers(); const now = Date.now(); vi.setSystemTime(now);
-  const model = buildGuidedReportModel(s, report, { locale: 'en', now, data: { name: 'Token', source: 'named-feed', at: now, expiresAt: now + 10000, priceUsd: 1, chainId: 8453, tokenAddress: '0x' + '1'.repeat(40) } });
+it("expires review at the source deadline, not five minutes after generation", () => {
+  vi.useFakeTimers();
+  const now = Date.now();
+  vi.setSystemTime(now);
+  const model = buildGuidedReportModel(s, report, {
+    locale: "en",
+    now,
+    data: {
+      name: "Token",
+      source: "named-feed",
+      at: now,
+      expiresAt: now + 10000,
+      priceUsd: 1,
+      chainId: 8453,
+      tokenAddress: "0x" + "1".repeat(40),
+    },
+  });
   render(<Readable model={model} locale="en" />);
-  expect(screen.getByTestId('guided-evidence-integrity').textContent).toContain('Conditional review only');
-  act(() => { vi.advanceTimersByTime(30000); });
-  expect(screen.getByTestId('guided-evidence-integrity').textContent).toContain('Abstain');
+  expect(screen.getByTestId("guided-evidence-integrity").textContent).toContain(
+    "Conditional review only",
+  );
+  act(() => {
+    vi.advanceTimersByTime(30000);
+  });
+  expect(screen.getByTestId("guided-evidence-integrity").textContent).toContain(
+    "Abstain",
+  );
+});
+it("shows source response separately from quote validity and static guidance", () => {
+  const model = buildGuidedReportModel(
+    s,
+    { reads: [{ name: "knowledge", status: "static" }] },
+    {
+      locale: "en",
+      spec: { reader: "knowledge", en: "Safety guide", fa: "راهنما" },
+      data: { name: "Guide", configured: true },
+    },
+  );
+  render(<Readable model={model} locale="en" />);
+  expect(screen.getByTestId("guided-source-connections").textContent).toContain(
+    "Static guidance; no live quote",
+  );
+  const gate = screen.getByTestId("guided-evidence-integrity").textContent;
+  expect(gate).toContain("checks do not apply");
+  expect(gate).not.toContain("Abstain");
+  expect(gate).not.toContain("Source unspecified");
+});
+it("reports incomplete connection without hiding the missing financial observation", () => {
+  const model = buildGuidedReportModel(
+    s,
+    { reads: [{ name: "equityGold", status: "unavailable" }] },
+    {
+      locale: "en",
+      spec: surfaceFor(s),
+      data: null,
+    },
+  );
+  render(<Readable model={model} locale="en" />);
+  expect(screen.getByTestId("guided-source-connections").textContent).toContain(
+    "No usable response",
+  );
+  expect(screen.getByTestId("guided-evidence-integrity").textContent).toContain(
+    "No numeric financial observation",
+  );
+});
+it("labels a provider market reference as distinct from a token contract", () => {
+  const model = buildGuidedReportModel(
+    s,
+    { reads: [{ name: "markets", status: "observed" }] },
+    {
+      locale: "en",
+      spec: { reader: "markets" },
+      data: {
+        markets: [
+          {
+            id: "bitcoin",
+            symbol: "BTC",
+            price: 100,
+            marketProvider: "coingecko",
+            lastUpdated: Date.now(),
+          },
+        ],
+      },
+    },
+  );
+  render(<Readable model={model} locale="en" />);
+  expect(
+    screen.getByText(/Market reference, not token-contract verification/),
+  ).toBeTruthy();
+  expect(screen.getByText("coingecko:bitcoin")).toBeTruthy();
+  expect(screen.getByTestId("guided-source-connections").textContent).toContain(
+    "Response received; numerical validity checked separately",
+  );
 });

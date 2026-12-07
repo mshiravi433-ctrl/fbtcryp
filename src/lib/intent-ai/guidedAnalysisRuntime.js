@@ -229,6 +229,7 @@ export async function runGuidedAnalysis(state, catalog, options = {}) {
   report.presentation ||= buildGuidedReportModel(state, report, {
     locale: options.locale || "en",
     spec,
+    catalog,
   });
   // Selected-asset candles only. Never substitute BTC for an unknown token or
   // manufacture OHLC/volume from a price sparkline.
@@ -282,7 +283,7 @@ export async function runGuidedAnalysis(state, catalog, options = {}) {
   }
   report.presentation.integrity = assessReportEvidence(
     report.presentation.blocks,
-    { state, catalog, reads: report.reads },
+    { state, catalog, reads: report.reads, reader: spec?.reader },
   );
   report.evidenceDecision = report.presentation.integrity;
   if (report.engineFindings)
@@ -412,7 +413,7 @@ export async function runGuidedAnalysis(state, catalog, options = {}) {
   }
   report.presentation.integrity = assessReportEvidence(
     report.presentation.blocks,
-    { state, catalog, reads: report.reads },
+    { state, catalog, reads: report.reads, reader: spec?.reader },
   );
   report.evidenceDecision = report.presentation.integrity;
   if (report.engineFindings)

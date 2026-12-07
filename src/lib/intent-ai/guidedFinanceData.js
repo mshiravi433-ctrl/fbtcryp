@@ -136,6 +136,7 @@ export async function analyzeGuided(
         const projection = guidedEvidenceBlocks(result, {
           locale,
           title: name,
+          reader: name,
         });
         const room = Math.max(0, 90 - report.evidenceBlocks.length);
         report.evidenceBlocks.push(...projection.blocks.slice(0, room));

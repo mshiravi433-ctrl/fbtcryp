@@ -495,6 +495,7 @@ export async function readGuidedSurface(
     locale,
     data,
     spec,
+    catalog,
   });
   return report;
 }
