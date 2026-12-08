@@ -25,8 +25,7 @@ export function createOpenQuantumRouter({
     }
   });
   const client = createOpenQuantumClient({ env, fetchImpl, timeoutMs });
-  let inFlight = null;
-  let nextCheckAt = 0;
+  const checks = new Map();
   router.use((req, res, next) => {
     res.set("cache-control", "private, no-store");
     if (!env.CRON_SECRET)
@@ -51,21 +50,26 @@ export function createOpenQuantumRouter({
     next();
   });
   router.get("/status", (_req, res) => res.json(client.status()));
-  router.post("/check", async (_req, res) => {
+  router.post(["/check", "/check-job"], async (req, res) => {
+    const operation =
+      req.path === "/check-job" ? "readSelectedJob" : "checkConnection";
+    if (!checks.has(operation))
+      checks.set(operation, { inFlight: null, nextCheckAt: 0 });
+    const slot = checks.get(operation);
     try {
-      if (!inFlight && Date.now() < nextCheckAt)
+      if (!slot.inFlight && Date.now() < slot.nextCheckAt)
         return res
           .status(429)
           .json({ ok: false, code: "OPERATOR_CHECK_COOLDOWN" });
-      if (!inFlight) {
-        nextCheckAt =
+      if (!slot.inFlight) {
+        slot.nextCheckAt =
           Date.now() +
           Math.max(30000, Number.isFinite(cooldownMs) ? cooldownMs : 30000);
-        inFlight = client.checkConnection().finally(() => {
-          inFlight = null;
+        slot.inFlight = client[operation]().finally(() => {
+          slot.inFlight = null;
         });
       }
-      return res.json(await inFlight);
+      return res.json(await slot.inFlight);
     } catch {
       return res
         .status(503)

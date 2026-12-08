@@ -60,3 +60,21 @@ touch server/index.js
 - ۱۰۰ تست Node موفق، شامل ۹ تست جدید شمارش، API، عدم افشای اطلاعات، عدم ارسال job و رد counts در sensor مالی.
 - ساخت production موفق: first-paint برابر 1859.75 KB زیر سقف ثابت 1860 KB؛ ۳۱۴ صفحهٔ landing. هشدارهای chunkهای lazy بزرگ هنوز وجود دارند.
 - workflow گزارش، تست‌های جدید را نیز اجرا می‌کند. fixtureها و تست‌های HTTP محلی، گواهی دریافت زنده از ارائه‌دهنده یا استقرار روی Freestyle نیستند.
+
+## شناسهٔ job و خواندن وضعیت آن
+
+کاربر شناسهٔ `a6d465ef-b959-42e9-9f6c-467982c707c3` را اعلام کرد. شناسه در `src/lib/quantum/selectedJob.js` ثبت شده و پنل آن را با برچسب «اعلام‌شده توسط کاربر؛ هنوز تطبیق‌داده‌نشده با API» نشان می‌دهد. رکورد counts نیز `jobIdReportedByUser` دارد؛ فیلد `jobId` تأییدشده همچنان null است. این دو منبع بدون شاهد به هم نسبت داده نمی‌شوند.
+
+adapter سمت سرور اکنون `readSelectedJob()` دارد: OAuth با جفت محیط سرور، سپس فقط GET ثابت `https://scheduler.openquantum.com/v1/jobs/<selected-id>`. مسیر و shape با فایل‌های clients.py و models.py از wheel رسمی `openquantum-sdk==1.2.3` بررسی شدند. هیچ dependency پایتون به production اضافه نشد.
+
+- CLI اپراتور: `node --env-file=.env.openquantum scripts/check-openquantum-job.mjs`.
+- API اپراتور: `POST /api/research/openquantum/check-job` با Bearer CRON_SECRET موجود سرور، بدون شناسه یا کلید در query/body. شناسهٔ دلخواه، آدرس دلخواه و redirect پذیرفته نمی‌شود.
+- احراز هویت، سقف پاسخ، timeout، no-store و cooldown حداقل ۳۰ ثانیه اعمال می‌شوند. عملیات check و check-job، in-flight مجزا دارند تا پاسخ‌هایشان اشتباه جابه‌جا نشود.
+- فقط ID منطبق و وضعیت شناخته‌شده پذیرفته می‌شود؛ پیام، نام خصوصی job، DTO خام، URL خروجی/کالیبراسیون و proof منتشر نمی‌شوند.
+- `output_data_url` یک URL امضاشده است: نه log می‌شود و نه دنبال می‌شود. این مرحله **وضعیت job** را می‌خواند، نه خود فایل نتیجه یا تطبیق شمارش‌ها را.
+- وضعیت Completed به‌تنهایی نوع سخت‌افزار، مدار یا یکسان‌بودن فایل counts را اثبات نمی‌کند. `qpuExecutionVerified` و `countsMatched` همچنان false هستند.
+- workflow مستقل `openquantum-job-read.yml` با secrets از قبل تنظیم‌شدهٔ GitHub همین خواندن محدود را انجام می‌دهد؛ نه از فایل کلید چت استفاده می‌کند، نه credential را به VM/Vercel منتقل می‌کند، نه job جدید یا هزینه ایجاد می‌کند.
+
+بنابراین عبارت «دریافت خودکار نتیجه فعال نشده» در بخش قبل هنوز برای **counts** درست است؛ خواندن امن metadata همان job اکنون پیاده‌سازی شده است. بررسی موفق Actions فقط همان حساب/محیط Actions را تأیید می‌کند و معادل اتصال میزبان برنامه نیست.
+
+اعتبارسنجی محلی این افزوده: ۴۲ تست Node آداپتور/نتیجه/job و ۶۲ تست Vitest موفق؛ production build موفق با first-paint ثابت 1859.75 KB زیر بودجهٔ 1860 KB. اجرای کنترل‌شدهٔ workflow و استقرار سایت، نتایج جداگانه‌اند.

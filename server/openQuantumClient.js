@@ -1,5 +1,6 @@
-// Server-only metadata adapter, following openquantum-sdk 1.2.3 contracts.
-// No scheduler, job submission, billing, saved accounts or configurable origins.
+import { SELECTED_OPENQUANTUM_JOB_ID } from "../src/lib/quantum/selectedJob.js";
+// Server-only read adapter following openquantum-sdk 1.2.3 contracts.
+// Fixed metadata GETs only: no job submission, billing or configurable origins.
 const TOKEN_URL =
   "https://id.openquantum.com/realms/platform/protocol/openid-connect/token";
 const BACKENDS_URL =
@@ -97,46 +98,121 @@ export function createOpenQuantumClient({
   const deadline = Number.isFinite(timeoutMs)
     ? Math.max(100, Math.min(5000, timeoutMs))
     : 4000;
+  async function authenticate() {
+    // Capture a matching credential pair, never values from request parameters.
+    const clientId = env.OPENQUANTUM_CLIENT_ID;
+    const secret = env.OPENQUANTUM_CLIENT_SECRET;
+    const auth = await boundedJson(
+      fetchImpl,
+      TOKEN_URL,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          accept: "application/json",
+        },
+        body: new URLSearchParams({
+          grant_type: "client_credentials",
+          client_id: clientId,
+          client_secret: secret,
+        }).toString(),
+      },
+      deadline,
+    );
+    if (
+      typeof auth?.access_token !== "string" ||
+      auth.access_token.length < 16 ||
+      auth.access_token.length > 16384 ||
+      /\s/.test(auth.access_token)
+    )
+      throw new Error("OPENQUANTUM_RESPONSE_INVALID");
+    return auth.access_token;
+  }
   return {
     status: () => openQuantumStatus(env),
-    async checkConnection() {
-      const base = openQuantumStatus(env);
-      if (!base.configured) return { ...base, status: "unavailable" };
-      // Capture the pair once; a concurrent rotation cannot mix two identities.
-      const clientId = env.OPENQUANTUM_CLIENT_ID;
-      const secret = env.OPENQUANTUM_CLIENT_SECRET;
+    async readSelectedJob() {
+      const base = {
+        schema: "fbt.openquantum-job.v1",
+        jobId: SELECTED_OPENQUANTUM_JOB_ID,
+        sourceMode: "provider-job-metadata",
+        status: "unavailable",
+        providerMetadataVerified: false,
+        qpuExecutionVerified: false,
+        countsMatched: false,
+        financialResearchConnected: false,
+        jobSubmissionEnabled: false,
+        canExecute: false,
+        canSign: false,
+        canMoveFunds: false,
+      };
+      const config = openQuantumConfiguration(env);
+      if (!config.configured) return { ...base, code: config.code };
       try {
-        const auth = await boundedJson(
+        const accessToken = await authenticate();
+        const data = await boundedJson(
           fetchImpl,
-          TOKEN_URL,
+          `https://scheduler.openquantum.com/v1/jobs/${SELECTED_OPENQUANTUM_JOB_ID}`,
           {
-            method: "POST",
+            method: "GET",
             headers: {
-              "content-type": "application/x-www-form-urlencoded",
+              authorization: `Bearer ${accessToken}`,
               accept: "application/json",
             },
-            body: new URLSearchParams({
-              grant_type: "client_credentials",
-              client_id: clientId,
-              client_secret: secret,
-            }).toString(),
           },
           deadline,
         );
         if (
-          typeof auth?.access_token !== "string" ||
-          auth.access_token.length < 16 ||
-          auth.access_token.length > 16384 ||
-          /\s/.test(auth.access_token)
+          data?.id !== SELECTED_OPENQUANTUM_JOB_ID ||
+          ![
+            "Pending",
+            "Queued",
+            "Running",
+            "Completed",
+            "Failed",
+            "Canceled",
+          ].includes(data.status)
         )
-          throw new Error("OPENQUANTUM_RESPONSE_INVALID");
+          throw Error("OPENQUANTUM_RESPONSE_INVALID");
+        // Do not follow or expose output_data_url: it is a presigned credential.
+        // A Completed DTO alone does not prove hardware type or match the import.
+        return {
+          ...base,
+          status: data.status,
+          providerMetadataVerified: true,
+          checkedAt: Date.now(),
+          outputAvailable:
+            typeof data.output_data_url === "string" &&
+            data.output_data_url.length > 0,
+          code: "OPENQUANTUM_JOB_METADATA_VERIFIED_COUNTS_NOT_FETCHED",
+        };
+      } catch (error) {
+        const codes = [
+          "OPENQUANTUM_AUTH_REJECTED",
+          "OPENQUANTUM_RATE_LIMITED",
+          "OPENQUANTUM_SERVICE_UNAVAILABLE",
+          "OPENQUANTUM_RESPONSE_INVALID",
+          "OPENQUANTUM_TIMEOUT",
+        ];
+        return {
+          ...base,
+          code: codes.includes(error?.message)
+            ? error.message
+            : "OPENQUANTUM_CONNECTION_FAILED",
+        };
+      }
+    },
+    async checkConnection() {
+      const base = openQuantumStatus(env);
+      if (!base.configured) return { ...base, status: "unavailable" };
+      try {
+        const accessToken = await authenticate();
         const data = await boundedJson(
           fetchImpl,
           BACKENDS_URL,
           {
             method: "GET",
             headers: {
-              authorization: `Bearer ${auth.access_token}`,
+              authorization: `Bearer ${accessToken}`,
               accept: "application/json",
             },
           },

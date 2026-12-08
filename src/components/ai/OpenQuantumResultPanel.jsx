@@ -1,3 +1,4 @@
+import { SELECTED_OPENQUANTUM_JOB_ID } from "../../lib/quantum/selectedJob.js";
 import { useEffect, useRef, useState } from "react";
 import {
   MAX_COUNTS_BYTES,
@@ -79,6 +80,13 @@ export default function OpenQuantumResultPanel({
       dir={fa ? "rtl" : "ltr"}
       data-testid="openquantum-result-panel"
     >
+      <p>
+        {t(
+          "شناسهٔ job اعلام‌شده توسط شما؛ هنوز با API تطبیق داده نشده",
+          "User-supplied job ID; not yet matched through the API",
+        )}
+        : <bdi>{SELECTED_OPENQUANTUM_JOB_ID}</bdi>
+      </p>
       <h4>
         {t("نتیجهٔ آزمایش Open Quantum", "Open Quantum experiment result")}
       </h4>

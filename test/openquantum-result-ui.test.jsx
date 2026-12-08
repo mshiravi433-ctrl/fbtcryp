@@ -146,3 +146,10 @@ it("bounds hung response bodies even if a transport ignores abort", async () => 
     }),
   ).rejects.toThrow("QUANTUM_RESULT_UNAVAILABLE");
 });
+
+it("shows the user-supplied job ID without claiming an API match", async () => {
+  render(<Panel locale="en" loadResult={async () => result} />);
+  expect(screen.getByText("a6d465ef-b959-42e9-9f6c-467982c707c3")).toBeTruthy();
+  expect(screen.getByText(/not yet matched through the API/)).toBeTruthy();
+  await screen.findByTestId("quantum-source-mode");
+});

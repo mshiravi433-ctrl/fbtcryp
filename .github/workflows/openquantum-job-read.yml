@@ -1,0 +1,33 @@
+name: Read selected Open Quantum job
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['arena/26c53091-fbtcryp']
+    paths: ['.github/workflows/openquantum-job-read.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openquantum-selected-job-read
+  cancel-in-progress: false
+
+jobs:
+  read-existing-job:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Fixed existing job GET after OAuth. No install, submission, presigned URL
+      # fetch, billing, cancellation, or raw provider payload/log output.
+      - name: Read selected job metadata only
+        env:
+          OPENQUANTUM_CLIENT_ID: ${{ secrets.OPENQUANTUM_CLIENT_ID }}
+          OPENQUANTUM_CLIENT_SECRET: ${{ secrets.OPENQUANTUM_CLIENT_SECRET }}
+        run: node scripts/check-openquantum-job.mjs

@@ -1,3 +1,4 @@
+import { SELECTED_OPENQUANTUM_JOB_ID } from "../src/lib/quantum/selectedJob.js";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { parseBellCounts } from "../src/lib/quantum/bellCounts.js";
@@ -15,6 +16,7 @@ export function loadPublishedBellResult() {
     providerReportedByUser: "openquantum",
     circuitReportedByUser: "bell-smoke-h-cx-measure",
     providerMetadataVerified: false,
+    jobIdReportedByUser: SELECTED_OPENQUANTUM_JOB_ID,
     rawCountsSha256: createHash("sha256").update(text).digest("hex"),
   };
 }
