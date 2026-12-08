@@ -5,6 +5,11 @@ on:
     branches: [main, 'arena/**']
     paths:
       - 'src/lib/intent-ai/guided*'
+      - 'src/lib/quantum/*'
+      - 'src/components/ai/OpenQuantumResultPanel.jsx'
+      - 'src/components/ai/ParallelUniversesPanel.jsx'
+      - 'quantum/results/*'
+      - 'test/openquantum-result*'
       - 'src/lib/intent-ai/evidenceIntegrity.js'
       - 'src/lib/intent-ai/closedCandleAnalysis.js'
       - 'src/lib/neuromorphic/researchDecision.js'
@@ -51,8 +56,8 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       # Injected read-only fixtures: no wallet, trade, live provider credentials or paid research service.
-      - run: npx vitest run test/guided-*.test.js test/guided-*.test.jsx test/report-evidence-integrity.test.js test/report-source-projection.test.js test/closed-candle-analysis.test.js test/research-decision.test.js test/research-decision-runtime.test.jsx --maxWorkers=2 --no-file-parallelism
-      - run: node --test test/openquantum-connection.test.mjs test/research-sensor-runtime.test.mjs test/quantum-bridge.test.js test/quantum-cortex-wiring.test.js test/council-wiring.test.js test/ai-trade-execution-safety.test.mjs
+      - run: npx vitest run test/guided-*.test.js test/guided-*.test.jsx test/report-evidence-integrity.test.js test/report-source-projection.test.js test/closed-candle-analysis.test.js test/research-decision.test.js test/research-decision-runtime.test.jsx test/openquantum-result-ui.test.jsx --maxWorkers=2 --no-file-parallelism
+      - run: node --test test/openquantum-result.test.mjs test/openquantum-connection.test.mjs test/research-sensor-runtime.test.mjs test/quantum-bridge.test.js test/quantum-cortex-wiring.test.js test/council-wiring.test.js test/ai-trade-execution-safety.test.mjs
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"

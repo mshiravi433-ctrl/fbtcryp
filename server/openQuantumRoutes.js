@@ -1,16 +1,29 @@
 import { Router } from "express";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createOpenQuantumClient } from "./openQuantumClient.js";
+import { loadPublishedBellResult } from "./openQuantumResult.js";
 
-// Both endpoints are operator-only. A browser visit or AI request never sends
+// Connection endpoints are operator-only. A browser visit or AI request never sends
 // credentials to a provider; only an explicit authenticated POST checks metadata.
 export function createOpenQuantumRouter({
   env = process.env,
   fetchImpl = globalThis.fetch,
   timeoutMs,
   cooldownMs = 30000,
+  resultLoader = loadPublishedBellResult,
 } = {}) {
   const router = Router();
+  // Public diagnostic read: no provider call, credentials, polling or submission.
+  router.get("/result", (_req, res) => {
+    res.set("cache-control", "no-store");
+    try {
+      return res.json({ ok: true, result: resultLoader() });
+    } catch {
+      return res
+        .status(503)
+        .json({ ok: false, code: "QUANTUM_RESULT_UNAVAILABLE" });
+    }
+  });
   const client = createOpenQuantumClient({ env, fetchImpl, timeoutMs });
   let inFlight = null;
   let nextCheckAt = 0;

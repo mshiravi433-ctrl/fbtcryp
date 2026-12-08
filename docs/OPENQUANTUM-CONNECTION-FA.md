@@ -105,3 +105,7 @@ CI `report-evidence.yml` این تست‌ها را کنار گیت‌های پژ
 - https://docs.openquantum.com/core-sdk/authentication/
 - https://docs.openquantum.com/core-sdk/overview/
 - https://docs.openquantum.com/core-sdk/job-submission/
+
+## نمایش نتیجهٔ واردشده در برنامه
+
+مسیر مستقل و فقط‌خواندنیِ نمایش counts اکنون وجود دارد: `/api/research/openquantum/result` و پنل «نتیجهٔ آزمایش Open Quantum» در کورتکس. این مسیر credential نمی‌خواهد و از ارائه‌دهنده job دریافت نمی‌کند. جزئیات و محدودیت‌ها در [راهنمای اتصال نتیجه](OPENQUANTUM-RESULT-INTEGRATION-FA.md) آمده است؛ این تغییر، adapter احراز هویت قبلی را به منبع مالی یا مسیر اجرای job تبدیل نمی‌کند.
