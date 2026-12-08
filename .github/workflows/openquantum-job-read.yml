@@ -27,7 +27,18 @@ jobs:
       # Fixed existing job GET after OAuth. No install, submission, presigned URL
       # fetch, billing, cancellation, or raw provider payload/log output.
       - name: Read selected job metadata only
+        id: selected
         env:
           OPENQUANTUM_CLIENT_ID: ${{ secrets.OPENQUANTUM_CLIENT_ID }}
           OPENQUANTUM_CLIENT_SECRET: ${{ secrets.OPENQUANTUM_CLIENT_SECRET }}
-        run: node scripts/check-openquantum-job.mjs
+        run: |
+          node scripts/check-openquantum-job.mjs > "$RUNNER_TEMP/selected-job.json"
+          node --input-type=module - <<'NODE'
+          import { readFileSync, appendFileSync } from 'node:fs';
+          const result = JSON.parse(readFileSync(`${process.env.RUNNER_TEMP}/selected-job.json`, 'utf8'));
+          if (result.providerMetadataVerified !== true || !['Pending', 'Queued', 'Running', 'Completed', 'Failed', 'Canceled'].includes(result.status)) process.exit(1);
+          console.log(JSON.stringify(result, null, 2));
+          appendFileSync(process.env.GITHUB_OUTPUT, `job_status=${result.status}\n`);
+          NODE
+      - name: 'Provider job status: ${{ steps.selected.outputs.job_status }}'
+        run: echo 'Status metadata verified; counts and hardware provenance are not verified.'
