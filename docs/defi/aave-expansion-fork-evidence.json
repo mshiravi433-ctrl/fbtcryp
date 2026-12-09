@@ -1,0 +1,38 @@
+{
+  "scope": "Local mainnet forks only. No live funds, canary, audit, fee activation or production deployment.",
+  "source": "GitHub Actions Check annotations from the selected successful runs; raw logs remain in each run artifact.",
+  "markets": [
+    {
+      "protocol": "aave-ethereum",
+      "result": "PASS",
+      "assertionsPassed": 14,
+      "totalAssertions": 14,
+      "fingerprint": {
+        "algo": "sha256",
+        "digest": "5bd254abcb0141821258d998af41acc2b3d624e1e045136cbf44c71c10930322"
+      },
+      "recordedAt": "2026-12-09T20:53:02.608Z",
+      "note": "Strict mainnet-fork probe output. A protocol whose probe passed is committed as an auditable anchor so the fail-closed staged gate is reproducible in CI; re-earned per run otherwise.",
+      "sourceCommit": "4b92cb381fae5247228d3b36ffade9b6f37b315d",
+      "runId": "48402506590",
+      "scope": "local-mainnet-fork-only; no live canary or audit",
+      "runUrl": "https://github.com/mshiravi433-ctrl/fbtcryp/actions/runs/48402506590"
+    },
+    {
+      "protocol": "aave-optimism",
+      "result": "PASS",
+      "assertionsPassed": 14,
+      "totalAssertions": 14,
+      "fingerprint": {
+        "algo": "sha256",
+        "digest": "12b86883097379ab2c6be75471306c286e275e6193a64fab2aaea2ac5e6181f9"
+      },
+      "recordedAt": "2026-12-09T20:53:14.422Z",
+      "note": "Strict mainnet-fork probe output. A protocol whose probe passed is committed as an auditable anchor so the fail-closed staged gate is reproducible in CI; re-earned per run otherwise.",
+      "sourceCommit": "4b92cb381fae5247228d3b36ffade9b6f37b315d",
+      "runId": "48402511903",
+      "scope": "local-mainnet-fork-only; no live canary or audit",
+      "runUrl": "https://github.com/mshiravi433-ctrl/fbtcryp/actions/runs/48402511903"
+    }
+  ]
+}

@@ -42,7 +42,16 @@ Pool و USDC از جدول‌های موجود برنامه گرفته می‌ش
 
 در این تغییر هیچ enable/public flag تولید، تأییدیهٔ canary یا مدرک fork ساخته نشده است. دو بازار در فهرست افزوده شده‌اند، اما پول‌ورودی در ساخت پیش‌فرض بسته است؛ در hub پیام آماده‌نبودن انتشار عمومی دیده می‌شود. تست‌های عمومی با تنظیمات آزمایشی و پنل‌های mock، مسیر کلیک را بررسی می‌کنند و اثبات انتشار واقعی نیستند.
 
-این محیط RPC صریح مورد نیاز آزمون Ethereum را ندارد؛ probe با خطای `ETH_RPC_URL required` بسته شد، بنابراین **fork اجرا و تأیید نشده است**. هیچ امضا، انتقال پول یا canary واقعی انجام نشده است. دسترسی مدیریتی تأییدشده به میزبان `fbt.style.dev` نیز وجود ندارد.
+محدودیت اجرای fork در این sandbox با اجرای همان probe در GitHub Actions برطرف شد. هر دو بازار روی commit `4b92cb381fae5247228d3b36ffade9b6f37b315d` با Anvil و RPC عمومی بررسی شدند؛ برای **هر بازار ۱۴ از ۱۴ بررسی موفق** ثبت شده است:
+
+- Ethereum: https://github.com/mshiravi433-ctrl/fbtcryp/actions/runs/48402506590
+- Optimism: https://github.com/mshiravi433-ctrl/fbtcryp/actions/runs/48402511903
+
+رابطهٔ provider/Pool/USDC، approval دقیق، شبیه‌سازی پیش از امضا، واریز، افزایش موقعیت، برداشت کامل و تأیید رسیدها روی fork محلی آزموده شد. نتیجهٔ تولیدشدهٔ runner، شناسهٔ commit/run و fingerprint لاگ در `docs/defi/aave-expansion-fork-evidence.json` ثبت شده است. annotationها از Checks API خوانده و تطبیق داده شدند؛ ذخیره‌ساز خارجی فایل‌های raw log از این sandbox قابل دانلود نبود و raw log همچنان در artifact همان اجراهاست.
+
+این نتیجه **فقط fork** است، نه canary با پول واقعی و نه ممیزی. هیچ تراکنش mainnet یا کارمزد جدیدی فعال نشده و markerهای canary/public تولید تغییر نکرده‌اند. برای canary واقعی، آدرس عمومی کیف پول مجاز، سقف مبلغ مشخص و امضای مالک در کیف پول لازم است؛ کلید خصوصی یا عبارت بازیابی لازم نیست و نباید ارسال شود.
+
+بررسی تازهٔ دامنه با connector Vercel همچنان CNAME برابر `beta-web.freestyle.sh.` و serviceType برابر external نشان می‌دهد؛ انتشار در Vercel این دامنه را به‌روز نمی‌کند. دسترسی مدیریتی تأییدشده به میزبان Freestyle در این محیط موجود نیست. DNS و پروژهٔ Vercel تغییر نکرده‌اند.
 
 ## ادامهٔ انتشار توسط اپراتور مجاز
 
@@ -74,5 +83,5 @@ node scripts/record-farm-fork-evidence.mjs aave-optimism < /tmp/farm-aave-optimi
 - `npm run test:farm`: 384 آزمون موفق در 19 فایل.
 - پنج فایل تکمیلی expansion/deposit: 88 آزمون موفق؛ شامل 34 آزمون engine و 12 آزمون پنل برای دو بازار جدید.
 - `npm run test:farm:public`: 19 آزمون موفق، از جمله ورود هر هفت مسیر از کارت بسته؛ پنل‌های این تست mock هستند.
-- bundle SSR آداپتور واقعی برای rehearsal با موفقیت ساخته شده است؛ این فقط build probe است، نه موفقیت fork.
+- bundle SSR آداپتور واقعی ساخته شد و دو rehearsal واقعی روی fork محلی در Actions موفق شدند؛ این نتیجه شامل canary mainnet نیست.
 - تست‌های آفلاین به workflow موجود CI افزوده شده‌اند.
