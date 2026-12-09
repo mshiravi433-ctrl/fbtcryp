@@ -113,6 +113,7 @@ describe('Farm execution surface — build with the money path closed', () => {
     const card = await openDetails(container, 'USDC');
     // No badge: the build cannot offer execution to whoever is looking.
     expect(card.querySelector('[data-testid^="farm-exec-badge-"]')).toBeNull();
+    expect(card.querySelector('[data-testid^="farm-deposit-"]')).toBeNull();
     expect(screen.queryByText(t('farm.executionActivated'))).toBeNull();
     expect(screen.queryByTestId('farm-pool-execution-aave-base')).toBeNull();
     /* The "execution stays read-only until a verified adapter is wired"

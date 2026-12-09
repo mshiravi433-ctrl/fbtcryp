@@ -51,3 +51,7 @@
 @media (prefers-reduced-motion: reduce) {
   .farm-pair-leg { transition: none; }
 }
+
+/* A direct deposit is a different action from buying its input token. */
+.farm-deposit-entry { display: flex; padding: 0 14px 12px; }
+.farm-deposit-entry .farm-btn { width: 100%; justify-content: center; }

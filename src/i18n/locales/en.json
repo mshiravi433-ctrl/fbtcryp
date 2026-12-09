@@ -2383,6 +2383,10 @@
     }
   },
   "farm": {
+    "depositFlow": {
+      "unverifiedFee": "Deposit fee unverified; no deposit prepared. Retry. Withdrawals are separate.",
+      "unaudited": "Fee router unaudited: routed deposits blocked. Withdrawals remain available."
+    },
     "title": "Yield Farm",
     "subtitle": "Live yields across every chain, in one console — read the real rate, see who pays it, and act without leaving the app.",
     "heroSyncedAt": "synced {{time}}",

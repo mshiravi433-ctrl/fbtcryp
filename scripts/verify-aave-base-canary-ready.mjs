@@ -78,6 +78,12 @@ export function runStaticCanaryPreflight(env = process.env) {
   const chainsSrc = readText('src/lib/chains.js');
   const poolMatch = adapterSrc.match(/pool:\s*'(0x[0-9a-fA-F]{40})'/);
   const providerMatch = adapterSrc.match(/addressesProvider:\s*'(0x[0-9a-fA-F]{40})'/);
+  // The runtime adapter now shares this pin with lending.js. Resolve that
+  // exact imported constant rather than requiring a second literal address.
+  const sharedProvider = /import\s*\{[^}]*\bAAVE_ADDRESSES_PROVIDERS\b[^}]*\}\s*from\s*['"]\.\.\/lending(?:\.js)?['"]/.test(adapterSrc)
+    && /addressesProvider:\s*AAVE_ADDRESSES_PROVIDERS\[8453\]/.test(adapterSrc)
+    ? readText('src/lib/lending.js').match(/export const AAVE_ADDRESSES_PROVIDERS = Object\.freeze\(\{([\s\S]*?)\}\)/)?.[1]?.match(/\b8453:\s*'(0x[0-9a-fA-F]{40})'/)?.[1]
+    : null;
   const aUsdcMatch = adapterSrc.match(/aUsdc:\s*'(0x[0-9a-fA-F]{40})'/);
   const referralZero = /referralCode:\s*0\b/.test(adapterSrc);
   const baseBlockMatch = chainsSrc.match(/8453:\s*\[([\s\S]*?)\n\s*\]/);
@@ -86,7 +92,7 @@ export function runStaticCanaryPreflight(env = process.env) {
   const pins = {
     chainId: 8453,
     pool: poolMatch?.[1] ?? null,
-    addressesProvider: providerMatch?.[1] ?? null,
+    addressesProvider: providerMatch?.[1] ?? sharedProvider ?? null,
     aUsdc: aUsdcMatch?.[1] ?? null,
     usdc: baseUsdcMatch?.[1] ?? null
   };

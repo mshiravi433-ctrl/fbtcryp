@@ -3629,6 +3629,17 @@
     }
   },
   "farm": {
+    "depositFlow": {
+      "cta": "Deposit in app",
+      "amountUnits": "Enter the actual token amount in the deposit form. The analysis calculator is in USD and is not a deposit instruction.",
+      "lidoExit": "Lido takes ETH and issues stETH. Unstaking uses a withdrawal queue; immediate redemption is not guaranteed.",
+      "directFee": "FBT deposit fee for this plan: 0. This is a direct protocol deposit; network and protocol costs are separate. FBT does not collect a deposit fee on this route.",
+      "unverifiedFee": "The configured deposit fee could not be verified. No deposit has been prepared. Retry the read; withdrawals remain separate.",
+      "unaudited": "The configured fee router has not passed the recorded independent audit release gate. New routed deposits are blocked; existing withdrawals remain available.",
+      "prepareOnly": "Getting tokens does not deposit them into this pool.",
+      "feeEstimate": "Hypothetical interface fee; not a deposit quote",
+      "feeEstimateNote": "The analysis fee is a scenario assumption, not a charge or proof of revenue. Only the final deposit preview determines the actual FBT fee."
+    },
     "lido": {
       "panelTitle": "Stake in-app · Lido on Ethereum",
       "panelSub": "ETH staked into Lido on {{chain}} from inside this app. Your wallet signs; the app never holds the funds.",

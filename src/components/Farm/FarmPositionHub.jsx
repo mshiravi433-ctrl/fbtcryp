@@ -1,3 +1,5 @@
+import { farmDepositTranslator } from '../../i18n/farmDepositCopy';
+import { explicitFarmDepositAmount } from '../../lib/farmDepositFlow';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -137,7 +139,8 @@ const HUB_ROWS = {
 };
 
 function HubRow({ id, descriptor, Panel, requestedVenue, initialAmount }) {
-  const { t } = useTranslation();
+  const { t: baseT } = useTranslation();
+  const t = farmDepositTranslator(baseT);
   const [open, setOpen] = useState(() => requestedVenue === id);
   useEffect(() => { if (requestedVenue === id) setOpen(true); }, [id, requestedVenue]);
   const row = HUB_ROWS[id] ?? {};
@@ -163,6 +166,8 @@ function HubRow({ id, descriptor, Panel, requestedVenue, initialAmount }) {
       */}
       {open && (
         <div className="farm-hub-body">
+          <p className="faint">{t('farm.depositFlow.amountUnits')}</p>
+          {id === 'lido' && <p className="notice">{t('farm.depositFlow.lidoExit')}</p>}
           <Panel pool={descriptor} initialAmount={requestedVenue === id && id !== 'lido' ? initialAmount : null} />
         </div>
       )}
@@ -174,8 +179,7 @@ export default function FarmPositionHub() {
   const [params] = useSearchParams();
   const rawVenue = String(params.get('venue') || '');
   const venue = FARM_EXECUTION_ADAPTERS.some(({ id }) => id === rawVenue) ? rawVenue : null;
-  const usd = Number(params.get('amount'));
-  const initialAmount = Number.isFinite(usd) && usd > 0 && usd <= 1_000_000 ? String(usd) : null;
+  const initialAmount = explicitFarmDepositAmount(params, venue);
   useEffect(() => {
     if (!venue) return undefined;
     const timer = setTimeout(() => {
