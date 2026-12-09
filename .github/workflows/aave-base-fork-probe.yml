@@ -24,6 +24,7 @@
 # deploy keys, no real funds. Public-repo Actions minutes are free.
 # ============================================================================
 name: Aave Base fork probe
+run-name: Aave fork · ${{ inputs.market || 'aave-base' }}
 on:
   workflow_dispatch:
     inputs:
@@ -96,6 +97,23 @@ jobs:
           code=${PIPESTATUS[0]}
           echo "probe_exit=$code" >> "$GITHUB_OUTPUT"
           exit "$code"
+
+      - name: Record successful fork evidence (not a live canary)
+        if: success()
+        env:
+          FARM_PROBE_MARKET: ${{ inputs.market || 'aave-base' }}
+        run: |
+          set -euo pipefail
+          node scripts/record-farm-fork-evidence.mjs "$FARM_PROBE_MARKET" < /tmp/aave-base-fork-probe.log
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+          const evidence = JSON.parse(readFileSync(`farm-fork-evidence/${process.env.FARM_PROBE_MARKET}.json`, 'utf8'));
+          const result = { ...evidence, sourceCommit: process.env.GITHUB_SHA, runId: process.env.GITHUB_RUN_ID,
+            scope: 'local-mainnet-fork-only; no live canary or audit' };
+          // A public, non-secret evidence summary readable through the Checks
+          // API even when external artifact storage is unavailable.
+          console.log(`::notice title=Farm fork evidence::${JSON.stringify(result)}`);
+          JS
 
       - name: Summarise
         if: always()
