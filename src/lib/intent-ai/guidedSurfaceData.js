@@ -308,7 +308,7 @@ export async function readGuidedSurface(
                 timer = setTimeout(() => ctrl.abort(), 15000);
               try {
                 const res = await fetch(
-                  `${apiBase()}/ai/global/${path}?lang=${fa ? "fa" : "en"}`,
+                  `${apiBase()}/ai/global/${path}?lang=${fa ? "fa" : "en"}${path === "cross-asset" ? "&commentary=0" : ""}`,
                   {
                     signal: ctrl.signal,
                     headers: { accept: "application/json" },

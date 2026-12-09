@@ -9,7 +9,6 @@ import {
   SPOT_TRADE_ENABLED,
 } from "../lib/features.js";
 import GuidedAssetPicker from "./GuidedAssetPicker.jsx";
-import { runGuidedAnalysis } from "../lib/intent-ai/guidedAnalysisRuntime.js";
 import { surfaceFor } from "../lib/intent-ai/guidedSurfaces.js";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
@@ -204,8 +203,12 @@ export default function GuidedFinanceCard({
     setError(false);
     try {
       const report = await boundedRead(
-        () =>
-          (services.analyze || runGuidedAnalysis)(state, catalog, {
+        async () =>
+          (
+            services.analyze ||
+            (await import("../lib/intent-ai/guidedAnalysisRuntime.js"))
+              .runGuidedAnalysis
+          )(state, catalog, {
             locale,
             wallet,
             portfolio,
@@ -627,9 +630,14 @@ export default function GuidedFinanceCard({
               {report.engineFindings.map((row, i) => (
                 <p key={i}>
                   <strong>{row.title}</strong>
-                  {row.evidenceEligible === false && <small><br />{fa
-                    ? 'برای تصمیم کنار گذاشته شد: هویت، تازگی یا پوشش شواهد کامل نیست؛ فقط خروجی مدل.'
-                    : 'Excluded from decisions: identity, freshness or coverage is incomplete; model output only.'}</small>}
+                  {row.evidenceEligible === false && (
+                    <small>
+                      <br />
+                      {fa
+                        ? "برای تصمیم کنار گذاشته شد: هویت، تازگی یا پوشش شواهد کامل نیست؛ فقط خروجی مدل."
+                        : "Excluded from decisions: identity, freshness or coverage is incomplete; model output only."}
+                    </small>
+                  )}
                   <br />
                   {fa
                     ? "خالص تخمینی پس از هزینه"
@@ -660,25 +668,38 @@ export default function GuidedFinanceCard({
               ))}
             </details>
           )}
-          {report.advisory && (
-            <div className="gfc-engine">
-              <h4>
-                {fa
-                  ? "توضیح تکمیلی موتور / ارائه‌دهنده"
-                  : "Engine / provider commentary"}
-              </h4>
-              <small>
-                {report.advisory.provider}
-                {report.advisory.degraded ? " · fallback" : ""}
-              </small>
-              <p style={{ whiteSpace: "pre-wrap" }}>{report.advisory.text}</p>
-            </div>
-          )}
+          {report.advisory?.external === true &&
+            report.advisory.degraded !== true && (
+              <div className="gfc-engine">
+                <h4>
+                  {fa
+                    ? "جمع‌بندی مدل خارجی از شواهد همین درخواست"
+                    : "External model synthesis of this request’s evidence"}
+                </h4>
+                <small>
+                  {report.advisory.provider}
+                  {report.advisory.degraded ? " · fallback" : ""}
+                </small>
+                <p style={{ whiteSpace: "pre-wrap" }}>{report.advisory.text}</p>
+                <small>
+                  {fa
+                    ? "تفسیر یک مدل؛ نه منبع مستقل، تضمین صحت یا اجماع چند ارائه‌دهنده."
+                    : "One model’s interpretation, not an independent source, correctness guarantee or multi-provider consensus."}
+                </small>
+              </div>
+            )}
           {!venueEnabled && (
             <p className="gfc-note">
               {fa
                 ? "این تب در تنظیمات این نسخه فعال نیست؛ تحلیل خواندنی است و لینک صفحهٔ غیرفعال نمایش داده نمی‌شود."
                 : "This venue tab is disabled by this build’s feature flags. Research is read-only; an unavailable page link is not offered."}
+            </p>
+          )}
+          {report.advisory?.degraded === true && (
+            <p className="gfc-note">
+              {fa
+                ? "مدل خارجی پاسخ تأییدشده نداد؛ متن جایگزین تکراری به‌عنوان تحلیل نمایش داده نمی‌شود. جمع‌بندی عددی بالا فقط از داده‌های همین گزارش است."
+                : "No verified external model reply; repetitive fallback prose is not shown as analysis. The numerical synthesis above uses only this report’s observations."}
             </p>
           )}
           {!!report.reads?.length && (

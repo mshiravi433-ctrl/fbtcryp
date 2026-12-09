@@ -535,3 +535,11 @@
   padding-inline-start: 10px;
 }
 .gfc-readable .gfc-report-context { color: var(--text-2); font-size: 12px; }
+.gfc-evidence-summary {
+  border: 1px solid var(--gfc-line);
+  border-radius: 12px;
+  padding: 0 14px 10px;
+  margin-block: 12px;
+}
+.gfc-evidence-summary ul { padding-inline-start: 20px; }
+.gfc-evidence-summary li { margin-block: 12px; line-height: 1.9; overflow-wrap: anywhere; }

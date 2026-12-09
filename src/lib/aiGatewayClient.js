@@ -121,3 +121,8 @@ export async function recordOutcome(outcomeData = {}) {
 export async function fetchLearningStats() {
   return request('/v1/ai/learning/stats');
 }
+
+/** Bounded factual report interpretation, no product-knowledge/rule shortcut. */
+export async function executeGroundedReport(packet, { signal } = {}) {
+  return request('/v1/ai/gateway/report', { method: 'POST', body: packet, signal, timeout: 45000 });
+}

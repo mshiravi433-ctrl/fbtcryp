@@ -1072,7 +1072,8 @@ export function createFiRouter({ fi, ownerFor, log = () => {} } = {}) {
     const language = al.split(',').map((s) => s.trim().split('-')[0]).find((c) => ['fa', 'en'].includes(c)) || 'fa';
     const refresh = String(req.query.refresh || '') === '1' || String(req.query.refresh || '').toLowerCase() === 'true';
     cacheOwnerRead(res, 60, { forced: refresh });
-    const analysis = await fi.crossAssetFor(owner, { refresh, language });
+    const includeCommentary = String(req.query.commentary || "1") !== "0";
+    const analysis = await fi.crossAssetFor(owner, { refresh, language, includeCommentary });
     return {
       ok: true,
       schema: analysis.schema,

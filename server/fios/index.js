@@ -698,12 +698,14 @@ export function createFinancialIntelligence({ stateStore = null, events = null, 
    *  Phase 211.2 — ACTIVE: reads the market through the brain when the state
    *  store is empty, stands the macro desk in for dead class feeds, and
    *  attaches the AI commentary (language-aware, cached, `untrusted`). */
-  async function crossAssetFor(owner, { refresh = false, language = 'fa' } = {}) {
+  async function crossAssetFor(owner, { refresh = false, language = 'fa', includeCommentary = true } = {}) {
     const inputs = await crossInputsFor(owner, { refresh });
     const analysis = analyzeCrossAsset(inputs);
     /* The commentary never breaks the analysis: any failure inside it is
        already an honest status object, and this catch is belt-and-braces. */
-    const commentary = await crossCommentary({ analysis, language }).catch(() => null);
+    // Guided reports interpret this evidence once, against their own request.
+    // A source-only read must not wait/spend quota on a second generic AI turn.
+    const commentary = includeCommentary ? await crossCommentary({ analysis, language }).catch(() => null) : null;
     return { ...analysis, commentary: commentary || null };
   }
 

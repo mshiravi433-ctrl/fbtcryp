@@ -1,3 +1,4 @@
+import GuidedEvidenceSummary from "./GuidedEvidenceSummary.jsx";
 import React, { useEffect, useState } from "react";
 import { checkClosedCandleReport } from "../lib/intent-ai/closedCandleAnalysis.js";
 import { evidenceLinks } from "../lib/intent-ai/evidenceIntegrity.js";
@@ -197,6 +198,12 @@ export default function GuidedReadableReport({ model, locale = "en", readAt }) {
           )}
         </p>
       )}
+      <GuidedEvidenceSummary
+        analysis={model.analysis}
+        providerHealth={model.providerHealth}
+        locale={locale}
+        expired={!!integrityExpired}
+      />
       {model.connections?.length > 0 && (
         <ReportDisclosure
           data-testid="guided-source-connections"
@@ -499,7 +506,7 @@ export default function GuidedReadableReport({ model, locale = "en", readAt }) {
           {model.blocks.map((b, i) => (
             <article className="gfc-evidence-block" key={i}>
               <h5>
-                <bdi>{b.title}</bdi>
+                <bdi>E{i + 1} · {b.title}</bdi>
               </h5>
               <small
                 className={`gfc-evidence-quality gfc-quality-${displayQuality(b)}`}

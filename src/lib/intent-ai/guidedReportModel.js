@@ -769,6 +769,7 @@ export function guidedReportConnections(
       "تحلیل شمع دارایی انتخاب‌شده",
       "Selected-reference candle analysis",
     ],
+    "ai-provider-health": ["وضعیت ناوگان مدل‌های خارجی", "External model fleet health"],
     "device-cortex": ["فرضیهٔ کورتکس دستگاه", "Device Cortex hypothesis"],
     "guided-readonly-report": [
       "ساخت گزارش فقط‌خواندنی",

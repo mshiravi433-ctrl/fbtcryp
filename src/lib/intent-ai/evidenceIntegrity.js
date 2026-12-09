@@ -305,6 +305,7 @@ export function assessReportEvidence(
       }
     }
     return {
+      blockIndex: sample.indexOf(block),
       reasons: [...new Set(reasons)],
       eligible: reasons.length === 0,
       entity: comparable,
@@ -325,6 +326,7 @@ export function assessReportEvidence(
     "shared-opportunity-engine-v2",
     "shared-ten-family-risk-engine",
     "closed-candle-analysis",
+    "ai-provider-health",
   ]);
   const degraded = reads.some(
     (read) =>
@@ -359,6 +361,7 @@ export function assessReportEvidence(
     at: now,
     validUntil,
     checked: rows.length,
+    rows: rows.map(row => ({ ...row, eligible: !conflict && row.eligible })),
     metadataCount,
     scope:
       METHOD_READERS.has(reader) && !financial.length

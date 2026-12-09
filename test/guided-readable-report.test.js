@@ -412,6 +412,11 @@ it("reads both real global desks and displays the existing deterministic narrati
   expect(
     fetch.mock.calls.some(([u]) => u.includes("/global/cross-asset?lang=fa")),
   ).toBe(true);
+  expect(
+    fetch.mock.calls.some(([u]) =>
+      u.includes("/global/cross-asset?lang=fa&commentary=0"),
+    ),
+  ).toBe(true);
   expect(r.presentation.sourceSummary.text).toContain("snapshot");
   expect(r.presentation.blocks.some((b) => b.symbol === "ABC")).toBe(true);
 });

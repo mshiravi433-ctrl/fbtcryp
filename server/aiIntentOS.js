@@ -1,3 +1,4 @@
+import { createGroundedReportHandler } from "./guidedReportChat.js";
 import { gatewayRequestLifetime } from './aiRequestLifetime.js';
 import { gatewayLanguageInstruction } from './aiReplyLanguage.js';
 /**
@@ -1617,6 +1618,9 @@ function gatewayEvidenceBlockedResponse(evidencePack, { locale, intentType, reso
     intelligence: autoModeMetadata(resolved)
   };
 }
+
+// Exact-report interpretation uses attributed browser observations, not product-knowledge shortcuts.
+router.post('/gateway/report', createGroundedReportHandler({ chat: routedChat, lifetime: gatewayRequestLifetime }));
 
 router.post('/gateway/chat', async (req, res) => {
   const lifetime = gatewayRequestLifetime(req, res);
