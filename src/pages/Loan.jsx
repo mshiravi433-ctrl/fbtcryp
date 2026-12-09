@@ -141,7 +141,7 @@ function ChainPill({ chainId }) {
     <span style={{
       fontSize: 9.5, fontWeight: 700, letterSpacing: 0.3,
       padding: '2px 7px', borderRadius: 99,
-      background: 'rgba(255,255,255,0.08)',
+      background: 'var(--line)',
       border: '1px solid rgba(255,255,255,0.12)',
       color: 'var(--text-2)',
       fontFamily: 'var(--font-mono)',
@@ -411,7 +411,7 @@ function MarketDepth({ reserve, asset, t }) {
           <span style={{
             display: 'inline-flex', alignItems: 'center', gap: 5,
             borderRadius: 99, padding: '5px 10px', fontSize: 10.5,
-            background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.10)',
+            background: 'var(--bg-raised)', border: '1px solid rgba(255,255,255,0.10)',
           }}>
             <span style={{ color: 'var(--text-3)' }}>{t('loan.caps')}</span>
             <strong dir="ltr" style={{ direction: 'ltr', unicodeBidi: 'isolate', fontFamily: 'var(--font-mono)' }}>
@@ -1017,7 +1017,7 @@ function AmountInput({ label, value, onChange, asset, hint, autoFocus, max, maxL
       </div>
       <div style={{
         display: 'flex', alignItems: 'center', gap: 0,
-        background: 'rgba(255,255,255,0.05)',
+        background: 'var(--bg-raised)',
         border: '1.5px solid rgba(255,255,255,0.10)',
         borderRadius: 13, overflow: 'hidden',
         transition: 'border 0.16s',
@@ -1111,7 +1111,7 @@ function StepRow({ step, asset, t }) {
       className="row-between"
       data-testid={`loan-step-${step.id}`}
       data-state={step.state}
-      style={{ padding: '10px 13px', borderBottom: '1px solid rgba(255,255,255,0.05)', gap: 10 }}
+      style={{ padding: '10px 13px', borderBottom: '1px solid var(--bg-raised)', gap: 10 }}
     >
       <span style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
         <span style={{
@@ -1218,7 +1218,7 @@ function ExecutionSheet({ exec, asset, machine, onConfirm, onCancel, onDone, onR
                       style={{
                         fontSize: 9.5, fontWeight: 700, padding: '2.5px 8px', borderRadius: 99,
                         background: step.status === 'done' ? 'rgba(74,222,128,0.14)'
-                          : step.status === 'active' ? 'rgba(96,165,250,0.18)' : 'rgba(255,255,255,0.05)',
+                          : step.status === 'active' ? 'rgba(96,165,250,0.18)' : 'var(--bg-raised)',
                         color: step.status === 'done' ? '#4ade80'
                           : step.status === 'active' ? '#93c5fd' : 'var(--text-3)',
                       }}
@@ -1233,11 +1233,11 @@ function ExecutionSheet({ exec, asset, machine, onConfirm, onCancel, onDone, onR
 
             {/* Review rows — the exact numbers the wallet will be asked to sign. */}
             <div style={{
-              background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
+              background: 'var(--bg-raised)', border: '1px solid var(--line)',
               borderRadius: 15, padding: '4px 0', marginBottom: 14, overflow: 'hidden',
             }}>
               {(exec?.review || []).map(([label, value]) => (
-                <div key={label} className="row-between" style={{ padding: '11px 14px', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                <div key={label} className="row-between" style={{ padding: '11px 14px', borderBottom: '1px solid var(--bg-raised)' }}>
                   <span style={{ fontSize: 13, color: 'var(--text-2)' }}>{label}</span>
                   <span style={{ fontSize: 13, fontWeight: 700, fontFamily: 'var(--font-mono)' }}>{value}</span>
                 </div>
@@ -1272,7 +1272,7 @@ function ExecutionSheet({ exec, asset, machine, onConfirm, onCancel, onDone, onR
               data-testid="loan-exec-fee"
               data-status={exec?.fee?.ok ? 'live' : 'unavailable'}
               style={{
-                background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
+                background: 'var(--bg-raised)', border: '1px solid var(--line)',
                 borderRadius: 13, padding: '10px 12px', marginBottom: 10,
               }}
             >
@@ -1550,7 +1550,7 @@ function AlertsPanel({ alerts, open, onClose, onManage, t }) {
             data-testid="loan-alerts-panel"
             style={{
               borderRadius: 16, padding: '14px', marginBottom: 12,
-              background: 'rgba(255,255,255,0.04)',
+              background: 'var(--bg-raised)',
               border: '1px solid rgba(255,255,255,0.09)',
               display: 'flex', flexDirection: 'column', gap: 8,
             }}
@@ -1642,18 +1642,19 @@ function ChainRail({ chain, onPick, t }) {
             key={id}
             type="button"
             onClick={() => onPick(id)}
+            className="loan-chain-chip"
             data-testid={`loan-chain-${id}`}
             data-active={on ? 'true' : 'false'}
             style={{
               flexShrink: 0, padding: '6px 11px', borderRadius: 999, cursor: 'pointer',
               fontSize: 11, fontWeight: 700,
-              background: on ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.04)',
-              border: `1px solid ${on ? (CHAIN_DOT[id] || '#888') + '88' : 'rgba(255,255,255,0.08)'}`,
+              background: on ? 'rgba(255,255,255,0.12)' : 'var(--bg-raised)',
+              border: `1px solid ${on ? (CHAIN_DOT[id] || '#888') + '88' : 'var(--line)'}`,
               color: on ? 'var(--text-1)' : 'var(--text-3)',
               display: 'inline-flex', alignItems: 'center', gap: 6,
             }}
           >
-            <span style={{ width: 7, height: 7, borderRadius: 99, background: CHAIN_DOT[id] || '#888' }} />
+            <AssetIcon chain={id === SOLANA_LENDING_CHAIN_ID ? 'solana' : id} size={22} radius={7} alt={chainLabel(id)} />
             {chainLabel(id)}
           </button>
         );
@@ -1673,7 +1674,7 @@ function ChainRail({ chain, onPick, t }) {
             display: 'inline-flex', alignItems: 'center', gap: 6,
           }}
         >
-          <span style={{ width: 7, height: 7, borderRadius: 99, background: network.color || '#888' }} />
+          <AssetIcon chain={network.chainId === SOLANA_LENDING_CHAIN_ID ? 'solana' : network.chainId} size={22} radius={7} alt={network.name} />
           {network.name}
           <span style={{ fontSize: 8.5, fontWeight: 800, letterSpacing: '.04em', textTransform: 'uppercase' }}>
             {t('loan.comingSoonShort')}
@@ -1719,7 +1720,7 @@ function AccountSummary({ account, t }) {
       data-risk={band.level}
       style={{
         borderRadius: 16, padding: '13px 14px', marginBottom: 12,
-        background: 'rgba(255,255,255,0.035)', border: '1px solid rgba(255,255,255,0.08)',
+        background: 'rgba(255,255,255,0.035)', border: '1px solid var(--line)',
       }}
     >
       <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
@@ -1736,7 +1737,7 @@ function AccountSummary({ account, t }) {
           {account.healthFactor == null ? t('loan.healthNone') : `${account.healthFactor.toFixed(2)} · ${t(`loan.riskLevel.${band.level}`)}`}
         </span>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '5px 10px', marginTop: 9, paddingTop: 9, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '5px 10px', marginTop: 9, paddingTop: 9, borderTop: '1px solid var(--line)' }}>
         {riskCells.map(([label, value]) => (
           <div key={label} className="row-between" style={{ gap: 6 }}>
             <span className="faint" style={{ fontSize: 9.5 }}>{label}</span>
@@ -2152,8 +2153,8 @@ function BorrowTab({ market, t, haptic, notify, onExecute, preset }) {
                       onClick={() => { haptic?.('select'); setCollateralId(null); setCollateral(''); setCollateralOpen(false); }}
                       style={{
                         textAlign: 'start', fontSize: 11.5, padding: '9px 11px', borderRadius: 11, cursor: 'pointer',
-                        background: collateralId == null ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.04)',
-                        border: `1px solid ${collateralId == null ? 'rgba(255,255,255,0.20)' : 'rgba(255,255,255,0.08)'}`,
+                        background: collateralId == null ? 'rgba(255,255,255,0.10)' : 'var(--bg-raised)',
+                        border: `1px solid ${collateralId == null ? 'rgba(255,255,255,0.20)' : 'var(--line)'}`,
                         color: 'var(--text-2)',
                       }}
                     >
@@ -2172,8 +2173,8 @@ function BorrowTab({ market, t, haptic, notify, onExecute, preset }) {
                           style={{
                             textAlign: 'start', fontSize: 11.5, padding: '9px 11px', borderRadius: 11, cursor: 'pointer',
                             display: 'flex', alignItems: 'center', gap: 9,
-                            background: on ? `${a.color}1c` : 'rgba(255,255,255,0.04)',
-                            border: `1px solid ${on ? `${a.color}66` : 'rgba(255,255,255,0.08)'}`,
+                            background: on ? `${a.color}1c` : 'var(--bg-raised)',
+                            border: `1px solid ${on ? `${a.color}66` : 'var(--line)'}`,
                             color: 'var(--text-1)',
                           }}
                         >
@@ -2342,7 +2343,7 @@ function PositionsTab({ market, t, haptic, notify, onExecute, onCollateral, hist
             data-testid={`loan-position-${asset.symbol.toLowerCase()}`}
             style={{
               borderRadius: 16, padding: '13px 14px',
-              background: 'rgba(255,255,255,0.035)', border: '1px solid rgba(255,255,255,0.08)',
+              background: 'rgba(255,255,255,0.035)', border: '1px solid var(--line)',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 11, marginBottom: 10 }}>
@@ -2376,7 +2377,7 @@ function PositionsTab({ market, t, haptic, notify, onExecute, onCollateral, hist
                 data-on={isCollateral ? 'true' : 'false'}
                 style={{
                   gap: 8, padding: '8px 10px', borderRadius: 11, marginBottom: 10,
-                  background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
+                  background: 'var(--bg-raised)', border: '1px solid var(--line)',
                 }}
               >
                 <span style={{ minWidth: 0 }}>
@@ -2511,7 +2512,7 @@ function HistoryList({ history, market, t }) {
       data-testid="loan-history"
       style={{
         borderRadius: 16, overflow: 'hidden',
-        background: 'rgba(255,255,255,0.035)', border: '1px solid rgba(255,255,255,0.08)',
+        background: 'rgba(255,255,255,0.035)', border: '1px solid var(--line)',
       }}
     >
       <button
@@ -2557,7 +2558,7 @@ function HistoryList({ history, market, t }) {
                     data-action={entry.action}
                     style={{
                       display: 'flex', alignItems: 'center', gap: 9,
-                      padding: '9px 0', borderBottom: '1px solid rgba(255,255,255,0.05)',
+                      padding: '9px 0', borderBottom: '1px solid var(--bg-raised)',
                     }}
                   >
                     <span style={{ width: 7, height: 7, borderRadius: 99, background: tone, flexShrink: 0 }} />
@@ -2691,7 +2692,7 @@ function HowItWorks({ t }) {
                   style={{
                     display: 'flex', gap: 12, alignItems: 'flex-start',
                     padding: '12px 12px', borderRadius: 14,
-                    background: 'rgba(255,255,255,0.04)',
+                    background: 'var(--bg-raised)',
                   }}
                 >
                   <div style={{
@@ -2742,14 +2743,15 @@ function LoanRiskNotice({ t }) {
     { key: 'arch', title: t('loan.archTitle'), body: t('loan.archBody'), tone: 'info' },
   ];
   return (
-    <section className="loan-risk-notice" id="loan-risk-global" data-testid="loan-risk-global" role="note">
-      <div className="loan-risk-notice-head">
+    <details className="loan-risk-notice" id="loan-risk-global" data-testid="loan-risk-global">
+      <summary className="loan-risk-notice-head">
         <span className="loan-risk-notice-icon" aria-hidden="true"><IconShield width={19} height={19} /></span>
         <div className="loan-risk-notice-copy">
           <h3>{t('loan.riskTitle')}</h3>
-          <p>{t('loan.riskBody')}</p>
         </div>
-      </div>
+        <span className="loan-risk-notice-chevron" aria-hidden="true">⌄</span>
+      </summary>
+      <p className="loan-risk-notice-intro">{t('loan.riskBody')}</p>
       <div className="loan-risk-notice-grid">
         {rows.map((row) => (
           <div key={row.key} className={`loan-risk-notice-row is-${row.tone}`}>
@@ -2761,7 +2763,7 @@ function LoanRiskNotice({ t }) {
           </div>
         ))}
       </div>
-    </section>
+    </details>
   );
 }
 
@@ -2797,7 +2799,7 @@ function HeroStats({ t }) {
           whileTap={{ scale: 0.96 }}
           style={{
             flex: '1 1 0', padding: '12px 10px', borderRadius: 16, textAlign: 'center',
-            background: 'rgba(255,255,255,0.06)',
+            background: 'var(--line)',
             border: 'none',
             backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)',
             boxShadow: '0 6px 18px rgba(0,0,0,0.16)',
@@ -3710,7 +3712,7 @@ export default function Loan() {
   ];
 
   return (
-    <PageTransition>
+    <PageTransition className="page loan-page">
       {/* ── Header ─────────────────────────────────────────────────────── */}
       <motion.div
         variants={riseIn} initial="hidden" animate="show"
@@ -3934,7 +3936,7 @@ export default function Loan() {
         variants={riseIn} initial="hidden" animate="show"
         style={{
           display: 'flex', gap: 5, marginBottom: 14, position: 'relative',
-          background: 'rgba(255,255,255,0.04)',
+          background: 'var(--bg-raised)',
           border: '1px solid rgba(255,255,255,0.07)',
           borderRadius: 14, padding: 4,
         }}

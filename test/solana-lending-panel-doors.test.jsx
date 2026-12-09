@@ -17,7 +17,7 @@
  *      on is a lie in the one place the user is reading carefully.
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import en from '../src/i18n/locales/en.json';
 
 const t = (key, values = {}) => {
@@ -39,11 +39,12 @@ vi.mock('../src/hooks/useSolanaWallet.js', () => ({
 
 /** What the market read answers with — set per test. */
 let marketAnswer = null;
+let readCalls = [];
 vi.mock('../src/lib/solanaLending.js', async () => {
   const actual = await vi.importActual('../src/lib/solanaLending.js');
   return {
     ...actual,
-    readSolanaLendingMarket: () => (marketAnswer instanceof Error
+    readSolanaLendingMarket: (options) => (readCalls.push(options), marketAnswer instanceof Error
       ? Promise.reject(marketAnswer)
       : Promise.resolve(marketAnswer))
   };
@@ -67,6 +68,7 @@ const mountPanel = async () => {
 };
 
 beforeEach(() => {
+  readCalls = [];
   marketAnswer = SERVER_SNAPSHOT;
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
 });
@@ -131,5 +133,22 @@ describe('when both doors are shut, the second one is still named', () => {
     await mountPanel();
     await screen.findByTestId('solana-loan-error');
     expect(screen.queryByTestId('solana-loan-server-door')).toBeNull();
+  });
+});
+
+describe('market freshness on screen', () => {
+  it('keeps the chain read timestamp and labels a server-stale result cached', async () => {
+    marketAnswer = { ...SERVER_SNAPSHOT, readAt: '2026-12-04T10:00:00Z', stale: true };
+    await mountPanel();
+    await waitFor(() => expect(screen.getByTestId('solana-loan-read-time').getAttribute('datetime')).toBe(marketAnswer.readAt));
+    expect(screen.getByTestId('solana-loan-data-status').getAttribute('data-status')).toBe('cached');
+    expect(screen.getByTestId('solana-loan-data-status').getAttribute('data-live')).toBe('false');
+  });
+  it('requests an uncached market read when the user taps refresh', async () => {
+    marketAnswer = { ...SERVER_SNAPSHOT, readAt: new Date().toISOString() };
+    await mountPanel();
+    await waitFor(() => expect(screen.getByTestId('solana-loan-refresh').disabled).toBe(false));
+    fireEvent.click(screen.getByTestId('solana-loan-refresh'));
+    await waitFor(() => expect(readCalls.at(-1).fresh).toBe(true));
   });
 });

@@ -505,3 +505,29 @@
   box-shadow: 0 10px 28px -18px rgba(120, 70, 0, 0.55);
 }
 :root[data-theme='light'] .loan-risk-notice-row { background: rgba(120, 70, 0, 0.045); }
+
+/* One keyboard-accessible disclosure; important action-specific warnings
+   remain in the transaction review, not hidden behind this general notice. */
+.loan-risk-notice-head { cursor: pointer; align-items: center; list-style: none; }
+.loan-risk-notice-head::-webkit-details-marker { display: none; }
+.loan-risk-notice-head:focus-visible { outline: 2px solid var(--text-2); outline-offset: 5px; border-radius: 8px; }
+.loan-risk-notice-copy { flex: 1; }
+.loan-risk-notice-copy h3 { margin: 0; }
+.loan-risk-notice-chevron { transition: transform .2s ease; font-size: 22px; color: var(--text-2); }
+.loan-risk-notice[open] .loan-risk-notice-chevron { transform: rotate(180deg); }
+.loan-risk-notice-intro { font-size: 12px; line-height: 1.8; color: var(--text-2); margin-block: 14px 0; }
+
+/* Scoped to Loan, including its network rail; no global theme overrides. */
+.loan-page .loan-chain-chip { min-block-size: 40px; }
+.loan-page .loan-chain-chip:focus-visible { outline: 2px solid var(--text-2); outline-offset: 2px; }
+:root[data-theme='light'] .loan-page .loan-chain-chip {
+  background: #fff !important;
+  border-color: #cbd5e1 !important;
+  color: #334155 !important;
+}
+:root[data-theme='light'] .loan-page .loan-chain-chip[data-active='true'] {
+  background: #eef2ff !important;
+  border-color: #6366f1 !important;
+  color: #3730a3 !important;
+}
+@media (prefers-reduced-motion: reduce) { .loan-risk-notice-chevron { transition: none; } }

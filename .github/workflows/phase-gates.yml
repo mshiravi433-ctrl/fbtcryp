@@ -104,6 +104,11 @@ jobs:
           npx vitest run test/farm-aave-expansion.test.js test/farm-aave-expansion-panel.test.jsx test/farm-deposit-flow.test.js test/farm-deposit-fee-ui.test.jsx test/farm-deposit-fees-verified.test.js
           npm run test:farm:public
 
+      - name: Loan loop layout and Solana freshness (offline)
+        run: |
+          node test/loan-copy-layout.pins.mjs
+          npx vitest run test/loop-ui.test.jsx test/solana-lending-panel-doors.test.jsx test/solana-loan-positions-amount.test.jsx test/solana-lending-doors.test.js test/solana-lending-precision.test.js test/solana-lending-freshness.test.js test/solana-lending-server-door.test.js test/loan-solana-rpc-sign.test.js test/loan-solana-relay-client.test.js test/loan-errors-l10n.test.js test/loan-risk-cost-panel.test.js --maxWorkers=2 --no-file-parallelism
+
       # The denominator every language percentage is printed against. A stale
       # total mis-scores every locale at once and silently, so this fails the
       # build and names the fix rather than waiting for someone to notice.
