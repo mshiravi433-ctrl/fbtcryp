@@ -27,14 +27,24 @@ name: Aave Base fork probe
 on:
   workflow_dispatch:
     inputs:
+      market:
+        description: 'Pinned USDC market to rehearse on a local mainnet fork'
+        type: choice
+        options: [aave-base, aave-ethereum, aave-optimism]
+        default: aave-base
+        required: true
       rpc_url:
-        description: 'Base mainnet RPC URL to fork'
+        description: 'Explicit mainnet RPC URL for the selected market (read-only upstream)'
         required: false
         default: 'https://mainnet.base.org'
+
+permissions:
+  contents: read
 
 jobs:
   probe:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -66,20 +76,31 @@ jobs:
       - name: Install dependencies (ethers + vite, used by the probe)
         run: npm ci --no-audit --no-fund
 
-      - name: Run the Base mainnet fork probe (strict)
+      - name: Rehearse the selected market on a local fork (strict)
         id: probe
         env:
           BASE_RPC_URL: ${{ inputs.rpc_url }}
+          ETH_RPC_URL: ${{ inputs.rpc_url }}
+          OPTIMISM_RPC_URL: ${{ inputs.rpc_url }}
+          FARM_PROBE_MARKET: ${{ inputs.market || 'aave-base' }}
         run: |
           export PATH="$HOME/.foundry/bin:$PATH"
-          set -o pipefail
-          npm run test:aave-base-fork -- --strict 2>&1 | tee /tmp/aave-base-fork-probe.log
-          echo "probe_exit=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+          set -uo pipefail
+          case "$FARM_PROBE_MARKET" in
+            aave-base) command=(npm run test:aave-base-fork -- --strict) ;;
+            aave-ethereum|aave-optimism) command=(node test/aave-expansion-fork-probe.mjs "--market=$FARM_PROBE_MARKET") ;;
+            *) echo "Unsupported market"; exit 1 ;;
+          esac
+          set +e
+          "${command[@]}" 2>&1 | tee /tmp/aave-base-fork-probe.log
+          code=${PIPESTATUS[0]}
+          echo "probe_exit=$code" >> "$GITHUB_OUTPUT"
+          exit "$code"
 
       - name: Summarise
         if: always()
         run: |
-          echo "### Aave Base fork probe exit: ${{ steps.probe.outputs.probe_exit }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "### ${{ inputs.market || 'aave-base' }} local fork probe exit: ${{ steps.probe.outputs.probe_exit }}" >> "$GITHUB_STEP_SUMMARY"
           tail -n 40 /tmp/aave-base-fork-probe.log >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload probe log
