@@ -598,7 +598,7 @@ export default function GuidedFinanceCard({
               ))}
             </div>
           )}
-          <details open className="gfc-risk">
+          <details className="gfc-risk">
             <summary>{text("limits")}</summary>
             {report.warnings?.map((line, i) => (
               <p key={i}>{line}</p>

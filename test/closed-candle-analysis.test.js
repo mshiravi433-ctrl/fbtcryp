@@ -107,3 +107,71 @@ it("never emits an infinite volume ratio from extreme but finite inputs", () => 
   }));
   expect(analyze(envelope).code).toBe("CANDLE_METRICS_UNBOUNDED");
 });
+it.each([
+  { dataStatus: "partial" },
+  { stale: true },
+  { offline: true },
+  { live: false },
+  { dataProvenance: "synthetic" },
+  { freshness: { status: "stale" } },
+  { expiresAt: now - 1000 },
+  { expiresAt: "invalid" },
+])("rejects bad envelope quality even with valid fresh OHLC: %j", (flags) => {
+  expect(analyze({ ...fixture(), ...flags }).code).toBe(
+    "CANDLE_NON_LIVE_SOURCE",
+  );
+});
+it("a row with partial provenance cannot become a valid candle through a healthy envelope", () => {
+  const envelope = fixture();
+  envelope.candles[10].dataStatus = "partial";
+  expect(analyze(envelope).code).toBe("CANDLE_NON_LIVE_SOURCE");
+});
+it("only reports a price currency when supplied explicitly", () => {
+  expect(analyze(fixture()).quoteCurrency).toBeNull();
+  expect(analyze({ ...fixture(), quoteCurrency: "usd" }).quoteCurrency).toBe(
+    "USD",
+  );
+});
+it("saved candle display rechecks the exact request, metrics and temporal window", async () => {
+  const { checkClosedCandleReport } = await import(
+    "../src/lib/intent-ai/closedCandleAnalysis.js"
+  );
+  const r = analyze(fixture()),
+    request = { assetId: "ethereum", scope: "selected-reference" };
+  expect(checkClosedCandleReport(r, request, { now }).valid).toBe(true);
+  expect(
+    checkClosedCandleReport(r, { ...request, assetId: "bitcoin" }, { now })
+      .code,
+  ).toBe("CANDLE_REQUEST_MISMATCH");
+  expect(checkClosedCandleReport(r, null, { now }).valid).toBe(false);
+  expect(
+    checkClosedCandleReport(r, request, { now: now + 3 * intervalMs }).code,
+  ).toBe("CANDLE_HISTORY_STALE");
+  for (const altered of [
+    { ...r, through: now + intervalMs, from: r.from + intervalMs },
+    { ...r, metrics: { ...r.metrics, ema9: NaN } },
+    { ...r, scenarios: [{ condition: "invented", level: 10 }] },
+    { ...r, bars: 4 },
+    { ...r, source: "" },
+    { ...r, direction: "BUY" },
+  ])
+    expect(checkClosedCandleReport(altered, request, { now }).valid).toBe(
+      false,
+    );
+});
+it("retains earlier source expiry and does not display contradictory saved direction", async () => {
+  const { checkClosedCandleReport } = await import(
+    "../src/lib/intent-ai/closedCandleAnalysis.js"
+  );
+  const request = { assetId: "ethereum", scope: "selected-reference" };
+  const r = analyze({ ...fixture(), expiresAt: now + 1000 });
+  expect(r.validUntil).toBe(now + 1000);
+  expect(checkClosedCandleReport(r, request, { now: now + 1001 }).code).toBe(
+    "CANDLE_HISTORY_STALE",
+  );
+  expect(
+    checkClosedCandleReport({ ...r, direction: "FALLING_OBSERVED" }, request, {
+      now,
+    }).code,
+  ).toBe("CANDLE_REPORT_INVALID");
+});

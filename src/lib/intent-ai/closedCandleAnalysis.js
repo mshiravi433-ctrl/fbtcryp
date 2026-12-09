@@ -1,3 +1,4 @@
+import { guidedTemporalState, guidedTimestamp } from "./guidedReadQuality.js";
 // Observed closed-candle statistics, not a price forecast or a causal model.
 const finite = (value) => typeof value === "number" && Number.isFinite(value);
 const mean = (values) =>
@@ -31,6 +32,12 @@ export function analyzeClosedCandles(
   const cadence = envelope.intervalMs;
   if (!Number.isInteger(cadence) || cadence < 60000 || cadence > 7 * 86400000)
     return fail("CANDLE_CADENCE_REQUIRED");
+  if (
+    guidedTemporalState(envelope, Math.max(300000, 2 * cadence), now) !==
+      "observed" ||
+    ["synthetic", "demo"].includes(envelope.dataProvenance)
+  )
+    return fail("CANDLE_NON_LIVE_SOURCE");
   if (!Array.isArray(envelope.candles) || envelope.candles.length > 2000)
     return fail("CANDLE_SAMPLE_INVALID");
   const all = envelope.candles;
@@ -50,6 +57,8 @@ export function analyzeClosedCandles(
     if (
       row.offline ||
       row.stale ||
+      guidedTemporalState(row, Math.max(300000, 2 * cadence), now) !==
+        "observed" ||
       ["offline", "stale", "synthetic"].includes(row.dataProvenance)
     )
       return fail("CANDLE_NON_LIVE_SOURCE");
@@ -129,13 +138,28 @@ export function analyzeClosedCandles(
   )
     return fail("CANDLE_METRICS_UNBOUNDED");
   const previousWindow = rows.slice(-21, -1);
+  let validUntil = last.t + 3 * cadence;
+  let layer = envelope;
+  for (
+    let depth = 0;
+    depth <= 3 && layer && typeof layer === "object";
+    depth++
+  ) {
+    for (const key of ["expiresAt", "validUntil"]) {
+      const deadline = guidedTimestamp(layer[key]);
+      if (deadline != null) validUntil = Math.min(validUntil, deadline);
+    }
+    layer = layer.data;
+  }
   return {
     schema: "fbt.closed-candle-analysis.v1",
     status: "observed",
     assetId,
     source: envelope.source,
+    quoteCurrency: envelope.quoteCurrency === "usd" ? "USD" : null,
     from: rows[0].t,
     through: last.t + cadence,
+    validUntil,
     intervalMs: cadence,
     bars: rows.length,
     direction,
@@ -162,4 +186,91 @@ export function analyzeClosedCandles(
       ...(volumeRatio == null ? ["volume-confirmation-missing"] : []),
     ],
   };
+}
+
+// Saved report display must match the requested reference and remain fresh.
+// Never trust a plausible metrics object with no request identity or valid clock.
+export function checkClosedCandleReport(
+  candles,
+  request,
+  { now = Date.now() } = {},
+) {
+  const fail = (code) => ({ valid: false, code });
+  if (
+    !request?.assetId ||
+    request.scope !== "selected-reference" ||
+    candles?.assetId !== request.assetId
+  )
+    return fail("CANDLE_REQUEST_MISMATCH");
+  if (
+    candles.schema !== "fbt.closed-candle-analysis.v1" ||
+    candles.status !== "observed" ||
+    candles.canExecute !== false ||
+    typeof candles.source !== "string" ||
+    !candles.source.trim() ||
+    !Number.isInteger(candles.bars) ||
+    candles.bars < 30 ||
+    candles.bars > 2000 ||
+    !Number.isInteger(candles.intervalMs) ||
+    candles.intervalMs < 60000 ||
+    candles.intervalMs > 7 * 86400000 ||
+    !finite(candles.from) ||
+    !finite(candles.through) ||
+    candles.from <= 0 ||
+    candles.through <= candles.from ||
+    candles.through - candles.from !== candles.bars * candles.intervalMs ||
+    !["RISING_OBSERVED", "FALLING_OBSERVED", "MIXED"].includes(
+      candles.direction,
+    ) ||
+    ![
+      "BULLISH_ENGULFING_OBSERVED",
+      "BEARISH_ENGULFING_OBSERVED",
+      "NO_ENGULFING_PATTERN",
+    ].includes(candles.pattern)
+  )
+    return fail("CANDLE_REPORT_INVALID");
+  if (
+    !finite(now) ||
+    candles.through > now ||
+    now - candles.through > 2 * candles.intervalMs ||
+    (candles.validUntil != null &&
+      (!finite(candles.validUntil) || now >= candles.validUntil))
+  )
+    return fail("CANDLE_HISTORY_STALE");
+  const m = candles.metrics;
+  if (
+    !m ||
+    ![
+      "close",
+      "ema9",
+      "ema21",
+      "atr14",
+      "volatility10PctPerBar",
+      "accelerationPpPerBar",
+    ].every((key) => finite(m[key])) ||
+    ["close", "ema9", "ema21"].some((key) => m[key] <= 0) ||
+    m.atr14 < 0 ||
+    m.volatility10PctPerBar < 0 ||
+    (m.volumeRatio != null && (!finite(m.volumeRatio) || m.volumeRatio < 0))
+  )
+    return fail("CANDLE_REPORT_INVALID");
+  const expectedDirection =
+    m.close > m.ema9 && m.ema9 > m.ema21
+      ? "RISING_OBSERVED"
+      : m.close < m.ema9 && m.ema9 < m.ema21
+        ? "FALLING_OBSERVED"
+        : "MIXED";
+  if (candles.direction !== expectedDirection)
+    return fail("CANDLE_REPORT_INVALID");
+  if (
+    !Array.isArray(candles.scenarios) ||
+    candles.scenarios.length !== 2 ||
+    candles.scenarios[0]?.condition !==
+      "CLOSE_ABOVE_PRIOR_20_BAR_HIGH_WITH_VOLUME" ||
+    candles.scenarios[1]?.condition !== "CLOSE_BELOW_PRIOR_20_BAR_LOW" ||
+    candles.scenarios.some((s) => !finite(s.level) || s.level <= 0) ||
+    candles.scenarios[0].level < candles.scenarios[1].level
+  )
+    return fail("CANDLE_REPORT_INVALID");
+  return { valid: true, code: null };
 }

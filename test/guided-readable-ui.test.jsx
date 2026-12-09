@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import React from "react";
-import { render, screen, cleanup, waitFor, act } from "@testing-library/react";
+import {
+  render,
+  screen,
+  cleanup,
+  waitFor,
+  act,
+  fireEvent,
+} from "@testing-library/react";
 import { it, expect, afterEach, vi } from "vitest";
 import Card from "../src/components/GuidedFinanceCard.jsx";
 import Readable from "../src/components/GuidedReadableReport.jsx";
@@ -189,6 +196,9 @@ it("renders safe network links and visible abstention instead of trusting a sour
   render(<Readable model={model} locale="en" />);
   expect(screen.getByTestId("guided-evidence-integrity").textContent).toContain(
     "Abstain",
+  );
+  fireEvent.click(
+    screen.getByTestId("guided-source-observations").querySelector("summary"),
   );
   const link = screen.getByRole("link");
   expect(link.getAttribute("href")).toBe(

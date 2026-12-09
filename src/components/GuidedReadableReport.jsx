@@ -1,7 +1,16 @@
 import React, { useEffect, useState } from "react";
+import { checkClosedCandleReport } from "../lib/intent-ai/closedCandleAnalysis.js";
 import { evidenceLinks } from "../lib/intent-ai/evidenceIntegrity.js";
 /* Render source observations separately from local interpretation/static method.
  * Text is React-escaped; responses never become HTML, routes or write actions. */
+function ReportDisclosure({ title, children, className = "", ...props }) {
+  return (
+    <details className={`gfc-report-disclosure ${className}`} {...props}>
+      <summary>{title}</summary>
+      <div className="gfc-report-disclosure-body">{children}</div>
+    </details>
+  );
+}
 export default function GuidedReadableReport({ model, locale = "en", readAt }) {
   // Age the displayed evidence without refetching, signing or waiting for another chat turn.
   const [now, setNow] = useState(Date.now);
@@ -38,11 +47,10 @@ export default function GuidedReadableReport({ model, locale = "en", readAt }) {
     Number.isFinite(value)
       ? value.toLocaleString("en-US", { maximumSignificantDigits: 7 })
       : "—";
-  const validCandles =
-    model.candles?.schema === "fbt.closed-candle-analysis.v1" &&
-    model.candles?.metrics &&
-    Number.isFinite(model.candles.intervalMs) &&
-    model.candles.intervalMs > 0;
+  const candleCheck = model.candles
+    ? checkClosedCandleReport(model.candles, model.candleRequest, { now })
+    : null;
+  const validCandles = candleCheck?.valid === true;
   const integrity = model.integrity;
   const integrityExpired =
     integrity &&
@@ -126,12 +134,52 @@ export default function GuidedReadableReport({ model, locale = "en", readAt }) {
   const date = (v) => new Date(v).toLocaleString(fa ? "fa-IR" : "en-US");
   return (
     <section
+      key={model.generatedAt || readAt || model.title}
       className="gfc-readable"
       data-testid="guided-readable-report"
       aria-label={model.title}
     >
       <h3>{model.title}</h3>
       <p className="gfc-readable-overview">{model.overview}</p>
+      {model.context && (
+        <p className="gfc-report-context" data-testid="guided-report-context">
+          {t("دامنهٔ همین درخواست", "Scope of this request")}:{" "}
+          {model.context.subject}
+          {model.context.assets?.length > 0 && (
+            <>
+              {" "}
+              ·{" "}
+              {model.context.assets
+                .map((asset) => asset.symbol || asset.name || asset.referenceId)
+                .filter(Boolean)
+                .join(" → ")}
+            </>
+          )}
+          {model.context.chain && <> · {model.context.chain}</>}
+        </p>
+      )}
+      {integrity && (
+        <p
+          className="gfc-report-verdict"
+          data-testid="guided-report-conclusion"
+          role="status"
+        >
+          {methodOnly
+            ? t(
+                "خلاصه: راهنما یا وضعیت سرویس؛ نه تحلیل جهت بازار.",
+                "Summary: guidance or service status, not market direction.",
+              )
+            : integrity?.verdict === "CONDITIONAL_REVIEW" && !integrityExpired
+              ? t(
+                  "خلاصه: بخشی از شواهد برای بررسی محدود پذیرفته شد؛ توصیهٔ معامله یا تضمین نتیجه نیست.",
+                  "Summary: evidence supports limited review, not a trade recommendation or a guaranteed outcome.",
+                )
+              : t(
+                  "خلاصه: شواهد کافی و همگام برای تصمیم جهت‌دار تأیید نشد؛ جزئیات محدودیت‌ها را باز کن.",
+                  "Summary: sufficient synchronized evidence for a directional decision was not established; expand the checks for limitations.",
+                )}
+        </p>
+      )}
       {readAt && (
         <p className="gfc-readable-time">
           {t(
@@ -150,8 +198,10 @@ export default function GuidedReadableReport({ model, locale = "en", readAt }) {
         </p>
       )}
       {model.connections?.length > 0 && (
-        <section data-testid="guided-source-connections">
-          <h4>{t("وضعیت خواندن منابع", "Source read status")}</h4>
+        <ReportDisclosure
+          data-testid="guided-source-connections"
+          title={t("وضعیت خواندن منابع", "Source read status")}
+        >
           <ul>
             {model.connections.map((connection, index) => (
               <li key={index}>
@@ -162,6 +212,14 @@ export default function GuidedReadableReport({ model, locale = "en", readAt }) {
                     "Response received; numerical validity checked separately",
                   ),
                   partial: t("پاسخ ناقص", "Partial response"),
+                  local: t(
+                    "محاسبهٔ محلی؛ نه منبع مستقل",
+                    "Local computation, not an independent source",
+                  ),
+                  fallback: t(
+                    "پاسخ تأییدشدهٔ مدل خارجی دریافت نشد",
+                    "No verified external model reply",
+                  ),
                   unavailable: t(
                     "پاسخ قابل استفاده دریافت نشد",
                     "No usable response",
@@ -175,19 +233,20 @@ export default function GuidedReadableReport({ model, locale = "en", readAt }) {
               </li>
             ))}
           </ul>
-        </section>
+        </ReportDisclosure>
       )}
       {integrity && (
-        <section
+        <ReportDisclosure
+          title={t(
+            "کنترل منبع، هویت و زمان",
+            "Source, identity and time checks",
+          )}
           data-testid="guided-evidence-integrity"
           aria-label={t(
             "همگام‌سازی شواهد و تصمیم",
             "Evidence synchronization and decision",
           )}
         >
-          <h4>
-            {t("کنترل منبع، هویت و زمان", "Source, identity and time checks")}
-          </h4>
           <p>{integrityText}</p>
           {!methodOnly && (
             <p>
@@ -225,38 +284,76 @@ export default function GuidedReadableReport({ model, locale = "en", readAt }) {
           </ul>
           {!methodOnly && (
             <p>
-              {t(
-                "هم‌زمانی یا انتقال نهنگ علت حرکت را ثابت نمی‌کند. این رتبه‌بندی در نمونه است، نه فهرست پرسودترین کشورها، شرکت‌ها یا توکن‌ها؛ نام‌های متفاوت منبع نیز استقلال داده را ثابت نمی‌کنند.",
-                "Coincidence or whale transfers do not prove causation. Rankings describe the observed sample, not the most profitable countries, companies or tokens; different source names do not prove independent data.",
-              )}
+              {["global", "whales"].includes(model.context?.category)
+                ? t(
+                    "هم‌زمانی یا انتقال نهنگ، علت حرکت یا خریدوفروش را ثابت نمی‌کند. رتبه‌بندی فقط در نمونه و با معیار همسان معنا دارد؛ نام‌های متفاوت منبع استقلال داده را ثابت نمی‌کنند.",
+                    "Co-movement or whale transfers do not prove causation or trading intent. Rankings require a comparable metric within the observed sample; different source names do not establish independence.",
+                  )
+                : t(
+                    "پذیرش مشاهدهٔ منبع، قیمت قابل اجرای سفارش، بازده یا ایمنی دارایی را تضمین نمی‌کند. نام‌های متفاوت منبع نیز استقلال داده را ثابت نمی‌کنند.",
+                    "Accepting a source observation does not guarantee an executable order price, return or asset safety. Different source names do not establish data independence.",
+                  )}
             </p>
           )}
-        </section>
+        </ReportDisclosure>
       )}
-      {model.candles?.status === "unavailable" && (
-        <section data-testid="guided-candles-unavailable">
-          <h4>{t("تحلیل شمعی ارائه نشد", "Candle analysis unavailable")}</h4>
+      {model.candles && !validCandles && (
+        <ReportDisclosure
+          data-testid="guided-candles-unavailable"
+          title={t("تحلیل شمعی ارائه نشد", "Candle analysis unavailable")}
+        >
+          <p>
+            {
+              {
+                CANDLE_REQUEST_MISMATCH: t(
+                  "دارایی شمع‌ها با درخواست حاضر تطبیق داده نشد؛ محاسبات نمایش داده نمی‌شود.",
+                  "Candle identity could not be matched to this request; calculations are withheld.",
+                ),
+                CANDLE_HISTORY_STALE: t(
+                  "پنجرهٔ شمعی دیگر تازه نیست یا زمان آن معتبر نیست؛ دوباره داده بخوان.",
+                  "The candle window is stale or its clock is invalid; reread the source.",
+                ),
+                CANDLE_REPORT_INVALID: t(
+                  "ساختار یا اعداد تحلیل شمعی معتبر نیست؛ نتیجه نمایش داده نمی‌شود.",
+                  "The candle report structure or numbers are invalid; conclusions are withheld.",
+                ),
+              }[model.candles.status === "observed" ? candleCheck?.code : null]
+            }
+          </p>
           <p>
             {t(
               "برای همین دارایی، OHLC تازه و پیوسته با زمان، منبع و تعداد کافی تأیید نشد. از نمودار خطی، شمع یا حجم ساخته نشده و جهت روند حدس زده نمی‌شود.",
               "Fresh, continuous OHLC with sufficient history, timing and source was not established for this asset. No candles or volume were synthesized from a line chart and no trend direction is guessed.",
             )}
           </p>
-        </section>
+        </ReportDisclosure>
       )}
       {validCandles && model.candles.status === "observed" && (
-        <section data-testid="guided-closed-candles">
-          <h4>
-            {t(
-              "تحلیل شمع‌های بسته؛ نه پیش‌بینی",
-              "Closed-candle analysis, not a forecast",
-            )}
-          </h4>
+        <ReportDisclosure
+          data-testid="guided-closed-candles"
+          title={t(
+            "تحلیل شمع‌های بسته؛ نه پیش‌بینی",
+            "Closed-candle analysis, not a forecast",
+          )}
+        >
           <p>
             <bdi>{model.candles.assetId}</bdi> ·{" "}
             <bdi>{model.candles.source}</bdi> · {t("تعداد شمع", "Bars")}:{" "}
             {model.candles.bars} · {t("بازه به دقیقه", "Interval in minutes")}:{" "}
             {model.candles.intervalMs / 60000}
+          </p>
+          <p>
+            {t(
+              "این شمع‌ها برای دارایی مرجع انتخاب‌شده‌اند؛ نه تضمین قیمت توکن همان شبکه، قرارداد مشتقه یا قیمت اجرای سفارش.",
+              "These candles describe the selected reference asset, not a network token quote, derivative contract or executable order price.",
+            )}
+          </p>
+          <p>
+            {t("واحد قیمت", "Price unit")}:{" "}
+            <bdi>
+              {model.candles.quoteCurrency || t("گزارش نشده", "Not reported")}
+            </bdi>{" "}
+            · {t("شروع پنجره", "Window start")}: {date(model.candles.from)}
           </p>
           <p>
             {
@@ -336,56 +433,69 @@ export default function GuidedReadableReport({ model, locale = "en", readAt }) {
             )}
             : {date(model.candles.through)}
           </p>
-          {now - model.candles.through > 2 * model.candles.intervalMs && (
-            <p>
-              {t(
-                "این تحلیل شمعی دیگر تازه نیست؛ دوباره بخوان.",
-                "This candle analysis is no longer fresh; reread it.",
-              )}
-            </p>
-          )}
-        </section>
+        </ReportDisclosure>
       )}
       {model.sections
         .filter((s) => s.id === "method")
         .map((s) => (
-          <section key={s.id} data-section={s.id} className="gfc-method-brief">
-            <h4>
-              {t(
-                "چگونه این گزارش را تفسیر کنی؟ — راهنمای ثابت",
-                "How to interpret this report — static guidance",
-              )}
-            </h4>
+          <ReportDisclosure
+            key={s.id}
+            data-section={s.id}
+            className="gfc-method-brief"
+            title={t(
+              "چگونه این گزارش را تفسیر کنی؟ — راهنمای ثابت",
+              "How to interpret this report — static guidance",
+            )}
+          >
+            {model.context?.subject && (
+              <p>
+                {t(
+                  "راهنمای ثابت برای همین بخش",
+                  "Static guidance for this section",
+                )}
+                : {model.context.subject}
+              </p>
+            )}
             {s.items.map((line, i) => (
               <p key={i}>{line}</p>
             ))}
-          </section>
+          </ReportDisclosure>
         ))}
       {model.sourceSummary && (
-        <section className="gfc-cross-summary">
-          <h4>
-            {t(
-              "جمع‌بندی محاسبات موتور بین‌بازارها؛ نه پاسخ مدل زبانی",
-              "Cross-asset engine calculation summary — not an LLM response",
-            )}
-          </h4>
+        <ReportDisclosure
+          className="gfc-cross-summary"
+          title={t(
+            "جمع‌بندی محاسبات موتور بین‌بازارها؛ نه پاسخ مدل زبانی",
+            "Cross-asset engine calculation summary — not an LLM response",
+          )}
+        >
           <p>{model.sourceSummary.text}</p>
+          {(integrity?.verdict !== "CONDITIONAL_REVIEW" ||
+            integrityExpired) && (
+            <p className="gfc-quality-stale">
+              {t(
+                "این جمع‌بندیِ گزارش‌شده از کنترل کامل شواهد برای تصمیم جهت‌دار عبور نکرده است.",
+                "This reported synthesis has not passed the full evidence checks for a directional decision.",
+              )}
+            </p>
+          )}
           <small>
             {t("زمان snapshot محاسبه", "Calculation snapshot time")}:{" "}
             {model.sourceSummary.at
               ? date(model.sourceSummary.at)
               : t("گزارش نشده", "Not reported")}
           </small>
-        </section>
+        </ReportDisclosure>
       )}
       {!!model.blocks.length && (
-        <section aria-label={t("مشاهدات منبع", "Source observations")}>
-          <h4>
-            {t(
-              "مشاهدات منبع؛ با واحد و دامنه مشخص",
-              "Source observations — units & scope",
-            )}
-          </h4>
+        <ReportDisclosure
+          data-testid="guided-source-observations"
+          aria-label={t("مشاهدات منبع", "Source observations")}
+          title={t(
+            "مشاهدات منبع؛ با واحد و دامنه مشخص",
+            "Source observations — units & scope",
+          )}
+        >
           {model.blocks.map((b, i) => (
             <article className="gfc-evidence-block" key={i}>
               <h5>
@@ -504,15 +614,16 @@ export default function GuidedReadableReport({ model, locale = "en", readAt }) {
               )}
             </p>
           )}
-        </section>
+        </ReportDisclosure>
       )}
-      <section className="gfc-local-interpretation">
-        <h4>
-          {t(
-            "تفسیر محلی و راهنمای ثابت؛ نه پاسخ مدل خارجی",
-            "Local interpretation & static guidance — not an external model answer",
-          )}
-        </h4>
+      <ReportDisclosure
+        data-testid="guided-local-interpretation"
+        className="gfc-local-interpretation"
+        title={t(
+          "تفسیر محلی و راهنمای ثابت؛ نه پاسخ مدل خارجی",
+          "Local interpretation & static guidance — not an external model answer",
+        )}
+      >
         {model.interpretation.map((line, i) => (
           <p key={i}>{line}</p>
         ))}
@@ -526,7 +637,7 @@ export default function GuidedReadableReport({ model, locale = "en", readAt }) {
               ))}
             </section>
           ))}
-      </section>
+      </ReportDisclosure>
     </section>
   );
 }

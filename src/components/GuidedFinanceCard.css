@@ -503,3 +503,35 @@
     font-size: 14px;
   }
 }
+
+/* Native disclosures stay collapsed by default, keyboard-operable and RTL-safe. */
+.gfc-report-disclosure {
+  margin-block: 12px;
+  border: 1px solid var(--gfc-line);
+  border-radius: 12px;
+  background: #7f9caf06;
+  min-width: 0;
+}
+.gfc-report-disclosure > summary {
+  cursor: pointer;
+  padding: 12px 14px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+.gfc-report-disclosure > summary:focus-visible {
+  outline: 2px solid var(--gfc-accent, #67d7bc);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+.gfc-report-disclosure[open] > summary {
+  border-bottom: 1px solid var(--gfc-line);
+}
+.gfc-report-disclosure-body { padding: 4px 14px 12px; min-width: 0; }
+.gfc-report-disclosure-body > :last-child { margin-bottom: 0; }
+.gfc-readable .gfc-report-verdict {
+  border-inline-start: 3px solid var(--gfc-accent, #67d7bc);
+  padding-inline-start: 10px;
+}
+.gfc-readable .gfc-report-context { color: var(--text-2); font-size: 12px; }

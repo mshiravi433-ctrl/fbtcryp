@@ -755,6 +755,51 @@ export function guidedEvidenceBlocks(
   return { blocks, truncated };
 }
 
+// Called again after optional readers/LLM finish, not just at initial projection.
+export function guidedReportConnections(
+  reads = [],
+  { reader, title, locale = "en" } = {},
+) {
+  const fa = locale.startsWith("fa"),
+    pick = (a) => a[fa ? 0 : 1];
+  const names = {
+    "global-intelligence": ["خوانش حوزه‌های جهانی", "Global domain read"],
+    "global-cross-asset": ["موتور بین‌بازارها", "Cross-asset engine"],
+    "closed-candle-analysis": [
+      "تحلیل شمع دارایی انتخاب‌شده",
+      "Selected-reference candle analysis",
+    ],
+    "device-cortex": ["فرضیهٔ کورتکس دستگاه", "Device Cortex hypothesis"],
+    "guided-readonly-report": [
+      "ساخت گزارش فقط‌خواندنی",
+      "Read-only report construction",
+    ],
+    "evidence-gated-ai-gateway": [
+      "تفسیر مدل خارجی",
+      "External model commentary",
+    ],
+    "shared-opportunity-engine-v2": [
+      "موتور مقایسهٔ فرصت‌ها",
+      "Opportunity comparison engine",
+    ],
+    "shared-ten-family-risk-engine": ["موتور بررسی ریسک", "Risk review engine"],
+  };
+  return reads
+    .filter((row) => row.name !== "verified-product-knowledge")
+    .slice(0, 20)
+    .map(({ name, status }) => ({
+      title:
+        name === reader
+          ? title
+          : names[name]
+            ? pick(names[name])
+            : groups[name]
+              ? pick(groups[name])
+              : clean(name).replace(/[-_]/g, " "),
+      status,
+    }));
+}
+
 export function buildGuidedReportModel(
   state,
   report,
@@ -830,7 +875,9 @@ export function buildGuidedReportModel(
   }
   const blocks = projection.blocks;
   const usable = blocks.filter(
-    (b) => b.meaningful && !["stale", "unavailable"].includes(b.quality),
+    (b) =>
+      b.meaningful &&
+      !["stale", "unavailable", "partial", "historical"].includes(b.quality),
   );
   const meaningful = blocks.filter((b) => b.meaningful);
   const unavailable = report.reads?.some(
@@ -884,6 +931,31 @@ export function buildGuidedReportModel(
   const hasMetrics = !spec && arr(report.metrics).length > 0;
   return {
     schema: "fbt.guided-readable-report.v1",
+    generatedAt: now,
+    context: {
+      category: state.category,
+      action: state.action,
+      reader: spec?.reader || null,
+      subject: title,
+      chain: catalog.chainName ? clean(catalog.chainName) : null,
+      assets: ["from", "to"].flatMap((key) => {
+        const tokens =
+          key === "to" && state.category === "bridge"
+            ? catalog.destinationTokens
+            : catalog.tokens;
+        const token = tokens?.find((row) => row.key === state.values?.[key]);
+        return token
+          ? [
+              {
+                role: key,
+                symbol: clean(token.symbol),
+                name: clean(token.name),
+                referenceId: token.coingeckoId || null,
+              },
+            ]
+          : [];
+      }),
+    },
     integrity: assessReportEvidence(blocks, {
       state,
       catalog,
@@ -891,18 +963,11 @@ export function buildGuidedReportModel(
       reader: spec?.reader,
       now,
     }),
-    connections: (report.reads || [])
-      .filter((row) => row.name !== "verified-product-knowledge")
-      .slice(0, 20)
-      .map(({ name, status }) => ({
-        title:
-          name === spec?.reader
-            ? title
-            : groups[name]
-              ? pick(groups[name])
-              : clean(name).replace(/[-_]/g, " "),
-        status,
-      })),
+    connections: guidedReportConnections(report.reads, {
+      reader: spec?.reader,
+      title,
+      locale,
+    }),
     title,
     blocks,
     truncated: projection.truncated,
@@ -913,8 +978,8 @@ export function buildGuidedReportModel(
         ])
       : meaningful.length
         ? fa
-          ? `${meaningful.length.toLocaleString("fa-IR")} بخش داده قابل خواندن دریافت شد؛ ${usable.length.toLocaleString("fa-IR")} بخش علامت خطا/قدیمی ندارد، اما تازگی هر خوانش باید با زمان منبع سنجیده شود.`
-          : `${meaningful.length} readable evidence sections returned; ${usable.length} have no stale/error flag, but each reading still needs its source timestamp checked.`
+          ? `${meaningful.length.toLocaleString("fa-IR")} بخش داده قابل خواندن دریافت شد؛ ${usable.length.toLocaleString("fa-IR")} بخش علامت قدیمی/ناقص/تاریخی ندارد؛ این شمارش تأیید قیمت یا هویت نیست و هر خوانش جداگانه بررسی می‌شود.`
+          : `${meaningful.length} readable evidence sections returned; ${usable.length} have no stale/partial/historical flag; this count does not verify prices or identity, and each reading is checked separately.`
         : hasMetrics
           ? pick([
               "محاسبات و مشاهدات این درخواست در ادامه آمده‌اند؛ نتیجه فقط در دامنه ورودی‌ها معتبر است.",
