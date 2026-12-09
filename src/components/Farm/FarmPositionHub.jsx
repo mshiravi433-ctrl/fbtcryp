@@ -1,6 +1,8 @@
+import { AAVE_USDC_MARKETS, matchesAaveUsdcMarket } from '../../lib/defi/aaveUsdcMarkets';
+import { aaveExpansionRollout } from '../../lib/farmAaveExpansion';
 import { farmDepositTranslator } from '../../i18n/farmDepositCopy';
 import { explicitFarmDepositAmount } from '../../lib/farmDepositFlow';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import AssetIcon from '../AssetIcon';
@@ -71,6 +73,10 @@ export const SUPPORTED_FARM_POSITION_POOLS = Object.freeze({
  * actually offer: in a canary build the panel renders solely for the allowlisted
  * wallet, so the card must not promise execution to everyone else.
  */
+const expansionPanels = [
+  lazy(() => import('./AaveExpansionPanels').then(m => ({ default: m.AaveEthereumUsdcPanel }))),
+  lazy(() => import('./AaveExpansionPanels').then(m => ({ default: m.AaveOptimismUsdcPanel })))
+];
 export const FARM_EXECUTION_ADAPTERS = Object.freeze([
   Object.freeze({
     id: 'aave-base',
@@ -106,7 +112,14 @@ export const FARM_EXECUTION_ADAPTERS = Object.freeze([
     descriptor: SUPPORTED_FARM_POSITION_POOLS.morphoBase,
     matches: isMorphoBlueBaseMarket,
     Panel: MorphoBaseUsdcPanel
-  })
+  }),
+  ...AAVE_USDC_MARKETS.map((market, index) => Object.freeze({
+    id: market.id,
+    openToPublic: aaveExpansionRollout(market.chain.toUpperCase()).openToPublic,
+    descriptor: Object.freeze({ project:'aave-v3', chain:market.chain, symbol:'USDC', exposure:'single', ilRisk:false }),
+    matches: pool => matchesAaveUsdcMarket(market, pool),
+    Panel: expansionPanels[index]
+  }))
 ]);
 
 /**
@@ -131,6 +144,8 @@ export function farmExecutionAdapterFor(pool) {
 /* Title + icon per adapter row, so the hub reads like the rest of the Farm
    rather than a stack of protocol cards. */
 const HUB_ROWS = {
+  'aave-ethereum': { title:'Aave v3 · Ethereum · USDC', chain:'1', symbol:'USDC' },
+  'aave-optimism': { title:'Aave v3 · Optimism · USDC', chain:'10', symbol:'USDC' },
   'aave-base': { titleKey: 'farm.aave.panelTitle', chain: '8453', symbol: 'USDC' },
   'compound-base': { titleKey: 'farm.compound.panelTitle', chain: '8453', symbol: 'USDC' },
   'aave-arbitrum': { titleKey: 'farm.aaveArb.panelTitle', chain: '42161', symbol: 'USDC' },
@@ -144,6 +159,8 @@ function HubRow({ id, descriptor, Panel, requestedVenue, initialAmount }) {
   const [open, setOpen] = useState(() => requestedVenue === id);
   useEffect(() => { if (requestedVenue === id) setOpen(true); }, [id, requestedVenue]);
   const row = HUB_ROWS[id] ?? {};
+  const newMarket = AAVE_USDC_MARKETS.find(market => market.id === id);
+  const pendingRelease = newMarket && !aaveExpansionRollout(newMarket.chain.toUpperCase()).enabled;
   return (
     <section className="farm-hub-row" data-testid={`farm-hub-row-${id}`}>
       <button
@@ -155,7 +172,7 @@ function HubRow({ id, descriptor, Panel, requestedVenue, initialAmount }) {
         <span className="farm-hub-icon" aria-hidden="true">
           <AssetIcon chain={row.chain} symbol={row.symbol} size={32} />
         </span>
-        <span className="farm-hub-title">{t(row.titleKey, { defaultValue: id })}</span>
+        <span className="farm-hub-title">{row.title || t(row.titleKey, { defaultValue: id })}</span>
         <span className="farm-pool-chevron" aria-hidden="true">{open ? '⌃' : '⌄'}</span>
       </button>
       {/*
@@ -166,9 +183,12 @@ function HubRow({ id, descriptor, Panel, requestedVenue, initialAmount }) {
       */}
       {open && (
         <div className="farm-hub-body">
+          {pendingRelease && <p className="notice">{t('farm.depositFlow.expansionPending')}</p>}
           <p className="faint">{t('farm.depositFlow.amountUnits')}</p>
           {id === 'lido' && <p className="notice">{t('farm.depositFlow.lidoExit')}</p>}
-          <Panel pool={descriptor} initialAmount={requestedVenue === id && id !== 'lido' ? initialAmount : null} />
+          <Suspense fallback={<p role="status">{t('common.loading')}</p>}>
+            <Panel pool={descriptor} initialAmount={requestedVenue === id && id !== 'lido' ? initialAmount : null} />
+          </Suspense>
         </div>
       )}
     </section>

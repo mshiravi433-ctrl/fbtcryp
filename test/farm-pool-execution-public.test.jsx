@@ -59,6 +59,10 @@ vi.mock('framer-motion', () => {
   } }), AnimatePresence: ({ children }) => children, useReducedMotion: () => true };
 });
 
+vi.mock('../src/components/Farm/AaveExpansionPanels', () => ({
+  AaveEthereumUsdcPanel: () => <div data-testid="panel-aave-ethereum" />,
+  AaveOptimismUsdcPanel: () => <div data-testid="panel-aave-optimism" />
+}));
 import Farm from '../src/pages/Farm';
 import {
   AAVE_BASE_SUPPLY_OPEN_TO_PUBLIC, AAVE_ARB_SUPPLY_OPEN_TO_PUBLIC,
@@ -98,6 +102,8 @@ const openDetails = async (container, symbol) => {
 
 describe('Farm execution surface — public-open build', () => {
   it.each([
+    ['aave-ethereum', 'aave-v3', 'Ethereum', 'USDC', 'panel-aave-ethereum'],
+    ['aave-optimism', 'aave-v3', 'Optimism', 'USDC', 'panel-aave-optimism'],
     ['aave-base', 'aave-v3', 'Base', 'USDC', 'panel-aave-base'],
     ['aave-arbitrum', 'aave-v3', 'Arbitrum', 'USDC', 'panel-aave-arb'],
     ['compound-base', 'compound-v3', 'Base', 'USDC', 'panel-compound'],

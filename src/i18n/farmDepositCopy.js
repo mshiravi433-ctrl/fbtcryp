@@ -1,5 +1,6 @@
 // Loaded with the Farm route, not the eager English app dictionary.
 export const FARM_DEPOSIT_COPY = {
+  "expansionPending": "This new market is prepared in code. Public deposits remain off until fork rehearsal, canary verification and release configuration are complete. Existing positions can still be read and withdrawn.",
   "cta": "Deposit in app",
   "amountUnits": "Enter the actual token amount in the deposit form. The analysis calculator is in USD and is not a deposit instruction.",
   "lidoExit": "Lido takes ETH and issues stETH. Unstaking uses a withdrawal queue; immediate redemption is not guaranteed.",

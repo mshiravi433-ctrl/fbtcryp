@@ -97,6 +97,12 @@ jobs:
       - name: Serverless contract (Vercel lambda limits)
         run: node test/serverless-contract-probe.mjs
 
+      - name: Farm deposit and Aave expansion (offline, no wallet or RPC)
+        run: |
+          npm run test:farm
+          npx vitest run test/farm-aave-expansion.test.js test/farm-aave-expansion-panel.test.jsx test/farm-deposit-flow.test.js test/farm-deposit-fee-ui.test.jsx test/farm-deposit-fees-verified.test.js
+          npm run test:farm:public
+
       # The denominator every language percentage is printed against. A stale
       # total mis-scores every locale at once and silently, so this fails the
       # build and names the fix rather than waiting for someone to notice.

@@ -366,7 +366,9 @@ export const VENUE_PINS = Object.freeze([
    * (lib/defi/morphoBlueBase.js), exactly as docs/defi/morpho-blue-base-market.md
    * requires.
    */
-  Object.freeze({ venue: 'morpho-base', project: 'morpho-blue', chain: 'Base', pool: '7d33d57d-36dc-414b-9538-22a223250468' })
+  Object.freeze({ venue: 'morpho-base', project: 'morpho-blue', chain: 'Base', pool: '7d33d57d-36dc-414b-9538-22a223250468' }),
+  Object.freeze({ venue: 'aave-ethereum', project: 'aave-v3', chain: 'Ethereum', symbol: 'USDC' }),
+  Object.freeze({ venue: 'aave-optimism', project: 'aave-v3', chain: 'Optimism', symbol: 'USDC' })
 ]);
 
 /** Does this upstream row describe this pinned venue? */

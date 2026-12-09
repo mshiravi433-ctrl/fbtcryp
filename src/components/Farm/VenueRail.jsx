@@ -52,6 +52,8 @@ import { fmtCompact } from '../../lib/format';
  * no address — a table of labels, kept next to the rail that renders it.
  */
 const VENUE_META = Object.freeze({
+  'aave-ethereum': { chainId:'1', chainKey:'1', symbol:'USDC', protocol:'aave-v3', titleKey:'farm.aaveExpansion.ethereum' },
+  'aave-optimism': { chainId:'10', chainKey:'10', symbol:'USDC', protocol:'aave-v3', titleKey:'farm.aaveExpansion.optimism' },
   'aave-base': { chainId: '8453', chainKey: '8453', symbol: 'USDC', protocol: 'aave-v3', titleKey: 'farm.aave.panelTitle' },
   'compound-base': { chainId: '8453', chainKey: '8453', symbol: 'USDC', protocol: 'compound-v3', titleKey: 'farm.compound.panelTitle' },
   'aave-arbitrum': { chainId: '42161', chainKey: '42161', symbol: 'USDC', protocol: 'aave-v3', titleKey: 'farm.aaveArb.panelTitle' },
@@ -285,7 +287,7 @@ function VenueDetail({ venue, pool, chainRows, chainHigh, chainLow, t, onGoToPos
   const unusual = pool ? rateIsUnusual(pool) : null;
   const hasComparison = finiteApy(pool) != null && finiteRateValue(pool?.apyMean30d) != null && finiteRateValue(pool?.apyMean30d) > 0;
   const route = pool ? investRoute(pool) : null;
-  const title = t(venue.titleKey, { defaultValue: projectDisplayName(venue.project) });
+  const title = t(venue.titleKey, { defaultValue: venue.id.startsWith('aave-') ? `Aave v3 · ${venue.chain} · USDC` : projectDisplayName(venue.project) });
 
   const cell = (role, row, key) => {
     const value = role === 'here' ? finiteRate(row) : rateForField(row, venue.rateField);
@@ -454,7 +456,7 @@ export default function VenueRail({ pools = [], watchlistIds = new Set(), onTogg
               className={`farm-venue-card${isOpen ? ' is-open' : ''}`}
               aria-expanded={isOpen}
               onClick={() => setOpenId(isOpen ? null : venue.id)}
-              title={`${t(venue.titleKey, { defaultValue: projectDisplayName(venue.project) })} · ${chainLabel(venue.chain, t)}`}
+              title={`${t(venue.titleKey, { defaultValue: venue.id.startsWith('aave-') ? `Aave v3 · ${venue.chain} · USDC` : projectDisplayName(venue.project) })} · ${chainLabel(venue.chain, t)}`}
               data-testid={`farm-venue-card-${venue.id}`}
             >
               <span className="farm-venue-card-top">

@@ -80,7 +80,7 @@ import Farm from '../src/pages/Farm';
 import { FARM_VENUES, venuePosition } from '../src/components/Farm/VenueRail';
 import { FARM_EXECUTION_ADAPTERS } from '../src/components/Farm/FarmPositionHub';
 import { FARM_YIELDS_CACHE_KEY } from '../src/hooks/useFarmYields';
-/* The server half of the same five venues: the pin table and the extractor
+/* The server half of the same seven venues: the pin table and the extractor
    that resolves it against the raw upstream feed. Imported here so the rail
    test drives the REAL pinned rows rather than a hand-written copy of them. */
 import { VENUE_PINS, extractVenueRows } from '../server/yields.js';
@@ -140,8 +140,8 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('the venue rail at the top of Farm', () => {
-  it('is the same five venues as the execution hub, in the same order', () => {
-    expect(FARM_VENUES).toHaveLength(5);
+  it('is the same seven venues as the execution hub, in the same order', () => {
+    expect(FARM_VENUES).toHaveLength(7);
     expect(FARM_VENUES.map((v) => v.id)).toEqual(FARM_EXECUTION_ADAPTERS.map((a) => a.id));
     for (const venue of FARM_VENUES) {
       expect(venue.chainId).toBeTruthy();
@@ -167,7 +167,7 @@ describe('the venue rail at the top of Farm', () => {
     const rail = container.querySelector('.farm-venue-box');
     const tabs = container.querySelector('.farm-tabs');
     const status = container.querySelector('.farm-protocol-card');
-    expect(container.querySelectorAll('.farm-venue-card')).toHaveLength(5);
+    expect(container.querySelectorAll('.farm-venue-card')).toHaveLength(7);
     // «بالای صفحه» — the box precedes the status card, the filters and the tabs.
     expect(rail.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(rail.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -208,7 +208,7 @@ describe('the venue rail at the top of Farm', () => {
     expect(detail.textContent).toContain(t('farm.venue.breadthNote'));
   });
 
-  it('stays five honest cards when the feed is down — no invented rate', async () => {
+  it('stays seven honest cards when the feed is down — no invented rate', async () => {
     /* This is the state a user sees the moment the feed is unreachable, and it
        is the one that has to be checked by hand most often: the rail must still
        be five cards (so the venues are discoverable), every rate must be an
@@ -217,7 +217,7 @@ describe('the venue rail at the top of Farm', () => {
     fetch.mockImplementation(async () => { throw new Error('offline'); });
     const { container } = mount();
     await screen.findByText(t('farm.unavailable'));
-    expect(container.querySelectorAll('.farm-venue-card')).toHaveLength(5);
+    expect(container.querySelectorAll('.farm-venue-card')).toHaveLength(7);
     fireEvent.click(screen.getByTestId('farm-venue-card-lido'));
     const detail = await screen.findByTestId('farm-venue-detail-lido');
     expect(detail.textContent).toContain(t('farm.venue.noPoolNote', { chain: 'Ethereum' }));
@@ -270,7 +270,7 @@ describe('the venue rail at the top of Farm', () => {
       .toBe(FARM_EXECUTION_ADAPTERS.find((a) => a.id === 'morpho-base').descriptor.pool);
   });
 
-  it('reads 5 of 5 live when the server pins the venues — including an honest 0%', async () => {
+  it('reads 7 of 7 live when the server pins the venues — including an honest 0%', async () => {
     /*
      * THE REPORTED BUG, end to end. The discovery list carries only what
      * cleared its floor; the five venue rows arrive in `venues`, resolved by
@@ -279,8 +279,10 @@ describe('the venue rail at the top of Farm', () => {
      * actually had on 2026-09-14 — a $2.9bn market paying exactly 0%. Neither
      * may become an em-dash, and neither may be invented.
      */
-    const { venues } = extractVenueRows(RAW_VENUE_ROWS);
-    expect(venues).toHaveLength(5);
+    const { venues } = extractVenueRows([...RAW_VENUE_ROWS,
+      {...RAW_VENUE_ROWS[0], pool:'10000001-0000-4000-8000-000000000000', chain:'Ethereum'},
+      {...RAW_VENUE_ROWS[0], pool:'10000002-0000-4000-8000-000000000000', chain:'Optimism'}]);
+    expect(venues).toHaveLength(7);
     fetch.mockImplementation(async (url) => {
       const href = String(url);
       if (href.includes('/history')) return json(history(aaveRow.id));
@@ -289,7 +291,7 @@ describe('the venue rail at the top of Farm', () => {
     const { container } = mount();
     await waitFor(() => expect(container.querySelector('.farm-venue-rail')).toBeTruthy());
     expect(container.querySelector('.farm-venue-box-pill').textContent)
-      .toBe(t('farm.venue.liveCount', { count: 5, total: 5 }));
+      .toBe(t('farm.venue.liveCount', { count: 7, total: 7 }));
     // Every card names its own number — no em-dash left on the rail.
     for (const venue of FARM_VENUES) {
       const card = screen.getByTestId(`farm-venue-card-${venue.id}`);
@@ -315,7 +317,7 @@ describe('the venue rail at the top of Farm', () => {
     const { container } = mount();
     await waitFor(() => expect(container.querySelector('.farm-venue-rail')).toBeTruthy());
     expect(container.querySelector('.farm-venue-box-pill').textContent)
-      .toBe(t('farm.venue.liveCount', { count: 4, total: 5 }));
+      .toBe(t('farm.venue.liveCount', { count: 4, total: 7 }));
     expect(screen.getByTestId('farm-venue-card-morpho-base')
       .querySelector('.farm-venue-card-apy').textContent).toBe('—');
   });

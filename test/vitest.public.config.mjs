@@ -16,6 +16,11 @@ import { defineConfig } from 'vitest/config';
  */
 export default defineConfig({
   define: {
+    __FARM_AAVE_EXPANSION_ENV__: JSON.stringify(Object.fromEntries(
+      ['ETHEREUM','OPTIMISM'].flatMap(chain => [
+        [`VITE_ENABLE_AAVE_${chain}_SUPPLY`,'true'], [`VITE_AAVE_${chain}_SUPPLY_PUBLIC`,'true']
+      ])
+    )),
     __AAVE_BASE_SUPPLY_ENABLED__: true,
     __AAVE_BASE_SUPPLY_PUBLIC__: true,
     __AAVE_ARB_SUPPLY_ENABLED__: true,
