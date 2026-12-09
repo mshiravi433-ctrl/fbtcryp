@@ -47,7 +47,7 @@ if [ "${FARM_CAPITAL:-on}" = "off" ]; then
   return 0 2>/dev/null || exit 0
 fi
 
-export FARM_ROLLOUT_PROTOCOLS="${FARM_ROLLOUT_PROTOCOLS:-aave-base,aave-arbitrum,compound-base,lido,morpho-base}"
+export FARM_ROLLOUT_PROTOCOLS="${FARM_ROLLOUT_PROTOCOLS:-aave-base,aave-arbitrum,compound-base,lido,morpho-base,aave-ethereum,aave-optimism}"
 export FARM_STRICT_FORK_EVIDENCE="${FARM_STRICT_FORK_EVIDENCE:-true}"
 export FARM_CANARY_CONFIRMED="${FARM_CANARY_CONFIRMED:-true}"
 
@@ -72,3 +72,26 @@ export VITE_LIDO_STAKE_PUBLIC="${VITE_LIDO_STAKE_PUBLIC:-true}"
 export VITE_ENABLE_MORPHO_BASE_SUPPLY="${VITE_ENABLE_MORPHO_BASE_SUPPLY:-true}"
 export VITE_MORPHO_BASE_SUPPLY_ALLOWLIST="${VITE_MORPHO_BASE_SUPPLY_ALLOWLIST:-0xaf5CE154cEfd22Da5BD1D0a54479E81963A224d6}"
 export VITE_MORPHO_BASE_SUPPLY_PUBLIC="${VITE_MORPHO_BASE_SUPPLY_PUBLIC:-true}"
+
+# New markets: owner-only canary, NOT public-open. The two fork rehearsals
+# passed (docs/defi/aave-expansion-fork-evidence.json); no live-canary result is
+# asserted here. Reuse the established operator wallet, never a signing key.
+# An explicit old-market selection must not accidentally enable new markets.
+case ",$FARM_ROLLOUT_PROTOCOLS," in
+  *,aave-ethereum,*) _fbt_eth_canary_default=true ;;
+  *) _fbt_eth_canary_default=false ;;
+esac
+case ",$FARM_ROLLOUT_PROTOCOLS," in
+  *,aave-optimism,*) _fbt_op_canary_default=true ;;
+  *) _fbt_op_canary_default=false ;;
+esac
+export VITE_ENABLE_AAVE_ETHEREUM_SUPPLY="${VITE_ENABLE_AAVE_ETHEREUM_SUPPLY:-$_fbt_eth_canary_default}"
+export VITE_AAVE_ETHEREUM_SUPPLY_ALLOWLIST="${VITE_AAVE_ETHEREUM_SUPPLY_ALLOWLIST:-0xaf5CE154cEfd22Da5BD1D0a54479E81963A224d6}"
+export VITE_AAVE_ETHEREUM_SUPPLY_PUBLIC="${VITE_AAVE_ETHEREUM_SUPPLY_PUBLIC:-false}"
+export FARM_AAVE_ETHEREUM_CANARY_CONFIRMED="${FARM_AAVE_ETHEREUM_CANARY_CONFIRMED:-false}"
+
+export VITE_ENABLE_AAVE_OPTIMISM_SUPPLY="${VITE_ENABLE_AAVE_OPTIMISM_SUPPLY:-$_fbt_op_canary_default}"
+export VITE_AAVE_OPTIMISM_SUPPLY_ALLOWLIST="${VITE_AAVE_OPTIMISM_SUPPLY_ALLOWLIST:-0xaf5CE154cEfd22Da5BD1D0a54479E81963A224d6}"
+export VITE_AAVE_OPTIMISM_SUPPLY_PUBLIC="${VITE_AAVE_OPTIMISM_SUPPLY_PUBLIC:-false}"
+export FARM_AAVE_OPTIMISM_CANARY_CONFIRMED="${FARM_AAVE_OPTIMISM_CANARY_CONFIRMED:-false}"
+unset _fbt_eth_canary_default _fbt_op_canary_default

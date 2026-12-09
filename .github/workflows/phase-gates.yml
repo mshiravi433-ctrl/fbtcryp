@@ -99,6 +99,7 @@ jobs:
 
       - name: Farm deposit and Aave expansion (offline, no wallet or RPC)
         run: |
+          node --test test/farm-owner-canary-config.test.mjs
           npm run test:farm
           npx vitest run test/farm-aave-expansion.test.js test/farm-aave-expansion-panel.test.jsx test/farm-deposit-flow.test.js test/farm-deposit-fee-ui.test.jsx test/farm-deposit-fees-verified.test.js
           npm run test:farm:public
