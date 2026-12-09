@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { inspectFarmRollout } from '../scripts/farm-rollout-policy.mjs';
 const owner = '0xaf5CE154cEfd22Da5BD1D0a54479E81963A224d6';
 const oldIds = 'aave-base,aave-arbitrum,compound-base,lido,morpho-base';
@@ -51,4 +52,18 @@ test('preserves explicit fee routing instead of bypassing it for the canary',()=
 });
 test('an invalid canary-wallet override is rejected by the rollout gate',()=>{
   assert.equal(inspectFarmRollout(buildEnv({VITE_AAVE_ETHEREUM_SUPPLY_ALLOWLIST:'invalid'})).ok,false);
+});
+
+test('ordinary production build loads the release profile before compiling wallet gates', () => {
+  const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)));
+  assert.ok(scripts.build.indexOf('. ./ci/farm-rollout.env.sh') >= 0);
+  assert.ok(scripts.build.indexOf('. ./ci/farm-rollout.env.sh') < scripts.build.indexOf('vite build'));
+  assert.ok(scripts.build.indexOf('node scripts/verify-farm-rollout.mjs') < scripts.build.indexOf('vite build'));
+});
+test('all original five markets remain enabled and public, not restricted to the owner', () => {
+  const result = inspectFarmRollout(buildEnv());
+  for (const id of oldIds.split(',')) {
+    assert.ok(result.enabled.includes(id), id);
+    assert.equal(result.protocols[id].public, true, id);
+  }
 });
