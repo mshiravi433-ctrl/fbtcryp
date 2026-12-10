@@ -46,3 +46,13 @@
 .ord-filter-sheet .modern-select-option .ord-control-icon { inline-size: 21px; block-size: 21px; color: var(--rgb-1); }
 @media (max-width: 420px) { .ord-control { padding: 12px; } .ord-control-refresh span { display: none; } .ord-control-metrics > button { padding: 9px 6px; } .ord-control-metrics strong { font-size: 21px; } .ord-control-pickers { gap: 6px; } .ord-control .modern-select-icon { inline-size: 16px; block-size: 16px; flex-basis: 16px; } .ord-control .modern-select-trigger { padding-inline: 6px; gap: 5px; } }
 @media (max-width: 350px) { .ord-control-pickers { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ord-control-picker:last-child { grid-column: 1 / -1; } .ord-control-metric-label { font-size: 9px; } .ord-control-insights { grid-template-columns: minmax(0, 1fr); } }
+/* The complete management surface is a disclosure, closed on first visit. */
+.ord-control > summary.ord-control-head { margin-block-end: 0; min-block-size: 40px; cursor: pointer; list-style: none; }
+.ord-control > summary::-webkit-details-marker { display: none; }
+.ord-control[open] > summary.ord-control-head { margin-block-end: 14px; }
+.ord-control-fold { display: inline-flex; align-items: center; gap: 14px; color: var(--text-2); font-size: 14px; }
+.ord-control-fold b { min-inline-size: 25px; font-size: 12px; font-variant-numeric: tabular-nums; text-align: center; }
+.ord-control-fold > span { transition: transform .16s ease; }
+.ord-control[open] .ord-control-fold > span { transform: rotate(180deg); }
+.ord-control-tools { display: flex; justify-content: flex-end; margin-block-end: 6px; }
+@media (prefers-reduced-motion: reduce) { .ord-control-fold > span { transition: none; } }

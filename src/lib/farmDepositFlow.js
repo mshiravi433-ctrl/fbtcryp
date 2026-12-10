@@ -1,7 +1,7 @@
 // Navigation only. Neither discovery data nor a URL can authorize a signature.
 export function farmDepositLocation(params, venue, { intent = 'deposit' } = {}) {
   const next = new URLSearchParams(params);
-  next.set('tab', 'inapp');
+  // Keep the discovery tab and scroll position; `venue` opens a portal dialog.
   next.set('venue', venue);
   next.set('flow', intent === 'manage' ? 'manage' : 'deposit');
   // `amount` is the USD analysis calculator, NOT token units to be deposited.

@@ -143,7 +143,7 @@ export function farmExecutionAdapterFor(pool) {
 
 /* Title + icon per adapter row, so the hub reads like the rest of the Farm
    rather than a stack of protocol cards. */
-const HUB_ROWS = {
+export const HUB_ROWS = {
   'aave-ethereum': { title:'Aave v3 · Ethereum · USDC', chain:'1', symbol:'USDC' },
   'aave-optimism': { title:'Aave v3 · Optimism · USDC', chain:'10', symbol:'USDC' },
   'aave-base': { titleKey: 'farm.aave.panelTitle', chain: '8453', symbol: 'USDC' },

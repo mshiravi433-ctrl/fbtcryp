@@ -13,6 +13,7 @@ import '../styles/farm-actions-modern.css';
 // purpose: it is written at the same specificity as farm-modern.css, so
 // source order is the whole override mechanism.
 import '../styles/farm-greenhouse.css';
+import '../styles/farm-workspace.css';
 import PageTransition, { riseIn, stagger } from '../components/PageTransition';
 import InfoBox from '../components/InfoBox';
 import AdBanner from '../components/AdBanner';
@@ -60,7 +61,8 @@ import {
  * renders inside its own <Suspense> with a RouteBoundary-style guard below,
  * so a broken adapter costs the adapter section and nothing else.
  */
-const FarmPositionHub = lazyRetry(() => import('../components/Farm/FarmPositionHub'));
+const FarmExecutionDialog = lazyRetry(() => import('../components/Farm/FarmExecutionDialog'));
+import FarmSafetyDisclosure from '../components/Farm/FarmSafetyDisclosure';
 /* The ids/matchers stay eager: they are what a live feed row uses to decide
    whether an action is offered, and a stale answer there is a lie. */
 import { FARM_EXECUTION_ADAPTERS, farmExecutionAdapterFor } from '../components/Farm/FarmPositionHub';
@@ -1449,29 +1451,6 @@ function FarmScoreBreakdown({ pool, t }) {
   );
 }
 
-function PositionPanel({ wallet, t, navigate }) {
-  return (
-    <section className="card card-soft farm-positions">
-      <div className="row-between">
-        <div><p className="section-label" style={{ margin: 0 }}>{t('farm.myFarms')}</p><p className="faint" style={{ margin: '4px 0 0' }}>{t('farm.positionsIntro')}</p></div>
-        {!wallet.isConnected && <span className="pill pill-neutral">{t('farm.readOnly')}</span>}
-      </div>
-      {wallet.isConnected ? (
-        <p className="faint" style={{ margin: '10px 0', fontSize: 11.8 }}>{t('farm.positionsDirect')}</p>
-      ) : (
-        <>
-          <p className="notice">{t('farm.connectForPositions')}</p>
-          <button className="btn btn-ghost" onClick={() => navigate('/wallet')}>{t('wallet.connect')}</button>
-        </>
-      )}
-      <Suspense fallback={null}>
-        <FarmPositionHub />
-      </Suspense>
-      <p className="notice">{t('farm.positionsUnavailable')}</p>
-    </section>
-  );
-}
-
 function HotStrip({ rows, onSelect, t }) {
   const hot = useMemo(() => [...rows].sort((a, b) => (b.score ?? -1) - (a.score ?? -1)).slice(0, 3), [rows]);
   if (hot.length === 0) return null;
@@ -1929,9 +1908,6 @@ export default function Farm() {
     haptic?.('select');
     if (!FARM_EXECUTION_ADAPTERS.some(adapter => adapter.id === venueId)) return;
     setParams(farmDepositLocation(params, venueId, { intent:'manage' }), { replace:true });
-    setTimeout(() => {
-      scrollIntoViewSafe(document.querySelector(`[data-testid="farm-hub-row-${venueId}"]`), { behavior: 'smooth', block: 'center' });
-    }, 140);
   };
 
   const renderCards = (rows) => (
@@ -2266,7 +2242,6 @@ export default function Farm() {
               t={t}
             />
           )}
-          <PositionPanel wallet={wallet} t={t} navigate={navigate} />
         </>
       )}
       {!loading && tab === 'watchlist' && (
@@ -2299,10 +2274,10 @@ export default function Farm() {
       {!loading && !error && ['market', 'strategies'].includes(tab) && selectedPool && <PoolDetails key={selectedPool.id} pool={selectedPool} amount={deposit} wallet={wallet} onGetTokens={getTokens} onOpenPool={openPool} onClose={() => selectPool(selectedPool)} t={t} />}
       </div>
 
-      <InfoBox title={t('farm.custodyTitle')} tone="info" id="farm-custody"><p>{t('farm.nativeCustodyNotice')}</p></InfoBox>
-      <InfoBox title={t('farm.riskDisclosureTitle')} tone="warning"><p>{t('farm.riskDisclosure')}</p></InfoBox>
+      <FarmSafetyDisclosure t={t} />
       <div className="farm-bottom-banner"><AdBanner slot="stocks" compact /></div>
     </PageTransition>
+    <Suspense fallback={null}><FarmExecutionDialog /></Suspense>
     <FarmCompareBar pools={comparePools} onCompare={openCompare} onClear={clearCompare} onRemove={removeCompare} t={t} />
     {compareOpen && comparePools.length >= 2 && (
       <FarmCompareSheet pools={comparePools} amount={deposit} open={compareOpen} onClose={() => setCompareOpen(false)} t={t} />

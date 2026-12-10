@@ -117,9 +117,10 @@ describe('Farm execution surface — public-open build', () => {
     const cta = await screen.findByTestId(`farm-deposit-${id}`);
     expect(document.querySelector('.farm-pool-body')).toBeNull();
     fireEvent.click(cta);
-    const hubRow = await screen.findByTestId(`farm-hub-row-${venue}`);
-    await waitFor(()=>expect(hubRow.querySelector(`[data-testid="${panel}"]`)).toBeTruthy());
-    expect(hubRow.querySelector('button').getAttribute('aria-expanded')).toBe('true');
+    const dialog = await screen.findByTestId('farm-execution-dialog');
+    await waitFor(()=>expect(dialog.querySelector(`[data-testid="${panel}"]`)).toBeTruthy());
+    expect(dialog.querySelector('.farm-execution-content').dataset.venue).toBe(venue);
+    expect(document.querySelector('[data-testid="farm-position-hub"]')).toBeNull();
     expect(screen.queryByTestId('farm-analysis-sheet')).toBeNull();
   });
 

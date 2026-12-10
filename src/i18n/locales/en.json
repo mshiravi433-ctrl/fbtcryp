@@ -3295,8 +3295,8 @@
       "chipAnalysis": "Analysis",
       "verdictNormal": "The rate is in line with its own recent average and with the rest of its network — nothing here looks like an incentive spike.",
       "verdictUnavailable": "No APY and 30-day mean are available to assess this rate yet.",
-      "executeCta": "Execute & position (in-app tab)",
-      "executeNote": "This card is analysis only: it holds no keys and signs nothing. Supply, withdraw and revoke live in the in-app tab, behind the adapter for this venue."
+      "executeCta": "Execute & manage position",
+      "executeNote": "This card is analysis only. Open the execution window for this venue to supply, withdraw or revoke; your wallet confirms each transaction."
     },
     "ana": {
       "stats": "Economics & statistics",

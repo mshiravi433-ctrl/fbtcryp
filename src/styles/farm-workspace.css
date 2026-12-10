@@ -1,0 +1,22 @@
+/* Compact approximate discovery rates; transaction amounts retain exact precision. */
+.farm-page .farm-venue-range-value { display: block; min-inline-size: 0; max-inline-size: 100%; font-size: clamp(13px, 3.7vw, 19px); line-height: 1.5; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.farm-page .farm-venue-range-role { white-space: normal; overflow-wrap: anywhere; line-height: 1.6; }
+.farm-page .farm-venue-range-sym { white-space: normal; overflow-wrap: anywhere; }
+.farm-page .farm-venue-analysis-val, .farm-page .farm-venue-card-apy { min-inline-size: 0; overflow-wrap: anywhere; }
+.farm-page .farm-venue-bar-value { font-size: 9px; white-space: nowrap; }
+@media (max-width: 360px) { .farm-page .farm-venue-range-cell { padding: 8px 5px; } .farm-page .farm-venue-range-row { gap: 5px; } }
+
+/* One quiet, closed-by-default disclosure for the two general explanations. */
+.farm-safety-disclosure { border: 1px solid var(--line); border-radius: 19px; background: var(--bg-panel-solid); color: var(--text-1); margin-block: 12px; }
+.farm-safety-disclosure > summary { display: flex; align-items: center; gap: 10px; min-block-size: 56px; padding: 12px 15px; font-size: 12px; font-weight: 750; cursor: pointer; list-style: none; }
+.farm-safety-disclosure > summary::-webkit-details-marker { display: none; }
+.farm-safety-icon { display: grid; place-items: center; inline-size: 31px; block-size: 31px; flex: 0 0 31px; border-radius: 10px; color: var(--rgb-5); background: color-mix(in srgb, var(--rgb-5) 9%, transparent); }
+.farm-safety-chevron { margin-inline-start: auto; font-size: 17px; color: var(--text-2); }
+.farm-safety-disclosure[open] .farm-safety-chevron { transform: rotate(180deg); }
+.farm-safety-body { padding: 0 16px 16px; display: grid; gap: 14px; }
+.farm-safety-body section { padding-block-start: 14px; border-block-start: 1px solid var(--line); }
+.farm-safety-body h3 { margin: 0 0 6px; font-size: 12px; line-height: 1.8; }
+.farm-safety-body p { margin: 0; font-size: 11.5px; line-height: 1.95; color: var(--text-2); }
+.farm-safety-disclosure > summary:focus-visible { outline: 2px solid var(--rgb-1); outline-offset: 3px; border-radius: 18px; }
+.farm-execution-sheet .farm-execution-content { max-inline-size: 760px; inline-size: 100%; margin-inline: auto; padding-block-end: 20px; background-image: none; }
+.farm-execution-content > .faint { margin: 0 0 14px; font-size: 11.5px; line-height: 1.9; }

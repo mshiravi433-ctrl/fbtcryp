@@ -26,13 +26,15 @@ export function OrderManagementToolbar({ orders = [], filters, onChange, count, 
     ['mode', [{ value: 'all', label: c.all, iconNode: icon('all') }, ...['watch', 'keeper'].map(mode => ({ value: mode, label: c[mode], iconNode: icon(mode) }))]],
     ['network', [{ value: 'all', label: c.all, iconNode: icon('network') }, ...networks.map(id => ({ value: id, label: id === 'solana' ? 'Solana' : EVM_CHAINS[id]?.name || EVM_CHAINS[id]?.short || `#${id}`, iconNode: <AssetIcon chain={id} size={20} /> }))]]
   ];
-  return <section className="ord-control" aria-label={c.title} data-testid="order-management">
-    <header className="ord-control-head">
+  return <details className="ord-control" aria-label={c.title} data-testid="order-management">
+    <summary className="ord-control-head">
       <div className="ord-control-heading"><span className="ord-control-mark">{icon('chart')}</span><h2>{c.title}</h2></div>
-      {hasKeeper && <button type="button" className="ord-control-refresh" disabled={monitor.busy} onClick={monitor.refresh} aria-label={monitor.busy ? c.refreshing : c.refresh}>
+      <span className="ord-control-fold"><b>{total}</b><span aria-hidden="true">⌄</span></span>
+    </summary>
+    <div className="ord-control-body">
+      {hasKeeper && <div className="ord-control-tools"><button type="button" className="ord-control-refresh" disabled={monitor.busy} onClick={monitor.refresh} aria-label={monitor.busy ? c.refreshing : c.refresh}>
         {icon('refresh')}<span>{monitor.busy ? c.refreshing : c.refresh}</span>
-      </button>}
-    </header>
+      </button></div>}
     <div className="ord-control-metrics" role="group" aria-label={c.status}>
       {STATUSES.map(status => <button type="button" key={status} data-status={status} aria-label={`${c[status]} ${status === 'all' ? facets.total : facets[status]}`} aria-pressed={filters.status === status}
         onClick={() => onChange({ ...filters, status })}>
@@ -62,7 +64,8 @@ export function OrderManagementToolbar({ orders = [], filters, onChange, count, 
       <p className="ord-control-scope">{c.scope}</p>
     </details>
     <details className="ord-control-info"><summary>{c.info}</summary><p>{c.storageHint}</p><p>{c.listScope}</p></details>
-  </section>;
+    </div>
+  </details>;
 }
 
 export function OrderVerificationDetails({ order, check, locale }) {

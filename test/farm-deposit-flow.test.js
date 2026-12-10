@@ -12,7 +12,7 @@ describe('Farm entry routing, without a signature or an amount conversion',()=>{
   it.each(['aave-base','aave-arbitrum','compound-base','morpho-base','lido'])('opens %s explicitly, removes stale pool/amount and preserves unrelated filters', venue=>{
     const original=new URLSearchParams('tab=recommended&pool=old&amount=1000&depositAmount=1000&focus=eth&network=Base');
     const next=farmDepositLocation(original,venue);
-    expect(next.get('tab')).toBe('inapp');expect(next.get('venue')).toBe(venue);expect(next.get('flow')).toBe('deposit');
+    expect(next.get('tab')).toBe('recommended');expect(next.get('venue')).toBe(venue);expect(next.get('flow')).toBe('deposit');
     for (const key of ['pool','amount','depositAmount','focus']) expect(next.has(key)).toBe(false);
     expect(next.get('network')).toBe('Base');expect(original.get('pool')).toBe('old');
   });

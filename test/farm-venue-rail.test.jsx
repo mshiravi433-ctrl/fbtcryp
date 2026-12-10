@@ -77,7 +77,7 @@ vi.mock('framer-motion', () => {
 });
 
 import Farm from '../src/pages/Farm';
-import { FARM_VENUES, venuePosition } from '../src/components/Farm/VenueRail';
+import { FARM_VENUES, venuePosition, formatVenueRate } from '../src/components/Farm/VenueRail';
 import { FARM_EXECUTION_ADAPTERS } from '../src/components/Farm/FarmPositionHub';
 import { FARM_YIELDS_CACHE_KEY } from '../src/hooks/useFarmYields';
 /* The server half of the same seven venues: the pin table and the extractor
@@ -240,13 +240,16 @@ describe('the venue rail at the top of Farm', () => {
     expect(section.textContent).toContain(t('farm.buyHere', { sym: 'HOODx' }));
   });
 
-  it('sends «execute» to the in-app tab where the adapter lives', async () => {
+  it('opens «execute» in a portal without a lower position hub or a tab change', async () => {
     const { container } = mount();
     await waitFor(() => expect(container.querySelector('.farm-venue-rail')).toBeTruthy());
     fireEvent.click(screen.getByTestId('farm-venue-card-aave-base'));
     const cta = await screen.findByText(t('farm.venue.executeCta'));
     fireEvent.click(cta);
-    await waitFor(() => expect(container.querySelector('[data-testid="farm-position-hub"]')).toBeTruthy());
+    const dialog = await screen.findByTestId('farm-execution-dialog');
+    expect(dialog.querySelector('[data-venue="aave-base"]')).toBeTruthy();
+    expect(container.querySelector('[data-testid="farm-position-hub"]')).toBeNull();
+    expect(container.querySelector('.farm-tabs button.active').textContent).toContain(t('farm.tab.recommended'));
   });
 
   it('the server pins exactly the venues this rail renders', () => {
@@ -301,7 +304,7 @@ describe('the venue rail at the top of Farm', () => {
     const morpho = screen.getByTestId('farm-venue-card-morpho-base');
     expect(morpho.querySelector('.farm-venue-card-apy').textContent).toBe('0%');
     const compound = screen.getByTestId('farm-venue-card-compound-base');
-    expect(compound.querySelector('.farm-venue-card-apy').textContent).toBe('0.3%');
+    expect(compound.querySelector('.farm-venue-card-apy').textContent).toBe('≈0.3%');
   });
 
   it('still says how many are live when the feed only returned some venues', async () => {
@@ -320,5 +323,19 @@ describe('the venue rail at the top of Farm', () => {
       .toBe(t('farm.venue.liveCount', { count: 4, total: 7 }));
     expect(screen.getByTestId('farm-venue-card-morpho-base')
       .querySelector('.farm-venue-card-apy').textContent).toBe('—');
+  });
+});
+
+
+describe('short display-only venue rates', () => {
+  it.each([
+    [null, '—'], [false, '—'], [Infinity, '—'], [0, '0%'],
+    [12.345678901, '≈12.3%'], [1.23456789, '≈1.2%'], [1000000, '≈1M%'],
+    [0.000001, '<0.1%'], [-0.00001, '>-0.1%']
+  ])('keeps %s readable without inventing precision', (value, expected) => {
+    expect(formatVenueRate(value)).toBe(expected);
+  });
+  it('does not expand a huge outlier into an overflowing fixed-point numeral', () => {
+    expect(formatVenueRate(1e100).length).toBeLessThan(12);
   });
 });

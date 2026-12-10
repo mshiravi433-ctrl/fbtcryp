@@ -738,3 +738,24 @@ it('keeps an icon filter keyboard-contained and restores the trigger on Escape w
   expect(loadOrders()[0].status).toBe('active');
   expect(execution.signer).not.toHaveBeenCalled();
 });
+
+
+it('keeps the entire management box closed initially and preserves filters across collapse/reopen', async () => {
+  saveOrders([storedOrder()]);
+  mount();
+  const box = await screen.findByTestId('order-management');
+  expect(box.tagName).toBe('DETAILS');
+  expect(box.open).toBe(false);
+  const toggle = box.querySelector(':scope > summary');
+  fireEvent.click(toggle);
+  expect(box.open).toBe(true);
+  fireEvent.change(within(box).getByLabelText('Search pair, contract or order ID'), { target: { value: 'no-match' } });
+  expect(document.querySelectorAll('.ord-row')).toHaveLength(0);
+  fireEvent.click(toggle);
+  expect(box.open).toBe(false);
+  fireEvent.click(toggle);
+  expect(within(box).getByLabelText('Search pair, contract or order ID').value).toBe('no-match');
+  expect(screen.getByTestId('order-control-insights').open).toBe(false);
+  expect(loadOrders()).toHaveLength(1);
+  expect(execution.signer).not.toHaveBeenCalled();
+});
