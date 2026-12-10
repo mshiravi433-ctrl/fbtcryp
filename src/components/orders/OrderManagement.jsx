@@ -1,24 +1,67 @@
+import { useState } from 'react';
+import ModernSelect from '../ModernSelect.jsx';
+import AssetIcon from '../AssetIcon.jsx';
+import OrderWorkspaceIcon from './OrderWorkspaceIcon.jsx';
+import { EVM_CHAINS } from '../../lib/chains.js';
+import { EMPTY_ORDER_FILTERS, matchesOrderFilters, orderNetworkId, orderWorkspaceInsights } from '../../lib/orderWorkspace.js';
 import { orderDate, orderManagementCopy } from '../../i18n/orderManagementCopy.js';
+import '../../styles/orders-control-center.css';
 
-export function OrderManagementToolbar({ filters, onChange, count, total, hasKeeper, monitor, locale, t }) {
+const STATUSES = ['all', 'active', 'paused', 'history'];
+const TYPES = ['limit', 'trailing', 'bracket', 'ladder', 'dca', 'twap', 'rebalance'];
+
+/** One surface for operations and local record insights. No signing or storage writes. */
+export function OrderManagementToolbar({ orders = [], filters, onChange, count, total, hasKeeper, monitor, locale, t, now }) {
   const c = orderManagementCopy(locale);
-  const select = (key, options) => <label><span>{c[key]}</span><select value={filters[key]} onChange={e => onChange({ ...filters, [key]: e.target.value })}>
-    {options.map(([value, title]) => <option key={value} value={value}>{title}</option>)}
-  </select></label>;
-  return <section className="ord-management" aria-label={c.title} data-testid="order-management">
-    <h2>{c.title}</h2>
-    <p className="ord-management-hint">{c.storageHint}</p>
-    <label className="ord-search"><span>{c.search}</span><input type="search" maxLength={200} value={filters.query} onChange={e => onChange({ ...filters, query: e.target.value })} /></label>
-    <div className="ord-filter-grid">
-      {select('type', [['all', c.all], ...['limit', 'trailing', 'bracket', 'ladder', 'dca', 'twap', 'rebalance'].map(type => [type, t(`orders.type.${type}`)])])}
-      {select('mode', [['all', c.all], ['watch', c.watch], ['keeper', c.keeper]])}
-      {select('status', [['all', c.all], ['active', c.active], ['paused', c.paused], ['history', c.history]])}
+  const [windowDays, setWindowDays] = useState(0);
+  const base = orders.filter(o => matchesOrderFilters(o, { ...filters, status: 'all' }));
+  const facets = orderWorkspaceInsights(base);
+  const selected = orders.filter(o => matchesOrderFilters(o, filters));
+  const insights = orderWorkspaceInsights(selected, { windowDays, now: now ?? Date.now() });
+  const changed = Object.entries(EMPTY_ORDER_FILTERS).some(([key, value]) => (filters[key] ?? value) !== value);
+  const icon = kind => <OrderWorkspaceIcon kind={kind} />;
+  const networks = [...new Set(orders.map(orderNetworkId))].filter(Boolean);
+  const pickers = [
+    ['type', [{ value: 'all', label: c.all, iconNode: icon('filter') }, ...TYPES.map(type => ({ value: type, label: t(`orders.type.${type}`), iconNode: icon(type) }))]],
+    ['mode', [{ value: 'all', label: c.all, iconNode: icon('all') }, ...['watch', 'keeper'].map(mode => ({ value: mode, label: c[mode], iconNode: icon(mode) }))]],
+    ['network', [{ value: 'all', label: c.all, iconNode: icon('network') }, ...networks.map(id => ({ value: id, label: id === 'solana' ? 'Solana' : EVM_CHAINS[id]?.name || EVM_CHAINS[id]?.short || `#${id}`, iconNode: <AssetIcon chain={id} size={20} /> }))]]
+  ];
+  return <section className="ord-control" aria-label={c.title} data-testid="order-management">
+    <header className="ord-control-head">
+      <div className="ord-control-heading"><span className="ord-control-mark">{icon('chart')}</span><h2>{c.title}</h2></div>
+      {hasKeeper && <button type="button" className="ord-control-refresh" disabled={monitor.busy} onClick={monitor.refresh} aria-label={monitor.busy ? c.refreshing : c.refresh}>
+        {icon('refresh')}<span>{monitor.busy ? c.refreshing : c.refresh}</span>
+      </button>}
+    </header>
+    <div className="ord-control-metrics" role="group" aria-label={c.status}>
+      {STATUSES.map(status => <button type="button" key={status} data-status={status} aria-label={`${c[status]} ${status === 'all' ? facets.total : facets[status]}`} aria-pressed={filters.status === status}
+        onClick={() => onChange({ ...filters, status })}>
+        <span className="ord-control-metric-label">{icon(status)}{c[status]}</span>
+        <strong>{status === 'all' ? facets.total : facets[status]}</strong>
+      </button>)}
     </div>
-    <div className="ord-management-actions">
+    <div className="ord-control-filters">
+      <label className="ord-control-search">{icon('search')}<input aria-label={c.search} placeholder={c.search} type="search" maxLength={200} value={filters.query}
+        onChange={e => onChange({ ...filters, query: e.target.value })} /></label>
+      <div className="ord-control-pickers">{pickers.map(([key, options]) => <div key={key} className="ord-control-picker">
+        <span className="ord-control-picker-label">{c[key]}</span>
+        <ModernSelect compact keyboardNavigation value={filters[key] ?? 'all'} options={options} onChange={value => onChange({ ...filters, [key]: value })}
+          title={c[key]} ariaLabel={c[key]} testId={`order-filter-${key}`} sheetClassName="ord-filter-sheet" />
+      </div>)}</div>
+    </div>
+    <div className="ord-control-meta">
       <span role="status">{c.count(count, total)}</span>
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => onChange({ query: '', type: 'all', mode: 'all', status: 'all' })}>{c.reset}</button>
-      {hasKeeper && <button type="button" className="btn btn-ghost btn-sm" disabled={monitor.busy} onClick={monitor.refresh}>{monitor.busy ? c.refreshing : c.refresh}</button>}
+      <button type="button" className="ord-control-reset" disabled={!changed} onClick={() => onChange({ ...EMPTY_ORDER_FILTERS })}>{icon('reset')}{c.reset}</button>
     </div>
+    <details className="ord-control-analysis" data-testid="order-control-insights">
+      <summary>{icon('chart')}<span>{c.analysis}</span><span className="ord-control-chevron" aria-hidden="true">⌄</span></summary>
+      <div className="ord-control-windows" role="group" aria-label={c.window}>{[30, 90, 0].map(days => <button type="button" key={days}
+        aria-pressed={windowDays === days} onClick={() => setWindowDays(days)}>{c[`win${days || 'All'}`]}</button>)}</div>
+      <dl className="ord-control-insights">{[['venueFilled', 'filled'], ['handoffs', 'handoff'], ['expired', 'expired'], ['cancelled', 'reset']].map(([key, kind]) =>
+        <div key={key}><dt>{icon(kind)}{c[key]}</dt><dd data-testid={`order-insight-${key}`}>{insights[key]}</dd></div>)}</dl>
+      <p className="ord-control-scope">{c.scope}</p>
+    </details>
+    <details className="ord-control-info"><summary>{c.info}</summary><p>{c.storageHint}</p><p>{c.listScope}</p></details>
   </section>;
 }
 

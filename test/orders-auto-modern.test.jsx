@@ -37,12 +37,14 @@ const UNIVERSE = [
 ];
 
 const resolved = vi.hoisted(() => ({ id: 'zeta-zed' }));
+const language = vi.hoisted(() => ({ value: 'en' }));
 const execution = vi.hoisted(() => ({ cow: vi.fn(), cancel: vi.fn(), state: vi.fn(async () => ({ ok: true, state: 'open' })), signer: vi.fn(() => ({})) }));
 vi.mock('../src/lib/cowOrders', async original => ({ ...(await original()), placeCowKeeperOrder: execution.cow, cancelCowKeeperOrder: execution.cancel, fetchCowKeeperState: execution.state }));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key, opts) => (opts && opts.n != null ? `${key}:${opts.n}` : key)
+    t: (key, opts) => (opts && opts.n != null ? `${key}:${opts.n}` : key),
+    i18n: { language: language.value }
   })
 }));
 /*
@@ -139,7 +141,7 @@ beforeEach(() => {
   execution.state.mockReset().mockResolvedValue({ ok: true, state: 'open' });
   execution.cancel.mockReset();
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); execution.cow.mockReset(); execution.signer.mockClear(); });
+afterEach(() => { cleanup(); language.value = 'en'; vi.unstubAllGlobals(); execution.cow.mockReset(); execution.signer.mockClear(); });
 
 const mount = () =>
   render(
@@ -420,9 +422,11 @@ it('only calls the mocked order path after explicit action and a fresh successfu
   expect(localStorage.getItem('fbt-orders-v1') || '[]').not.toContain('keeper');
 });
 
-it('opens setup from the new hero action without requesting a signature', async () => {
+it('has no create action in the hero and opens setup only from the strategy rail', async () => {
   mount();
-  fireEvent.click(await screen.findByTestId('orders-hero-create'));
+  expect(within(screen.getByTestId('orders-hero')).queryByRole('button')).toBeNull();
+  expect(screen.queryByTestId('orders-hero-create')).toBeNull();
+  fireEvent.click(screen.getByText('orders.newLimit'));
   await screen.findByTestId('ord-chain-select');
   expect(screen.getByTestId('order-setup-progress')).toBeTruthy();
   expect(execution.signer).not.toHaveBeenCalled();
@@ -611,4 +615,126 @@ it('does not let an older in-flight venue read overwrite a newly submitted cance
   finishRead({ ok: true, state: 'open' });
   await waitFor(() => expect(screen.queryByText('Checking venues…')).toBeNull());
   expect(loadOrders()[0].keeper.state).toBe('cancel_pending');
+});
+
+it('merges record counts and management into one panel, with analysis closed and no duplicate stats box', async () => {
+  saveOrders([storedOrder(), storedOrder({ id: 'draft-2', type: 'dca', status: 'paused' })]);
+  mount();
+  const panel = await screen.findByTestId('order-management');
+  expect(screen.getAllByTestId('order-management')).toHaveLength(1);
+  expect(screen.queryByTestId('order-stats')).toBeNull();
+  expect(within(panel).getByText('Order overview')).toBeTruthy();
+  expect(within(panel).getByRole('group', { name: 'Local status' }).querySelectorAll('button')).toHaveLength(4);
+  expect(screen.getByTestId('order-control-insights').open).toBe(false);
+  expect(panel.querySelector('.ord-control-info').open).toBe(false);
+});
+
+it('uses the count tiles as status filters while preserving counts for the other statuses', async () => {
+  saveOrders([storedOrder(), storedOrder({ id: 'draft-2', type: 'dca', status: 'paused' }), storedOrder({ id: 'old-3', status: 'cancelled' })]);
+  mount();
+  const panel = await screen.findByTestId('order-management');
+  const statuses = within(panel).getByRole('group', { name: 'Local status' });
+  const active = within(statuses).getByRole('button', { name: 'Active 1' });
+  fireEvent.click(active);
+  expect(document.querySelectorAll('.ord-row')).toHaveLength(1);
+  expect(active.getAttribute('aria-pressed')).toBe('true');
+  expect(within(statuses).getByRole('button', { name: 'Paused 1' })).toBeTruthy();
+  fireEvent.click(within(statuses).getByRole('button', { name: 'Paused 1' }));
+  expect(screen.getByTestId('order-verification-draft-2')).toBeTruthy();
+  expect(screen.queryByTestId('order-verification-local-review-1')).toBeNull();
+  expect(loadOrders()).toHaveLength(3);
+});
+
+it('offers icon-based filter options with keyboard navigation, no search keyboard, and focus restoration', async () => {
+  saveOrders([storedOrder(), storedOrder({ id: 'draft-2', type: 'dca', status: 'paused' })]);
+  mount();
+  const picker = await screen.findByTestId('order-filter-type');
+  const trigger = within(picker).getByRole('button', { name: 'Strategy' });
+  fireEvent.click(trigger);
+  const list = await screen.findByRole('listbox', { name: 'Strategy' });
+  const options = within(list).getAllByRole('option');
+  expect(options).toHaveLength(8);
+  expect(options.every(option => option.querySelector('[data-order-icon]'))).toBe(true);
+  expect(document.activeElement).toBe(options[0]);
+  expect(list.closest('[role="dialog"]').querySelector('input')).toBeNull();
+  fireEvent.keyDown(options[0], { key: 'End' });
+  expect(document.activeElement).toBe(options[7]);
+  fireEvent.keyDown(options[7], { key: 'Home' });
+  expect(document.activeElement).toBe(options[0]);
+  fireEvent.click(options.find(option => option.textContent === 'orders.type.dca'));
+  await waitFor(() => expect(screen.queryByRole('listbox', { name: 'Strategy' })).toBeNull());
+  expect(document.activeElement).toBe(trigger);
+  expect(document.querySelectorAll('.ord-row')).toHaveLength(1);
+  expect(screen.getByTestId('order-verification-draft-2')).toBeTruthy();
+  expect(execution.signer).not.toHaveBeenCalled();
+});
+
+it('filters by network with network icons and resets all filters together', async () => {
+  saveOrders([storedOrder(), storedOrder({ id: 'on-base', chainId: 8453 })]);
+  mount();
+  const trigger = within(await screen.findByTestId('order-filter-network')).getByRole('button', { name: 'Network' });
+  fireEvent.click(trigger);
+  const list = await screen.findByRole('listbox', { name: 'Network' });
+  const base = within(list).getByRole('option', { name: 'Base' });
+  expect(base.querySelector('[data-chain="8453"]')).toBeTruthy();
+  fireEvent.click(base);
+  await waitFor(() => expect(document.querySelectorAll('.ord-row')).toHaveLength(1));
+  expect(screen.getByTestId('order-verification-on-base')).toBeTruthy();
+  fireEvent.click(screen.getByText('Clear filters'));
+  expect(document.querySelectorAll('.ord-row')).toHaveLength(2);
+  expect(loadOrders()).toHaveLength(2);
+});
+
+it('separates venue fills from Swap handoffs and scopes insights to creation date and current filters', async () => {
+  saveOrders([
+    storedOrder({ id: 'handoff', status: 'filled', createdAt: Date.now() - 60 * 86400000 }),
+    storedOrder({ id: 'venue', status: 'filled', keeper: keeperRecord({ state: 'fulfilled' }) }),
+    storedOrder({ id: 'draft', type: 'dca', status: 'paused' })
+  ]);
+  mount();
+  const insight = await screen.findByTestId('order-control-insights');
+  fireEvent.click(within(insight).getByText('Record insights'));
+  expect(screen.getByTestId('order-insight-venueFilled').textContent).toBe('1');
+  expect(screen.getByTestId('order-insight-handoffs').textContent).toBe('1');
+  fireEvent.click(within(insight).getByRole('button', { name: '30 days' }));
+  expect(screen.getByTestId('order-insight-handoffs').textContent).toBe('0');
+  expect(screen.getByTestId('order-insight-venueFilled').textContent).toBe('1');
+  expect(document.querySelectorAll('.ord-row')).toHaveLength(3); // Time window is only for insights.
+  fireEvent.change(screen.getByLabelText('Search pair, contract or order ID'), { target: { value: 'draft' } });
+  expect(screen.getByTestId('order-insight-venueFilled').textContent).toBe('0');
+  expect(execution.signer).not.toHaveBeenCalled();
+});
+
+
+it('renders the merged center and closed disclosures in Persian without a hero create action', async () => {
+  language.value = 'fa-IR';
+  saveOrders([storedOrder()]);
+  mount();
+  const panel = await screen.findByTestId('order-management');
+  expect(within(panel).getByText('مدیریت و آمار سفارش‌ها')).toBeTruthy();
+  expect(within(panel).getByRole('group', { name: 'وضعیت محلی' })).toBeTruthy();
+  expect(within(panel).getByRole('button', { name: 'راهبرد' })).toBeTruthy();
+  expect(within(panel).getByRole('button', { name: 'شبکه' })).toBeTruthy();
+  expect(screen.getByTestId('order-control-insights').open).toBe(false);
+  expect(within(screen.getByTestId('orders-hero')).queryByRole('button')).toBeNull();
+  expect(screen.getByText('تأیید کیف پول · بدون تضمین اجرا')).toBeTruthy();
+});
+
+it('keeps an icon filter keyboard-contained and restores the trigger on Escape without changing orders', async () => {
+  saveOrders([storedOrder()]);
+  mount();
+  const trigger = within(await screen.findByTestId('order-filter-mode')).getByRole('button', { name: 'Execution' });
+  trigger.focus();
+  fireEvent.click(trigger);
+  const list = await screen.findByRole('listbox', { name: 'Execution' });
+  const options = within(list).getAllByRole('option');
+  fireEvent.keyDown(options[0], { key: 'End' });
+  expect(document.activeElement).toBe(options[options.length - 1]);
+  fireEvent.keyDown(document.activeElement, { key: 'Tab' });
+  expect(document.activeElement).toBe(list.closest('[role="dialog"]').querySelector('.sheet-close'));
+  fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('listbox', { name: 'Execution' })).toBeNull());
+  expect(document.activeElement).toBe(trigger);
+  expect(loadOrders()[0].status).toBe('active');
+  expect(execution.signer).not.toHaveBeenCalled();
 });

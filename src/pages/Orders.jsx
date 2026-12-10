@@ -96,7 +96,6 @@ import {
 import { dispatchStageAlert } from '../lib/stagePush';
 import { buildOrderSwapParams, findActiveOrderById } from '../lib/orderHandoff';
 import { getQuote } from '../lib/swap';
-import OrderStats from '../components/OrderStats';
 import { activateDca, confirmDcaCancel, createDcaRevision, dcaDisplayStatus, loadDcaReceipts, requestDcaCancel } from '../lib/dcaExecution';
 import { loadGoal } from '../lib/goalStore';
 import { IconChevronLeft, IconClock, IconPools, IconShield, IconTrend } from '../components/Icons';
@@ -115,7 +114,7 @@ import OrderReviewSummary from '../components/orders/OrderReviewSummary';
 import { orderExperienceCopy } from '../i18n/orderExperienceCopy.js';
 import { keeperInputReview } from '../lib/orderInputReview.js';
 import { useKeeperOrderMonitor } from '../hooks/useKeeperOrderMonitor.js';
-import { cancellationWalletError, keeperIdentity, keeperUnresolved, matchesOrderFilters } from '../lib/orderWorkspace.js';
+import { EMPTY_ORDER_FILTERS, cancellationWalletError, keeperIdentity, keeperUnresolved, matchesOrderFilters } from '../lib/orderWorkspace.js';
 import { orderManagementCopy } from '../i18n/orderManagementCopy.js';
 import { OrderManagementToolbar, OrderVerificationDetails } from '../components/orders/OrderManagement.jsx';
 import OrderActionReview from '../components/orders/OrderActionReview.jsx';
@@ -243,7 +242,7 @@ export default function Orders() {
   const [actionError, setActionError] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
   const actionLock = useRef(false);
-  const [filters, setFilters] = useState({ query: '', type: 'all', mode: 'all', status: 'all' });
+  const [filters, setFilters] = useState(() => ({ ...EMPTY_ORDER_FILTERS }));
   const management = orderManagementCopy(i18n?.language);
   const acceptKeeperSnapshot = useCallback((snapshot) => {
     let changed = false;
@@ -809,7 +808,6 @@ export default function Orders() {
   const visible = list => list.filter(order => matchesOrderFilters(order, filters));
   const visibleCount = visible(orders).length;
 
-  const openNewOrder = useCallback(() => setSheet('limit'), []);
   const experience = orderExperienceCopy(i18n?.language);
 
   return (
@@ -833,7 +831,7 @@ export default function Orders() {
 
         It replaced an inline block of markup that lived here and was rebuilt
         on every price poll; the whole thing is now ONE memoised component with
-        summary props and a stable setup action, so unchanged polls do not
+        summary props and no create action, so unchanged polls do not
         needlessly redraw it.
       */}
       <OrdersHero
@@ -841,10 +839,7 @@ export default function Orders() {
         ready={ready.length}
         queuedUsd={queuedUsd}
         bars={heroBars}
-        onCreate={openNewOrder}
       />
-
-      <OrderStats orders={orders} />
 
       {/*
         Rail of order types. Flat tinted cards with one accent each — no
@@ -931,23 +926,7 @@ export default function Orders() {
         price-watched auto orders.
       */}
 
-      {/*
-        What is currently scheduled. Only shown once something exists, so an
-        empty screen is not cluttered with a zero.
-      */}
-      {ready.length + active.length > 0 && (
-        <motion.div className="ord-pipeline" variants={riseIn} initial="hidden" animate="show">
-          <span className="faint">{t('orders.pipelineTitle')}</span>
-          <span className="mono">
-            {t('orders.pipelineValue', {
-              count: ready.length + active.length,
-              value: queuedUsd > 0 ? `$${queuedUsd.toFixed(2)}` : '—'
-            })}
-          </span>
-        </motion.div>
-      )}
-
-      {orders.length > 0 && <OrderManagementToolbar filters={filters} onChange={setFilters} count={visibleCount} total={orders.length}
+      {orders.length > 0 && <OrderManagementToolbar orders={orders} filters={filters} onChange={setFilters} count={visibleCount} total={orders.length}
         hasKeeper={orders.some(keeperUnresolved)} monitor={monitor} locale={i18n?.language} t={t} />}
       {orders.length > 0 && visibleCount === 0 && <p className="ord-no-matches" role="status">{management.noMatches}</p>}
 

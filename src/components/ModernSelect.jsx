@@ -139,6 +139,8 @@ export default function ModernSelect({
      the fiat currency inside the amount field — has nothing to read out, so it
      names itself. */
   ariaLabel,
+  // Opt-in for short, non-search filter lists; other pickers retain their behavior.
+  keyboardNavigation = false,
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -146,6 +148,8 @@ export default function ModernSelect({
   /* The search field is a user action, never a side effect of opening a list. */
   const [searchOpen, setSearchOpen] = useState(false);
   const searchRef = useRef(null);
+  const triggerRef = useRef(null);
+  const listRef = useRef(null);
 
   const selected = useMemo(
     () => options.find((o) => String(o.value) === String(value)) || null,
@@ -168,6 +172,37 @@ export default function ModernSelect({
     }
   }, [open]);
 
+  useEffect(() => {
+    if (!open || !keyboardNavigation || !listRef.current) return;
+    const list = listRef.current;
+    const dialog = list.closest('[role="dialog"]');
+    const available = () => [...list.querySelectorAll('[role="option"]:not(:disabled)')];
+    const first = list.querySelector('[aria-selected="true"]:not(:disabled)') || available()[0];
+    if (dialog) dialog.setAttribute('aria-label', title || ariaLabel || '');
+    first?.focus();
+    const onKey = event => {
+      if (event.key === 'Tab' && dialog) {
+        const controls = [...dialog.querySelectorAll('button:not(:disabled), input:not(:disabled), [tabindex="0"]')];
+        const start = controls[0], end = controls[controls.length - 1];
+        if (!controls.length) { event.preventDefault(); return; }
+        if (!dialog.contains(document.activeElement) || event.shiftKey && document.activeElement === start) { event.preventDefault(); end.focus(); }
+        else if (!event.shiftKey && document.activeElement === end) { event.preventDefault(); start.focus(); }
+      }
+      if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+      const options = available();
+      const index = options.indexOf(event.target);
+      if (index < 0) return;
+      event.preventDefault();
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1
+        : Math.max(0, Math.min(options.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)));
+      options[next]?.focus();
+      options[next]?.scrollIntoView?.({ block: 'nearest' });
+    };
+    document.addEventListener('keydown', onKey);
+    const trigger = triggerRef.current;
+    return () => { document.removeEventListener('keydown', onKey); if (trigger?.isConnected) trigger.focus(); };
+  }, [open, keyboardNavigation, title, ariaLabel]);
+
   /*
    * Search is offered from FOUR options up — the old threshold was six, and a
    * list of five unlabelled network rows is exactly where a filter starts
@@ -184,6 +219,7 @@ export default function ModernSelect({
       <button
         type="button"
         className="modern-select-trigger"
+        ref={triggerRef}
         aria-label={ariaLabel}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -278,7 +314,7 @@ export default function ModernSelect({
           </div>
         )}
 
-        <div className="modern-select-list" role="listbox" aria-label={title || placeholder}>
+        <div ref={listRef} className="modern-select-list" role="listbox" aria-label={title || placeholder}>
           {filtered.length === 0 ? (
             <div className="modern-select-empty">
               <span className="modern-select-empty-icon" aria-hidden="true">

@@ -1,5 +1,6 @@
 const COPY = {
   en: {
+    walletGate: 'Wallet approval · no fill guarantee',
     workspace: 'ORDER WORKSPACE', title: 'Your order control room',
     intro: 'Choose a condition or a schedule. Watch plans ask you to confirm each swap; signed venue orders follow that venue’s rules. A fill is never guaranteed.',
     create: 'Set up an order', catalog: 'Choose your strategy', catalogHint: 'Each card opens its own setup. No transaction is sent by opening a card.',
@@ -20,6 +21,7 @@ const COPY = {
     }
   },
   fa: {
+    walletGate: 'تأیید کیف پول · بدون تضمین اجرا',
     workspace: 'فضای مدیریت سفارش', title: 'مرکز سفارش‌های خودکار',
     intro: 'شرط قیمت یا زمان‌بندی را انتخاب کنید. برنامهٔ پایش برای هر سواپ تأیید شما را می‌خواهد؛ سفارش امضاشدهٔ ونوو طبق قواعد همان سرویس پیش می‌رود. پرشدن سفارش تضمین نیست.',
     create: 'تنظیم سفارش جدید', catalog: 'انتخاب راهبرد سفارش', catalogHint: 'هر کارت، تنظیمات همان نوع سفارش را باز می‌کند؛ بازکردن کارت تراکنشی ارسال نمی‌کند.',

@@ -1,6 +1,9 @@
 const EN = {
   storageHint: 'This list is stored in this browser, not a complete wallet history. Removing it does not revoke signed orders or token approvals.',
-  title: 'Manage your orders', search: 'Search pair, contract or order ID', type: 'Strategy', mode: 'Execution', status: 'Local status',
+  title: 'Order overview', network: 'Network', records: 'Local records', analysis: 'Record insights', scope: 'Based on the current filters and the order’s creation date. A Swap handoff is not a verified fill; no profit or success rate is inferred.',
+  venueFilled: 'Venue-reported fills', handoffs: 'Swap handoffs', expired: 'Expired records', cancelled: 'Cancelled records', window: 'Creation window', win30: '30 days', win90: '90 days', winAll: 'All time',
+  listScope: 'Counts follow search, strategy, execution and network; the creation window applies only to insights.', info: 'Storage & scope',
+  search: 'Search pair, contract or order ID', type: 'Strategy', mode: 'Execution', status: 'Local status',
   all: 'All', watch: 'Watch plans', keeper: 'Signed venue orders', active: 'Active', paused: 'Paused', history: 'History',
   reset: 'Clear filters', noMatches: 'No orders match these filters. Your other orders are unchanged.',
   refresh: 'Check venue status', refreshing: 'Checking venues…', count: (shown, total) => `${shown} of ${total} orders`,
@@ -26,7 +29,10 @@ const EN = {
 };
 const FA = {
   storageHint: 'این فهرست در همین مرورگر ذخیره می‌شود و تاریخچهٔ کامل کیف پول نیست؛ حذف آن سفارش امضاشده یا مجوز توکن را باطل نمی‌کند.',
-  title: 'مدیریت سفارش‌ها', search: 'جست‌وجوی جفت‌ارز، قرارداد یا شناسهٔ سفارش', type: 'راهبرد', mode: 'روش اجرا', status: 'وضعیت محلی',
+  title: 'مدیریت و آمار سفارش‌ها', network: 'شبکه', records: 'سوابق محلی', analysis: 'تحلیل سوابق', scope: 'بر اساس فیلترهای جاری و زمان ساخت سفارش. رفتن به سواپ، پرشدن تأییدشده نیست؛ سود یا نرخ موفقیت از این اعداد نتیجه‌گیری نمی‌شود.',
+  venueFilled: 'پرشدن گزارش‌شدهٔ ونوو', handoffs: 'ارجاع به سواپ', expired: 'سوابق منقضی', cancelled: 'سوابق لغوشده', window: 'بازهٔ زمان ساخت', win30: '۳۰ روز', win90: '۹۰ روز', winAll: 'همهٔ زمان‌ها',
+  listScope: 'شمارنده‌ها تابع جست‌وجو، راهبرد، روش اجرا و شبکه‌اند؛ بازهٔ زمان ساخت فقط به تحلیل سوابق اعمال می‌شود.', info: 'ذخیره‌سازی و دامنهٔ آمار',
+  search: 'جست‌وجوی جفت‌ارز، قرارداد یا شناسهٔ سفارش', type: 'راهبرد', mode: 'روش اجرا', status: 'وضعیت محلی',
   all: 'همه', watch: 'برنامه‌های پایش', keeper: 'سفارش‌های امضاشدهٔ ونوو', active: 'فعال', paused: 'متوقف', history: 'تاریخچه',
   reset: 'پاک‌کردن فیلترها', noMatches: 'سفارشی با این فیلترها پیدا نشد؛ سایر سفارش‌های شما تغییری نکرده‌اند.',
   refresh: 'بررسی وضعیت ونوو', refreshing: 'در حال بررسی ونوو…', count: (shown, total) => `${shown} از ${total} سفارش`,

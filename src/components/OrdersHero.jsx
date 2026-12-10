@@ -5,8 +5,8 @@ import { orderExperienceCopy } from '../i18n/orderExperienceCopy.js';
 
 /**
  * Order workspace summary. Counts and bar distances come from stored orders,
- * not a claim that a venue or a background watcher is connected. The create
- * action only opens setup: it never signs or submits a transaction.
+ * not a claim that a venue or a background watcher is connected.
+ * Setup is owned only by the strategy rail; this banner has no action.
  * The beacon remains offline SVG with reduced-motion support in the CSS.
  */
 
@@ -22,8 +22,7 @@ const OrdersHero = memo(function OrdersHero({
   watching = 0,
   ready = 0,
   queuedUsd = null,
-  bars = [],
-  onCreate
+  bars = []
 }) {
   const { t, i18n } = useTranslation();
   const c = orderExperienceCopy(i18n?.language);
@@ -46,6 +45,7 @@ const OrdersHero = memo(function OrdersHero({
       <span className="ordx-orb ordx-orb-b" aria-hidden="true" />
       <span className="ordx-sheen" aria-hidden="true" />
 
+      <div className="ordx-topline"><span className="ordx-edition" aria-hidden="true">CONDITIONAL / 01</span><span className="ordx-wallet-note">{c.walletGate}</span></div>
       <div className="ordx-head">
         {/* ─── THE BEACON ───────────────────────────────────────────────────
             Inline SVG, ~1.6 KB, no request and no icon font — the same rule
@@ -125,12 +125,6 @@ const OrdersHero = memo(function OrdersHero({
           <p className="ordx-sub">{c.intro}</p>
         </div>
       </div>
-
-      {onCreate && (
-        <button type="button" className="ordx-create" onClick={onCreate} data-testid="orders-hero-create">
-          <span aria-hidden="true">＋</span>{c.create}<span className="ordx-create-arrow" aria-hidden="true">↗</span>
-        </button>
-      )}
 
       <div className="ordx-stats">
         <div className="ordx-stat">

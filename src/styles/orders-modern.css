@@ -806,16 +806,7 @@
 .ord-review-error { padding: 10px; margin: 12px 0 0; border-radius: 10px; border-inline-start: 3px solid var(--rgb-5); color: var(--text-1); background: color-mix(in srgb, var(--rgb-5) 9%, var(--bg-panel-solid)); font-size: 11px; line-height: 1.85; }
 @media (max-width: 350px) { .ord-review dl > div { grid-template-columns: minmax(0, 1fr); gap: 2px; } .ord-review dd { justify-content: flex-start; text-align: start; } }
 
-/* Scoped management tools, readable in both themes and writing directions. */
-.ord-management { padding: 16px; border: 1px solid var(--line); border-radius: 20px; background: var(--bg-panel-solid); }
-.ord-management h2 { margin: 0 0 12px; color: var(--text-1); font-size: 14px; }
-.ord-management label { display: grid; gap: 6px; min-inline-size: 0; color: var(--text-2); font-size: 11px; }
-.ord-management input, .ord-management select { inline-size: 100%; min-inline-size: 0; min-block-size: 44px; border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; background: var(--bg-panel-solid); color: var(--text-1); font: inherit; font-size: 12px; }
-.ord-management input:focus-visible, .ord-management select:focus-visible, .ord-verification summary:focus-visible { outline: 2px solid var(--rgb-1); outline-offset: 2px; }
-.ord-filter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-block-start: 10px; }
-.ord-management-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-block-start: 12px; }
-.ord-management-actions > span { margin-inline-end: auto; color: var(--text-2); font-size: 11px; }
-.ord-management-actions .btn { width: auto; min-block-size: 44px; }
+/* Row verification remains separate from the unified management surface. */
 .ord-no-matches { padding: 18px; border: 1px dashed var(--line); border-radius: 16px; color: var(--text-2); font-size: 12px; line-height: 1.9; }
 .ord-verification { margin-block-start: 12px; padding-block-start: 8px; border-block-start: 1px solid var(--line); color: var(--text-2); font-size: 11px; line-height: 1.9; }
 .ord-verification summary { min-block-size: 36px; cursor: pointer; color: var(--text-1); }
@@ -823,7 +814,7 @@
 .ord-verification dl > div { display: grid; grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr); gap: 12px; }
 .ord-verification dd { margin: 0; text-align: end; color: var(--text-1); overflow-wrap: anywhere; }
 .ord-verification p { margin: 8px 0; }
-@media (max-width: 420px) { .ord-filter-grid { grid-template-columns: minmax(0, 1fr); } }
-.ord-management-hint { margin: 0 0 12px; color: var(--text-2); font-size: 11px; line-height: 1.9; }
 .ord-action-review p { margin: 0; line-height: 1.9; overflow-wrap: anywhere; }
 .ord-action-network { display: flex; align-items: center; gap: 8px; font-weight: 750; }
+
+.ord-verification summary:focus-visible { outline: 2px solid var(--rgb-1); outline-offset: 2px; }

@@ -22,7 +22,10 @@ export function cancellationWalletError(order, { address, chainId, solanaAddress
   return null;
 }
 
-export function matchesOrderFilters(order, { query = '', type = 'all', mode = 'all', status = 'all' } = {}) {
+export const EMPTY_ORDER_FILTERS = Object.freeze({ query: '', type: 'all', mode: 'all', status: 'all', network: 'all' });
+export function orderNetworkId(order) { return order?.keeper?.provider === 'jupiter' ? 'solana' : String(order?.chainId ?? ''); }
+export function matchesOrderFilters(order, { query = '', type = 'all', mode = 'all', status = 'all', network = 'all' } = {}) {
+  if (network !== 'all' && orderNetworkId(order) !== String(network)) return false;
   if (type !== 'all' && order.type !== type) return false;
   if (mode !== 'all' && (order.keeper ? 'keeper' : 'watch') !== mode) return false;
   if (status !== 'all' && (status === 'history' ? ['active', 'paused'].includes(order.status) : order.status !== status)) return false;
@@ -62,4 +65,20 @@ export async function readKeeperSnapshot(orders, { cow, jupiter, signal, now = D
   }));
   for (const o of pending) if (!results[o.id]) results[o.id] = { identity: keeperIdentity(o), attemptedAt: now, checkedAt: null, error: true, state: null };
   return results;
+}
+
+/** Local record insights, not a profitability score. Venue fills and swap handoffs stay separate. */
+export function orderWorkspaceInsights(orders = [], { windowDays = 0, now = Date.now() } = {}) {
+  const cutoff = windowDays > 0 ? now - windowDays * 86400000 : -Infinity;
+  const list = orders.filter(o => o && (windowDays === 0 || Number(o.createdAt) >= cutoff && Number(o.createdAt) <= now));
+  return {
+    total: list.length,
+    active: list.filter(o => o.status === 'active').length,
+    paused: list.filter(o => o.status === 'paused').length,
+    history: list.filter(o => !['active', 'paused'].includes(o.status)).length,
+    venueFilled: list.filter(o => o.keeper?.state === 'fulfilled').length,
+    handoffs: list.filter(o => !o.keeper && o.status === 'filled').length,
+    expired: list.filter(o => o.status === 'expired').length,
+    cancelled: list.filter(o => o.status === 'cancelled' || o.keeper?.state === 'cancelled').length
+  };
 }

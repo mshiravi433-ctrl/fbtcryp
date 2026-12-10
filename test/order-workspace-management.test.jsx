@@ -2,7 +2,7 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { cancellationWalletError, keeperIdentity, keeperUnresolved, matchesOrderFilters, readKeeperSnapshot } from '../src/lib/orderWorkspace.js';
+import { cancellationWalletError, keeperIdentity, keeperUnresolved, matchesOrderFilters, orderWorkspaceInsights, orderNetworkId, readKeeperSnapshot } from '../src/lib/orderWorkspace.js';
 import { orderManagementCopy, orderDate } from '../src/i18n/orderManagementCopy.js';
 import { OrderManagementToolbar, OrderVerificationDetails } from '../src/components/orders/OrderManagement.jsx';
 import { useKeeperOrderMonitor } from '../src/hooks/useKeeperOrderMonitor.js';
@@ -95,9 +95,9 @@ describe('workspace projections and details', () => {
     const change = vi.fn();
     render(<OrderManagementToolbar filters={{ query: 'bnb', type: 'limit', mode: 'keeper', status: 'active' }} onChange={change} count={1} total={5} hasKeeper monitor={{ busy: true }} locale="en" t={k => k} />);
     expect(screen.getByText('1 of 5 orders')).toBeTruthy();
-    expect(screen.getByText('Checking venues…').disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Checking venues…' }).disabled).toBe(true);
     fireEvent.click(screen.getByText('Clear filters'));
-    expect(change).toHaveBeenCalledWith({ query: '', type: 'all', mode: 'all', status: 'all' });
+    expect(change).toHaveBeenCalledWith({ query: '', type: 'all', mode: 'all', status: 'all', network: 'all' });
   });
 });
 
@@ -170,4 +170,39 @@ it('aborts a venue read at the monitor timeout and reports an error, never a fil
   await act(async () => { await vi.advanceTimersByTimeAsync(15001); });
   expect(accept).toHaveBeenCalledOnce();
   expect(accept.mock.calls[0][0].cow).toMatchObject({ error: true, checkedAt: null, state: null });
+});
+
+
+describe('merged control center projections', () => {
+  it('normalizes Jupiter networks without conflating them with an EVM chain ID', () => {
+    expect(orderNetworkId(jupiter('a', 'maker'))).toBe('solana');
+    expect(matchesOrderFilters({ ...jupiter('a', 'maker'), chainId: 101 }, { network: 'solana' })).toBe(true);
+    expect(matchesOrderFilters(cow(), { network: 'solana' })).toBe(false);
+    expect(matchesOrderFilters(cow(), { network: 56 })).toBe(true);
+  });
+  it('counts every strategy while keeping venue fills separate from local handoffs and ambiguous states', () => {
+    const records = [
+      cow({ state: 'fulfilled' }),
+      { ...cow(), keeper: undefined, status: 'filled' },
+      jupiter('ambiguous', 'maker'),
+      { id: 'draft', type: 'dca', status: 'paused' },
+      { id: 'twap', type: 'twap', status: 'cancelled' },
+      { id: 'expiry', type: 'limit', status: 'expired' }
+    ];
+    records[2].keeper.state = 'not_open';
+    const before = JSON.stringify(records);
+    expect(orderWorkspaceInsights(records)).toEqual({ total: 6, active: 2, paused: 1, history: 3, venueFilled: 1, handoffs: 1, cancelled: 1, expired: 1 });
+    expect(JSON.stringify(records)).toBe(before);
+  });
+  it('applies insight time windows to creation time, excludes missing/future dates, and keeps all-time legacy records', () => {
+    const now = 200 * 86400000;
+    const records = [
+      { status: 'cancelled', createdAt: now - 86400000 },
+      { status: 'cancelled', createdAt: now - 60 * 86400000 },
+      { status: 'cancelled' }, { status: 'cancelled', createdAt: now + 86400000 }
+    ];
+    expect(orderWorkspaceInsights(records, { windowDays: 30, now }).cancelled).toBe(1);
+    expect(orderWorkspaceInsights(records, { windowDays: 90, now }).cancelled).toBe(2);
+    expect(orderWorkspaceInsights(records, { now }).cancelled).toBe(4);
+  });
 });
