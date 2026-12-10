@@ -442,3 +442,30 @@ it('keeps the draft action disabled until the actual order validator accepts the
   expect(screen.getByTestId('order-setup-progress').querySelector('[aria-current="step"]').dataset.step).toBe('2');
   expect(execution.signer).not.toHaveBeenCalled();
 });
+
+it('keeps the strategy cards in a rail and opens a selected card only on activation', async () => {
+  mount();
+  const rail = await screen.findByTestId('order-strategy-rail');
+  const cards = rail.querySelectorAll('.ord-new-card');
+  expect(cards.length).toBeGreaterThanOrEqual(7);
+  cards[0].focus();
+  fireEvent.keyDown(cards[0], { key: 'End' });
+  expect(document.activeElement).toBe(cards[cards.length - 1]);
+  expect(screen.queryByTestId('ord-chain-select')).toBeNull();
+  fireEvent.click(cards[0]);
+  await screen.findByTestId('ord-chain-select');
+  expect(execution.signer).not.toHaveBeenCalled();
+});
+
+it('reviews exact keeper minimums and blocks amounts beyond token precision before a signer is requested', async () => {
+  vi.stubGlobal('fetch', vi.fn(async path => String(path).endsWith('/orders/capabilities') ? capabilityResponse() : new Response('{}')));
+  const place = await fillKeeperForm();
+  const review = screen.getByTestId('order-review-summary');
+  expect(within(review).getByTestId('order-review-amount').textContent).toContain('1');
+  expect(within(review).getByTestId('order-review-rules').open).toBe(false);
+  fireEvent.change(screen.getByLabelText('orders.amount'), { target: { value: '0.0000000000000000001' } });
+  expect(place.disabled).toBe(true);
+  expect(screen.getByTestId('order-input-issue').textContent).toContain('positive amount');
+  expect(execution.signer).not.toHaveBeenCalled();
+  expect(execution.cow).not.toHaveBeenCalled();
+});

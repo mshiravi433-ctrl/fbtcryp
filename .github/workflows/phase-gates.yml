@@ -110,7 +110,7 @@ jobs:
           npx vitest run test/loop-ui.test.jsx test/solana-lending-panel-doors.test.jsx test/solana-loan-positions-amount.test.jsx test/solana-lending-doors.test.js test/solana-lending-precision.test.js test/solana-lending-freshness.test.js test/solana-lending-server-door.test.js test/loan-solana-rpc-sign.test.js test/loan-solana-relay-client.test.js test/loan-errors-l10n.test.js test/loan-risk-cost-panel.test.js --maxWorkers=2 --no-file-parallelism
 
       - name: Auto-order workspace and input progress (offline)
-        run: npx vitest run test/orders-auto-modern.test.jsx test/order-setup-progress.test.jsx test/orders-level2.test.jsx test/orders-limit-level1.test.jsx test/keeper-readiness-ui.test.jsx test/keeper-readiness-client.test.js test/conditional-order-readiness.test.js --maxWorkers=2 --no-file-parallelism
+        run: npx vitest run test/orders-auto-modern.test.jsx test/order-setup-progress.test.jsx test/order-review-next.test.jsx test/orders-level2.test.jsx test/orders-limit-level1.test.jsx test/keeper-readiness-ui.test.jsx test/keeper-readiness-client.test.js test/conditional-order-readiness.test.js --maxWorkers=2 --no-file-parallelism
 
       # The denominator every language percentage is printed against. A stale
       # total mis-scores every locale at once and silently, so this fails the

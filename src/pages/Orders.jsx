@@ -110,7 +110,10 @@ import AutopilotPanel from '../components/AutopilotPanel';
 import AutopilotGuideSheet from '../components/AutopilotGuideSheet';
 import OrdersHero from '../components/OrdersHero';
 import OrderSetupProgress from '../components/orders/OrderSetupProgress';
+import StrategyRail from '../components/orders/StrategyRail';
+import OrderReviewSummary from '../components/orders/OrderReviewSummary';
 import { orderExperienceCopy } from '../i18n/orderExperienceCopy.js';
+import { keeperInputReview } from '../lib/orderInputReview.js';
 import '../styles/orders-hero.css';
 import { PERP_TERMINAL_ENABLED } from '../lib/features.js';
 
@@ -823,7 +826,7 @@ export default function Orders() {
         <h2>{experience.catalog}</h2>
         <p>{experience.catalogHint}</p>
       </header>
-      <div className="ord-rail" aria-label={experience.catalog}>
+      <StrategyRail label={experience.catalog}>
         {[
           { id: 'limit', Icon: IconTrend, label: t('orders.newLimit'), sub: t('orders.type.limit'), hue: 'var(--rgb-1)' },
           { id: 'trailing', Icon: IconTrend, label: t('orders.newTrailing'), sub: t('orders.type.trailing'), hue: 'var(--rgb-3)' },
@@ -886,7 +889,7 @@ export default function Orders() {
             <PerpAutoOrders lang={i18n?.language} />
           </Suspense>
         )}
-      </div>
+      </StrategyRail>
 
       {/*
         The standing disclaimer paragraph was removed from this screen on
@@ -1766,7 +1769,8 @@ function OrderSheet({ kind, onClose, onSubmit, onSwitchKind, walletChainId, pric
   const keeperSubmission = useRef(false);
   const keeperCheck = useRef(null);
   useEffect(() => () => keeperCheck.current?.abort(), [chainId, kind, mode, fromKey, toKey, amount, target, expiryKey]);
-  const canCreateKeeper = keeperAvailable && keeperTokensOk && Number.isFinite(Number(amount)) && Number(amount) > 0 && Number.isFinite(Number(target)) && Number(target) > 0 && !keeperBusy && readiness.canRequestSignature;
+  const keeperInputs = keeperInputReview({ fromToken, toToken, amountIn: amount, targetRate: target });
+  const canCreateKeeper = keeperAvailable && keeperTokensOk && !keeperInputs.error && !keeperBusy && readiness.canRequestSignature;
   const chainOptionsWithSolana = useMemo(
     () => [...chainOptions, { value: 'solana', label: 'Solana', sublabel: 'SPL · Jupiter Trigger', symbol: 'SOL' }],
     [chainOptions]
@@ -1780,6 +1784,7 @@ function OrderSheet({ kind, onClose, onSubmit, onSwitchKind, walletChainId, pric
    */
   const placeKeeper = async () => {
     if (keeperSubmission.current) return;
+    if (keeperInputs.error) { setKeeperErr(keeperInputs.error); return; }
     keeperSubmission.current = true;
     setKeeperErr(null);
     setKeeperBusy(kc.stageCheck);
@@ -1887,8 +1892,15 @@ function OrderSheet({ kind, onClose, onSubmit, onSwitchKind, walletChainId, pric
     expiryKey: kind === 'limit' ? expiryKey : undefined,
     maxFeeBps: kind === 'limit' && maxFeeBps ? Number(maxFeeBps) : undefined
   };
+  // Keep unfilled fields empty in the review instead of displaying Number('') as zero.
+  const reviewDraft = { ...watchDraft, totalRuns: runs, trailPct, takeProfitRate: takeProfit,
+    stopLossRate: stopLoss, startRate: ladderStart, endRate: ladderEnd, steps: ladderSteps,
+    slices: twapSlices, windowMin: twapWindow, driftPct: rebalanceDrift };
   const watchDraftError = validateOrder(watchDraft);
   const setupInputsReady = effectiveKeeper ? canCreateKeeper : canCreate && !watchDraftError;
+  const inputIssue = String(amount).trim() === '' ? null : effectiveKeeper
+    ? (!fromToken || !toToken ? 'BAD_TOKENS' : !keeperTokensOk ? 'SAME_TOKEN' : keeperInputs.error || (!keeperAvailable ? 'UNSUPPORTED_CHAIN' : !readiness.canRequestSignature ? 'READINESS_NOT_VERIFIED' : null))
+    : watchDraftError || (!canCreate ? 'PRICE_UNAVAILABLE' : null);
 
   return (
     <Sheet open onClose={onClose} title={t(`orders.new.${kind}`)} className="ord-creation-sheet">
@@ -2128,7 +2140,7 @@ function OrderSheet({ kind, onClose, onSubmit, onSwitchKind, walletChainId, pric
               <div className="card" style={{ padding: '10px 12px', marginTop: 4 }}>
                 <span className="faint" style={{ fontSize: 12 }}>{t('orders.level1.estimatedOutput')}</span>
                 <p className="mono" style={{ margin: '4px 0 0', fontSize: 14 }}>
-                  {`≥ ${fmtQty(Number(amount) * Number(target))} ${toSym}`}
+                  {keeperInputs.minimumOut == null ? '—' : `≥ ${keeperInputs.minimumOut} ${toSym}`}
                 </p>
               </div>
             )}
@@ -2590,6 +2602,10 @@ function OrderSheet({ kind, onClose, onSubmit, onSwitchKind, walletChainId, pric
             )}
           </>
         )}
+
+        <OrderReviewSummary draft={reviewDraft} keeper={effectiveKeeper} minimumOut={keeperInputs.minimumOut}
+          inputError={inputIssue} networkName={isSolanaNet ? 'Solana' : EVM_CHAINS[chainId]?.name || `#${chainId}`}
+          locale={i18n?.language} t={t} />
 
         <button
           className="btn btn-primary"
