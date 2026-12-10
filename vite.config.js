@@ -400,7 +400,7 @@ export default defineConfig({
      * the whole point of the repo's hosting constraint. See
      * .devcontainer/devcontainer.json.
      */
-    allowedHosts: ['.e2b.app', '.app.github.dev', '.ngrok-free.app', '.ngrok.io', '.trycloudflare.com', 'localhost'],
+    allowedHosts: ['fbt.style.dev', '.e2b.app', '.app.github.dev', '.ngrok-free.app', '.ngrok.io', '.trycloudflare.com', 'localhost'],
     proxy: {
       // keep API keys server-side even in dev
       '/api': {
