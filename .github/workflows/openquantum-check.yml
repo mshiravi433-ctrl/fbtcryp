@@ -1,0 +1,48 @@
+name: Open Quantum connection check
+
+on:
+  workflow_dispatch:
+  # Bootstrap on this working branch without merging into main. Subsequent
+  # checks can rerun this exact run; workflow_dispatch is available after this
+  # workflow exists on the default branch.
+  push:
+    branches: ['arena/26c53091-fbtcryp']
+    paths: ['.github/workflows/openquantum-check.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openquantum-connection-check
+  cancel-in-progress: false
+
+jobs:
+  metadata-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # No npm install or third-party job code receives these credentials.
+      # The reviewed client uses fixed official origins, deadlines, redacted
+      # errors and no scheduler/payment/job-submission API.
+      - name: Check configured secrets and read hardware metadata
+        env:
+          OPENQUANTUM_CLIENT_ID: ${{ secrets.OPENQUANTUM_CLIENT_ID }}
+          OPENQUANTUM_CLIENT_SECRET: ${{ secrets.OPENQUANTUM_CLIENT_SECRET }}
+        run: |
+          node --input-type=module - <<'NODE'
+          const names = ['OPENQUANTUM_CLIENT_ID', 'OPENQUANTUM_CLIENT_SECRET'];
+          let missing = false;
+          for (const name of names) {
+            const present = Boolean(process.env[name]);
+            console.log(`${name}: ${present ? 'present' : 'missing'}`);
+            missing ||= !present;
+          }
+          if (missing) process.exitCode = 1;
+          NODE
+          node scripts/check-openquantum.mjs --check-connection

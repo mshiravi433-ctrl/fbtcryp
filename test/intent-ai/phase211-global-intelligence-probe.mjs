@@ -296,6 +296,12 @@ t('world-model: the digest carries the economic outlook label (bounded)',
 /* ═════════════════════════════════════════════════════════════════════════ */
 
 const cross = await fi.crossAssetFor(OWNER, {});
+const sourceOnlyCross = await fi.crossAssetFor(OWNER, { includeCommentary: false });
+t('cross-asset: a source-only guided read omits generic model commentary', sourceOnlyCross.commentary === null);
+t('cross-asset: a source-only read preserves the exact measured class breadth and macro layer',
+  JSON.stringify(sourceOnlyCross.classes) === JSON.stringify(cross.classes)
+  && JSON.stringify(sourceOnlyCross.macro) === JSON.stringify(cross.macro));
+
 t('cross-asset: crypto + stocks + forex + commodities + rwa breadth is computed from real per-instrument changes',
   cross.status === 'OK' && ['crypto', 'stocks'].every((c) => cross.classes[c] && cross.classes[c].withChange >= 2));
 t('cross-asset: the regime names its vote basis and observed classes',

@@ -29,6 +29,7 @@
 
 /** A number that is genuinely a usable positive-or-zero figure, else null. */
 const num = (value) => {
+  if (value == null || typeof value === 'boolean' || String(value).trim() === '') return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
 };
@@ -223,4 +224,15 @@ export function solanaLendingFacts({ snapshot = null, asset = null, amountUsd = 
     ...solanaReserveFacts({ asset, amountUsd })
   ];
   return facts;
+}
+
+// A successful old response is not a live quote. Keep the source read time,
+// never replace it with the moment the UI received a cached snapshot.
+export function solanaSnapshotStatus(snapshot, now = Date.now()) {
+  if (!snapshot?.ok) return 'unavailable';
+  const at = Date.parse(snapshot.readAt);
+  if (snapshot.stale || (Number.isFinite(at) && now - at > 90_000)) return 'cached';
+  if (!Number.isFinite(at) || at > now + 30_000) return 'unavailable';
+  if (snapshot.failures?.length) return 'partial';
+  return snapshot.dataStatus === 'live' || snapshot.dataStatus === 'ok' ? 'live' : 'unavailable';
 }

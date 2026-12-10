@@ -7,6 +7,8 @@
  * the one you test locally.
  */
 import 'dotenv/config';
+import { runtimeBuildIdentity } from './runtimeBuildIdentity.js';
+import { createOpenQuantumRouter } from './openQuantumRoutes.js';
 import express from 'express';
 import { readFileSync } from 'node:fs';
 const { Router: ExpressRouter } = express;
@@ -161,6 +163,7 @@ import { searchSolanaTokens, searchSolanaTokensByMints, solanaSentimentDetail, s
 import { relaySolanaRpc, relayStatus } from './solanaRpcRelay.js';
 import { oceanQuote, oceanStatus, oceanSwap } from './solanaOcean.js';
 import { relayCowCreate, relayCowStatus, relayCowCancel } from './cowOrders.js';
+import { sendOrderCapabilities } from './orderCapabilities.js';
 import {
   cancelSolanaLimitOrder,
   createSolanaLimitOrder,
@@ -1953,13 +1956,14 @@ function readAppVersion() {
 }
 
 app.get('/api/version', (_req, res) => {
-  const commit = String(process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || '');
+  const { commit, commitSource } = runtimeBuildIdentity;
   res.set('cache-control', 'no-store');
   res.json({
     ok: true,
     name: 'fbt-swap',
     version: readAppVersion(),
     commit: commit || null,
+    commitSource,
     commitShort: commit ? commit.slice(0, 7) : null,
     ref: process.env.VERCEL_GIT_COMMIT_REF || process.env.GITHUB_REF_NAME || null,
     env: process.env.VERCEL_ENV || process.env.NODE_ENV || null,
@@ -1967,6 +1971,9 @@ app.get('/api/version', (_req, res) => {
     node: process.version
   });
 });
+
+// No Python process, worker or QPU submission in a web request.
+app.use('/api/research/openquantum', createOpenQuantumRouter());
 
 app.get('/api/health', (_req, res) => {
   /*
@@ -7566,6 +7573,9 @@ app.post('/api/solana/jupfee/swap', async (req, res) => {
  *          POST   /api/solana/orders/cancel   the unsigned cancel tx
  *          GET    /api/solana/orders/open?wallet=   the wallet's active orders
  */
+// Static, non-wallet readiness metadata; no upstream requests or execution.
+app.get('/api/orders/capabilities', sendOrderCapabilities);
+
 app.post('/api/orders/cow/create', async (req, res) => {
   const r = await relayCowCreate(req.body ?? {});
   return res.status(r.status).json(r.body);

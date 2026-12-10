@@ -140,7 +140,7 @@ export function assessBitcoinMining(overrides = {}) {
       profitUsdPerDay: Number((asicRevenueUsdPerDay - asicEnergyUsdPerDay).toFixed(2))
     },
     energyRatioVsAsic: energyRatio === null ? null : Number(energyRatio.toExponential(3)),
-    energyRatioNote: 'این نسبت فقط برق/هش است و سربار تصحیح خطا را ندارد؛ با oracle برگشت‌پذیر، مقاله ۱۰^۱۵ را می‌آورد.', 
+    energyRatioNote: 'این نسبت فقط برق/هش است و سربار تصحیح خطا را ندارد؛ با oracle برگشت‌پذیر، مقاله ۱۰^۱۵ را می‌آورد.',
     majority: {
       machinesNeeded: Number(machinesForMajority.toExponential(3)),
       qubitsNeeded: Number(qubitsForMajority.toExponential(3)),

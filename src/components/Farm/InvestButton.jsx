@@ -1,3 +1,4 @@
+import { farmDepositTranslator } from '../../i18n/farmDepositCopy';
 import { useState } from 'react';
 import Sheet from '../Sheet';
 import { IconSwap } from '../Icons';
@@ -33,6 +34,7 @@ export default function InvestButton({ pool, route, onGetTokens, t, className = 
         type="button"
         className={`btn ${variant === 'primary' ? 'btn-primary' : 'btn-ghost'} farm-btn ${className}`.trim()}
         onClick={activate}
+        title={farmDepositTranslator(t)('farm.depositFlow.prepareOnly')}
         data-testid={isPair ? `farm-get-pair-${pool.id ?? pool.symbol}` : undefined}
       >
         <IconSwap width={15} height={15} /> {label}

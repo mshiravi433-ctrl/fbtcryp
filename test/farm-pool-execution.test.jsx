@@ -113,6 +113,7 @@ describe('Farm execution surface — build with the money path closed', () => {
     const card = await openDetails(container, 'USDC');
     // No badge: the build cannot offer execution to whoever is looking.
     expect(card.querySelector('[data-testid^="farm-exec-badge-"]')).toBeNull();
+    expect(card.querySelector('[data-testid^="farm-deposit-"]')).toBeNull();
     expect(screen.queryByText(t('farm.executionActivated'))).toBeNull();
     expect(screen.queryByTestId('farm-pool-execution-aave-base')).toBeNull();
     /* The "execution stays read-only until a verified adapter is wired"
@@ -143,21 +144,30 @@ describe('Farm execution surface — build with the money path closed', () => {
     expect(screen.queryByText(t('farm.protocolModeExec'))).toBeNull();
   });
 
-  it.each(['en', 'fa'])('mounts the position hub for a visitor with no wallet connected (%s)', async (lang) => {
+  it.each(['en', 'fa'])('removes the duplicated lower hub while leaving a disconnected venue accessible in a dialog (%s)', async (lang) => {
     language = lang;
-    /* «هر ۵ شبکه که زیر صفحه فارم هست را بیار داخل تب داخل اپ» — the five
-     * execution panels moved from below EVERY tab into the in-app tab. They
-     * still mount for every visitor on that tab, connected or not: the section
-     * used to render the hub only inside the connected branch, so a
-     * public-open build showed an empty box to exactly the person the rollout
-     * exists to reach. */
     const { container } = mount(null, 'inapp');
-    await waitFor(() => expect(container.querySelector('[data-testid="farm-position-hub"]')).toBeTruthy());
-    expect(container.querySelector('[data-testid="farm-position-hub"]')).toBeTruthy();
-    expect(screen.getByText(t('farm.connectForPositions'))).toBeTruthy();
-    // And it is GONE from below the other tabs — one place, not two.
-    const { container: recommended } = mount();
-    await waitFor(() => expect(recommended.querySelector('.farm-pool')).toBeTruthy());
-    expect(recommended.querySelector('[data-testid="farm-position-hub"]')).toBeNull();
+    await waitFor(() => expect(container.querySelector('.farm-tabs')).toBeTruthy());
+    expect(container.querySelector('[data-testid="farm-position-hub"]')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('farm-venue-card-aave-base')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('farm-venue-card-aave-base'));
+    fireEvent.click(await screen.findByText(t('farm.venue.executeCta')));
+    const dialog = await screen.findByTestId('farm-execution-dialog');
+    expect(dialog.querySelector('[data-venue="aave-base"]')).toBeTruthy();
+    expect(container.querySelector('.farm-tabs button.active').textContent).toContain(t('farm.tab.inapp'));
   });
+});
+
+
+it('keeps execution and exit-panel access independent of a failed discovery feed', async () => {
+  globalThis.fetch.mockRejectedValue(new Error('feed unavailable'));
+  const { container } = mount(null, 'recommended');
+  const venue = await screen.findByTestId('farm-venue-card-aave-base');
+  fireEvent.click(venue);
+  Element.prototype.scrollIntoView.mockClear();
+  fireEvent.click(await screen.findByText(t('farm.venue.executeCta')));
+  const dialog = await screen.findByTestId('farm-execution-dialog');
+  expect(dialog.querySelector('[data-venue="aave-base"]')).toBeTruthy();
+  expect(container.querySelector('.farm-tabs button.active').textContent).toContain(t('farm.tab.recommended'));
+  expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
 });

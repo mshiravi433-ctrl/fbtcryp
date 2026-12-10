@@ -983,11 +983,11 @@ export async function verifyLidoReceipt({
 /* -------------------------------------------------------------------------- */
 
 export function isLidoPool(pool) {
-  if (!pool) return false;
+  if (!pool || pool.ilRisk === true || pool.exposure === 'multi') return false;
   const project = String(pool.project ?? '').toLowerCase();
   const chain = String(pool.chain ?? '').toLowerCase();
-  const sym = String(pool.symbol ?? '').toUpperCase();
-  return project === 'lido' && chain === 'ethereum' && (sym.includes('STETH') || sym.includes('WSTETH') || sym === 'STETH' || sym === 'WSTETH');
+  const sym = String(pool.symbol ?? '').toUpperCase().trim();
+  return project === 'lido' && chain === 'ethereum' && (sym === 'STETH' || sym === 'WSTETH');
 }
 
 export function isLidoStakePool(pool) {

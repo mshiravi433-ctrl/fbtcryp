@@ -1,0 +1,26 @@
+.financial-live-operations {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.financial-live-operations label {
+  display: block;
+  min-width: 0;
+  margin-block: 8px;
+}
+.financial-live-operations input:not([type="checkbox"]) {
+  display: block;
+  box-sizing: border-box;
+  max-width: 100%;
+  width: 24rem;
+}
+.financial-live-operations button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  margin-block: 4px;
+}
+.financial-live-operations pre {
+  min-width: 0;
+  max-width: 100%;
+}

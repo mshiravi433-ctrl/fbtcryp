@@ -287,6 +287,11 @@ export default defineConfig({
      * so a build that forgets the variable ships with the money path closed.
      * See src/lib/features.js and docs/defi/aave-v3-base.md.
      */
+    __FARM_AAVE_EXPANSION_ENV__: JSON.stringify(Object.fromEntries(
+      ['ETHEREUM', 'OPTIMISM'].flatMap(chain => [
+        `VITE_ENABLE_AAVE_${chain}_SUPPLY`, `VITE_AAVE_${chain}_SUPPLY_PUBLIC`, `VITE_AAVE_${chain}_SUPPLY_ALLOWLIST`
+      ]).map(key => [key, process.env[key] ?? ''])
+    )),
     __AAVE_BASE_SUPPLY_ENABLED__: JSON.stringify(process.env.VITE_ENABLE_AAVE_BASE_SUPPLY === 'true'),
     __AAVE_BASE_SUPPLY_PUBLIC__: JSON.stringify(process.env.VITE_AAVE_BASE_SUPPLY_PUBLIC === 'true'),
     __AAVE_BASE_BUILD_ENV__: JSON.stringify({
@@ -395,7 +400,7 @@ export default defineConfig({
      * the whole point of the repo's hosting constraint. See
      * .devcontainer/devcontainer.json.
      */
-    allowedHosts: ['.e2b.app', '.app.github.dev', '.ngrok-free.app', '.ngrok.io', '.trycloudflare.com', 'localhost'],
+    allowedHosts: ['fbt.style.dev', '.e2b.app', '.app.github.dev', '.ngrok-free.app', '.ngrok.io', '.trycloudflare.com', 'localhost'],
     proxy: {
       // keep API keys server-side even in dev
       '/api': {

@@ -202,6 +202,16 @@ const whyAnswer = {
 
 const CASES = [
   {
+    name: 'short chart without a sparkline stops loading honestly',
+    markets: [{ ...btc, sparkline: [] }], chart: series(5, (i) => 62000 + i), pulse: livePulse,
+    expectCards: 1, expectUnavailable: true
+  },
+  {
+    name: 'a thin chart falls back to real market sparkline samples',
+    markets: [btc, eth], chart: series(5, (i) => 62000 + i), pulse: livePulse,
+    expectCards: 1, expectDecision: true
+  },
+  {
     name: 'live markets + live pulse (the ordinary path)',
     markets: [btc, eth],
     chart: series(60, (i) => 62_000 + Math.sin(i / 5) * 900 + i * 55),
@@ -500,6 +510,11 @@ export async function run(container) {
       check(`${c.name}: the AI panel still rendered (not a silent blank)`, Boolean(container.querySelector('.sic-ai-panel')));
       const rawToxic = rawKeyIn(text);
       check(`${c.name}: no raw i18n key leaked from the drifted fields${rawToxic ? ` (found "${rawToxic}")` : ''}`, !rawToxic);
+      if (c.expectUnavailable) {
+        check('a completed but thin feed is not an endless analysis spinner', !container.querySelector('.sic-focus-loading') && Boolean(container.querySelector('[data-testid="signal-analysis-unavailable"]')));
+        check('thin data offers an explicit retry', Boolean(container.querySelector('[data-testid="signal-analysis-unavailable"] button')));
+      }
+      if (c.expectDecision) check('real sparkline fallback reaches the decision card', Boolean(container.querySelector('[data-testid="signal-decision"]')));
       if (threw) errors.push(`${c.name}: ${threw.message}`);
       try {
         await act(async () => root.unmount());
@@ -586,7 +601,7 @@ export async function run(container) {
         { id: 'legacy-2', symbol: 'BTC', kind: 'mysteryKind', condition: 'above', value: 70000, active: true, firedCount: 2 },
         { id: 'legacy-3', symbol: 'BTC', kind: 'price', condition: 'below', value: 60000, active: true }
       ]));
-      const c = CASES[0];
+      const c = CASES.find((row) => row.name === 'live markets + live pulse (the ordinary path)');
       globalThis.fetch = stubFetch(c);
       clearApiCache();
       const before = errors.length;
@@ -642,7 +657,7 @@ export async function run(container) {
        raw `signals.intel.alert.err.*` to a phone. */
     {
       window.localStorage.removeItem('fbt-signal-alerts-v1');
-      const c = CASES[0];
+      const c = CASES.find((row) => row.name === 'live markets + live pulse (the ordinary path)');
       globalThis.fetch = stubFetch(c);
       clearApiCache();
       const before = errors.length;
@@ -673,7 +688,7 @@ export async function run(container) {
           check('alert rules: the sheet opened', Boolean(modal));
 
           const input = modal?.querySelector('input[type="number"]') || null;
-          const selects = modal ? [...modal.querySelectorAll('select')] : [];
+          const selects = modal ? [...modal.querySelectorAll('[data-testid^="signal-alert-"] .modern-select-trigger')] : [];
           const submit = modal
             ? [...modal.querySelectorAll('button')].find((b) => b.textContent.trim() === i18n.t('signals.intel.alert.create'))
             : null;
@@ -690,12 +705,14 @@ export async function run(container) {
             await settle(10);
           };
           const setSelect = async (el, v) => {
-            const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
-            await act(async () => {
-              setter.call(el, v);
-              el.dispatchEvent(new window.Event('change', { bubbles: true }));
-            });
-            await settle(10);
+            await act(async () => { el.click(); });
+            await settle(20);
+            const label = i18n.t(`signals.intel.alert.${v}`);
+            const option = [...document.body.querySelectorAll('.sic-glass-options [role="option"]')].find((row) => row.querySelector('.modern-select-opt-label')?.textContent === label);
+            check(`the glass alert popup offers ${v}`, Boolean(option));
+            if (!option) throw new Error(`Missing alert option: ${v}`);
+            await act(async () => { option.click(); });
+            await settle(20);
           };
           const clickCreate = async () => {
             await act(async () => { submit.click(); });
@@ -799,7 +816,7 @@ export async function run(container) {
         { id: 'dead-1', symbol: 'BTC', kind: 'confidence', condition: 'above', value: 250, active: true, firedCount: 0, createdAt: 2 },
         { id: 'dup-1', symbol: 'BTC', kind: 'price', condition: 'below', value: 65_000, active: true, firedCount: 1, createdAt: 3 }
       ]));
-      const c = CASES[0];
+      const c = CASES.find((row) => row.name === 'live markets + live pulse (the ordinary path)');
       globalThis.fetch = stubFetch(c);
       clearApiCache();
       const before = errors.length;
@@ -1023,7 +1040,7 @@ export async function run(container) {
 
     /* ── the interactions behind the card: Why · alert · horizon ────────── */
     {
-      const c = CASES[0];
+      const c = CASES.find((row) => row.name === 'live markets + live pulse (the ordinary path)');
       globalThis.fetch = stubFetch(c);
       clearApiCache();
       const before = errors.length;
@@ -1050,6 +1067,24 @@ export async function run(container) {
            old native-select check: the global view must land on Bitcoin. */
         const pickerLabel = container.querySelector('[data-testid="signals-token-picker"] .modern-select-label');
         check('global signals default to Bitcoin', pickerLabel?.textContent?.trim() === 'BTC');
+        check('the token selector is embedded in the logo, without a duplicate dropdown box',
+          !container.querySelector('.sic-token-picker') && Boolean(card?.querySelector('.sic-token-avatar .modern-select-trigger'))
+          && container.querySelectorAll('[data-testid="signals-token-picker"]').length === 1);
+        check('the live price does not carry a conflicting 24h percentage',
+          Boolean(container.querySelector('.sic-focus-price')) && !container.querySelector('.sic-focus-price').textContent.includes('%'));
+        check('the why action uses the magenta visual treatment', Boolean(card?.querySelector('.sic-why-cta')));
+        check('the decision summary is collapsed by default', container.querySelector('[data-testid="signal-decision"]')?.open === false);
+        check('the removed research disclosure is absent from the Signals page', !container.querySelector('.sic-research-toggle'));
+
+        check('the technical gauge has a unique gradient and a labelled numeric scale',
+          Boolean(container.querySelector('[data-testid="signal-gauge"] svg[role="img"]'))
+          && container.querySelectorAll('.sic-gauge-tick').length === 25);
+        const guide = container.querySelector('.sic-indicator-guide .infobox-head');
+        check('the indicators explanation is a modern expandable box', Boolean(guide) && guide.getAttribute('aria-expanded') === 'false');
+        if (guide) { await act(async () => { guide.click(); }); await settle(20); }
+        check('the indicator guide expands without hiding its safety explanation',
+          guide?.getAttribute('aria-expanded') === 'true' && Boolean(container.querySelector('.sic-guide-tags')));
+
 
         const pulseToggle = container.querySelector('.sic-pulse-toggle');
         check('AI market pulse starts collapsed', pulseToggle?.getAttribute('aria-expanded') === 'false' && !container.querySelector('#sic-pulse-content'));
@@ -1065,8 +1100,9 @@ export async function run(container) {
           await act(async () => { hubToggle.click(); });
           await settle(30);
         }
-        const verticalRail = container.querySelector('.sic-tab-rail[aria-orientation="vertical"]');
-        check('expanded signal center has five vertical tabs', verticalRail?.querySelectorAll('[role="tab"]').length === 5);
+        const verticalRail = container.querySelector('.sic-tab-rail[role="tablist"]');
+        check('expanded signal center has five responsive tabs', verticalRail?.querySelectorAll('[role="tab"]').length === 5);
+        check('signal center tab orientation matches its responsive breakpoint', verticalRail?.getAttribute('aria-orientation') === (window.matchMedia('(max-width: 600px)').matches ? 'horizontal' : 'vertical'));
         check('only one intelligence panel is shown at a time', container.querySelectorAll('.sic-hub-panel[role="tabpanel"]').length === 1);
         check('removed performance and portfolio-AI panels stay absent', !/AI SIGNAL PERFORMANCE|Portfolio-aware AI|عملکرد سیگنال هوش مصنوعی|هوش مصنوعی آگاه از پرتفوی/.test(container.textContent || ''));
 
@@ -1131,16 +1167,48 @@ export async function run(container) {
         check('signal breakdown and AI analysis are two compact detail tabs', detailTabs.length === 2);
         if (detailTabs[1]) {
           await act(async () => { detailTabs[1].click(); });
-          await settle(30);
+          await settle(280);
         }
+        check('the AI refresh action is icon-only with a localized accessible label',
+          !container.querySelector('.sic-ai-refresh')?.textContent.trim() && container.querySelector('.sic-ai-refresh')?.getAttribute('aria-label') === i18n.t('common.refresh'));
         const horizonBtns = [...container.querySelectorAll('.sic-horizon-tabs button')];
-        if (horizonBtns.length === 2) {
-          await act(async () => { horizonBtns[1].click(); });
-          await settle(30);
-          await act(async () => { horizonBtns[0].click(); });
-          await settle(30);
+        check('the shared horizon picker exposes all three supported horizons', horizonBtns.length === 3);
+        for (const [index, days] of [[0, 1], [2, 30], [1, 7]]) {
+          const button = horizonBtns[index];
+          if (button) {
+            await act(async () => { button.click(); });
+            await settle(50);
+          }
+          const pressed = [...container.querySelectorAll('.sic-horizon-tabs button[aria-pressed="true"]')];
+          const decision = container.querySelector('[data-testid="signal-decision"]');
+          check(`horizon ${days}d is the only selected control`, pressed.length === 1 && pressed[0] === button);
+          check(`horizon ${days}d reaches the composite decision`, Boolean(decision) && decision.textContent.includes(i18n.t('signals.intel.card.timeframeLabel', { d: days })));
         }
-        check('switching AI horizon does not throw', true);
+        check('switching the shared horizon preserves the selected asset',
+          container.querySelector('[data-testid="signals-token-picker"] .modern-select-label')?.textContent?.trim() === 'BTC');
+
+        // Picker + chart + composite card must follow the same asset.
+        for (const symbol of ['ETH', 'BTC']) {
+          const trigger = container.querySelector('[data-testid="signals-token-picker"] .modern-select-trigger');
+          if (trigger) {
+            await act(async () => { trigger.click(); });
+            await settle(20);
+          }
+          const option = [...document.body.querySelectorAll('[role="option"]')]
+            .find((item) => item.querySelector('.modern-select-opt-label')?.textContent?.trim() === symbol);
+          check(`the asset picker offers ${symbol}`, Boolean(option));
+          if (option) {
+            await act(async () => { option.click(); });
+            await settle(920); // Existing 850ms scan presentation must finish.
+          }
+          check(`selecting ${symbol} updates the picker and selected card`,
+            container.querySelector('[data-testid="signals-token-picker"] .modern-select-label')?.textContent?.trim() === symbol
+            && container.querySelectorAll('.sic-card').length === 1
+            && (container.querySelector('.sic-card')?.textContent || '').includes(symbol));
+          check(`selecting ${symbol} preserves the shared 7d horizon`,
+            container.querySelector('.sic-horizon-tabs button[aria-pressed="true"]') === horizonBtns[1]
+            && Boolean(container.querySelector('[data-testid="signal-decision"]')));
+        }
 
         /* The alert bell opens AlertSheet; the star toggles the watchlist. */
         const cardBtns = card ? [...card.querySelectorAll('button')] : [];

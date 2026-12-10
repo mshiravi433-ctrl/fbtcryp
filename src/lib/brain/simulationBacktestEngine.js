@@ -24,20 +24,36 @@ export const SIMULATION_SCHEMA = 'fbt.strategy-simulation.v1';
 export function runBacktest({
   strategyId = 'TREND_FOLLOWING_EMA',
   candles = [], // Array of { time, open, high, low, close, volume }
-  initialCapitalUsd = 10000,
-  feeBps = 10, // 0.10% swap fee
-  slippageBps = 15 // 0.15% average slippage
+  initialCapitalUsd,
+  feeBps,
+  slippageBps
 } = {}) {
-  if (!Array.isArray(candles) || candles.length < 25) {
-    // Generate synthetic realistic historical walk if missing
-    candles = generateSyntheticCandles(120, 3000);
-  }
+  const unavailable = reason => ({ok:false, status:'unavailable', reason,
+    isSimulation:true, mode:'BACKTEST', strategyId, totalReturnPct:null,
+    maxDrawdownPct:null, finalEquityUsd:null, tradesSample:[], equityCurveSample:[]});
+  if (![initialCapitalUsd, feeBps, slippageBps].every(Number.isFinite) ||
+      initialCapitalUsd <= 0 || feeBps < 0 || slippageBps < 0 || feeBps > 1000 || slippageBps > 1000)
+    return unavailable('EXPLICIT_CAPITAL_AND_COST_ASSUMPTIONS_REQUIRED');
+  if (!['TREND_FOLLOWING_EMA','MEAN_REVERSION_BB'].includes(strategyId))
+    return unavailable('UNSUPPORTED_STRATEGY');
+  if (!Array.isArray(candles) || candles.length < 25 || candles.length > 5000)
+    return unavailable('HISTORICAL_CANDLES_REQUIRED');
+  if (candles.some((c,i) => !c || !Number.isFinite(c.time) || c.time < 1e12 || c.time > Date.now()+60000 ||
+      !Number.isFinite(c.close) || c.close <= 0 || c.offline || c.synthetic || c.stale ||
+      (i > 0 && c.time <= candles[i-1].time)))
+    return unavailable('INVALID_OR_UNORDERED_CANDLES');
+  // Caller-supplied historical closes; provenance is NOT verified by this legacy API.
+  // Require regular spacing before annualizing. Do not silently invent missing periods.
+  const step = candles[1].time - candles[0].time;
+  if (candles.some((c,i) => i && Math.abs(c.time-candles[i-1].time-step)>step*0.05))
+    return unavailable('NONCONTIGUOUS_CANDLES');
+  const periodsPerYear = 365.25 * 86400000 / step;
 
   let capital = initialCapitalUsd;
   let position = 0; // units of asset held
-  let entryPrice = 0;
+  let entryCost = 0;
   const trades = [];
-  const equityCurve = [{ time: candles[0].time, equity: capital }];
+  const equityCurve = [{ time: candles[20].time, equity: capital }];
   let peakCapital = capital;
   let maxDrawdownPct = 0;
 
@@ -62,15 +78,24 @@ export function runBacktest({
     // Signal logic:
     // Buy when Fast EMA crosses above Slow EMA
     // Sell when Fast EMA crosses below Slow EMA
-    const buySignal = fastEMA[i] > slowEMA[i] && fastEMA[i - 1] <= slowEMA[i - 1];
-    const sellSignal = fastEMA[i] < slowEMA[i] && fastEMA[i - 1] >= slowEMA[i - 1];
+    // Trade on the NEXT bar after the signal, not at a close before it is known.
+    const j = i - 1;
+    const window = closes.slice(j-19,j+1);
+    const mean = window.reduce((sum,v)=>sum+v,0)/window.length;
+    const sigma = Math.sqrt(window.reduce((sum,v)=>sum+(v-mean)**2,0)/window.length);
+    const buySignal = strategyId === 'MEAN_REVERSION_BB'
+      ? closes[j] < mean - 2*sigma
+      : fastEMA[j] > slowEMA[j] && fastEMA[j-1] <= slowEMA[j-1];
+    const sellSignal = strategyId === 'MEAN_REVERSION_BB'
+      ? closes[j] >= mean
+      : fastEMA[j] < slowEMA[j] && fastEMA[j-1] >= slowEMA[j-1];
 
     if (buySignal && position === 0 && capital > 50) {
       const execPrice = currentPrice * (1 + slippageBps / 10000);
       const feeCost = capital * (feeBps / 10000);
+      entryCost = capital;
       const investable = capital - feeCost;
       position = investable / execPrice;
-      entryPrice = execPrice;
       capital = 0;
 
       trades.push({
@@ -87,8 +112,8 @@ export function runBacktest({
       const feeCost = gross * (feeBps / 10000);
       capital = gross - feeCost;
 
-      const pnlUsd = capital - (position * entryPrice);
-      const pnlPct = ((execPrice - entryPrice) / entryPrice) * 100;
+      const pnlUsd = capital - entryCost;
+      const pnlPct = ((capital-entryCost) / entryCost) * 100;
 
       trades.push({
         id: `t_${trades.length + 1}`,
@@ -126,12 +151,12 @@ export function runBacktest({
   const winningTrades = completedRounds.filter((t) => (t.pnlUsd || 0) > 0);
   const winRatePct = completedRounds.length > 0
     ? Math.round((winningTrades.length / completedRounds.length) * 1000) / 10
-    : 0;
+    : null;
 
   const totalGain = winningTrades.reduce((acc, t) => acc + t.pnlUsd, 0);
   const losingTrades = completedRounds.filter((t) => (t.pnlUsd || 0) <= 0);
   const totalLoss = Math.abs(losingTrades.reduce((acc, t) => acc + t.pnlUsd, 0));
-  const profitFactor = totalLoss > 0 ? Math.round((totalGain / totalLoss) * 100) / 100 : (totalGain > 0 ? 99 : 1.0);
+  const profitFactor = totalLoss > 0 ? Math.round((totalGain / totalLoss) * 100) / 100 : null;
 
   // Sharpe and Sortino ratios
   const returns = [];
@@ -142,12 +167,16 @@ export function runBacktest({
   const stdDev = Math.sqrt(returns.reduce((a, b) => a + Math.pow(b - avgReturn, 2), 0) / (returns.length || 1));
   const downsideDev = Math.sqrt(returns.filter((r) => r < 0).reduce((a, b) => a + Math.pow(b, 2), 0) / (returns.length || 1));
 
-  const sharpe = stdDev > 0 ? Math.round((avgReturn / stdDev) * Math.sqrt(365) * 100) / 100 : 0;
-  const sortino = downsideDev > 0 ? Math.round((avgReturn / downsideDev) * Math.sqrt(365) * 100) / 100 : 0;
+  const sharpe = stdDev > 0 ? Math.round((avgReturn / stdDev) * Math.sqrt(periodsPerYear) * 100) / 100 : null;
+  const sortino = downsideDev > 0 ? Math.round((avgReturn / downsideDev) * Math.sqrt(periodsPerYear) * 100) / 100 : null;
 
   return {
     isSimulation: true,
     mode: 'BACKTEST',
+    ok: true,
+    status: 'modeled',
+    source: 'caller-supplied-history-not-independently-verified',
+    assumptions: ['next-bar-close-fill-with-explicit-costs','regular-millisecond-timestamps','terminal-open-position-marked-not-liquidated','no-tax-gas-or-funding'],
     strategyId,
     initialCapitalUsd,
     finalEquityUsd: Math.round(finalEquity * 100) / 100,
@@ -237,64 +266,30 @@ export function runMonteCarloSimulation({
 /**
  * 3. Strategy Comparison Engine
  */
-export function compareStrategies({
-  initialCapitalUsd = 10000,
-  candles = []
-} = {}) {
-  const stratA = runBacktest({
-    strategyId: 'TREND_FOLLOWING_EMA',
-    candles,
-    initialCapitalUsd,
-    feeBps: 10
-  });
-
-  const stratB = runBacktest({
-    strategyId: 'MEAN_REVERSION_BB',
-    candles,
-    initialCapitalUsd,
-    feeBps: 10,
-    slippageBps: 20
-  });
-
-  // Benchmark Buy & Hold
-  const firstClose = candles[0]?.close || 3000;
-  const lastClose = candles[candles.length - 1]?.close || 3450;
-  const buyHoldReturn = Math.round(((lastClose - firstClose) / firstClose) * 1000) / 10;
-
-  return {
-    isSimulation: true,
-    mode: 'STRATEGY_COMPARISON',
-    strategies: [
-      {
-        name: 'Trend Following EMA',
-        nameFa: 'روند پیگیر تقاطع EMA',
-        returnPct: stratA.totalReturnPct,
-        maxDrawdownPct: stratA.maxDrawdownPct,
-        winRatePct: stratA.winRatePct,
-        sharpeRatio: stratA.sharpeRatio,
-        trades: stratA.totalTrades
-      },
-      {
-        name: 'Mean Reversion Bollinger',
-        nameFa: 'بازگشت به میانگین باندهای بولینگر',
-        returnPct: stratB.totalReturnPct,
-        maxDrawdownPct: stratB.maxDrawdownPct,
-        winRatePct: stratB.winRatePct,
-        sharpeRatio: stratB.sharpeRatio,
-        trades: stratB.totalTrades
-      },
-      {
-        name: 'Buy & Hold Benchmark',
-        nameFa: 'خرید و نگهداری (معیار پایه)',
-        returnPct: buyHoldReturn,
-        maxDrawdownPct: 18.5,
-        winRatePct: 100,
-        sharpeRatio: 1.1,
-        trades: 1
-      }
-    ],
-    recommendedStrategy: stratA.sharpeRatio >= stratB.sharpeRatio ? 'TREND_FOLLOWING_EMA' : 'MEAN_REVERSION_BB'
-  };
+export function compareStrategies({initialCapitalUsd, candles = [], feeBps, slippageBps} = {}) {
+  const opts = {initialCapitalUsd,candles,feeBps,slippageBps};
+  const stratA = runBacktest({...opts,strategyId:'TREND_FOLLOWING_EMA'});
+  const stratB = runBacktest({...opts,strategyId:'MEAN_REVERSION_BB'});
+  if (!stratA.ok || !stratB.ok) return {ok:false, isSimulation:true,
+    mode:'STRATEGY_COMPARISON', reason:stratA.reason || stratB.reason,
+    strategies:[], recommendedStrategy:null};
+  // Benchmark uses the same supplied window and explicit entry AND exit costs.
+  const benchmarkCandles = candles.slice(20);
+  const units = initialCapitalUsd*(1-feeBps/10000)/(benchmarkCandles[0].close*(1+slippageBps/10000));
+  const equities = benchmarkCandles.map(c=>units*c.close*(1-slippageBps/10000)*(1-feeBps/10000));
+  let peak=initialCapitalUsd, dd=0;
+  for (const equity of equities) {peak=Math.max(peak,equity);dd=Math.max(dd,(peak-equity)/peak*100);}
+  const row=(r,name,nameFa)=>({name,nameFa,returnPct:r.totalReturnPct,
+    maxDrawdownPct:r.maxDrawdownPct,winRatePct:r.winRatePct,sharpeRatio:r.sharpeRatio,trades:r.totalTrades});
+  return {ok:true,isSimulation:true,mode:'STRATEGY_COMPARISON',
+    startAt: benchmarkCandles[0].time, endAt: benchmarkCandles.at(-1).time,
+    assumptions:['caller-supplied-history-not-independently-verified','benchmark-liquidated-at-end-strategies-marked','no-forward-performance-guarantee'],
+    strategies:[row(stratA,'Trend Following EMA','روند پیگیر تقاطع EMA'),
+      row(stratB,'Mean Reversion Bollinger','بازگشت به میانگین باندهای بولینگر'),
+      {name:'Buy & Hold Benchmark',nameFa:'خرید و نگهداری (معیار پایه)',
+        returnPct:(equities.at(-1)/initialCapitalUsd-1)*100,maxDrawdownPct:dd,
+        winRatePct:null,sharpeRatio:null,trades:1}],
+    recommendedStrategy:null};
 }
 
 /**
@@ -438,35 +433,4 @@ export function estimateExecutionImpact({
     estimatedGasUsd: gasEstimateUsd,
     maxSafeTradeUnder05PctSlippage: Math.round(poolDepth * 0.01)
   };
-}
-
-/**
- * Synthetic candle generator for tests & offline sandbox
- */
-function generateSyntheticCandles(count = 100, startPrice = 3000) {
-  const candles = [];
-  let price = startPrice;
-  const now = Date.now();
-  const stepMs = 4 * 3600 * 1000;
-
-  for (let i = count; i >= 0; i--) {
-    const delta = (Math.random() - 0.48) * (price * 0.02);
-    const open = price;
-    price = Math.max(10, price + delta);
-    const close = price;
-    const high = Math.max(open, close) + Math.random() * (price * 0.01);
-    const low = Math.min(open, close) - Math.random() * (price * 0.01);
-    const volume = Math.round(1000 + Math.random() * 5000);
-
-    candles.push({
-      time: now - i * stepMs,
-      open: Math.round(open * 100) / 100,
-      high: Math.round(high * 100) / 100,
-      low: Math.round(low * 100) / 100,
-      close: Math.round(close * 100) / 100,
-      volume
-    });
-  }
-
-  return candles;
 }

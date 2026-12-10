@@ -415,6 +415,7 @@ export function createResearchUniverses({
   let pendingActive = false;
   let pendingMeta = null;
   let pendingControl = null;
+  let pendingEvidenceClass = null;
   let pendingAt = null;
   let pendingFeatures = null;
   let lastResolution = null;
@@ -426,6 +427,8 @@ export function createResearchUniverses({
   const pulseDeck = [];
   const metaTrace = [];
   const evidence = { prospective: 0, retrospective: 0 };
+  const prospective = { resolved: 0, brierSum: 0, controlBrierSum: 0 };
+  const prospectiveTrace = [];
   const consensusStats = { resolved: 0, hits: 0, committed: 0, brierSum: 0, logLossSum: 0 };
   /**
    * Out-of-sample window: predictions the consensus made *after* the most recent
@@ -498,6 +501,9 @@ export function createResearchUniverses({
     totalCulled = 0;
     selectionRounds = 0;
     pendingActive = false;
+    pendingEvidenceClass = null;
+    prospective.resolved = prospective.brierSum = prospective.controlBrierSum = 0;
+    prospectiveTrace.length = 0;
     pendingMeta = null;
     pendingAt = null;
     pendingFeatures = null;
@@ -566,7 +572,7 @@ export function createResearchUniverses({
    * Refuses a second observation before the previous one is resolved — that
    * invariant is what makes "no look-ahead" checkable rather than claimed.
    */
-  function observe({ features, at = null, symbol = null, close = null, evidenceClass = 'prospective' } = {}) {
+  function observe({ features, at = null, symbol = null, close = null, evidenceClass = 'prospective', issuedAt = null } = {}) {
     const vector = sanitizeFeatures(features);
     if (!vector) {
       lastError = 'INVALID_FEATURES';
@@ -595,8 +601,10 @@ export function createResearchUniverses({
     pendingMeta = round6(clamp(meta, 0.0001, 0.9999));
     pendingControl = components > 0 ? round6(clamp(equal / components, 0.0001, 0.9999)) : null;
     pendingActive = true;
+    pendingEvidenceClass = evidenceClass === 'prospective' ? 'prospective' : 'retrospective';
     pendingAt = {
       at,
+      issuedAt: typeof issuedAt === 'number' && Number.isFinite(issuedAt) && issuedAt > 0 ? issuedAt : null,
       symbol: symbol ? String(symbol).slice(0, 24) : null,
       close: Number.isFinite(Number(close)) ? Number(close) : null
     };
@@ -618,6 +626,7 @@ export function createResearchUniverses({
   /** Drop an unsettleable pending prediction WITHOUT scoring it (never silently). */
   function abandonPending(reasonCode) {
     pendingActive = false;
+    pendingEvidenceClass = null;
     pendingMeta = null;
     pendingControl = null;
     pendingFeatures = null;
@@ -781,7 +790,9 @@ export function createResearchUniverses({
   }
 
   /** Resolve the pending prediction with the *realised* next-bar direction. */
-  function resolve({ outcome, at = null, evidenceClass = 'prospective' } = {}) {
+  function resolve({ outcome, at = null } = {}) {
+    // Classification is fixed when the prediction is made, never by its judge.
+    const evidenceClass = pendingEvidenceClass || 'unknown';
     const y = Number(outcome);
     if (!pendingActive) {
       lastError = 'NO_PENDING_PREDICTION';
@@ -792,6 +803,7 @@ export function createResearchUniverses({
       return { ok: false, reason: 'INVALID_OUTCOME' };
     }
     pendingActive = false;
+    pendingEvidenceClass = null;
     if (y === 0) {
       ties += 1;
       for (const u of universes) {
@@ -861,6 +873,14 @@ export function createResearchUniverses({
     if (metaTrace.length > META_TRACE_LENGTH) metaTrace.shift();
 
     const controlP = clamp(safeNum(pendingControl, 0.5), 1e-4, 1 - 1e-4);
+    if (evidenceClass === 'prospective' && typeof pendingAt?.issuedAt === 'number'
+      && pendingAt.issuedAt > 0 && typeof at === 'number' && Number.isFinite(at) && at > pendingAt.issuedAt) {
+      prospective.resolved += 1;
+      prospective.brierSum += brierOf(metaP, y);
+      prospective.controlBrierSum += brierOf(controlP, y);
+      prospectiveTrace.push({ p: metaP, y: y === 1 ? 1 : 0 });
+      if (prospectiveTrace.length > META_TRACE_LENGTH) prospectiveTrace.shift();
+    }
     control.resolved += 1;
     control.brierSum += brierOf(controlP, y);
     control.logLossSum += logLossOf(controlP, y);
@@ -1044,6 +1064,15 @@ export function createResearchUniverses({
               : 'prospective'
       },
       consensus,
+      prospectiveValidation: {
+        schema: 'fbt.prospective-validation.v1',
+        resolved: prospective.resolved,
+        brier: prospective.resolved ? round6(prospective.brierSum / prospective.resolved) : null,
+        controlBrier: prospective.resolved ? round6(prospective.controlBrierSum / prospective.resolved) : null,
+        ece: expectedCalibrationError(prospectiveTrace),
+        calibrationWindow: prospectiveTrace.length,
+        scope: 'resolved prospective predictions whose outcome timestamp is later than issuance; not profitability or independent samples'
+      },
       best: best
         ? {
             id: best.u.id,
@@ -1136,6 +1165,7 @@ export function createResearchUniverses({
       population: body.population,
       generation: body.generation,
       ticks: body.ticks,
+      prospectiveValidation: body.prospectiveValidation,
       resolved: body.resolved,
       ties: body.ties,
       consensus: [
@@ -1173,9 +1203,10 @@ export function createResearchUniverses({
     symbol = null,
     breadthRatio = null,
     maxBars = MAX_PULSE_BARS,
-    evidenceClass = 'retrospective',
-    leavePending = true
+    leavePending = true,
+    receivedAt = null
   } = {}) {
+    const evidenceClass = 'retrospective';
     const clean = cleanCandles(candles);
     if (clean.length < MIN_CONTEXT_BARS + 2) {
       lastError = 'INSUFFICIENT_CANDLES';
@@ -1234,7 +1265,8 @@ export function createResearchUniverses({
           at: last.time ?? null,
           symbol,
           close: last.close,
-          evidenceClass: 'prospective'
+          evidenceClass: 'prospective',
+          issuedAt: receivedAt
         });
         if (observed.ok) {
           live = {
@@ -1287,6 +1319,9 @@ export function createResearchUniverses({
       pendingActive,
       pendingMeta,
       pendingControl,
+      pendingEvidenceClass,
+      prospectiveStats: { ...prospective },
+      prospectiveTrace: prospectiveTrace.slice(),
       pendingAt,
       pendingFeatures: pendingFeatures ? Array.from(pendingFeatures) : null,
       prngState: rand.state(),
@@ -1396,6 +1431,18 @@ export function createResearchUniverses({
       selectionRounds = Math.max(0, Math.round(safeNum(snapshot.selectionRounds, 0)));
       pendingActive =
         Boolean(snapshot.pendingActive) && rebuilt.some((u) => Number.isFinite(Number(u.pendingProbability)));
+      pendingEvidenceClass = pendingActive && ['prospective', 'retrospective'].includes(snapshot.pendingEvidenceClass) ? snapshot.pendingEvidenceClass : null;
+      prospective.resolved = prospective.brierSum = prospective.controlBrierSum = 0;
+      prospectiveTrace.length = 0;
+      const ps = snapshot.prospectiveStats;
+      if (ps && Number.isInteger(ps.resolved) && ps.resolved >= 0 && ps.resolved <= Number(snapshot.resolved)
+        && Number.isFinite(ps.brierSum) && ps.brierSum >= 0 && ps.brierSum <= ps.resolved
+        && Number.isFinite(ps.controlBrierSum) && ps.controlBrierSum >= 0 && ps.controlBrierSum <= ps.resolved) {
+        Object.assign(prospective, { resolved: ps.resolved, brierSum: ps.brierSum, controlBrierSum: ps.controlBrierSum });
+        if (ps.resolved > 0 && Array.isArray(snapshot.prospectiveTrace)) for (const row of snapshot.prospectiveTrace.slice(-Math.min(META_TRACE_LENGTH, ps.resolved))) {
+          if (row && typeof row.p === 'number' && row.p >= 0 && row.p <= 1 && (row.y === 0 || row.y === 1)) prospectiveTrace.push({ p: row.p, y: row.y });
+        }
+      }
       pendingMeta = pendingActive && Number.isFinite(Number(snapshot.pendingMeta)) ? Number(snapshot.pendingMeta) : null;
       pendingAt = snapshot.pendingAt && typeof snapshot.pendingAt === 'object' ? snapshot.pendingAt : null;
       pendingFeatures = null;

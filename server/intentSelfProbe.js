@@ -195,6 +195,11 @@ async function auditEvidenceInner({ now, ttlHours }) {
   }
 
   const status = await auditStatus();
+  // A mutable Blob/KV hash chain does not prove the required WORM/CAS
+  // guarantees. Do not promote a successful self-write to immutable audit.
+  if(status?.immutable!==true||status?.crossInstanceAtomic!==true){
+    return {ok:false,code:'AUDIT_IMMUTABILITY_UNPROVEN',detail:{chainValid:verified.chainValid===true,durable:status?.durable===true,immutable:false}};
+  }
   const rootHash = String(status?.rootHash || '').replace(/^0x/, '').toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(rootHash)) {
     return { ok: false, code: 'AUDIT_ROOT_MISSING', detail: status || {} };

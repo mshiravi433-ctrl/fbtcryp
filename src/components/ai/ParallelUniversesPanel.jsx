@@ -21,10 +21,13 @@
  * Hard security boundary (unchanged): read & analyse only.
  */
 
-import { memo } from 'react';
+import { lazy, memo, Suspense } from 'react';
 import { useResearchUniverses } from '../../lib/neuromorphic/useResearchUniverses.js';
 import { GENE_KEYS } from '../../lib/neuromorphic/researchUniverses.js';
+import { ResearchDecisionPanel } from './ResearchDecisionPanel.jsx';
 import './neuromorphic-cortex.css';
+
+const OpenQuantumResultPanel = lazy(() => import('./OpenQuantumResultPanel.jsx'));
 
 const HYPOTHESIS_LABELS = Object.freeze({
   momentum: { fa: 'مومنتوم', en: 'Momentum' },
@@ -194,6 +197,8 @@ const UniverseLogoSvg = () => (
         </div>
       </summary>
       <div className="nmc-pru-body">
+      <ResearchDecisionPanel runtime={pru} locale={locale} />
+      <Suspense fallback={null}><OpenQuantumResultPanel locale={locale} /></Suspense>
 
       <div className="nmc-grid-4">
         <div className="nmc-stat">

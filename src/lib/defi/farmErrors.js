@@ -22,6 +22,8 @@ const NETWORK_PROTOCOLS = {
 
 /** code → i18n key. Everything else falls through to the generic form. */
 const ERROR_KEY_MAP = {
+  FARM_FEE_ROUTER_UNAUDITED: 'farm.depositFlow.unaudited',
+  FARM_FEE_UNVERIFIED: 'farm.depositFlow.unverifiedFee',
   LIDO_NETWORK_UNREADABLE: 'farm.errors.network',
   AAVE_NETWORK_UNREADABLE: 'farm.errors.network',
   COMPOUND_NETWORK_UNREADABLE: 'farm.errors.network',

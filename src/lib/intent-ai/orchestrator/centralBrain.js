@@ -1417,7 +1417,7 @@ export function createCentralBrain({
       || /\b(analy[sz]e|market|trend|outlook|setup|chart|forecast|روند|بازار|تحلیل|نوسان)\b/i.test(String(message || ''));
     if (!isMarket) return { consulted: false, reason: 'the request is not about the market' };
     try {
-      const read = await cortexReader({ message });
+      const read = await cortexReader({ message, assets: classification?.entities?.assets || [] });
       if (!read) return { consulted: true, read: null, reason: 'the cortex had no read' };
       return {
         consulted: true,
@@ -1426,7 +1426,16 @@ export function createCentralBrain({
           directional: read.directional || null,
           regime: read.regime || null,
           discrimination: read.discrimination ?? null,
-          reason: read.reason || null
+          reason: read.reason || null,
+          // Explicit projection only. A descriptive sensor stays next to, not
+          // inside, the council verdict or execution authority.
+          ...(read.quantum?.schema === 'fbt.quantum-supplement.v1' ? { quantum: {
+            schema: read.quantum.schema,
+            status: ['descriptive', 'unavailable'].includes(read.quantum.status) ? read.quantum.status : 'unavailable',
+            symbol: typeof read.quantum.symbol === 'string' && /^[A-Z0-9_-]{2,24}$/.test(read.quantum.symbol) ? read.quantum.symbol : null,
+            code: typeof read.quantum.code === 'string' && /^[A-Z_]{1,80}$/.test(read.quantum.code) ? read.quantum.code : null,
+            quantumAdvantageClaimed: false, changesCouncilVerdict: false, canExecute: false
+          } } : {})
         },
         reason: read.reason || null
       };

@@ -29,7 +29,9 @@ import {
 } from '../../lib/defi/guardedExecution';
 import { farmErrorLabel, farmErrorText } from '../../lib/defi/farmErrors';
 import { withRpcRetry } from '../../lib/defi/rpcRetry.js';
-import { loadSplitRouterInfo, routeSupplyPlan } from '../../lib/defi/splitRouter.js';
+import { loadSplitRouterInfo } from '../../lib/defi/splitRouter.js';
+import { prepareFarmDepositFees } from '../../lib/defi/farmDepositFees';
+import FarmDirectFeeNotice from './FarmDirectFeeNotice';
 
 /*
  * AAVE V3 · ARBITRUM · USDC — the in-app supply / withdraw surface.
@@ -187,26 +189,14 @@ export default function AaveArbUsdcPanel({ pool, initialAmount = null }) {
               ? null
               : await toWei(wallet.nativeBalance)
           });
-      /*
-       * SPLIT ROUTER — the fee-on-deposit seam. ONLY supply plans, NEVER
-       * withdrawals: an exit stays exactly as direct as it is today.
-       * routeSupplyPlan returns the SAME plan (same reference, fee-less,
-       * direct) unless a router is configured for this chain, its feeBps
-       * was read on-chain and the plan's steps match exactly what it can
-       * rewrite — every other case fails open to the direct deposit.
-       */
-      if (nextMode !== 'withdraw' && Array.isArray(built?.steps) && built.steps.length > 0) {
-        const rinfo = await loadSplitRouterInfo(provider, AAVE_V3_ARBITRUM.chainId);
-        if (rinfo) {
-          const routerAllowanceWei = await walletAllowanceOf(provider, owner, rinfo.address);
-          built = routeSupplyPlan(built, {
-            chainId: AAVE_V3_ARBITRUM.chainId,
-            protocolId: 'aave-arbitrum',
-            feeBps: rinfo.feeBps,
-            routerAllowanceWei,
-            asset: AAVE_V3_ARBITRUM.usdc
-          });
-        }
+      // Fee configuration must be verified; no silent fee-less fallback.
+      // Withdrawals never use the deposit fee router.
+      if (nextMode !== 'withdraw') {
+        built = await prepareFarmDepositFees(built, {
+          provider, chainId: AAVE_V3_ARBITRUM.chainId, protocolId: 'aave-arbitrum',
+          asset: AAVE_V3_ARBITRUM.usdc,
+          readAllowance: (address) => walletAllowanceOf(provider, owner, address)
+        });
       }
       if (!alive.current) return;
       setPlan(built);
@@ -544,6 +534,7 @@ export default function AaveArbUsdcPanel({ pool, initialAmount = null }) {
           {/* THE FEE, disclosed before the signature — not in a receipt.
               Rendered only when this plan is actually routed; a direct
               deposit shows nothing, because it charges nothing. */}
+          <FarmDirectFeeNotice plan={mode === 'supply' ? plan : null} t={t} />
           {plan?.checks?.splitRouter && (
             <p className="notice" style={{ margin: '8px 0 0' }}>
               {t('farm.splitRouter.feeNotice', {

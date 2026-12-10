@@ -1,0 +1,58 @@
+/* Single quiet surface for order counts, filters and optional insights. */
+.ord-control { margin-block: 16px 4px; padding: 16px; border: 1px solid var(--line); border-radius: 22px; background: var(--bg-panel-solid); color: var(--text-1); }
+.ord-control-head, .ord-control-heading { display: flex; align-items: center; gap: 9px; min-inline-size: 0; }
+.ord-control-head { justify-content: space-between; gap: 12px; margin-block-end: 16px; }
+.ord-control-heading h2 { margin: 0; font-size: 13px; font-weight: 800; line-height: 1.7; }
+.ord-control-icon { flex: 0 0 auto; }
+.ord-control-mark { display: grid; place-items: center; inline-size: 32px; block-size: 32px; border-radius: 11px; color: var(--rgb-1); background: color-mix(in srgb, var(--rgb-1) 8%, transparent); }
+.ord-control-refresh, .ord-control-reset { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-block-size: 44px; padding: 6px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--text-2); font: inherit; font-size: 10.5px; cursor: pointer; }
+.ord-control button:disabled { cursor: default; opacity: .45; }
+.ord-control-refresh:not(:disabled):hover, .ord-control-reset:not(:disabled):hover { color: var(--text-1); background: var(--bg-raised); }
+.ord-control-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 4px; border-radius: 16px; background: var(--bg-raised); }
+.ord-control-metrics > button { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-inline-size: 0; padding: 10px; border: 1px solid transparent; border-radius: 12px; background: transparent; color: var(--text-2); font: inherit; text-align: start; cursor: pointer; }
+.ord-control-metrics > button[aria-pressed='true'] { border-color: var(--line); background: var(--bg-panel-solid); color: var(--text-1); box-shadow: 0 2px 8px -6px #0005; }
+.ord-control-metrics > button[aria-pressed='true']::after { content: ''; position: absolute; inset-block-end: 10px; inset-inline-end: 10px; inline-size: 4px; block-size: 4px; border-radius: 50%; background: var(--rgb-1); }
+.ord-control-metric-label { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 10.5px; line-height: 1.5; }
+.ord-control-metric-label svg { inline-size: 14px; block-size: 14px; }
+.ord-control-metrics strong { font-size: 23px; font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.ord-control-filters { margin-block-start: 14px; }
+.ord-control-search { display: flex; align-items: center; gap: 9px; min-inline-size: 0; border: 1px solid var(--line); border-radius: 12px; padding-inline: 11px; color: var(--text-3); }
+.ord-control-search input { inline-size: 100%; min-inline-size: 0; min-block-size: 42px; padding: 8px 0; border: 0; outline: 0; background: transparent; color: var(--text-1); font: inherit; font-size: 11px; }
+.ord-control-search:focus-within { outline: 2px solid var(--rgb-1); outline-offset: 2px; }
+.ord-control-pickers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-block-start: 10px; }
+.ord-control-picker { min-inline-size: 0; }
+.ord-control-picker-label { display: block; margin-block-end: 5px; padding-inline: 3px; color: var(--text-2); font-size: 10px; }
+.ord-control .modern-select-trigger { min-block-size: 44px; gap: 7px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-panel-solid); color: var(--text-1); box-shadow: none; }
+.ord-control .modern-select-icon { inline-size: 20px; block-size: 20px; flex-basis: 20px; border: 0; border-radius: 6px; background: transparent; color: var(--rgb-1); }
+.ord-control .modern-select-label { color: var(--text-1); font-size: 10.5px; font-weight: 650; }
+.ord-control .modern-select-text { min-inline-size: 0; }
+.ord-control .modern-select-chevron { inline-size: 12px; }
+.ord-control-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--text-2); font-size: 10.5px; }
+.ord-control-analysis, .ord-control-info { border-block-start: 1px solid var(--line); }
+.ord-control-analysis > summary { display: flex; align-items: center; gap: 7px; min-block-size: 44px; color: var(--text-2); font-size: 11px; font-weight: 700; cursor: pointer; list-style: none; }
+.ord-control-analysis > summary::-webkit-details-marker { display: none; }
+.ord-control-chevron { margin-inline-start: auto; font-size: 17px; }
+.ord-control-analysis[open] .ord-control-chevron { transform: rotate(180deg); }
+.ord-control-windows { display: inline-flex; gap: 3px; margin-block: 4px 10px; padding: 3px; background: var(--bg-raised); border-radius: 10px; }
+.ord-control-windows button { min-block-size: 36px; padding: 6px 12px; border: 1px solid transparent; border-radius: 8px; color: var(--text-2); background: transparent; font: inherit; font-size: 10px; cursor: pointer; }
+.ord-control-windows button[aria-pressed='true'] { color: var(--text-1); border-color: var(--line); background: var(--bg-panel-solid); }
+.ord-control-insights { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.ord-control-insights > div { padding: 10px; border: 1px solid var(--line); border-radius: 12px; min-inline-size: 0; }
+.ord-control-insights dt { display: flex; align-items: center; gap: 6px; font-size: 10px; line-height: 1.8; color: var(--text-2); }
+.ord-control-insights dd { margin: 6px 0 0; font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ord-control-scope, .ord-control-info p { margin: 10px 0; color: var(--text-2); font-size: 10.5px; line-height: 1.9; }
+.ord-control-info summary { min-block-size: 36px; padding-block-start: 7px; color: var(--text-2); font-size: 10px; cursor: pointer; }
+.ord-control button:focus-visible, .ord-control summary:focus-visible { outline: 2px solid var(--rgb-1); outline-offset: 3px; }
+.ord-filter-sheet .modern-select-option .ord-control-icon { inline-size: 21px; block-size: 21px; color: var(--rgb-1); }
+@media (max-width: 420px) { .ord-control { padding: 12px; } .ord-control-refresh span { display: none; } .ord-control-metrics > button { padding: 9px 6px; } .ord-control-metrics strong { font-size: 21px; } .ord-control-pickers { gap: 6px; } .ord-control .modern-select-icon { inline-size: 16px; block-size: 16px; flex-basis: 16px; } .ord-control .modern-select-trigger { padding-inline: 6px; gap: 5px; } }
+@media (max-width: 350px) { .ord-control-pickers { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ord-control-picker:last-child { grid-column: 1 / -1; } .ord-control-metric-label { font-size: 9px; } .ord-control-insights { grid-template-columns: minmax(0, 1fr); } }
+/* The complete management surface is a disclosure, closed on first visit. */
+.ord-control > summary.ord-control-head { margin-block-end: 0; min-block-size: 40px; cursor: pointer; list-style: none; }
+.ord-control > summary::-webkit-details-marker { display: none; }
+.ord-control[open] > summary.ord-control-head { margin-block-end: 14px; }
+.ord-control-fold { display: inline-flex; align-items: center; gap: 14px; color: var(--text-2); font-size: 14px; }
+.ord-control-fold b { min-inline-size: 25px; font-size: 12px; font-variant-numeric: tabular-nums; text-align: center; }
+.ord-control-fold > span { transition: transform .16s ease; }
+.ord-control[open] .ord-control-fold > span { transform: rotate(180deg); }
+.ord-control-tools { display: flex; justify-content: flex-end; margin-block-end: 6px; }
+@media (prefers-reduced-motion: reduce) { .ord-control-fold > span { transition: none; } }

@@ -187,13 +187,13 @@ export default async function run() {
     && young.lpLocked === null && young.honeypot === null && young.liquidityRemoval === null);
 
   /* ─────────────── (f) learning loop: real outcomes only ───────────────── */
-  const s1 = store.recordSignal({ ...card, coin: COIN, status: 'READY', timeframe: 7 });
+  const s1 = store.recordSignal({ ...card, coin: COIN, status: 'READY', timeframe: 7 }, NOW);
   t('recordSignal stores one entry per coin/horizon/day (no poll spam)',
-    s1.length === 1 && store.recordSignal({ ...card, coin: COIN, status: 'READY', timeframe: 7 }).length === 1);
+    s1.length === 1 && store.recordSignal({ ...card, coin: COIN, status: 'READY', timeframe: 7 }, NOW).length === 1);
 
   const settled = store.settleHistory({
     history: s1,
-    prices: { bitcoin: COIN.price * 1.06 },
+    observations: { bitcoin: [{ t: s1[0].ts + 7 * 24 * 3600_000, p: COIN.price * 1.06 }] },
     now: s1[0].ts + 8 * 24 * 3600_000
   });
   t('settling compares prediction with the REAL price and marks the result',

@@ -28,6 +28,25 @@ describe('web entry: app vs SEO landing', () => {
     expect(caseOf('https://fbtswap.ir/?utm_source=google')).toBe(SEO_LANDING_URL);
   });
 
+  it('keeps first-time preview, mirror and local visits on their own host', () => {
+    for (const href of [
+      'https://fbt.style.dev/',
+      'https://fbt.style.dev/#/',
+      'https://5173-preview.e2b.app/',
+      'https://preview.app.github.dev/',
+      'http://localhost:5173/',
+      'http://127.0.0.1:5173/',
+      'https://mirror.example/',
+      'https://fbtswap.ir.example/'
+    ]) {
+      expect(caseOf(href), href).toBeNull();
+    }
+  });
+
+  it('preserves the SEO handoff on the production www host', () => {
+    expect(caseOf('https://www.fbtswap.ir/')).toBe(SEO_LANDING_URL);
+  });
+
   it('never redirects the packaged app', () => {
     expect(caseOf('https://localhost/', { native: true })).toBeNull();
     expect(caseOf('https://localhost/#/swap', { native: true })).toBeNull();
@@ -85,6 +104,12 @@ describe('web entry: the handoff itself', () => {
     const gone = seoEntryHandoff({ native: false, storage: { getItem: () => null }, location: l });
     expect(gone).toBe(true);
     expect(l.replace).toHaveBeenCalledWith(SEO_LANDING_URL);
+  });
+
+  it('does not navigate a fresh preview visitor to the paused production site', () => {
+    const l = loc('https://fbt.style.dev/');
+    expect(seoEntryHandoff({ native: false, storage: { getItem: () => null }, location: l })).toBe(false);
+    expect(l.replace).not.toHaveBeenCalled();
   });
 
   it('stays put — and touches nothing — on the native shell', () => {

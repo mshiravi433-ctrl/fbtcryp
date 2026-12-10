@@ -13,11 +13,12 @@ import { deviceScope } from '../financialGoals.js';
 
 const BASE = '/v1/rewards';
 
-async function call(path, { method = 'GET', body = null } = {}) {
+async function call(path, { method = 'GET', body = null, signal = undefined } = {}) {
   let response = null;
   try {
     response = await fetch(`${apiBase()}${path}`, {
       method,
+      signal,
       headers: {
         accept: 'application/json',
         ...(body ? { 'content-type': 'application/json' } : {}),
@@ -40,7 +41,7 @@ async function call(path, { method = 'GET', body = null } = {}) {
   return { ok: true, code: null, data: payload?.data ?? null, meta: payload?.meta ?? null };
 }
 
-export const rewardsSummary = () => call(BASE + '/summary');
+export const rewardsSummary = (options = {}) => call(BASE + '/summary', options);
 export const rewardsMissions = () => call(BASE + '/missions');
 export const rewardsLevel = () => call(BASE + '/level');
 export const rewardsReferral = () => call(BASE + '/referral');

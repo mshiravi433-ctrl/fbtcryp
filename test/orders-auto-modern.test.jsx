@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { loadOrders, saveOrders } from '../src/lib/orders.js';
 
 /*
  * AUTO ORDERS — the modernised surface.
@@ -36,10 +37,14 @@ const UNIVERSE = [
 ];
 
 const resolved = vi.hoisted(() => ({ id: 'zeta-zed' }));
+const language = vi.hoisted(() => ({ value: 'en' }));
+const execution = vi.hoisted(() => ({ cow: vi.fn(), cancel: vi.fn(), state: vi.fn(async () => ({ ok: true, state: 'open' })), signer: vi.fn(() => ({})) }));
+vi.mock('../src/lib/cowOrders', async original => ({ ...(await original()), placeCowKeeperOrder: execution.cow, cancelCowKeeperOrder: execution.cancel, fetchCowKeeperState: execution.state }));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key, opts) => (opts && opts.n != null ? `${key}:${opts.n}` : key)
+    t: (key, opts) => (opts && opts.n != null ? `${key}:${opts.n}` : key),
+    i18n: { language: language.value }
   })
 }));
 /*
@@ -75,7 +80,7 @@ vi.mock('../src/store/useSettingsStore', () => ({
 }));
 vi.mock('../src/context/TelegramContext', () => ({ useTelegram: () => ({ haptic: () => {} }) }));
 vi.mock('../src/context/WalletContext', () => ({
-  useWallet: () => ({ isConnected: true, address: '0xabc', chainId: 56 })
+  useWallet: () => ({ isConnected: true, address: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', chainId: 56, getSigner: execution.signer })
 }));
 vi.mock('../src/store/useAppStore', () => ({
   useAppStore: Object.assign((fn) => fn({ notify: () => {} }), { getState: () => ({ notify: () => {} }) })
@@ -133,8 +138,10 @@ const Orders = (await import('../src/pages/Orders')).default;
 
 beforeEach(() => {
   localStorage.clear();
+  execution.state.mockReset().mockResolvedValue({ ok: true, state: 'open' });
+  execution.cancel.mockReset();
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); language.value = 'en'; vi.unstubAllGlobals(); execution.cow.mockReset(); execution.signer.mockClear(); });
 
 const mount = () =>
   render(
@@ -187,8 +194,10 @@ describe('auto orders — networks, tokens and price feeds', () => {
     expect(screen.getByTestId('ord-from-select').textContent).toContain('ZZZ');
   });
 
-  it('marks a token with no feed, explains it, and refuses to create', async () => {
+  it('marks a token with no feed and refuses to create a price-watched order', async () => {
     await openLimitSheet();
+    // Keeper limits use explicit amounts/rates, not a CoinGecko price feed.
+    fireEvent.click(document.querySelector('[data-exec="watch"]'));
     const options = await openPicker('ord-from-select');
 
     /* both tickers are offered — hiding one would leave the user hunting for a
@@ -350,4 +359,403 @@ describe('auto orders beacon motion', () => {
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.ordx-sweep[\s\S]*?animation:\s*none/);
     expect(css).toMatch(/\.ordx-hero\.is-still \.ordx-sweep \{ transform: rotate\(38deg\); \}/);
   });
+});
+
+
+const configuredKeeper = () => ({
+  schema: 'fbt.order-capabilities.v1', mode: 'wallet-signed-conditional-orders', at: Date.now(),
+  executionVerified: false, unattendedTradingAuthorized: false, serverHoldsSigningKey: false,
+  cow: { configured: true, executionVerified: false, upstreamReachability: 'not-checked', walletSignatureRequired: true, supportedChainIds: [56], platformFeeBps: 70 }
+});
+const capabilityResponse = () => new Response(JSON.stringify(configuredKeeper()));
+async function fillKeeperForm() {
+  await openLimitSheet();
+  await waitFor(() => expect(screen.getByTestId('keeper-readiness').dataset.state).toBe('configured'));
+  fireEvent.change(screen.getByLabelText('orders.amount'), { target: { value: '1' } });
+  fireEvent.change(screen.getByLabelText('Minimum received (TO per 1 FROM)'), { target: { value: '2' } });
+  const button = screen.getByRole('button', { name: /^(Wrap and place automatic order|Place automatic order)$/ });
+  await waitFor(() => expect(button.disabled).toBe(false));
+  return button;
+}
+
+it('does not request a signer if the fresh click-time check fails', async () => {
+  let reads = 0;
+  vi.stubGlobal('fetch', vi.fn(async path => String(path).endsWith('/orders/capabilities')
+    ? (++reads === 1 ? capabilityResponse() : new Response('{}', { status: 503 }))
+    : new Response('{}')));
+  const button = await fillKeeperForm();
+  expect(execution.signer).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  await screen.findByText('Current server configuration could not be verified. Check again before signing.');
+  expect(reads).toBe(2);
+  expect(execution.signer).not.toHaveBeenCalled();
+  expect(execution.cow).not.toHaveBeenCalled();
+});
+
+it('cancels a pending pre-signature check when the user changes the amount', async () => {
+  let reads = 0; let finish;
+  vi.stubGlobal('fetch', vi.fn(async path => !String(path).endsWith('/orders/capabilities') ? new Response('{}')
+    : (++reads === 1 ? capabilityResponse() : new Promise(resolve => { finish = resolve; }))));
+  const button = await fillKeeperForm();
+  fireEvent.click(button);
+  fireEvent.change(screen.getByLabelText('orders.amount'), { target: { value: '3' } });
+  finish(capabilityResponse());
+  await screen.findByText('Current server configuration could not be verified. Check again before signing.');
+  expect(execution.signer).not.toHaveBeenCalled();
+  expect(execution.cow).not.toHaveBeenCalled();
+});
+
+it('only calls the mocked order path after explicit action and a fresh successful check', async () => {
+  let reads = 0;
+  vi.stubGlobal('fetch', vi.fn(async path => {
+    if (String(path).endsWith('/orders/capabilities')) { reads++; return capabilityResponse(); }
+    return new Response('{}');
+  }));
+  execution.cow.mockResolvedValue({ ok: false, error: 'RELAY_FAILED' });
+  const button = await fillKeeperForm();
+  expect(execution.cow).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  fireEvent.click(button);
+  await waitFor(() => expect(execution.cow).toHaveBeenCalledTimes(1));
+  expect(reads).toBe(2);
+  expect(execution.signer).toHaveBeenCalledTimes(1);
+  expect(localStorage.getItem('fbt-orders-v1') || '[]').not.toContain('keeper');
+});
+
+it('has no create action in the hero and opens setup only from the strategy rail', async () => {
+  mount();
+  expect(within(screen.getByTestId('orders-hero')).queryByRole('button')).toBeNull();
+  expect(screen.queryByTestId('orders-hero-create')).toBeNull();
+  fireEvent.click(screen.getByText('orders.newLimit'));
+  await screen.findByTestId('ord-chain-select');
+  expect(screen.getByTestId('order-setup-progress')).toBeTruthy();
+  expect(execution.signer).not.toHaveBeenCalled();
+  expect(execution.cow).not.toHaveBeenCalled();
+});
+
+it('keeps the draft action disabled until the actual order validator accepts the fields', async () => {
+  await openLimitSheet();
+  fireEvent.click(document.querySelector('[data-exec="watch"]'));
+  await waitFor(() => expect(screen.getByText('orders.pxOk')).toBeTruthy());
+  const create = screen.getByRole('button', { name: 'orders.create' });
+  expect(create.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText('orders.amount'), { target: { value: '1' } });
+  const target = screen.getByLabelText(/orders.targetRate/);
+  fireEvent.change(target, { target: { value: '2' } });
+  await waitFor(() => expect(create.disabled).toBe(false));
+  expect(screen.getByTestId('order-setup-progress').querySelector('[aria-current="step"]').dataset.step).toBe('3');
+  fireEvent.change(target, { target: { value: '0' } });
+  expect(create.disabled).toBe(true);
+  expect(screen.getByTestId('order-setup-progress').querySelector('[aria-current="step"]').dataset.step).toBe('2');
+  expect(execution.signer).not.toHaveBeenCalled();
+});
+
+it('keeps the strategy cards in a rail and opens a selected card only on activation', async () => {
+  mount();
+  const rail = await screen.findByTestId('order-strategy-rail');
+  const cards = rail.querySelectorAll('.ord-new-card');
+  expect(cards.length).toBeGreaterThanOrEqual(7);
+  cards[0].focus();
+  fireEvent.keyDown(cards[0], { key: 'End' });
+  expect(document.activeElement).toBe(cards[cards.length - 1]);
+  expect(screen.queryByTestId('ord-chain-select')).toBeNull();
+  fireEvent.click(cards[0]);
+  await screen.findByTestId('ord-chain-select');
+  expect(execution.signer).not.toHaveBeenCalled();
+});
+
+it('reviews exact keeper minimums and blocks amounts beyond token precision before a signer is requested', async () => {
+  vi.stubGlobal('fetch', vi.fn(async path => String(path).endsWith('/orders/capabilities') ? capabilityResponse() : new Response('{}')));
+  const place = await fillKeeperForm();
+  const review = screen.getByTestId('order-review-summary');
+  expect(within(review).getByTestId('order-review-amount').textContent).toContain('1');
+  expect(within(review).getByTestId('order-review-rules').open).toBe(false);
+  fireEvent.change(screen.getByLabelText('orders.amount'), { target: { value: '0.0000000000000000001' } });
+  expect(place.disabled).toBe(true);
+  expect(screen.getByTestId('order-input-issue').textContent).toContain('positive amount');
+  expect(execution.signer).not.toHaveBeenCalled();
+  expect(execution.cow).not.toHaveBeenCalled();
+});
+
+
+const storedOrder = (patch = {}) => ({
+  id: 'local-review-1', type: 'limit', status: 'active', chainId: 56, createdAt: Date.now(),
+  fromToken: { symbol: 'BNB', native: true, decimals: 18 }, toToken: { symbol: 'USDT', decimals: 18 },
+  amountIn: '1', targetRate: 1000, direction: 'above', priceOf: 'from', ...patch
+});
+const keeperRecord = (patch = {}) => ({ provider: 'cow', chainId: 56, state: 'open',
+  uid: `0x${'1'.repeat(64)}${'a'.repeat(40)}${'f'.repeat(8)}`, ...patch });
+
+it('reviews a local cancellation without deleting its history and uses the loaded order rather than a stale closure', async () => {
+  saveOrders([storedOrder()]);
+  mount();
+  fireEvent.click(await screen.findByText('orders.cancel'));
+  const sheet = await screen.findByTestId('order-action-review');
+  expect(loadOrders()[0].status).toBe('active');
+  fireEvent.click(within(sheet).getByText('Confirm cancellation request'));
+  await waitFor(() => expect(loadOrders()[0].status).toBe('cancelled'));
+  expect(loadOrders()).toHaveLength(1);
+  expect(execution.signer).not.toHaveBeenCalled();
+});
+
+it('does not offer a local pause for a venue order; cancellation signs once and preserves a pending record', async () => {
+  let complete;
+  execution.cancel.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
+  saveOrders([storedOrder({ execMode: 'keeper', keeper: keeperRecord() })]);
+  mount();
+  const action = await screen.findByText('Review cancellation');
+  expect(screen.queryByText('orders.pause')).toBeNull();
+  fireEvent.click(action);
+  const confirm = within(screen.getByTestId('order-action-review')).getByText('Confirm cancellation request');
+  expect(execution.signer).not.toHaveBeenCalled();
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+  await waitFor(() => expect(execution.cancel).toHaveBeenCalledTimes(1));
+  complete({ ok: true });
+  await waitFor(() => expect(loadOrders()[0].keeper.state).toBe('cancel_pending'));
+  expect(loadOrders()).toHaveLength(1);
+  expect(loadOrders()[0].status).toBe('active');
+});
+
+it('preserves a venue record and gives a retryable error when cancellation fails', async () => {
+  execution.cancel.mockRejectedValue(new Error('offline'));
+  saveOrders([storedOrder({ keeper: keeperRecord() })]);
+  mount();
+  fireEvent.click(await screen.findByText('Review cancellation'));
+  fireEvent.click(within(screen.getByTestId('order-action-review')).getByText('Confirm cancellation request'));
+  await screen.findByText(/Cancellation could not be confirmed/);
+  expect(loadOrders()[0].keeper.state).toBe('open');
+  expect(loadOrders()).toHaveLength(1);
+});
+
+it('blocks a different owner before requesting a signer', async () => {
+  saveOrders([storedOrder({ keeper: keeperRecord({ uid: `0x${'1'.repeat(64)}${'b'.repeat(40)}${'f'.repeat(8)}` }) })]);
+  mount();
+  fireEvent.click(await screen.findByText('Review cancellation'));
+  fireEvent.click(within(screen.getByTestId('order-action-review')).getByText('Confirm cancellation request'));
+  await screen.findByText('The connected wallet does not own this order.');
+  expect(execution.signer).not.toHaveBeenCalled();
+  expect(execution.cancel).not.toHaveBeenCalled();
+});
+
+it('does not cancel an order changed in storage during review', async () => {
+  const original = storedOrder({ keeper: keeperRecord() });
+  saveOrders([original]);
+  mount();
+  fireEvent.click(await screen.findByText('Review cancellation'));
+  saveOrders([{ ...original, status: 'filled', keeper: keeperRecord({ state: 'fulfilled' }) }]);
+  fireEvent.click(within(screen.getByTestId('order-action-review')).getByText('Confirm cancellation request'));
+  await screen.findByText(/The order changed while this review was open/);
+  expect(execution.cancel).not.toHaveBeenCalled();
+  expect(loadOrders()[0].status).toBe('filled');
+});
+
+it('filters the loaded orders without changing storage or the horizontal catalog', async () => {
+  saveOrders([storedOrder(), storedOrder({ id: 'second', status: 'paused', fromToken: { symbol: 'ETH' } })]);
+  mount();
+  const toolbar = await screen.findByTestId('order-management');
+  fireEvent.change(within(toolbar).getByLabelText('Search pair, contract or order ID'), { target: { value: 'no-match' } });
+  await screen.findByText(/No orders match these filters/);
+  expect(document.querySelectorAll('.ord-row')).toHaveLength(0);
+  expect(screen.getByTestId('order-strategy-rail')).toBeTruthy();
+  expect(loadOrders()).toHaveLength(2);
+  fireEvent.click(within(toolbar).getByText('Clear filters'));
+  expect(document.querySelectorAll('.ord-row')).toHaveLength(2);
+  expect(screen.getByTestId('order-verification-second').open).toBe(false);
+});
+
+it('refreshes failed venue reads on demand without requesting a signer', async () => {
+  execution.state.mockResolvedValue({ ok: false, state: 'unknown' });
+  saveOrders([storedOrder({ keeper: keeperRecord() })]);
+  mount();
+  await screen.findByText(/The latest venue check failed/);
+  expect(loadOrders()[0].status).toBe('active');
+  execution.state.mockResolvedValue({ ok: true, state: 'fulfilled' });
+  fireEvent.click(await screen.findByText('Check venue status'));
+  await waitFor(() => expect(loadOrders()[0].status).toBe('filled'));
+  expect(execution.signer).not.toHaveBeenCalled();
+});
+
+it('puts safe focus in the cancellation review, traps Tab, and restores focus on dismissal', async () => {
+  saveOrders([storedOrder()]);
+  mount();
+  const launch = await screen.findByText('orders.cancel');
+  launch.focus();
+  fireEvent.click(launch);
+  const sheet = screen.getByTestId('order-action-review');
+  const keep = within(sheet).getByText('Keep order');
+  expect(document.activeElement).toBe(keep);
+  fireEvent.keyDown(document, { key: 'Tab' });
+  expect(document.activeElement).toBe(within(sheet).getByTestId('order-action-review-close'));
+  fireEvent.click(keep);
+  await waitFor(() => expect(screen.queryByTestId('order-action-review')).toBeNull());
+  expect(document.activeElement).toBe(launch);
+  expect(loadOrders()[0].status).toBe('active');
+});
+
+it('lets a paused DCA draft be cancelled without activating it or asking for a signer', async () => {
+  saveOrders([storedOrder({ type: 'dca', status: 'paused', interval: 'weekly', totalRuns: 4 })]);
+  mount();
+  fireEvent.click(await screen.findByText('Review cancellation'));
+  fireEvent.click(within(screen.getByTestId('order-action-review')).getByText('Confirm cancellation request'));
+  await waitFor(() => expect(loadOrders()[0].status).toBe('cancelled'));
+  expect(execution.signer).not.toHaveBeenCalled();
+});
+
+it('does not let an older in-flight venue read overwrite a newly submitted cancellation', async () => {
+  let finishRead;
+  execution.state.mockImplementation(() => new Promise(resolve => { finishRead = resolve; }));
+  execution.cancel.mockResolvedValue({ ok: true });
+  saveOrders([storedOrder({ keeper: keeperRecord() })]);
+  mount();
+  fireEvent.click(await screen.findByText('Review cancellation'));
+  await waitFor(() => expect(execution.state).toHaveBeenCalledOnce());
+  fireEvent.click(within(screen.getByTestId('order-action-review')).getByText('Confirm cancellation request'));
+  await waitFor(() => expect(loadOrders()[0].keeper.state).toBe('cancel_pending'));
+  finishRead({ ok: true, state: 'open' });
+  await waitFor(() => expect(screen.queryByText('Checking venues…')).toBeNull());
+  expect(loadOrders()[0].keeper.state).toBe('cancel_pending');
+});
+
+it('merges record counts and management into one panel, with analysis closed and no duplicate stats box', async () => {
+  saveOrders([storedOrder(), storedOrder({ id: 'draft-2', type: 'dca', status: 'paused' })]);
+  mount();
+  const panel = await screen.findByTestId('order-management');
+  expect(screen.getAllByTestId('order-management')).toHaveLength(1);
+  expect(screen.queryByTestId('order-stats')).toBeNull();
+  expect(within(panel).getByText('Order overview')).toBeTruthy();
+  expect(within(panel).getByRole('group', { name: 'Local status' }).querySelectorAll('button')).toHaveLength(4);
+  expect(screen.getByTestId('order-control-insights').open).toBe(false);
+  expect(panel.querySelector('.ord-control-info').open).toBe(false);
+});
+
+it('uses the count tiles as status filters while preserving counts for the other statuses', async () => {
+  saveOrders([storedOrder(), storedOrder({ id: 'draft-2', type: 'dca', status: 'paused' }), storedOrder({ id: 'old-3', status: 'cancelled' })]);
+  mount();
+  const panel = await screen.findByTestId('order-management');
+  const statuses = within(panel).getByRole('group', { name: 'Local status' });
+  const active = within(statuses).getByRole('button', { name: 'Active 1' });
+  fireEvent.click(active);
+  expect(document.querySelectorAll('.ord-row')).toHaveLength(1);
+  expect(active.getAttribute('aria-pressed')).toBe('true');
+  expect(within(statuses).getByRole('button', { name: 'Paused 1' })).toBeTruthy();
+  fireEvent.click(within(statuses).getByRole('button', { name: 'Paused 1' }));
+  expect(screen.getByTestId('order-verification-draft-2')).toBeTruthy();
+  expect(screen.queryByTestId('order-verification-local-review-1')).toBeNull();
+  expect(loadOrders()).toHaveLength(3);
+});
+
+it('offers icon-based filter options with keyboard navigation, no search keyboard, and focus restoration', async () => {
+  saveOrders([storedOrder(), storedOrder({ id: 'draft-2', type: 'dca', status: 'paused' })]);
+  mount();
+  const picker = await screen.findByTestId('order-filter-type');
+  const trigger = within(picker).getByRole('button', { name: 'Strategy' });
+  fireEvent.click(trigger);
+  const list = await screen.findByRole('listbox', { name: 'Strategy' });
+  const options = within(list).getAllByRole('option');
+  expect(options).toHaveLength(8);
+  expect(options.every(option => option.querySelector('[data-order-icon]'))).toBe(true);
+  expect(document.activeElement).toBe(options[0]);
+  expect(list.closest('[role="dialog"]').querySelector('input')).toBeNull();
+  fireEvent.keyDown(options[0], { key: 'End' });
+  expect(document.activeElement).toBe(options[7]);
+  fireEvent.keyDown(options[7], { key: 'Home' });
+  expect(document.activeElement).toBe(options[0]);
+  fireEvent.click(options.find(option => option.textContent === 'orders.type.dca'));
+  await waitFor(() => expect(screen.queryByRole('listbox', { name: 'Strategy' })).toBeNull());
+  expect(document.activeElement).toBe(trigger);
+  expect(document.querySelectorAll('.ord-row')).toHaveLength(1);
+  expect(screen.getByTestId('order-verification-draft-2')).toBeTruthy();
+  expect(execution.signer).not.toHaveBeenCalled();
+});
+
+it('filters by network with network icons and resets all filters together', async () => {
+  saveOrders([storedOrder(), storedOrder({ id: 'on-base', chainId: 8453 })]);
+  mount();
+  const trigger = within(await screen.findByTestId('order-filter-network')).getByRole('button', { name: 'Network' });
+  fireEvent.click(trigger);
+  const list = await screen.findByRole('listbox', { name: 'Network' });
+  const base = within(list).getByRole('option', { name: 'Base' });
+  expect(base.querySelector('[data-chain="8453"]')).toBeTruthy();
+  fireEvent.click(base);
+  await waitFor(() => expect(document.querySelectorAll('.ord-row')).toHaveLength(1));
+  expect(screen.getByTestId('order-verification-on-base')).toBeTruthy();
+  fireEvent.click(screen.getByText('Clear filters'));
+  expect(document.querySelectorAll('.ord-row')).toHaveLength(2);
+  expect(loadOrders()).toHaveLength(2);
+});
+
+it('separates venue fills from Swap handoffs and scopes insights to creation date and current filters', async () => {
+  saveOrders([
+    storedOrder({ id: 'handoff', status: 'filled', createdAt: Date.now() - 60 * 86400000 }),
+    storedOrder({ id: 'venue', status: 'filled', keeper: keeperRecord({ state: 'fulfilled' }) }),
+    storedOrder({ id: 'draft', type: 'dca', status: 'paused' })
+  ]);
+  mount();
+  const insight = await screen.findByTestId('order-control-insights');
+  fireEvent.click(within(insight).getByText('Record insights'));
+  expect(screen.getByTestId('order-insight-venueFilled').textContent).toBe('1');
+  expect(screen.getByTestId('order-insight-handoffs').textContent).toBe('1');
+  fireEvent.click(within(insight).getByRole('button', { name: '30 days' }));
+  expect(screen.getByTestId('order-insight-handoffs').textContent).toBe('0');
+  expect(screen.getByTestId('order-insight-venueFilled').textContent).toBe('1');
+  expect(document.querySelectorAll('.ord-row')).toHaveLength(3); // Time window is only for insights.
+  fireEvent.change(screen.getByLabelText('Search pair, contract or order ID'), { target: { value: 'draft' } });
+  expect(screen.getByTestId('order-insight-venueFilled').textContent).toBe('0');
+  expect(execution.signer).not.toHaveBeenCalled();
+});
+
+
+it('renders the merged center and closed disclosures in Persian without a hero create action', async () => {
+  language.value = 'fa-IR';
+  saveOrders([storedOrder()]);
+  mount();
+  const panel = await screen.findByTestId('order-management');
+  expect(within(panel).getByText('مدیریت و آمار سفارش‌ها')).toBeTruthy();
+  expect(within(panel).getByRole('group', { name: 'وضعیت محلی' })).toBeTruthy();
+  expect(within(panel).getByRole('button', { name: 'راهبرد' })).toBeTruthy();
+  expect(within(panel).getByRole('button', { name: 'شبکه' })).toBeTruthy();
+  expect(screen.getByTestId('order-control-insights').open).toBe(false);
+  expect(within(screen.getByTestId('orders-hero')).queryByRole('button')).toBeNull();
+  expect(screen.getByText('تأیید کیف پول · بدون تضمین اجرا')).toBeTruthy();
+});
+
+it('keeps an icon filter keyboard-contained and restores the trigger on Escape without changing orders', async () => {
+  saveOrders([storedOrder()]);
+  mount();
+  const trigger = within(await screen.findByTestId('order-filter-mode')).getByRole('button', { name: 'Execution' });
+  trigger.focus();
+  fireEvent.click(trigger);
+  const list = await screen.findByRole('listbox', { name: 'Execution' });
+  const options = within(list).getAllByRole('option');
+  fireEvent.keyDown(options[0], { key: 'End' });
+  expect(document.activeElement).toBe(options[options.length - 1]);
+  fireEvent.keyDown(document.activeElement, { key: 'Tab' });
+  expect(document.activeElement).toBe(list.closest('[role="dialog"]').querySelector('.sheet-close'));
+  fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('listbox', { name: 'Execution' })).toBeNull());
+  expect(document.activeElement).toBe(trigger);
+  expect(loadOrders()[0].status).toBe('active');
+  expect(execution.signer).not.toHaveBeenCalled();
+});
+
+
+it('keeps the entire management box closed initially and preserves filters across collapse/reopen', async () => {
+  saveOrders([storedOrder()]);
+  mount();
+  const box = await screen.findByTestId('order-management');
+  expect(box.tagName).toBe('DETAILS');
+  expect(box.open).toBe(false);
+  const toggle = box.querySelector(':scope > summary');
+  fireEvent.click(toggle);
+  expect(box.open).toBe(true);
+  fireEvent.change(within(box).getByLabelText('Search pair, contract or order ID'), { target: { value: 'no-match' } });
+  expect(document.querySelectorAll('.ord-row')).toHaveLength(0);
+  fireEvent.click(toggle);
+  expect(box.open).toBe(false);
+  fireEvent.click(toggle);
+  expect(within(box).getByLabelText('Search pair, contract or order ID').value).toBe('no-match');
+  expect(screen.getByTestId('order-control-insights').open).toBe(false);
+  expect(loadOrders()).toHaveLength(1);
+  expect(execution.signer).not.toHaveBeenCalled();
 });

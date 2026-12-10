@@ -1093,7 +1093,7 @@ export function explainRevert(err) {
  * chain — must keep the existing "buy the token on the protocol site" guidance.
  */
 export function isAaveBaseUsdcPool(pool) {
-  if (!pool) return false;
+  if (!pool || pool.ilRisk === true || pool.exposure === 'multi') return false;
   const project = String(pool.project ?? '').toLowerCase();
   const chain = String(pool.chain ?? '').toLowerCase();
   const symbol = String(pool.symbol ?? '').toUpperCase().trim();

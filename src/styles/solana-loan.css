@@ -651,3 +651,16 @@
   .sol-loan-skeleton-bar { animation: none !important; }
   .sol-box-chev, .sol-asset-toggle { transition: none !important; }
 }
+
+.sol-loan-source-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-block-start: 14px; color: var(--text-2); font-size: 10.5px; }
+.sol-loan-source-row time { font-variant-numeric: tabular-nums; }
+.sol-loan-source-row button { margin-inline-start: auto; min-block-size: 36px; }
+:root[data-theme='light'] .sol-loan-badge { color: #475569; background: #f1f5f9; border-color: #cbd5e1; }
+:root[data-theme='light'] .sol-loan-badge[data-live='true'],
+:root[data-theme='light'] .sol-loan-wallet { color: #047857; }
+:root[data-theme='light'] .sol-loan-error { background: #fff1f2; border-color: #fda4af; }
+:root[data-theme='light'] .sol-loan-error-title,
+:root[data-theme='light'] .sol-loan-error-mark { color: #b91c1c; }
+:root[data-theme='light'] .sol-loan-warn { color: #92400e; }
+:root[data-theme='light'] .sol-loan-code { background: #fff; border-color: #cbd5e1; }
+:root[data-theme='light'] .sol-loan-skeleton-bar { background: #e2e8f0; }

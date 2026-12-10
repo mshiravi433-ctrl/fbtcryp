@@ -20,12 +20,15 @@
  */
 
 import { localReasonFromEvidence } from './signalEngine.js';
+import { readSignalQuality, signalLifecycle, signalAlertEligible, sourceTimestamp } from './signalQuality.js';
+import { DAY_MS, SIGNAL_HORIZONS, signalObservations } from './signalTime.js';
 import { validateAlertDraft, ALERT_ERRORS } from './signalAlertRules.js';
 
 const KEYS = {
   watch: 'fbt-signal-watch-v1',
   alerts: 'fbt-signal-alerts-v1',
   history: 'fbt-signal-history-v1',
+  calibration: 'fbt-signal-calibration-v1',
   consent: 'fbt-signal-consent-v1'
 };
 
@@ -148,7 +151,7 @@ export function evaluateSignalAlerts({ alerts = readAlerts(), signals = [], now 
     });
     if (!matches.length) continue;
     const s = matches[0];
-    if (!s || s.status !== 'READY') continue;
+    if (!s || s.status !== 'READY' || !signalAlertEligible(s, alert.kind, now)) continue;
 
     let hit = false;
     let value = null;
@@ -204,14 +207,30 @@ const HORIZON_MS = { 1: 24 * 3600_000, 7: 7 * 24 * 3600_000, 30: 30 * 24 * 3600_
  * same signal re-recorded at a slightly different price.
  */
 export function recordSignal(signal, now = Date.now()) {
-  if (!signal || signal.status !== 'READY') return readHistory();
+  if (!signal || signal.status !== 'READY' || signal.offline || signal.coin?.offline
+    || signal.coin?.dataProvenance === 'offline' || signal.coin?.dataProvenance === 'stale'
+    || (signal.quoteCurrency != null && signal.quoteCurrency !== 'usd')
+    || !signal.coin?.id || !Number.isFinite(signal.coin.price) || signal.coin.price <= 0
+    || !SIGNAL_HORIZONS.includes(signal.timeframe) || !Number.isFinite(now)) return readHistory();
+  if (['stale', 'offline'].includes(readSignalQuality(signal, now).state)
+    || ['expired', 'invalidated'].includes(signalLifecycle(signal, { now }).state)) return readHistory();
   const history = readHistory();
-  const day = new Date(now).toISOString().slice(0, 10);
+  const issuedAt = sourceTimestamp(signal.at) ?? now;
+  const day = new Date(issuedAt).toISOString().slice(0, 10);
   const entry = {
-    id: `${signal.coin.id}:${signal.timeframe}:${day}`,
+    id: `v2:${signal.modelVersion || 'unversioned'}:${signal.coin.id}:${signal.timeframe}:${day}`,
+    schemaVersion: 2,
+    quoteCurrency: 'usd',
+    dueAt: issuedAt + HORIZON_MS[signal.timeframe],
+    evaluationStatus: 'pending',
+    dataQuality: signal.dataQuality ?? null,
+    modelVersion: signal.modelVersion ?? null,
+    qualityAtIssue: readSignalQuality(signal, now).state,
+    validity: 'active',
+    invalidatedAt: null,
     symbol: signal.coin.symbol,
     coinId: signal.coin.id,
-    ts: now,
+    ts: issuedAt,
     entryPrice: signal.coin.price,
     horizon: signal.timeframe,
     target: signal.target ?? null,
@@ -219,8 +238,9 @@ export function recordSignal(signal, now = Date.now()) {
     confidence: signal.confidence,
     classification: signal.classification,
     risk: signal.risk,
-    direction: ['STRONG_BUY', 'BUY', 'HIGH_RISK'].includes(signal.classification) ? 'up'
-      : ['SELL', 'AVOID'].includes(signal.classification) ? 'down' : 'flat',
+    direction: ['up', 'down'].includes(signal.tradeDirection) ? signal.tradeDirection
+      : ['STRONG_BUY', 'BUY'].includes(signal.classification) ? 'up'
+        : signal.classification === 'SELL' ? 'down' : 'flat',
     settled: false,
     result: null,
     outcomePct: null,
@@ -244,71 +264,127 @@ export function saveAlerts(alerts) {
 
 export function readHistory() {
   const d = read(KEYS.history, []);
-  return Array.isArray(d) ? d : [];
+  return Array.isArray(d) ? d.filter((h) => h && typeof h === 'object' && !Array.isArray(h)) : [];
 }
 
 /**
- * Settle every overdue record against the REAL current price. The learning
- * loop: Signal → Prediction → Market Outcome → Compare → Store.
+ * Evaluate a directional forecast at its deadline, NOT a trade simulation.
+ * Only timestamped USD observations at/before the deadline and at most five
+ * minutes old qualify. Never substitute the price when the user returns.
+ * Legacy rows stay readable but cannot be retroactively verified or scored.
  */
-export function settleHistory({ history = readHistory(), prices = {}, now = Date.now() } = {}) {
+export const MAX_SETTLEMENT_LAG_MS = 5 * 60_000;
+const roundPct = (n) => Math.round(n * 100) / 100;
+const finite = (n) => typeof n === 'number' && Number.isFinite(n);
+
+export function settleHistory({ history = readHistory(), observations = {}, now = Date.now() } = {}) {
   let changed = false;
+  const samples = new Map(Object.entries(observations).map(([id, rows]) => [id, signalObservations(rows)]));
   const next = history.map((h) => {
-    if (h.settled) return h;
-    const due = now - h.ts >= (HORIZON_MS[h.horizon] || HORIZON_MS[7]);
-    const price = prices[h.coinId];
-    if (!due || price == null || !Number.isFinite(price) || price <= 0) return h;
-    const move = ((price - h.entryPrice) / h.entryPrice) * 100;
-    let result = 'failed';
-    if (h.direction === 'up') result = move > 0.5 ? 'success' : move < -0.5 ? 'failed' : 'flat';
-    else if (h.direction === 'down') result = move < -0.5 ? 'success' : move > 0.5 ? 'failed' : 'flat';
-    else result = Math.abs(move) < 3 ? 'success' : 'failed';
-    const adverse = h.direction === 'up' ? Math.min(0, move) : h.direction === 'down' ? Math.max(0, move) : move;
+    if (h?.schemaVersion !== 2 || h.quoteCurrency !== 'usd' || h.settled) return h;
+    if (!finite(h.ts) || !finite(h.entryPrice) || h.entryPrice <= 0 || !SIGNAL_HORIZONS.includes(h.horizon)) return h;
+    const dueAt = h.ts + h.horizon * DAY_MS;
+    if (now < dueAt) return h;
+    // Sorted ascending: the last eligible actual observation wins.
+    const point = (samples.get(h.coinId) || []).filter((p) => p.t <= dueAt && dueAt - p.t <= MAX_SETTLEMENT_LAG_MS).at(-1);
+    if (!point) {
+      if (h.evaluationStatus === 'unavailable') return h;
+      changed = true;
+      return { ...h, evaluationStatus: 'unavailable' };
+    }
+    const move = ((point.p - h.entryPrice) / h.entryPrice) * 100;
+    const directionalMove = h.direction === 'up' ? move : h.direction === 'down' ? -move : null;
+    const result = directionalMove == null || Math.abs(move) <= 0.5 ? 'flat'
+      : directionalMove > 0 ? 'success' : 'failed';
     changed = true;
-    return { ...h, settled: true, result, outcomePct: Math.round(move * 100) / 100, drawdownPct: Math.round(adverse * 100) / 100, settledAt: now };
+    return { ...h, dueAt, settled: true, evaluationStatus: 'evaluated', result,
+      outcomePct: roundPct(move),
+      directionalMovePct: directionalMove == null ? null : roundPct(directionalMove),
+      // Endpoint adverse move is NOT maximum drawdown; no path is claimed.
+      endpointAdversePct: directionalMove == null ? null : roundPct(Math.max(0, -directionalMove)),
+      drawdownPct: null,
+      evaluatedPrice: point.p, evaluatedAt: point.t, settledAt: now };
   });
-  if (!changed) return history; // same reference — callers can diff cheaply
+  if (!changed) return history;
+  write(KEYS.history, next);
+  saveCalibrationOutcomes(next);
+  return next;
+}
+
+/** Latch only observed stop invalidations; this does not simulate an exit. */
+export function updateHistoryValidity({ history = readHistory(), quotes = {}, now = Date.now() } = {}) {
+  let changed = false;
+  const next = history.map((row) => {
+    if (row?.schemaVersion !== 2 || row.quoteCurrency !== 'usd' || row.settled || row.invalidatedAt) return row;
+    const state = signalLifecycle(row, { now, observation: quotes[row.coinId] });
+    if (state.state !== 'invalidated') return row;
+    changed = true;
+    return { ...row, validity: 'invalidated', invalidatedAt: state.invalidatedAt, invalidatedPrice: state.invalidatedPrice };
+  });
+  if (!changed) return history;
   write(KEYS.history, next);
   return next;
 }
 
-/**
- * Performance metrics computed ONLY from the settled ledger. With zero or one
- * settled signal the numbers are honest: null (no statistics yet), not zero.
- */
-export function performance(history = readHistory()) {
-  const settled = history.filter((h) => h.settled && h.result !== null);
-  if (!settled.length) {
-    return {
-      totalSignals: history.length,
-      settledSignals: 0,
-      successful: null,
-      failed: null,
-      accuracy: null,
-      avgReturn: null,
-      avgDrawdown: null,
-      best: null,
-      worst: null,
-      note: 'insufficientHistory'
-    };
+/** Compact, bounded prospective archive: 20 cohorts × 100 independent rows. */
+export function readCalibrationHistory() {
+  const rows = read(KEYS.calibration, []);
+  return Array.isArray(rows) ? rows.filter((r) => r && typeof r === 'object') : [];
+}
+export function mergeCalibrationOutcomes(archive = [], history = []) {
+  const cohorts = new Map();
+  const seen = new Set();
+  for (const r of [...archive, ...history].filter(Boolean).sort((a, b) => a.ts - b.ts)) {
+    if (typeof r.id !== 'string' || !r.id || typeof r.modelVersion !== 'string' || !r.modelVersion || r.schemaVersion !== 2 || r.quoteCurrency !== 'usd' || r.qualityAtIssue !== 'fresh'
+      || !r.settled || r.evaluationStatus !== 'evaluated' || !['success', 'failed', 'flat'].includes(r.result)
+      || !['up', 'down'].includes(r.direction) || !SIGNAL_HORIZONS.includes(r.horizon)
+      || !Number.isFinite(r.confidence) || r.confidence < 0 || r.confidence > 100
+      || !Number.isFinite(r.ts) || !Number.isFinite(r.settledAt) || !Number.isFinite(r.evaluatedAt)
+      || seen.has(r.id)) continue;
+    seen.add(r.id);
+    const key = `${r.modelVersion}:${r.coinId}:${r.horizon}:${r.direction}`;
+    const rows = cohorts.get(key) || [];
+    if (rows.length && r.ts < rows.at(-1).ts + r.horizon * DAY_MS) continue;
+    const { id, modelVersion, coinId, horizon, direction, ts, confidence, result, evaluatedAt, settledAt } = r;
+    rows.push({ id, schemaVersion: 2, quoteCurrency: 'usd', modelVersion, coinId, horizon, direction, ts,
+      confidence, result, evaluatedAt, settledAt, settled: true, evaluationStatus: 'evaluated', qualityAtIssue: 'fresh' });
+    cohorts.set(key, rows.slice(-100));
   }
-  const success = settled.filter((h) => h.result === 'success').length;
-  const failed = settled.filter((h) => h.result === 'failed').length;
-  const returns = settled.map((h) => h.outcomePct ?? 0);
-  const drawdowns = settled.map((h) => h.drawdownPct ?? 0);
-  const best = returns.reduce((a, b) => (Math.abs(b) >= Math.abs(Number(a ?? 0)) ? b : a), returns[0]);
-  const worst = returns.reduce((a, b) => (Math.abs(b) <= Math.abs(Number(a ?? 0)) ? b : a), returns[0]);
+  return [...cohorts.values()].sort((a, b) => b.at(-1).ts - a.at(-1).ts).slice(0, 20).flat();
+}
+function saveCalibrationOutcomes(history) {
+  const prior = readCalibrationHistory();
+  const next = mergeCalibrationOutcomes(prior, history);
+  if (JSON.stringify(next) !== JSON.stringify(prior)) write(KEYS.calibration, next);
+}
+
+/** Verified directional outcomes only; neither a short PnL nor net returns. */
+export function performance(history = readHistory()) {
+  const settled = history.filter((h) => h?.schemaVersion === 2 && h.quoteCurrency === 'usd'
+    && h.settled && h.evaluationStatus === 'evaluated' && ['success', 'failed', 'flat'].includes(h.result)
+    && finite(h.outcomePct));
+  const directional = settled.filter((h) => ['up', 'down'].includes(h.direction) && finite(h.directionalMovePct));
+  const success = directional.filter((h) => h.result === 'success').length;
+  const failed = directional.filter((h) => h.result === 'failed').length;
+  const ranked = [...directional].sort((a, b) => b.directionalMovePct - a.directionalMovePct);
+  const describe = (h) => h ? { pct: h.directionalMovePct, symbol: h.symbol } : null;
   return {
     totalSignals: history.length,
     settledSignals: settled.length,
-    successful: success,
-    failed,
-    accuracy: Math.round((success / (success + failed)) * 1000) / 10,
-    avgReturn: Math.round((returns.reduce((a, b) => a + b, 0) / returns.length) * 100) / 100,
-    avgDrawdown: Math.round((drawdowns.reduce((a, b) => a + b, 0) / drawdowns.length) * 100) / 100,
-    best: best != null ? { pct: best, symbol: settled[returns.indexOf(best)]?.symbol } : null,
-    worst: worst != null ? { pct: worst, symbol: settled[returns.indexOf(worst)]?.symbol } : null,
-    note: null
+    excludedLegacy: history.filter((h) => h?.schemaVersion !== 2).length,
+    successful: settled.length ? success : null,
+    failed: settled.length ? failed : null,
+    accuracy: success + failed ? roundPct(success / (success + failed) * 100) : null,
+    avgDirectionalMove: directional.length
+      ? roundPct(directional.reduce((sum, h) => sum + h.directionalMovePct, 0) / directional.length) : null,
+    avgPriceMove: settled.length
+      ? roundPct(settled.reduce((sum, h) => sum + h.outcomePct, 0) / settled.length) : null,
+    // Retained as null for older consumers: there is no execution/path data.
+    avgReturn: null,
+    avgDrawdown: null,
+    best: describe(ranked[0]),
+    worst: describe(ranked.at(-1)),
+    note: success + failed ? null : 'insufficientHistory'
   };
 }
 

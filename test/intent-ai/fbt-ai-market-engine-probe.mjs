@@ -243,19 +243,22 @@ console.log('✓ Autonomous Portfolio Manager passed 100%');
    ========================================================================== */
 console.log('[4/7] Testing Simulation & Backtesting Engine (Section 10)...');
 
-const bt = runBacktest({ initialCapitalUsd: 10000 });
+assert.equal(runBacktest().ok, false, 'Missing history and assumptions never produce random returns');
+const testCandles = Array.from({length:120},(_,i)=>({time:1700000000000+i*86400000,close:3000+i*2+Math.sin(i/5)*120}));
+const backtestOpts = {initialCapitalUsd:10000,feeBps:10,slippageBps:15,candles:testCandles};
+const bt = runBacktest(backtestOpts);
 assert.equal(bt.isSimulation, true, 'Backtest must be flagged isSimulation: true');
 assert.equal(bt.mode, 'BACKTEST');
 assert.ok(Number.isFinite(bt.totalReturnPct), 'Total return finite');
 assert.ok(Number.isFinite(bt.maxDrawdownPct), 'Max drawdown finite');
-assert.ok(bt.profitFactor >= 0, 'Profit factor calculated and non-negative');
+assert.ok(bt.profitFactor === null || bt.profitFactor >= 0, 'Undefined profit factor stays unknown');
 
 const mc = runMonteCarloSimulation({ iterations: 200 });
 assert.equal(mc.isSimulation, true, 'Monte Carlo flagged as simulation');
 assert.ok(mc.percentiles.p50MedianUsd > 0, 'Median P50 calculated');
 assert.ok(mc.profitProbabilityPct >= 0 && mc.profitProbabilityPct <= 100, 'Profit probability percentage valid');
 
-const cmp = compareStrategies();
+const cmp = compareStrategies(backtestOpts);
 assert.equal(cmp.isSimulation, true);
 assert.equal(cmp.strategies.length, 3, 'Compares 3 strategies side-by-side');
 

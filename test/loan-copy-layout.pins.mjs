@@ -48,3 +48,14 @@ assert.ok(/\.loan-loop-portal\s*\{[\s\S]*?position: fixed;[\s\S]*?inset: 0;/.tes
 assert.ok(/\.loan-loop-shell\.loop-box\.is-open\s*\{[\s\S]*?block-size: 100%;/.test(loopCss));
 
 console.log('PASS 18 loan copy + layout assertions');
+
+// Regression: the global warning starts closed, but individual action warnings
+// are still presented in their review sheet. The close button owns real space.
+assert.ok(/<details className="loan-risk-notice"[^>]*>/.test(loan));
+assert.ok(!/<details className="loan-risk-notice"[^>]*\bopen(?:\s|=|>)/.test(loan));
+assert.ok(loan.includes('<summary className="loan-risk-notice-head">'));
+assert.ok(loop.includes('<div className="loop-box-toolbar">'));
+assert.ok(/\.loop-box-close\s*\{\s*position: static;/.test(loopCss));
+assert.ok(loopCss.includes('env(safe-area-inset-top)'));
+assert.ok(loan.includes("chain={id === SOLANA_LENDING_CHAIN_ID ? 'solana' : id}"));
+console.log('PASS 7 loan disclosure / toolbar / network icon regression assertions');

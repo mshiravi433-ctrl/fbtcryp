@@ -10,8 +10,9 @@
  *   1. set leverage (cross)
  *   2. entry: IOC limit at mid ± slippage (fills now or not at all)
  *   3. stop-loss: reduce-only trigger order at the fill price ± stop distance
- *   4. if step 3 fails, the position is closed at once (reduce-only IOC),
- *      so an open position never lives without a stop.
+ *   4. if step 3 fails, attempt an immediate close (reduce-only IOC).
+ *      This may fail or fill partially; OPEN is reported until fully closed.
+ *      Closing the browser between entry and protection can interrupt this flow.
  *
  * Formatting follows the SDK: prices use 5 significant figures and at most
  * (6 - szDecimals) decimals; sizes use szDecimals decimals.
@@ -28,6 +29,9 @@ export const HL_DEFAULT_SLIPPAGE = 0.005;
 
 export const HL_EXEC_CODES = Object.freeze({
   CAPS_REFUSED: 'HL_EXEC_CAPS_REFUSED',
+  CANCELLED: 'HL_EXEC_CANCELLED',
+  BAD_INPUT: 'HL_EXEC_BAD_INPUT',
+  UNCERTAIN_ENTRY: 'HL_EXEC_UNCERTAIN_ENTRY',
   UNKNOWN_MARKET: 'HL_EXEC_UNKNOWN_MARKET',
   NO_PRICE: 'HL_EXEC_NO_PRICE',
   TOO_SMALL: 'HL_EXEC_TOO_SMALL',
@@ -51,6 +55,20 @@ export function roundPrice(px, szDecimals) {
 
 export function roundSize(sz, szDecimals) {
   return Number(Number(sz).toFixed(szDecimals));
+}
+
+// Entry sizing must never round an approved budget UP.
+export function floorSize(sz, szDecimals) {
+  const scale = 10 ** szDecimals;
+  return Math.floor(sz * scale) / scale;
+}
+
+const validOrderId = value => (typeof value === 'number' && Number.isSafeInteger(value) && value > 0)
+  || (typeof value === 'string' && /^[1-9][0-9]*$/.test(value));
+
+export function isConfirmedFill(status) {
+  return validOrderId(status?.oid) && status?.kind === 'filled' && Number.isFinite(status.totalSz) && status.totalSz > 0
+    && Number.isFinite(status.avgPx) && status.avgPx > 0;
 }
 
 /** Wire string, no trailing zeros: 30000 → "30000", 0.0100 → "0.01". */
@@ -108,17 +126,19 @@ export function makeNonceSource(clock = () => Date.now()) {
 /** Reads the per-order statuses out of an /exchange response. */
 export function parseOrderStatuses(response) {
   if (!response || response.status !== 'ok') {
-    return [{ kind: 'error', error: typeof response?.response === 'string' ? response.response : 'REJECTED' }];
+    return [{ kind: response?.status === 'err' ? 'error' : 'unknown', error: typeof response?.response === 'string' ? response.response : 'REJECTED' }];
   }
   const statuses = response?.response?.data?.statuses;
-  if (!Array.isArray(statuses) || statuses.length === 0) return [{ kind: 'error', error: 'NO_STATUS' }];
+  if (!Array.isArray(statuses) || statuses.length === 0) return [{ kind: 'unknown', error: 'NO_STATUS' }];
   return statuses.map((s) => {
     if (s && typeof s === 'object' && s.filled) {
-      return { kind: 'filled', oid: s.filled.oid, totalSz: Number(s.filled.totalSz), avgPx: Number(s.filled.avgPx) };
+      const fill = { kind: 'filled', oid: s.filled.oid, totalSz: Number(s.filled.totalSz), avgPx: Number(s.filled.avgPx) };
+      return isConfirmedFill(fill) ? fill : { kind: 'unknown', error: 'INVALID_FILL' };
     }
-    if (s && typeof s === 'object' && s.resting) return { kind: 'resting', oid: s.resting.oid };
+    if (s && typeof s === 'object' && s.resting) return validOrderId(s.resting.oid)
+      ? { kind: 'resting', oid: s.resting.oid } : { kind: 'unknown', error: 'INVALID_ORDER_ID' };
     if (s && typeof s === 'object' && typeof s.error === 'string') return { kind: 'error', error: s.error };
-    return { kind: 'error', error: 'UNKNOWN_STATUS' };
+    return { kind: 'unknown', error: 'UNKNOWN_STATUS' };
   });
 }
 
@@ -127,8 +147,11 @@ export async function postL1Action(privateKey, action, nonce, {
   fetchImpl = globalThis.fetch,
   url = HL_EXCHANGE_URL,
   timeoutMs = 10000,
-  isMainnet = true
+  isMainnet = true,
+  canSubmit = () => true
 } = {}) {
+  const authorized = () => { try { return canSubmit() === true; } catch { return false; } };
+  if (!authorized()) return { ok: false, code: HL_EXEC_CODES.CANCELLED };
   if (typeof fetchImpl !== 'function') return { ok: false, code: HL_ERRORS.NETWORK };
   let signature;
   try {
@@ -136,6 +159,8 @@ export async function postL1Action(privateKey, action, nonce, {
   } catch {
     return { ok: false, code: HL_EXEC_CODES.REJECTED };
   }
+  // Signing can be asynchronous: re-check revocation immediately before I/O.
+  if (!authorized()) return { ok: false, code: HL_EXEC_CODES.CANCELLED };
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
@@ -172,10 +197,14 @@ export async function postL1Action(privateKey, action, nonce, {
  */
 export async function executeIntent({
   privateKey, intent, market, mid, caps, state, nextNonce,
-  fetchImpl, isMainnet = true, slippage = HL_DEFAULT_SLIPPAGE
+  fetchImpl, isMainnet = true, slippage = HL_DEFAULT_SLIPPAGE, canSubmit = () => true
 }) {
   const net = { fetchImpl, isMainnet };
   const report = { ok: false, code: null, entry: null, stop: null, closed: false, steps: [] };
+
+  if (!intent || !['long', 'short'].includes(intent.side) || !Number.isInteger(intent.leverage)
+      || !Number.isFinite(mid) || !Number.isFinite(slippage) || slippage < 0 || slippage > 0.05
+      || typeof nextNonce !== 'function') return { ...report, code: HL_EXEC_CODES.BAD_INPUT };
 
   // Fail closed: caps are checked again against state read just before this call.
   const verdict = checkOrderAgainstCaps(
@@ -183,7 +212,7 @@ export async function executeIntent({
     state, caps
   );
   if (!verdict.ok) return { ...report, code: HL_EXEC_CODES.CAPS_REFUSED, capsCode: verdict.code };
-  if (!market || !Number.isInteger(market.asset) || !Number.isInteger(market.szDecimals)) {
+  if (!market || !Number.isInteger(market.asset) || !Number.isInteger(market.szDecimals) || market.szDecimals < 0 || market.szDecimals > 6 || market.asset < 0) {
     return { ...report, code: HL_EXEC_CODES.UNKNOWN_MARKET };
   }
   // Each market has its own leverage ceiling; a request above it would be rejected by the exchange anyway.
@@ -197,24 +226,29 @@ export async function executeIntent({
   if (!(mid > 0)) return { ...report, code: HL_EXEC_CODES.NO_PRICE };
 
   const isBuy = intent.side === 'long';
-  const sz = roundSize(intent.notionalUsd / mid, market.szDecimals);
-  if (!(sz > 0) || sz * mid < HL_MIN_ORDER_USD) return { ...report, code: HL_EXEC_CODES.TOO_SMALL };
   // Checked before anything is sent: a price that rounds to zero must not reach the exchange.
   const entryPx = roundPrice(intent.side === 'long' ? mid * (1 + slippage) : mid * (1 - slippage), market.szDecimals);
   if (!(entryPx > 0)) return { ...report, code: HL_EXEC_CODES.BAD_PRICE };
 
+  const sz = floorSize(intent.notionalUsd / Math.max(mid, entryPx), market.szDecimals);
+  if (!(sz > 0) || sz * mid < HL_MIN_ORDER_USD) return { ...report, code: HL_EXEC_CODES.TOO_SMALL };
+
+  // Only new risk is revocable here. Once an entry has filled, protective
+  // stop/close operations must continue even after a lock or kill switch.
+  const openingNet = { ...net, canSubmit };
+
   // 1. leverage (isolated for isolated-only markets)
-  const lev = await postL1Action(privateKey, leverageAction({ asset: market.asset, leverage: intent.leverage, isCross: !market.onlyIsolated }), nextNonce(), net);
+  const lev = await postL1Action(privateKey, leverageAction({ asset: market.asset, leverage: intent.leverage, isCross: !market.onlyIsolated }), nextNonce(), openingNet);
   report.steps.push({ step: 'leverage', ok: lev.ok && lev.data?.status === 'ok' });
-  if (!lev.ok || lev.data?.status !== 'ok') return { ...report, code: HL_EXEC_CODES.LEVERAGE_FAILED };
+  if (!lev.ok || lev.data?.status !== 'ok') return { ...report, code: lev.code === HL_EXEC_CODES.CANCELLED ? lev.code : HL_EXEC_CODES.LEVERAGE_FAILED };
 
   // 2. entry: IOC limit at mid ± slippage
-  const entry = await postL1Action(privateKey, orderAction({ asset: market.asset, isBuy, px: entryPx, sz, tif: 'Ioc' }), nextNonce(), net);
+  const entry = await postL1Action(privateKey, orderAction({ asset: market.asset, isBuy, px: entryPx, sz, tif: 'Ioc' }), nextNonce(), openingNet);
   if (!entry.ok) return { ...report, code: entry.code, steps: [...report.steps, { step: 'entry', ok: false }] };
   const entryStatus = parseOrderStatuses(entry.data)[0];
   report.steps.push({ step: 'entry', ok: entryStatus.kind === 'filled' });
-  if (entryStatus.kind !== 'filled' || !(entryStatus.totalSz > 0)) {
-    return { ...report, code: HL_EXEC_CODES.NOT_FILLED, entry: entryStatus };
+  if (!isConfirmedFill(entryStatus)) {
+    return { ...report, code: entryStatus.kind === 'error' ? HL_EXEC_CODES.NOT_FILLED : HL_EXEC_CODES.UNCERTAIN_ENTRY, entryStatus };
   }
   report.entry = entryStatus;
 
@@ -237,11 +271,13 @@ export async function executeIntent({
   const closePx = roundPrice(isBuy ? entryStatus.avgPx * (1 - slippage) : entryStatus.avgPx * (1 + slippage), market.szDecimals);
   const close = await postL1Action(privateKey, orderAction({ asset: market.asset, isBuy: !isBuy, px: closePx, sz: filledSz, reduceOnly: true, tif: 'Ioc' }), nextNonce(), net);
   const closeStatus = close.ok ? parseOrderStatuses(close.data)[0] : { kind: 'error' };
-  const closed = closeStatus.kind === 'filled';
+  const closed = isConfirmedFill(closeStatus)
+    && closeStatus.totalSz >= filledSz - (10 ** -market.szDecimals) / 2;
   report.steps.push({ step: 'close-after-stop-failure', ok: closed });
   return {
     ...report,
     closed,
+    remainingSize: Math.max(0, filledSz - (isConfirmedFill(closeStatus) ? closeStatus.totalSz : 0)),
     code: closed ? HL_EXEC_CODES.STOP_FAILED_CLOSED : HL_EXEC_CODES.STOP_FAILED_OPEN,
     stopError: stopStatus.error || null
   };

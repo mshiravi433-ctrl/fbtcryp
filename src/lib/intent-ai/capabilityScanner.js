@@ -121,14 +121,14 @@ export const capabilityScore = scoreCapability;
 
 function runtimeRow(id, runtime = {}) {
   const candidate = runtime?.[id];
-  if (candidate === true) return { configured: true, operational: true, metrics: null, evidence: ['explicit-runtime-configuration'] };
+  if (candidate === true) return { configured: true, operational: false, metrics: null, evidence: ['configuration-only-not-operational-evidence'] };
   if (candidate === false) return { configured: false, operational: false, metrics: null, evidence: [] };
   if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
     return { configured: false, operational: false, metrics: null, evidence: [] };
   }
   return {
     configured: candidate.configured === true,
-    operational: candidate.operational !== false,
+    operational: candidate.configured === true && candidate.operational === true && Array.isArray(candidate.evidence) && candidate.evidence.some(v => typeof v === 'string' && v.trim()),
     metrics: candidate.metrics || null,
     evidence: Array.isArray(candidate.evidence) ? candidate.evidence.filter((v) => typeof v === 'string').slice(0, 12) : [],
     why: typeof candidate.why === 'string' ? candidate.why.slice(0, 240) : null,

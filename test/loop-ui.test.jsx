@@ -230,3 +230,16 @@ describe('default loop pair', () => {
     expect(pickDefaultPair(list, reserves)).toEqual({ collateralId: 'usdt-1', borrowId: 'usdc-1' });
   });
 });
+
+describe('loop popup toolbar', () => {
+  it.each(['rtl', 'ltr'])('keeps close outside the title/status button in %s', (dir) => {
+    renderPanel({ dir, defaultOpen: true });
+    const close = screen.getByTestId('loop-box-close');
+    const title = screen.getByTestId('loop-box-toggle');
+    expect(close.parentElement.classList.contains('loop-box-toolbar')).toBe(true);
+    expect(title.parentElement).toBe(close.parentElement);
+    expect(title.contains(close)).toBe(false);
+    fireEvent.click(close);
+    expect(screen.getByTestId('loan-collateral-loop').getAttribute('data-open')).toBe('false');
+  });
+});

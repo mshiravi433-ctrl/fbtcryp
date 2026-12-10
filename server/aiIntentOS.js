@@ -1,3 +1,6 @@
+import { createGroundedReportHandler } from "./guidedReportChat.js";
+import { gatewayRequestLifetime } from './aiRequestLifetime.js';
+import { gatewayLanguageInstruction } from './aiReplyLanguage.js';
 /**
  * FBT INTENT AI OS — the unified AI gateway (V1).
  * ---------------------------------------------------------------------------
@@ -1616,7 +1619,11 @@ function gatewayEvidenceBlockedResponse(evidencePack, { locale, intentType, reso
   };
 }
 
+// Exact-report interpretation uses attributed browser observations, not product-knowledge shortcuts.
+router.post('/gateway/report', createGroundedReportHandler({ chat: routedChat, lifetime: gatewayRequestLifetime }));
+
 router.post('/gateway/chat', async (req, res) => {
+  const lifetime = gatewayRequestLifetime(req, res);
   try {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const taskType = String(body.taskType || 'general');
@@ -1658,6 +1665,7 @@ router.post('/gateway/chat', async (req, res) => {
 
     const evidenceExcerpt = gatewayEvidenceExcerpt(evidencePack);
     const system = [
+      gatewayLanguageInstruction(locale),
       String(body.system || ''),
       evidenceExcerpt
         ? 'Evidence rule: the appended verified evidence block is the factual source for this turn. Do not add unsupported facts, dates, numbers, prices or conclusions; state gaps plainly.'
@@ -1666,7 +1674,7 @@ router.post('/gateway/chat', async (req, res) => {
     const user = evidenceExcerpt
       ? `${userPrompt}\n\nVERIFIED EVIDENCE FOR THIS TURN:\n${evidenceExcerpt}`.slice(0, 12000)
       : userPrompt;
-    const result = await routedChat({ ...body, system, user, intelligence: resolved.mode });
+    const result = await routedChat({ ...body, system, user, intelligence: resolved.mode, signal: lifetime.signal });
     const providerAnswered = Boolean(
       String(result?.provider || '').toLowerCase() !== 'internal'
       && String(result?.text || '').trim()
@@ -1694,8 +1702,9 @@ router.post('/gateway/chat', async (req, res) => {
       intelligence: { ...(result.intelligence || {}), ...autoModeMetadata(resolved) }
     });
   } catch (err) {
+    if (lifetime.signal.aborted) return;
     return res.status(500).json({ ok: false, error: err.message });
-  }
+  } finally { lifetime.cleanup(); }
 });
 
 router.post('/gateway/consensus', async (req, res) => {

@@ -1,3 +1,6 @@
+import { farmDepositTranslator } from '../i18n/farmDepositCopy';
+import FarmDepositButton from '../components/Farm/FarmDepositButton';
+import { farmDepositLocation } from '../lib/farmDepositFlow';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
@@ -10,6 +13,7 @@ import '../styles/farm-actions-modern.css';
 // purpose: it is written at the same specificity as farm-modern.css, so
 // source order is the whole override mechanism.
 import '../styles/farm-greenhouse.css';
+import '../styles/farm-workspace.css';
 import PageTransition, { riseIn, stagger } from '../components/PageTransition';
 import InfoBox from '../components/InfoBox';
 import AdBanner from '../components/AdBanner';
@@ -57,7 +61,8 @@ import {
  * renders inside its own <Suspense> with a RouteBoundary-style guard below,
  * so a broken adapter costs the adapter section and nothing else.
  */
-const FarmPositionHub = lazyRetry(() => import('../components/Farm/FarmPositionHub'));
+const FarmExecutionDialog = lazyRetry(() => import('../components/Farm/FarmExecutionDialog'));
+import FarmSafetyDisclosure from '../components/Farm/FarmSafetyDisclosure';
 /* The ids/matchers stay eager: they are what a live feed row uses to decide
    whether an action is offered, and a stale answer there is a lie. */
 import { FARM_EXECUTION_ADAPTERS, farmExecutionAdapterFor } from '../components/Farm/FarmPositionHub';
@@ -482,10 +487,11 @@ function FeeEngineCard({ pool, amount, gasUsd = null, t }) {
         <p className="farm-engine-card-title">{t('farm.engineTitle')}</p>
         <span className="pill pill-neutral">{t('farm.engineMode')}</span>
       </div>
+      <p className="faint">{t('farm.depositFlow.feeEstimateNote')}</p>
       <div className="farm-engine-grid">
         <Metric label={t('farm.amount')} value={fmtUsd(amount)} />
         <Metric
-          label={t('farm.fbtFee')}
+          label={t('farm.depositFlow.feeEstimate')}
           value={fee?.status === 'AVAILABLE'
             ? `${fmtUsd(fee.fbtFeeUsd)} (${(fee.fbtFeeBps / 100).toFixed(2)}%)`
             : null}
@@ -744,6 +750,9 @@ function PoolCard({ pool, amount, expanded, selected, onToggle, onShowDetails, o
         </button>
       </div>
 
+      {!expanded && executable && <div className="farm-deposit-entry">
+        <FarmDepositButton pool={pool} t={t} />
+      </div>}
       {expanded && (
         <div className="farm-pool-body">
           <div className="farm-card-badges">
@@ -768,7 +777,7 @@ function PoolCard({ pool, amount, expanded, selected, onToggle, onShowDetails, o
             <Metric label={t('farm.apr')} value={pool.apr == null ? null : `${pool.apr}%`} unavailable={pool.apr == null} />
             <Metric label={t('farm.volume24h')} value={pool.volumeUsd1d == null ? null : fmtCompact(pool.volumeUsd1d)} unavailable={pool.volumeUsd1d == null} />
             <Metric label={t('farm.rewardApr')} value={pool.rewardApr == null ? null : `${pool.rewardApr}%`} unavailable={pool.rewardApr == null} />
-            <Metric label={t('farm.fbtFee')} value={economics.fbtFeeApy == null ? null : `${economics.fbtFeeApy.toFixed(2)}%`} unavailable={economics.fbtFeeApy == null} />
+            <Metric label={t('farm.depositFlow.feeEstimate')} value={economics.fbtFeeApy == null ? null : `${economics.fbtFeeApy.toFixed(2)}%`} unavailable={economics.fbtFeeApy == null} />
             <Metric label={t('farm.netBeforeGas')} value={beforeGas == null ? null : `${beforeGas.toFixed(2)}%`} unavailable={beforeGas == null} strong />
           </div>
           <p className="faint farm-source-line">
@@ -778,6 +787,7 @@ function PoolCard({ pool, amount, expanded, selected, onToggle, onShowDetails, o
           <ILToy pool={pool} t={t} />
 
           <div className="farm-actions">
+            <FarmDepositButton pool={pool} t={t} />
             <InvestButton pool={pool} route={route} onGetTokens={onGetTokens} t={t} />
             <button
               className="btn btn-ghost farm-btn"
@@ -1180,7 +1190,7 @@ function PoolDetails({ pool, amount, wallet, onGetTokens, onOpenPool, onClose, t
   const isPair = pairTokens(pool).length > 1 || pool.ilRisk;
   const execution = farmExecutionAdapterFor(pool);
   const ExecutionPanel = execution?.openToPublic ? execution.Panel : null;
-  const hasInlineActions = Boolean(route || pool.url);
+  const hasInlineActions = Boolean(ExecutionPanel || route || pool.url);
   const inlineActionsRef = useRef(null);
   const [inlineActionsVisible, setInlineActionsVisible] = useState(false);
   const [frequency, setFrequency] = useState('daily');
@@ -1251,6 +1261,7 @@ function PoolDetails({ pool, amount, wallet, onGetTokens, onOpenPool, onClose, t
       footerVisible={!inlineActionsVisible}
       footer={hasInlineActions ? (
         <div className={`farm-ana-foot${route && pool.url ? ' has-two-actions' : ''}`}>
+          <FarmDepositButton pool={pool} t={t} onLeave={onClose} />
           {route && <InvestButton pool={pool} route={route} onGetTokens={onGetTokens} t={t} />}
           {pool.url && (
             <button
@@ -1300,7 +1311,8 @@ function PoolDetails({ pool, amount, wallet, onGetTokens, onOpenPool, onClose, t
         <AnaSection icon={ACTIONS_ICON} title={t('farm.investInApp')}>
           <p className="notice farm-execution-notice">{t('farm.executionActivated')}</p>
           <div className="farm-pool-execution" data-testid={`farm-pool-execution-${execution.id}`}>
-            <ExecutionPanel pool={pool} initialAmount={execution.id === 'lido' ? null : String(amount)} />
+            <p className="faint">{t('farm.depositFlow.amountUnits')}</p>
+            <ExecutionPanel pool={pool} initialAmount={null} />
           </div>
           {!wallet.isConnected && <p className="faint farm-execution-connect-note">{t('farm.connectToExecute')}</p>}
         </AnaSection>
@@ -1311,6 +1323,7 @@ function PoolDetails({ pool, amount, wallet, onGetTokens, onOpenPool, onClose, t
       </AnaSection>
 
       <AnaSection icon={STATS_ICON} title={t('farm.ana.stats')}>
+      <p className="faint">{t('farm.depositFlow.feeEstimateNote')}</p>
       <div className="farm-economics">
         <Metric label={t('farm.amount')} value={fmtUsd(amount)} />
         <Metric label={t('farm.protocol')} value={projectLabel(pool.project, t)} />
@@ -1325,7 +1338,7 @@ function PoolDetails({ pool, amount, wallet, onGetTokens, onOpenPool, onClose, t
         <Metric label={t('farm.rewardApr')} value={pool.rewardApr == null ? null : `${pool.rewardApr}%`} unavailable={pool.rewardApr == null} tone="emission" />
         <Metric label={t('farm.protocolFees')} value={t('farm.includedInApy')} />
         <Metric label={t('farm.gasEstimate')} value={gasUsd == null ? null : fmtUsd(gasUsd)} unavailable={gasUsd == null} />
-        <Metric label={t('farm.fbtFee')} value={`${fmtUsd(fee.fbtFeeUsd)} (${(fee.fbtFeeBps / 100).toFixed(2)}%)`} tone="fee" />
+        <Metric label={t('farm.depositFlow.feeEstimate')} value={`${fmtUsd(fee.fbtFeeUsd)} (${(fee.fbtFeeBps / 100).toFixed(2)}%)`} tone="fee" />
         <Metric label={t('farm.netBeforeGas')} value={netAnalysisApy == null ? null : `${netAnalysisApy.toFixed(2)}%`} unavailable={netAnalysisApy == null} strong tone="net" />
         <Metric label={t('farm.realYieldShare')} value={realPct == null ? null : `${realPct}%`} unavailable={realPct == null} tone="real" />
         <Metric label={t('farm.rewardYieldShare')} value={rewardPct == null ? null : `${rewardPct}%`} unavailable={rewardPct == null} tone="emission" />
@@ -1379,7 +1392,8 @@ function PoolDetails({ pool, amount, wallet, onGetTokens, onOpenPool, onClose, t
             className={`farm-action-grid farm-ana-inline-actions${route && pool.url ? ' has-two-actions' : ''}`}
             data-testid="farm-analysis-inline-actions"
           >
-            {route && <InvestButton pool={pool} route={route} onGetTokens={onGetTokens} variant="primary" t={t} />}
+            <FarmDepositButton pool={pool} t={t} onLeave={onClose} />
+            {route && <InvestButton pool={pool} route={route} onGetTokens={onGetTokens} variant="ghost" t={t} />}
             {pool.url && <button className="btn btn-ghost farm-btn" onClick={() => onOpenPool(pool.url)} title={t('farm.openPoolHint')}>{t('farm.openPool')}</button>}
           </div>
         )}
@@ -1434,29 +1448,6 @@ function FarmScoreBreakdown({ pool, t }) {
       ))}
       <p className="farm-score-total mono" dir="ltr">{t('farm.scoreBreakdown.total', { score: breakdown.score })}</p>
     </div>
-  );
-}
-
-function PositionPanel({ wallet, t, navigate }) {
-  return (
-    <section className="card card-soft farm-positions">
-      <div className="row-between">
-        <div><p className="section-label" style={{ margin: 0 }}>{t('farm.myFarms')}</p><p className="faint" style={{ margin: '4px 0 0' }}>{t('farm.positionsIntro')}</p></div>
-        {!wallet.isConnected && <span className="pill pill-neutral">{t('farm.readOnly')}</span>}
-      </div>
-      {wallet.isConnected ? (
-        <p className="faint" style={{ margin: '10px 0', fontSize: 11.8 }}>{t('farm.positionsDirect')}</p>
-      ) : (
-        <>
-          <p className="notice">{t('farm.connectForPositions')}</p>
-          <button className="btn btn-ghost" onClick={() => navigate('/wallet')}>{t('wallet.connect')}</button>
-        </>
-      )}
-      <Suspense fallback={null}>
-        <FarmPositionHub />
-      </Suspense>
-      <p className="notice">{t('farm.positionsUnavailable')}</p>
-    </section>
   );
 }
 
@@ -1520,7 +1511,8 @@ function FarmEmptyState({ q, filter, chain, sort, chainLabelText, sortLabelText,
 
 export default function Farm() {
   useHideBalances();
-  const { t } = useTranslation();
+  const { t: baseT } = useTranslation();
+  const t = useMemo(() => farmDepositTranslator(baseT), [baseT]);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { haptic } = useTelegram();
@@ -1914,12 +1906,8 @@ export default function Farm() {
   };
   const gotoVenuePositions = (venueId) => {
     haptic?.('select');
-    const next = new URLSearchParams(params);
-    next.set('tab', 'inapp');
-    setParams(next, { replace: true });
-    setTimeout(() => {
-      scrollIntoViewSafe(document.querySelector(`[data-testid="farm-hub-row-${venueId}"]`), { behavior: 'smooth', block: 'center' });
-    }, 140);
+    if (!FARM_EXECUTION_ADAPTERS.some(adapter => adapter.id === venueId)) return;
+    setParams(farmDepositLocation(params, venueId, { intent:'manage' }), { replace:true });
   };
 
   const renderCards = (rows) => (
@@ -2254,7 +2242,6 @@ export default function Farm() {
               t={t}
             />
           )}
-          <PositionPanel wallet={wallet} t={t} navigate={navigate} />
         </>
       )}
       {!loading && tab === 'watchlist' && (
@@ -2287,10 +2274,10 @@ export default function Farm() {
       {!loading && !error && ['market', 'strategies'].includes(tab) && selectedPool && <PoolDetails key={selectedPool.id} pool={selectedPool} amount={deposit} wallet={wallet} onGetTokens={getTokens} onOpenPool={openPool} onClose={() => selectPool(selectedPool)} t={t} />}
       </div>
 
-      <InfoBox title={t('farm.custodyTitle')} tone="info" id="farm-custody"><p>{t('farm.nativeCustodyNotice')}</p></InfoBox>
-      <InfoBox title={t('farm.riskDisclosureTitle')} tone="warning"><p>{t('farm.riskDisclosure')}</p></InfoBox>
+      <FarmSafetyDisclosure t={t} />
       <div className="farm-bottom-banner"><AdBanner slot="stocks" compact /></div>
     </PageTransition>
+    <Suspense fallback={null}><FarmExecutionDialog /></Suspense>
     <FarmCompareBar pools={comparePools} onCompare={openCompare} onClear={clearCompare} onRemove={removeCompare} t={t} />
     {compareOpen && comparePools.length >= 2 && (
       <FarmCompareSheet pools={comparePools} amount={deposit} open={compareOpen} onClose={() => setCompareOpen(false)} t={t} />

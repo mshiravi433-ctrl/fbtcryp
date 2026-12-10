@@ -515,11 +515,11 @@ export async function cancelCowKeeperOrder({ signer, owner, chainId, uid }) {
 }
 
 /** The order's state as the order book reports it — open, fulfilled, cancelled or expired. */
-export async function fetchCowKeeperState(chainId, uid) {
+export async function fetchCowKeeperState(chainId, uid, { signal } = {}) {
   if (!cowSupports(chainId) || !isCowUid(uid)) return { ok: false, state: 'unknown' };
   try {
     const { apiBase } = await import('./apiBase.js');
-    const res = await fetch(`${apiBase()}/orders/cow/${Number(chainId)}/${uid}`, { headers: { accept: 'application/json' } });
+    const res = await fetch(`${apiBase()}/orders/cow/${Number(chainId)}/${uid}`, { headers: { accept: 'application/json' }, signal });
     const body = await res.json().catch(() => null);
     if (!res.ok || !body) return { ok: false, state: 'unknown' };
     return { ok: true, state: body.state ?? 'unknown', executedBuyAmount: body.executedBuyAmount ?? null };
