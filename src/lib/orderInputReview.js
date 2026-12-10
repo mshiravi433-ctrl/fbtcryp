@@ -8,6 +8,8 @@ export function keeperInputReview({ fromToken, toToken, amountIn, targetRate } =
   if (!fromToken || !toToken || sellDecimals == null || buyDecimals == null) {
     return { error: 'BAD_TOKENS', minimumOut: null };
   }
+  if (String(amountIn ?? '').length > 256) return { error: 'BAD_AMOUNT', minimumOut: null };
+  if (String(targetRate ?? '').length > 256) return { error: 'BAD_TARGET', minimumOut: null };
   const sellRaw = toBaseUnits(amountIn, sellDecimals);
   if (sellRaw == null || sellRaw <= 0n) return { error: 'BAD_AMOUNT', minimumOut: null };
   const buyRaw = computeBuyAmountRaw({ sellAmountRaw: sellRaw, sellDecimals, buyDecimals, targetRate });

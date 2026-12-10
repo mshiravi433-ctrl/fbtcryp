@@ -37,8 +37,8 @@ import { useTelegram } from '../context/TelegramContext';
 import { useAppStore } from '../store/useAppStore';
 import { usePriceMap } from '../hooks/useMarket';
 import { EVM_CHAINS, EVM_CHAIN_ORDER, FEE_BPS, TOKENS } from '../lib/chains';
-import { COW_WRAPPED_NATIVE, cancelCowKeeperOrder, cowSupports, fetchCowKeeperState, placeCowKeeperOrder } from '../lib/cowOrders';
-import { cancelSolanaKeeperOrder, createSolanaKeeperOrder, fetchOpenSolanaKeeperOrders } from '../lib/solanaOrders';
+import { COW_WRAPPED_NATIVE, cancelCowKeeperOrder, cowSupports, placeCowKeeperOrder } from '../lib/cowOrders';
+import { cancelSolanaKeeperOrder, createSolanaKeeperOrder } from '../lib/solanaOrders';
 import { keeperCopyFor } from '../lib/keeperCopy';
 import { useKeeperReadiness } from '../hooks/useKeeperReadiness';
 import { readKeeperReadiness, canUseKeeperReadiness } from '../lib/keeperReadiness';
@@ -114,6 +114,11 @@ import StrategyRail from '../components/orders/StrategyRail';
 import OrderReviewSummary from '../components/orders/OrderReviewSummary';
 import { orderExperienceCopy } from '../i18n/orderExperienceCopy.js';
 import { keeperInputReview } from '../lib/orderInputReview.js';
+import { useKeeperOrderMonitor } from '../hooks/useKeeperOrderMonitor.js';
+import { cancellationWalletError, keeperIdentity, keeperUnresolved, matchesOrderFilters } from '../lib/orderWorkspace.js';
+import { orderManagementCopy } from '../i18n/orderManagementCopy.js';
+import { OrderManagementToolbar, OrderVerificationDetails } from '../components/orders/OrderManagement.jsx';
+import OrderActionReview from '../components/orders/OrderActionReview.jsx';
 import '../styles/orders-hero.css';
 import { PERP_TERMINAL_ENABLED } from '../lib/features.js';
 
@@ -234,6 +239,27 @@ export default function Orders() {
    */
   const [guideOpen, setGuideOpen] = useState(false);
   const [cancelReview, setCancelReview] = useState(null);
+  const [actionReview, setActionReview] = useState(null);
+  const [actionError, setActionError] = useState(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const actionLock = useRef(false);
+  const [filters, setFilters] = useState({ query: '', type: 'all', mode: 'all', status: 'all' });
+  const management = orderManagementCopy(i18n?.language);
+  const acceptKeeperSnapshot = useCallback((snapshot) => {
+    let changed = false;
+    const latest = loadOrders().map(order => {
+      const check = snapshot[order.id];
+      if (!check?.state || check.error || check.identity !== keeperIdentity(order) || !keeperUnresolved(order)
+        || check.attemptedAt <= (order.keeper.cancelRequestedAt || 0)) return order;
+      const next = applyKeeperState(order, check.state, check.checkedAt);
+      const keeper = { ...next.keeper, state: check.state };
+      if (keeper.state === order.keeper.state && next.status === order.status) return order;
+      changed = true;
+      return { ...next, keeper };
+    });
+    if (changed) { saveOrders(latest); setOrders(latest); }
+  }, []);
+  const monitor = useKeeperOrderMonitor(orders, acceptKeeperSnapshot);
   /* The DCA revision draft being edited, if any. `null` means no row is open. */
   const [editDraft, setEditDraft] = useState(null);
 
@@ -244,6 +270,19 @@ export default function Orders() {
     saveOrders(fresh);
     setOrders(fresh);
     setOrdersLoaded(true);
+  }, []);
+
+  // Expire local watch plans while this page is open too. Venue status comes only from venue reads.
+  useEffect(() => {
+    const checkExpiry = () => {
+      if (document.visibilityState === 'hidden') return;
+      const latest = loadOrders();
+      const next = expireStale(latest);
+      if (next.some((order, index) => order !== latest[index])) { saveOrders(next); setOrders(next); }
+    };
+    const timer = setInterval(checkExpiry, 30000);
+    document.addEventListener('visibilitychange', checkExpiry);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', checkExpiry); };
   }, []);
 
   const chain = EVM_CHAINS[wallet.chainId] ?? EVM_CHAINS[56];
@@ -546,43 +585,6 @@ export default function Orders() {
     [ready, active, rateFor]
   );
 
-  /*
-   * KEEPER STATUS — asked of the network, never assumed. A CoW order is read by
-   * UID. A Jupiter order is looked for in the wallet's open list; one that has
-   * left the list is reported as «no longer open», not as filled, because the
-   * list cannot say which. Orders placed in the last two minutes are not
-   * judged yet: the network may not have indexed them.
-   */
-  useEffect(() => {
-    if (!ordersLoaded) return undefined;
-    let alive = true;
-    const cow = orders.filter((o) => o.status === 'active' && o.keeper?.provider === 'cow' && o.keeper.state === 'open');
-    for (const o of cow) {
-      fetchCowKeeperState(o.keeper.chainId, o.keeper.uid).then((r) => {
-        if (!alive || !r.ok || r.state === 'unknown' || r.state === 'open') return;
-        const next = applyKeeperState(o, r.state);
-        setOrders(updateOrder(o.id, { status: next.status, keeper: next.keeper, filledAt: next.filledAt }));
-      });
-    }
-    const sol = orders.filter((o) => o.status === 'active' && o.keeper?.provider === 'jupiter' && o.keeper.state === 'open'
-      && Date.now() - (o.keeper.placedAt || 0) > 120000);
-    const maker = sol[0]?.keeper?.maker;
-    if (maker) {
-      fetchOpenSolanaKeeperOrders(maker).then((r) => {
-        if (!alive || !r.ok) return;
-        const live = new Set(r.orders.map((x) => x.orderKey));
-        for (const o of sol) {
-          if (o.keeper.maker === maker && !live.has(o.keeper.orderKey)) {
-            setOrders(updateOrder(o.id, { keeper: { ...o.keeper, state: 'not_open' } }));
-          }
-        }
-      });
-    }
-    return () => {
-      alive = false;
-    };
-  }, [ordersLoaded]);
-
   const submit = (input) => {
     const { order, error } = createOrder(input);
     if (error) {
@@ -730,29 +732,54 @@ export default function Orders() {
   };
 
   /*
-   * A keeper order is live on-chain, so cancelling it means signing a
-   * cancellation. The local row is removed only after the order book accepts it;
-   * a refused signature keeps the order visible, still open.
+   * A signed venue order cannot be stopped by deleting its local row.
+   * Review first; preserve its record during submission and reconciliation.
    */
-  const cancel = async (id) => {
-    const gone = orders.find((o) => o.id === id);
-    if (gone?.keeper && gone.keeper.state === 'open') {
-      let res;
-      if (gone.keeper.provider === 'cow') {
-        const signer = wallet.getSigner?.();
-        res = signer
-          ? await cancelCowKeeperOrder({ signer, owner: wallet.address, chainId: gone.keeper.chainId, uid: gone.keeper.uid })
-          : { ok: false, error: 'WALLET_REQUIRED' };
-      } else {
-        const { solanaAddress } = await import('../lib/solanaWallet');
-        res = await cancelSolanaKeeperOrder({ wallet: solanaAddress(), orderKey: gone.keeper.orderKey });
-      }
-      if (!res.ok) {
-        notify('orders.keeper.cancelFailed', 'error');
-        return;
-      }
-    }
-    cancelLocal(id);
+  // Opening a review does not request a signature or remove a record.
+  const cancel = (id) => {
+    const order = loadOrders().find(o => o.id === id);
+    if (!order) return;
+    setActionError(null);
+    setActionReview({ ...order });
+  };
+  const closeActionReview = () => { if (!actionLock.current) { setActionReview(null); setActionError(null); } };
+  const confirmOrderAction = async () => {
+    if (!actionReview || actionLock.current) return;
+    actionLock.current = true;
+    setActionBusy(true);
+    setActionError(null);
+    try {
+      const order = loadOrders().find(o => o.id === actionReview.id);
+      if (!order || order.status !== actionReview.status || keeperIdentity(order) !== keeperIdentity(actionReview)
+        || order.keeper?.state !== actionReview.keeper?.state) { setActionError('ORDER_CHANGED'); return; }
+      if (keeperUnresolved(order)) {
+        if (order.keeper.state === 'cancel_pending') return;
+        let res;
+        if (order.keeper.provider === 'cow') {
+          const error = cancellationWalletError(order, { address: wallet.address, chainId: wallet.chainId });
+          if (error) { setActionError(error); return; }
+          const signer = await wallet.getSigner?.();
+          if (!signer) { setActionError('WALLET_REQUIRED'); return; }
+          res = await cancelCowKeeperOrder({ signer, owner: wallet.address, chainId: order.keeper.chainId, uid: order.keeper.uid });
+        } else {
+          const { solanaAddress } = await import('../lib/solanaWallet');
+          const maker = solanaAddress();
+          const error = cancellationWalletError(order, { solanaAddress: maker });
+          if (error) { setActionError(error); return; }
+          res = await cancelSolanaKeeperOrder({ wallet: maker, orderKey: order.keeper.orderKey });
+        }
+        if (!res?.ok) { setActionError('CANCEL_FAILED'); return; }
+        // Submission is not confirmation. Preserve the record until read-only reconciliation.
+        const latest = loadOrders().find(o => o.id === order.id);
+        if (latest && keeperUnresolved(latest)) setOrders(updateOrder(order.id, {
+          keeper: { ...latest.keeper, state: 'cancel_pending', cancelRequestedAt: Date.now() }
+        }));
+      } else if (['active', 'paused'].includes(order.status)) {
+        setOrders(updateOrder(order.id, { status: 'cancelled' }));
+      } else cancelLocal(order.id);
+      setActionReview(null);
+    } catch { setActionError('CANCEL_FAILED'); }
+    finally { actionLock.current = false; setActionBusy(false); }
   };
 
   /*
@@ -765,8 +792,10 @@ export default function Orders() {
    * does not is revenue that quietly disappears.
    */
   const togglePause = (o) => {
+    const latest = loadOrders().find(order => order.id === o.id);
+    if (!latest || latest.keeper) return; // A local pause cannot stop an order at a venue.
     haptic?.('light');
-    setOrders(updateOrder(o.id, o.status === 'paused' ? resumeOrder(o) : pauseOrder(o)));
+    setOrders(updateOrder(latest.id, latest.status === 'paused' ? resumeOrder(latest) : pauseOrder(latest)));
   };
 
   /*
@@ -775,10 +804,10 @@ export default function Orders() {
    * is now a stable component type. Re-rendering a row is cheap; losing a tap
    * is not.
    */
-  const rowActions = useMemo(
-    () => ({ execute, cancel, togglePause, startEditDca, reviewCancelDca, confirmCancelDca, signDca, cancelReview }),
-    [cancelReview] // eslint-disable-line react-hooks/exhaustive-deps
-  );
+  // Do not memoize closures over the initial empty orders list or an old wallet.
+  const rowActions = { execute, cancel, togglePause, startEditDca, reviewCancelDca, confirmCancelDca, signDca, cancelReview };
+  const visible = list => list.filter(order => matchesOrderFilters(order, filters));
+  const visibleCount = visible(orders).length;
 
   const openNewOrder = useCallback(() => setSheet('limit'), []);
   const experience = orderExperienceCopy(i18n?.language);
@@ -918,34 +947,38 @@ export default function Orders() {
         </motion.div>
       )}
 
-      {ready.length > 0 && (
+      {orders.length > 0 && <OrderManagementToolbar filters={filters} onChange={setFilters} count={visibleCount} total={orders.length}
+        hasKeeper={orders.some(keeperUnresolved)} monitor={monitor} locale={i18n?.language} t={t} />}
+      {orders.length > 0 && visibleCount === 0 && <p className="ord-no-matches" role="status">{management.noMatches}</p>}
+
+      {visible(ready).length > 0 && (
         <motion.section variants={stagger} initial="hidden" animate="show">
           <p className="section-label" style={{ marginBottom: 8 }}>{t('orders.readyNow')}</p>
           <div className="stack" style={{ gap: 8 }}>
-            <AnimatePresence>{ready.map((o) => <OrderRow key={o.id} o={o} isReady t={t} rateFor={rateFor} usdMap={usdMap} actions={rowActions} />)}</AnimatePresence>
+            <AnimatePresence>{visible(ready).map((o) => <OrderRow key={o.id} o={o} isReady t={t} rateFor={rateFor} usdMap={usdMap} actions={rowActions} check={monitor.checks[o.id]} />)}</AnimatePresence>
           </div>
         </motion.section>
       )}
 
-      {active.length > 0 && (
+      {visible(active).length > 0 && (
         <motion.section variants={stagger} initial="hidden" animate="show">
           <p className="section-label" style={{ marginBottom: 8 }}>{t('orders.waiting')}</p>
           <div className="stack" style={{ gap: 8 }}>
-            <AnimatePresence>{active.map((o) => <OrderRow key={o.id} o={o} t={t} rateFor={rateFor} usdMap={usdMap} actions={rowActions} />)}</AnimatePresence>
+            <AnimatePresence>{visible(active).map((o) => <OrderRow key={o.id} o={o} t={t} rateFor={rateFor} usdMap={usdMap} actions={rowActions} check={monitor.checks[o.id]} />)}</AnimatePresence>
           </div>
         </motion.section>
       )}
 
-      {paused.length > 0 && (
+      {visible(paused).length > 0 && (
         <motion.section variants={stagger} initial="hidden" animate="show">
           <p className="section-label" style={{ marginBottom: 8 }}>{t('orders.paused')}</p>
           <div className="stack" style={{ gap: 8 }}>
-            <AnimatePresence>{paused.map((o) => <OrderRow key={o.id} o={o} t={t} rateFor={rateFor} usdMap={usdMap} actions={rowActions} />)}</AnimatePresence>
+            <AnimatePresence>{visible(paused).map((o) => <OrderRow key={o.id} o={o} t={t} rateFor={rateFor} usdMap={usdMap} actions={rowActions} check={monitor.checks[o.id]} />)}</AnimatePresence>
           </div>
         </motion.section>
       )}
 
-      {done.length > 0 && (
+      {visible(done).length > 0 && (
         <motion.section variants={stagger} initial="hidden" animate="show">
           <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <p className="section-label" style={{ margin: 0 }}>{t('orders.history')}</p>
@@ -958,7 +991,7 @@ export default function Orders() {
             </button>
           </div>
           <div className="stack" style={{ gap: 8 }}>
-            {done.slice(0, 10).map((o) => <OrderRow key={o.id} o={o} t={t} rateFor={rateFor} usdMap={usdMap} actions={rowActions} />)}
+            {visible(done).slice(0, 10).map((o) => <OrderRow key={o.id} o={o} t={t} rateFor={rateFor} usdMap={usdMap} actions={rowActions} check={monitor.checks[o.id]} />)}
           </div>
         </motion.section>
       )}
@@ -1007,6 +1040,9 @@ export default function Orders() {
         />
       )}
 
+      <OrderActionReview order={actionReview} busy={actionBusy} error={actionError} onClose={closeActionReview}
+        onConfirm={confirmOrderAction} locale={i18n?.language} />
+
       <DcaRevisionSheet
         draft={editDraft}
         onChange={setEditDraft}
@@ -1042,9 +1078,10 @@ export default function Orders() {
  * The handlers arrive as one `actions` object rather than a dozen props, so the
  * row has a single seam to read.
  */
-function OrderRow({ o, isReady, t, rateFor, usdMap, actions }) {
+function OrderRow({ o, isReady, t, rateFor, usdMap, actions, check }) {
   const { i18n } = useTranslation();
   const kc = keeperCopyFor(i18n?.language);
+  const mc = orderManagementCopy(i18n?.language);
   const notional = orderNotionalUsd(o, usdMap);
   const executionStatus = o.type === 'dca' ? dcaDisplayStatus(o, loadDcaReceipts()) : o.status;
   const raw = rateFor(o);
@@ -1082,12 +1119,12 @@ function OrderRow({ o, isReady, t, rateFor, usdMap, actions }) {
           mark is drawn from the chain id; the word is there for everyone who
           cannot see it.
         */}
-        {EVM_CHAINS[o.chainId] && (
+        {(EVM_CHAINS[o.chainId] || o.keeper?.provider === 'jupiter') && (
           <span className="ord-netline">
             <span className="ord-chain-mark" aria-hidden="true">
-              <AssetIcon chain={o.chainId} size={17} />
+              <AssetIcon chain={o.keeper?.provider === 'jupiter' ? 'solana' : o.chainId} size={17} />
             </span>
-            <span>{EVM_CHAINS[o.chainId].short || EVM_CHAINS[o.chainId].name}</span>
+            <span>{o.keeper?.provider === 'jupiter' ? 'Solana' : EVM_CHAINS[o.chainId].short || EVM_CHAINS[o.chainId].name}</span>
           </span>
         )}
         <span className="ord-pair mono">
@@ -1106,7 +1143,7 @@ function OrderRow({ o, isReady, t, rateFor, usdMap, actions }) {
           A dot plus a word, not a dot alone: colour is not available to
           everyone, and the word is unambiguous where a green circle is not.
         */}
-        {(o.status === 'active' || o.status === 'paused') && (
+        {!o.keeper && (o.status === 'active' || o.status === 'paused') && (
           <span
             className={`ord-live ${isReady ? 'ord-live-ready' : o.status === 'active' ? 'ord-live-on' : 'ord-live-off'}`}
           >
@@ -1255,6 +1292,11 @@ function OrderRow({ o, isReady, t, rateFor, usdMap, actions }) {
 
       {o.status === 'paused' && <p className="faint" style={{ margin: '6px 0 0' }}>{t('orders.pausedHint')}</p>}
 
+      {o.keeper?.state === 'cancel_pending' && <p className="faint" role="status">{mc.pending}</p>}
+      {check?.error && <p className="ord-warn" role="status">{mc.checkFailed}</p>}
+      {o.keeper?.state === 'not_open' && <p className="faint">{mc.notOpen}</p>}
+      <OrderVerificationDetails order={o} check={check} locale={i18n?.language} />
+
       <div className="row" style={{ gap: 7, marginTop: 9 }}>
         {isReady && (
           <button className="btn btn-primary btn-sm" style={{ flex: 1 }} onClick={() => actions.execute(o)}>
@@ -1262,7 +1304,10 @@ function OrderRow({ o, isReady, t, rateFor, usdMap, actions }) {
           </button>
         )}
         {o.type === 'dca' && o.status === 'paused' && (
-          <button className="btn btn-primary btn-sm" style={{ flex: 1 }} onClick={() => actions.signDca(o)}>{t('orders.signActivate')}</button>
+          <>
+            <button className="btn btn-primary btn-sm" style={{ flex: 1 }} onClick={() => actions.signDca(o)}>{t('orders.signActivate')}</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => actions.cancel(o.id)}>{mc.cancelAction}</button>
+          </>
         )}
         {o.type === 'dca' && o.status === 'active' && (
           <>
@@ -1270,13 +1315,14 @@ function OrderRow({ o, isReady, t, rateFor, usdMap, actions }) {
             {actions.cancelReview === o.id ? <button className="btn btn-ghost btn-sm" onClick={() => actions.confirmCancelDca(o)}>{t('orders.confirmCancel')}</button> : <button className="btn btn-ghost btn-sm" onClick={() => actions.reviewCancelDca(o)}>{t('orders.cancelDca')}</button>}
           </>
         )}
-        {o.type !== 'dca' && (o.status === 'active' || o.status === 'paused') && (
+        {o.type !== 'dca' && !o.keeper && (o.status === 'active' || o.status === 'paused') && (
           <>
             <button className="btn btn-ghost btn-sm" onClick={() => actions.togglePause(o)}>{o.status === 'paused' ? t('orders.resume') : t('orders.pause')}</button>
             <button className="btn btn-ghost btn-sm" style={{ flex: isReady ? 0 : 1 }} onClick={() => actions.cancel(o.id)}>{t('orders.cancel')}</button>
           </>
         )}
-        {o.status !== 'active' && o.status !== 'paused' && (
+        {o.keeper && keeperUnresolved(o) && <button type="button" className="btn btn-ghost btn-sm" disabled={o.keeper.state === 'cancel_pending'} onClick={() => actions.cancel(o.id)}>{o.keeper.state === 'cancel_pending' ? mc.pending : mc.cancelAction}</button>}
+        {!keeperUnresolved(o) && o.status !== 'active' && o.status !== 'paused' && (
           <>
             <span className={`ord-status ord-${o.status}`}>{t(`orders.status.${o.status}`)}</span>
             <button className="btn btn-ghost btn-sm" onClick={() => actions.cancel(o.id)}>

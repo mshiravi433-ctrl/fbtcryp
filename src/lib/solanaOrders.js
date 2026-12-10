@@ -76,7 +76,7 @@ async function keeperFetch(path, init = {}) {
   const res = await fetch(`${apiBase()}${path}`, {
     ...init,
     headers: { accept: 'application/json', ...(init.body ? { 'content-type': 'application/json' } : {}) },
-    signal: AbortSignal.timeout(KEEPER_TIMEOUT_MS)
+    signal: init.signal || AbortSignal.timeout(KEEPER_TIMEOUT_MS)
   });
   let body = null;
   try { body = await res.json(); } catch { body = null; }
@@ -180,9 +180,9 @@ export async function cancelSolanaKeeperOrder({ wallet, orderKey }) {
 }
 
 /** The wallet's active keeper orders, as the network reports them. */
-export async function fetchOpenSolanaKeeperOrders(wallet) {
+export async function fetchOpenSolanaKeeperOrders(wallet, { signal } = {}) {
   if (!wallet) return { ok: true, orders: [] };
-  const r = await keeperFetch(`/solana/orders/open?wallet=${encodeURIComponent(wallet)}`);
+  const r = await keeperFetch(`/solana/orders/open?wallet=${encodeURIComponent(wallet)}`, { signal });
   if (!r.ok) return { ok: false, error: r.body?.error || 'UNAVAILABLE', orders: [] };
   return { ok: true, orders: Array.isArray(r.body?.orders) ? r.body.orders : [] };
 }

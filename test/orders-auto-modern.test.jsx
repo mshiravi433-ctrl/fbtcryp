@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { loadOrders, saveOrders } from '../src/lib/orders.js';
 
 /*
  * AUTO ORDERS — the modernised surface.
@@ -36,8 +37,8 @@ const UNIVERSE = [
 ];
 
 const resolved = vi.hoisted(() => ({ id: 'zeta-zed' }));
-const execution = vi.hoisted(() => ({ cow: vi.fn(), signer: vi.fn(() => ({})) }));
-vi.mock('../src/lib/cowOrders', async original => ({ ...(await original()), placeCowKeeperOrder: execution.cow }));
+const execution = vi.hoisted(() => ({ cow: vi.fn(), cancel: vi.fn(), state: vi.fn(async () => ({ ok: true, state: 'open' })), signer: vi.fn(() => ({})) }));
+vi.mock('../src/lib/cowOrders', async original => ({ ...(await original()), placeCowKeeperOrder: execution.cow, cancelCowKeeperOrder: execution.cancel, fetchCowKeeperState: execution.state }));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -77,7 +78,7 @@ vi.mock('../src/store/useSettingsStore', () => ({
 }));
 vi.mock('../src/context/TelegramContext', () => ({ useTelegram: () => ({ haptic: () => {} }) }));
 vi.mock('../src/context/WalletContext', () => ({
-  useWallet: () => ({ isConnected: true, address: '0xabc', chainId: 56, getSigner: execution.signer })
+  useWallet: () => ({ isConnected: true, address: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', chainId: 56, getSigner: execution.signer })
 }));
 vi.mock('../src/store/useAppStore', () => ({
   useAppStore: Object.assign((fn) => fn({ notify: () => {} }), { getState: () => ({ notify: () => {} }) })
@@ -135,6 +136,8 @@ const Orders = (await import('../src/pages/Orders')).default;
 
 beforeEach(() => {
   localStorage.clear();
+  execution.state.mockReset().mockResolvedValue({ ok: true, state: 'open' });
+  execution.cancel.mockReset();
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); execution.cow.mockReset(); execution.signer.mockClear(); });
 
@@ -468,4 +471,144 @@ it('reviews exact keeper minimums and blocks amounts beyond token precision befo
   expect(screen.getByTestId('order-input-issue').textContent).toContain('positive amount');
   expect(execution.signer).not.toHaveBeenCalled();
   expect(execution.cow).not.toHaveBeenCalled();
+});
+
+
+const storedOrder = (patch = {}) => ({
+  id: 'local-review-1', type: 'limit', status: 'active', chainId: 56, createdAt: Date.now(),
+  fromToken: { symbol: 'BNB', native: true, decimals: 18 }, toToken: { symbol: 'USDT', decimals: 18 },
+  amountIn: '1', targetRate: 1000, direction: 'above', priceOf: 'from', ...patch
+});
+const keeperRecord = (patch = {}) => ({ provider: 'cow', chainId: 56, state: 'open',
+  uid: `0x${'1'.repeat(64)}${'a'.repeat(40)}${'f'.repeat(8)}`, ...patch });
+
+it('reviews a local cancellation without deleting its history and uses the loaded order rather than a stale closure', async () => {
+  saveOrders([storedOrder()]);
+  mount();
+  fireEvent.click(await screen.findByText('orders.cancel'));
+  const sheet = await screen.findByTestId('order-action-review');
+  expect(loadOrders()[0].status).toBe('active');
+  fireEvent.click(within(sheet).getByText('Confirm cancellation request'));
+  await waitFor(() => expect(loadOrders()[0].status).toBe('cancelled'));
+  expect(loadOrders()).toHaveLength(1);
+  expect(execution.signer).not.toHaveBeenCalled();
+});
+
+it('does not offer a local pause for a venue order; cancellation signs once and preserves a pending record', async () => {
+  let complete;
+  execution.cancel.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
+  saveOrders([storedOrder({ execMode: 'keeper', keeper: keeperRecord() })]);
+  mount();
+  const action = await screen.findByText('Review cancellation');
+  expect(screen.queryByText('orders.pause')).toBeNull();
+  fireEvent.click(action);
+  const confirm = within(screen.getByTestId('order-action-review')).getByText('Confirm cancellation request');
+  expect(execution.signer).not.toHaveBeenCalled();
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+  await waitFor(() => expect(execution.cancel).toHaveBeenCalledTimes(1));
+  complete({ ok: true });
+  await waitFor(() => expect(loadOrders()[0].keeper.state).toBe('cancel_pending'));
+  expect(loadOrders()).toHaveLength(1);
+  expect(loadOrders()[0].status).toBe('active');
+});
+
+it('preserves a venue record and gives a retryable error when cancellation fails', async () => {
+  execution.cancel.mockRejectedValue(new Error('offline'));
+  saveOrders([storedOrder({ keeper: keeperRecord() })]);
+  mount();
+  fireEvent.click(await screen.findByText('Review cancellation'));
+  fireEvent.click(within(screen.getByTestId('order-action-review')).getByText('Confirm cancellation request'));
+  await screen.findByText(/Cancellation could not be confirmed/);
+  expect(loadOrders()[0].keeper.state).toBe('open');
+  expect(loadOrders()).toHaveLength(1);
+});
+
+it('blocks a different owner before requesting a signer', async () => {
+  saveOrders([storedOrder({ keeper: keeperRecord({ uid: `0x${'1'.repeat(64)}${'b'.repeat(40)}${'f'.repeat(8)}` }) })]);
+  mount();
+  fireEvent.click(await screen.findByText('Review cancellation'));
+  fireEvent.click(within(screen.getByTestId('order-action-review')).getByText('Confirm cancellation request'));
+  await screen.findByText('The connected wallet does not own this order.');
+  expect(execution.signer).not.toHaveBeenCalled();
+  expect(execution.cancel).not.toHaveBeenCalled();
+});
+
+it('does not cancel an order changed in storage during review', async () => {
+  const original = storedOrder({ keeper: keeperRecord() });
+  saveOrders([original]);
+  mount();
+  fireEvent.click(await screen.findByText('Review cancellation'));
+  saveOrders([{ ...original, status: 'filled', keeper: keeperRecord({ state: 'fulfilled' }) }]);
+  fireEvent.click(within(screen.getByTestId('order-action-review')).getByText('Confirm cancellation request'));
+  await screen.findByText(/The order changed while this review was open/);
+  expect(execution.cancel).not.toHaveBeenCalled();
+  expect(loadOrders()[0].status).toBe('filled');
+});
+
+it('filters the loaded orders without changing storage or the horizontal catalog', async () => {
+  saveOrders([storedOrder(), storedOrder({ id: 'second', status: 'paused', fromToken: { symbol: 'ETH' } })]);
+  mount();
+  const toolbar = await screen.findByTestId('order-management');
+  fireEvent.change(within(toolbar).getByLabelText('Search pair, contract or order ID'), { target: { value: 'no-match' } });
+  await screen.findByText(/No orders match these filters/);
+  expect(document.querySelectorAll('.ord-row')).toHaveLength(0);
+  expect(screen.getByTestId('order-strategy-rail')).toBeTruthy();
+  expect(loadOrders()).toHaveLength(2);
+  fireEvent.click(within(toolbar).getByText('Clear filters'));
+  expect(document.querySelectorAll('.ord-row')).toHaveLength(2);
+  expect(screen.getByTestId('order-verification-second').open).toBe(false);
+});
+
+it('refreshes failed venue reads on demand without requesting a signer', async () => {
+  execution.state.mockResolvedValue({ ok: false, state: 'unknown' });
+  saveOrders([storedOrder({ keeper: keeperRecord() })]);
+  mount();
+  await screen.findByText(/The latest venue check failed/);
+  expect(loadOrders()[0].status).toBe('active');
+  execution.state.mockResolvedValue({ ok: true, state: 'fulfilled' });
+  fireEvent.click(await screen.findByText('Check venue status'));
+  await waitFor(() => expect(loadOrders()[0].status).toBe('filled'));
+  expect(execution.signer).not.toHaveBeenCalled();
+});
+
+it('puts safe focus in the cancellation review, traps Tab, and restores focus on dismissal', async () => {
+  saveOrders([storedOrder()]);
+  mount();
+  const launch = await screen.findByText('orders.cancel');
+  launch.focus();
+  fireEvent.click(launch);
+  const sheet = screen.getByTestId('order-action-review');
+  const keep = within(sheet).getByText('Keep order');
+  expect(document.activeElement).toBe(keep);
+  fireEvent.keyDown(document, { key: 'Tab' });
+  expect(document.activeElement).toBe(within(sheet).getByTestId('order-action-review-close'));
+  fireEvent.click(keep);
+  await waitFor(() => expect(screen.queryByTestId('order-action-review')).toBeNull());
+  expect(document.activeElement).toBe(launch);
+  expect(loadOrders()[0].status).toBe('active');
+});
+
+it('lets a paused DCA draft be cancelled without activating it or asking for a signer', async () => {
+  saveOrders([storedOrder({ type: 'dca', status: 'paused', interval: 'weekly', totalRuns: 4 })]);
+  mount();
+  fireEvent.click(await screen.findByText('Review cancellation'));
+  fireEvent.click(within(screen.getByTestId('order-action-review')).getByText('Confirm cancellation request'));
+  await waitFor(() => expect(loadOrders()[0].status).toBe('cancelled'));
+  expect(execution.signer).not.toHaveBeenCalled();
+});
+
+it('does not let an older in-flight venue read overwrite a newly submitted cancellation', async () => {
+  let finishRead;
+  execution.state.mockImplementation(() => new Promise(resolve => { finishRead = resolve; }));
+  execution.cancel.mockResolvedValue({ ok: true });
+  saveOrders([storedOrder({ keeper: keeperRecord() })]);
+  mount();
+  fireEvent.click(await screen.findByText('Review cancellation'));
+  await waitFor(() => expect(execution.state).toHaveBeenCalledOnce());
+  fireEvent.click(within(screen.getByTestId('order-action-review')).getByText('Confirm cancellation request'));
+  await waitFor(() => expect(loadOrders()[0].keeper.state).toBe('cancel_pending'));
+  finishRead({ ok: true, state: 'open' });
+  await waitFor(() => expect(screen.queryByText('Checking venues…')).toBeNull());
+  expect(loadOrders()[0].keeper.state).toBe('cancel_pending');
 });
