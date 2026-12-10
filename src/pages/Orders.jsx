@@ -72,6 +72,7 @@ import {
   advanceOrder,
   computeMinAmountOut,
   createOrder,
+  validateOrder,
   createQuoteGate,
   evaluateForNotification,
   evaluateLimitWithQuote,
@@ -108,6 +109,8 @@ import { loadLearningParams, orderTune } from '../lib/learning';
 import AutopilotPanel from '../components/AutopilotPanel';
 import AutopilotGuideSheet from '../components/AutopilotGuideSheet';
 import OrdersHero from '../components/OrdersHero';
+import OrderSetupProgress from '../components/orders/OrderSetupProgress';
+import { orderExperienceCopy } from '../i18n/orderExperienceCopy.js';
 import '../styles/orders-hero.css';
 import { PERP_TERMINAL_ENABLED } from '../lib/features.js';
 
@@ -774,8 +777,11 @@ export default function Orders() {
     [cancelReview] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
+  const openNewOrder = useCallback(() => setSheet('limit'), []);
+  const experience = orderExperienceCopy(i18n?.language);
+
   return (
-    <PageTransition>
+    <PageTransition className="page ord-workspace">
       <motion.div className="row" style={{ gap: 10 }} variants={riseIn} initial="hidden" animate="show">
         <button className="icon-btn" onClick={() => navigate(-1)} aria-label={t('common.back')}>
           <IconChevronLeft width={18} height={18} />
@@ -795,14 +801,15 @@ export default function Orders() {
 
         It replaced an inline block of markup that lived here and was rebuilt
         on every price poll; the whole thing is now ONE memoised component with
-        four primitive props, so a poll that changes nothing costs one
-        reference comparison per prop.
+        summary props and a stable setup action, so unchanged polls do not
+        needlessly redraw it.
       */}
       <OrdersHero
         watching={ready.length + active.length}
         ready={ready.length}
         queuedUsd={queuedUsd}
         bars={heroBars}
+        onCreate={openNewOrder}
       />
 
       <OrderStats orders={orders} />
@@ -812,7 +819,11 @@ export default function Orders() {
         backdrop blur, no glow — and each card now carries the number of live
         orders of its type, so the rail doubles as a status strip.
       */}
-      <div className="ord-rail">
+      <header className="ord-catalog-head">
+        <h2>{experience.catalog}</h2>
+        <p>{experience.catalogHint}</p>
+      </header>
+      <div className="ord-rail" aria-label={experience.catalog}>
         {[
           { id: 'limit', Icon: IconTrend, label: t('orders.newLimit'), sub: t('orders.type.limit'), hue: 'var(--rgb-1)' },
           { id: 'trailing', Icon: IconTrend, label: t('orders.newTrailing'), sub: t('orders.type.trailing'), hue: 'var(--rgb-3)' },
@@ -826,6 +837,7 @@ export default function Orders() {
           return (
             <motion.button
               key={id}
+              type="button"
               className={`ord-new-card ord-new-${id}`}
               style={{ '--hue': hue }}
               whileTap={{ scale: 0.97 }}
@@ -836,6 +848,8 @@ export default function Orders() {
               <span className="ord-new-glyph"><Icon width={22} height={22} /></span>
               <span className="ord-new-label">{label}</span>
               <span className="ord-new-sub">{sub}</span>
+              <span className="ord-new-description">{experience.types[id]}</span>
+              <span className="ord-new-open" aria-hidden="true">↗</span>
             </motion.button>
           );
         })}
@@ -1752,7 +1766,7 @@ function OrderSheet({ kind, onClose, onSubmit, onSwitchKind, walletChainId, pric
   const keeperSubmission = useRef(false);
   const keeperCheck = useRef(null);
   useEffect(() => () => keeperCheck.current?.abort(), [chainId, kind, mode, fromKey, toKey, amount, target, expiryKey]);
-  const canCreateKeeper = keeperAvailable && keeperTokensOk && Number(amount) > 0 && Number(target) > 0 && !keeperBusy && readiness.canRequestSignature;
+  const canCreateKeeper = keeperAvailable && keeperTokensOk && Number.isFinite(Number(amount)) && Number(amount) > 0 && Number.isFinite(Number(target)) && Number(target) > 0 && !keeperBusy && readiness.canRequestSignature;
   const chainOptionsWithSolana = useMemo(
     () => [...chainOptions, { value: 'solana', label: 'Solana', sublabel: 'SPL · Jupiter Trigger', symbol: 'SOL' }],
     [chainOptions]
@@ -1844,9 +1858,42 @@ function OrderSheet({ kind, onClose, onSubmit, onSwitchKind, walletChainId, pric
 
   if (!kind) return null;
 
+  const watchDraft = {
+    type: kind,
+    chainId,
+    fromToken,
+    toToken,
+    amountIn: amount,
+    targetRate: target,
+    direction,
+    priceOf,
+    interval,
+    totalRuns: Number(runs),
+    trailPct: Number(trailPct),
+    takeProfitRate: Number(takeProfit),
+    stopLossRate: Number(stopLoss),
+    startRate: Number(ladderStart),
+    endRate: Number(ladderEnd),
+    steps: Number(ladderSteps),
+    slices: Number(twapSlices),
+    windowMin: Number(twapWindow),
+    driftPct: Number(rebalanceDrift),
+    goalId: kind === 'dca' && goalId ? goalId : undefined,
+    /*
+     * LEVEL 1 — expiry and fee cap for limit orders.
+     * These are only meaningful for `type: 'limit'`; the
+     * createOrder function ignores them for other types.
+     */
+    expiryKey: kind === 'limit' ? expiryKey : undefined,
+    maxFeeBps: kind === 'limit' && maxFeeBps ? Number(maxFeeBps) : undefined
+  };
+  const watchDraftError = validateOrder(watchDraft);
+  const setupInputsReady = effectiveKeeper ? canCreateKeeper : canCreate && !watchDraftError;
+
   return (
-    <Sheet open onClose={onClose} title={t(`orders.new.${kind}`)}>
-      <div className="stack" style={{ gap: 11 }}>
+    <Sheet open onClose={onClose} title={t(`orders.new.${kind}`)} className="ord-creation-sheet">
+      <div className="stack" style={{ gap: 14 }}>
+        <OrderSetupProgress pairReady={keeperTokensOk} inputsReady={setupInputsReady} keeper={effectiveKeeper} locale={i18n?.language} />
         {/*
           ─── THE NETWORK PICKER ────────────────────────────────────────────
           With per-network marks, and each row saying how many tokens that
@@ -2546,37 +2593,9 @@ function OrderSheet({ kind, onClose, onSubmit, onSwitchKind, walletChainId, pric
 
         <button
           className="btn btn-primary"
-          disabled={effectiveKeeper ? !canCreateKeeper : !canCreate}
+          disabled={effectiveKeeper ? !canCreateKeeper : !canCreate || Boolean(watchDraftError)}
           onClick={() =>
-            effectiveKeeper ? placeKeeper() : onSubmit({
-              type: kind,
-              chainId,
-              fromToken,
-              toToken,
-              amountIn: amount,
-              targetRate: target,
-              direction,
-              priceOf,
-              interval,
-              totalRuns: Number(runs),
-              trailPct: Number(trailPct),
-              takeProfitRate: Number(takeProfit),
-              stopLossRate: Number(stopLoss),
-              startRate: Number(ladderStart),
-              endRate: Number(ladderEnd),
-              steps: Number(ladderSteps),
-              slices: Number(twapSlices),
-              windowMin: Number(twapWindow),
-              driftPct: Number(rebalanceDrift),
-              goalId: kind === 'dca' && goalId ? goalId : undefined,
-              /*
-               * LEVEL 1 — expiry and fee cap for limit orders.
-               * These are only meaningful for `type: 'limit'`; the
-               * createOrder function ignores them for other types.
-               */
-              expiryKey: kind === 'limit' ? expiryKey : undefined,
-              maxFeeBps: kind === 'limit' && maxFeeBps ? Number(maxFeeBps) : undefined
-            })
+            effectiveKeeper ? placeKeeper() : onSubmit(watchDraft)
           }
         >
           {effectiveKeeper ? (fromNative && !isSolanaNet ? kc.wrapAndPlace : kc.placeKeeper) : t('orders.create')}

@@ -416,3 +416,29 @@ it('only calls the mocked order path after explicit action and a fresh successfu
   expect(execution.signer).toHaveBeenCalledTimes(1);
   expect(localStorage.getItem('fbt-orders-v1') || '[]').not.toContain('keeper');
 });
+
+it('opens setup from the new hero action without requesting a signature', async () => {
+  mount();
+  fireEvent.click(await screen.findByTestId('orders-hero-create'));
+  await screen.findByTestId('ord-chain-select');
+  expect(screen.getByTestId('order-setup-progress')).toBeTruthy();
+  expect(execution.signer).not.toHaveBeenCalled();
+  expect(execution.cow).not.toHaveBeenCalled();
+});
+
+it('keeps the draft action disabled until the actual order validator accepts the fields', async () => {
+  await openLimitSheet();
+  fireEvent.click(document.querySelector('[data-exec="watch"]'));
+  await waitFor(() => expect(screen.getByText('orders.pxOk')).toBeTruthy());
+  const create = screen.getByRole('button', { name: 'orders.create' });
+  expect(create.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText('orders.amount'), { target: { value: '1' } });
+  const target = screen.getByLabelText(/orders.targetRate/);
+  fireEvent.change(target, { target: { value: '2' } });
+  await waitFor(() => expect(create.disabled).toBe(false));
+  expect(screen.getByTestId('order-setup-progress').querySelector('[aria-current="step"]').dataset.step).toBe('3');
+  fireEvent.change(target, { target: { value: '0' } });
+  expect(create.disabled).toBe(true);
+  expect(screen.getByTestId('order-setup-progress').querySelector('[aria-current="step"]').dataset.step).toBe('2');
+  expect(execution.signer).not.toHaveBeenCalled();
+});

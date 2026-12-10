@@ -1,64 +1,13 @@
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStill } from './AnimatedIcon';
+import { orderExperienceCopy } from '../i18n/orderExperienceCopy.js';
 
 /**
- * AUTO ORDERS — the box at the top of the screen.
- * ===========================================================================
- *
- * Requested: «باکس بالای صفحه خیلی باید مدرن‌تر، متناسب هر دو تم و بی‌نظیر
- * باشد و انیمیشن و svg استفاده بشه — خیلی باکس را قشنگ‌تر کن.»
- *
- * ─── WHAT IT REPLACES, AND WHY THAT MATTERED ────────────────────────────────
- * The previous hero was a gradient tile with a ring and three numbers in a
- * bordered grid. It was correct and it was anonymous: the same rounded panel,
- * the same 1px hairline, the same three-cell grid as a dozen other screens, so
- * it read as "a card that happens to be first" rather than as the instrument
- * panel for a screen called AUTO ORDERS.
- *
- * ─── THE IDEA: A BEACON, NOT A CARD ─────────────────────────────────────────
- * An auto order is a promise to keep watching while the user does something
- * else. So the artwork is a beacon: a radar sweep looking for a price, a
- * target core that pulses when something is ready, and an order strip along
- * the bottom where every stored order is one bar whose height is its distance
- * to its own target — a real reading of the user's own data, not a decoration.
- *
- *   · THE SWEEP turns forever, and only accelerates when something is ready.
- *   · THE CORE is filled when `ready > 0`, hollow otherwise, and it breathes.
- *   · THE STRIP gets one bar per order (capped), and the bars that belong to a
- *     READY order light up in the "up" ink. The strip is derived from props,
- *     so it is honest: an empty pipeline draws an empty strip.
- *
- * ─── BOTH THEMES, BY CONSTRUCTION ───────────────────────────────────────────
- * Every colour below is either a theme variable (`--bg-panel`, `--line`,
- * `--text-3`, `--rgb-*`) or an explicitly listed pair in orders-hero.css
- * (`:root[data-theme='light']` block at the bottom). No neon-on-white text:
- * the light block re-inks the title, the numerals and the SVG strokes, and
- * the dark block keeps the RGB spectrum. The card is legible in both without
- * a single `filter`.
- *
- * ─── THE PERFORMANCE RULES THIS REPO ALREADY WROTE DOWN ─────────────────────
- * Same budget as FARM's promo banner and the rest of this screen:
- *   · NO `filter: blur()` and NO `backdrop-filter` — the glow is a
- *     radial-gradient, which is a soft edge for free (see
- *     styles/orders-modern.css, and 2026-09-24-seo-landing-pages-and-motion-
- *     budget-fa.md §1.2 for the frame cost of a real blur).
- *   · Every continuous animation is CSS on `transform`, `opacity`,
- *     `stroke-dashoffset` or `height` of a 6px bar — composited, no layout.
- *   · ALL of it stops under `prefers-reduced-motion` and under the app's own
- *     reduce-motion switch, which is what `useStill()` reads. The card keeps
- *     its full design when still: the sweep parks at a fixed angle, the core
- *     stops mid-breath, and nothing disappears. A "reduced motion" screen that
- *     drops the illustration is a different screen, not a calmer one.
- *   · `memo` with primitives only. The orders screen re-renders on every price
- *     poll; this box must not be part of that reconciliation beyond the three
- *     numbers it actually displays.
- *
- * ─── NO INVENTED NUMBERS ────────────────────────────────────────────────────
- * `queuedUsd` renders as an em dash when the pipeline value is unknown, never
- * as "$0.00" — see orders.js `orderNotionalUsd`, which returns null rather
- * than zero for exactly this reason. `distancePct` is optional for the same
- * reason: a bar with no measurable distance renders at its neutral height.
+ * Order workspace summary. Counts and bar distances come from stored orders,
+ * not a claim that a venue or a background watcher is connected. The create
+ * action only opens setup: it never signs or submits a transaction.
+ * The beacon remains offline SVG with reduced-motion support in the CSS.
  */
 
 /** A bar's height, in percent, from how far its order is from its target. */
@@ -73,9 +22,11 @@ const OrdersHero = memo(function OrdersHero({
   watching = 0,
   ready = 0,
   queuedUsd = null,
-  bars = []
+  bars = [],
+  onCreate
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const c = orderExperienceCopy(i18n?.language);
   const still = useStill();
 
   const armed = ready > 0;
@@ -89,7 +40,7 @@ const OrdersHero = memo(function OrdersHero({
       className={`ordx-hero${armed ? ' is-armed' : ''}${still ? ' is-still' : ''}`}
       data-testid="orders-hero"
       data-armed={armed ? 'true' : 'false'}
-      aria-label={t('orders.bannerTitle')}
+      aria-label={c.title}
     >
       <span className="ordx-orb ordx-orb-a" aria-hidden="true" />
       <span className="ordx-orb ordx-orb-b" aria-hidden="true" />
@@ -168,12 +119,18 @@ const OrdersHero = memo(function OrdersHero({
         <div className="ordx-copy">
           <span className="ordx-live">
             <span className="ordx-live-dot" aria-hidden="true" />
-            {t('orders.heroLive')}
+            {c.workspace}
           </span>
-          <h2 className="ordx-title">{t('orders.bannerTitle')}</h2>
-          <p className="ordx-sub">{t('orders.bannerSub')}</p>
+          <h2 className="ordx-title">{c.title}</h2>
+          <p className="ordx-sub">{c.intro}</p>
         </div>
       </div>
+
+      {onCreate && (
+        <button type="button" className="ordx-create" onClick={onCreate} data-testid="orders-hero-create">
+          <span aria-hidden="true">＋</span>{c.create}<span className="ordx-create-arrow" aria-hidden="true">↗</span>
+        </button>
+      )}
 
       <div className="ordx-stats">
         <div className="ordx-stat">
@@ -186,7 +143,7 @@ const OrdersHero = memo(function OrdersHero({
         </div>
         <div className="ordx-stat ordx-stat-wide">
           <span className="ordx-stat-val ordx-stat-usd" dir="ltr">
-            {queuedUsd > 0 ? `$${queuedUsd.toFixed(2)}` : '—'}
+            {Number.isFinite(queuedUsd) && queuedUsd > 0 ? `$${queuedUsd.toFixed(2)}` : '—'}
           </span>
           <span className="ordx-stat-lbl">{t('orders.pipelineTitle')}</span>
         </div>

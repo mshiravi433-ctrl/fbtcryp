@@ -484,3 +484,41 @@
 .ordx-head { padding-block: 3px; }
 .ordx-stats { border-radius: 18px; }
 .ordx-stat { padding-block: 14px 12px; }
+
+/* Workspace refresh: quieter surfaces, stronger hierarchy and a real action.
+   The metrics and distance strip still come only from the user's orders. */
+.ord-workspace .ordx-hero {
+  padding: clamp(18px, 4vw, 28px);
+  border-radius: 26px;
+  background: radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--rgb-1) 15%, transparent), transparent 65%), var(--bg-panel-solid);
+  border-color: color-mix(in srgb, var(--rgb-1) 25%, var(--line));
+}
+.ord-workspace .ordx-head { align-items: flex-start; }
+.ord-workspace .ordx-title { font-size: clamp(20px, 4vw, 28px); letter-spacing: -.025em; line-height: 1.45; }
+.ord-workspace .ordx-sub { max-inline-size: 64ch; font-size: 12px; line-height: 1.85; color: var(--text-2); }
+.ord-workspace .ordx-live { color: var(--text-2); letter-spacing: .06em; }
+.ord-workspace .ordx-live-dot { animation: none; background: var(--rgb-1); box-shadow: none; }
+.ordx-create {
+  position: relative;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  min-block-size: 44px; margin-block: 18px; padding: 10px 18px;
+  border: 1px solid color-mix(in srgb, var(--rgb-1) 45%, var(--line));
+  border-radius: 14px; background: var(--text-1); color: var(--bg-panel-solid);
+  font: inherit; font-size: 12px; font-weight: 800; cursor: pointer;
+  transition: transform .16s ease;
+}
+.ordx-create:active { transform: translateY(1px); }
+.ordx-create:focus-visible { outline: 2px solid var(--rgb-1); outline-offset: 4px; }
+.ordx-create-arrow { margin-inline-start: 14px; }
+[dir='rtl'] .ordx-create-arrow { transform: scaleX(-1); }
+.ord-workspace .ordx-stats { gap: 8px; border: 0; background: transparent; }
+.ord-workspace .ordx-stat { padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg-raised); }
+.ord-workspace .ordx-stat + .ordx-stat { border-inline-start: 1px solid var(--line); }
+.ord-workspace .ordx-stat-lbl { white-space: normal; line-height: 1.6; }
+@media (max-width: 420px) {
+  .ord-workspace .ordx-beacon { inline-size: 54px; block-size: 54px; flex-basis: 54px; }
+  .ordx-create { inline-size: 100%; }
+  .ord-workspace .ordx-stat { padding: 10px 6px; }
+}
+@media (prefers-reduced-motion: reduce) { .ordx-create { transition: none; } }
+:root[data-reduce-motion='true'] .ordx-create { transition: none; }
