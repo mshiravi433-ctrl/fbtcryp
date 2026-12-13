@@ -182,15 +182,15 @@ describe('۳ · داغ‌ترین‌ها داده‌ی درست نشان می‌
 describe('۴ · بنر فشرده هوش جهانی', () => {
   const fixes = readFileSync('src/styles/market-request-fixes.css', 'utf8');
 
-  it('has one orbital mark and no photograph, route diagram or feature chips', () => {
+  it('has a custom animated atlas and no photograph, fake rates or route diagram', () => {
     render(<MemoryRouter><SmartMoneyBanner /></MemoryRouter>);
     const blade = screen.getByTestId('market-smart-money-banner');
     expect(blade.querySelector('img')).toBeNull();
     expect(blade.querySelectorAll('.mx-route-node')).toHaveLength(0);
     expect(blade.querySelectorAll('.mx-pool')).toHaveLength(0);
-    expect(blade.querySelector('.mx-smart-radar')).toBeTruthy();
-    expect(blade.querySelectorAll('.mx-smart-ring')).toHaveLength(1);
-    expect(blade.querySelector('.mx-global-pulse')).toBeTruthy();
+    expect(blade.querySelector('.mb-art-global svg')).toBeTruthy();
+    expect(blade.querySelectorAll('.mb-world-topics > span')).toHaveLength(4);
+    expect(blade.querySelector('.mb-satellite')).toBeTruthy();
     expect(blade.textContent).not.toMatch(/\d+%/);
   });
 

@@ -224,10 +224,10 @@ describe('۱/۲ · independent overview and Bitcoin readings', () => {
 });
 
 describe('۲ · the compact Global Intelligence promotion', () => {
-  it('shows one sentence and a CTA without artwork or a feature grid', async () => {
+  it('shows the global portal copy and CTA with the redesigned atlas', async () => {
     await open();
     const blade = screen.getByTestId('market-smart-money-banner');
-    expect(blade.querySelector('.mx-smart-mark svg')).toBeTruthy();
+    expect(blade.querySelector('.mb-art-global svg')).toBeTruthy();
     expect(blade.querySelector('img')).toBeNull();
     expect(blade.querySelector('.mx-smart-route')).toBeNull();
     expect(blade.querySelector('.mx-smart-pools')).toBeNull();

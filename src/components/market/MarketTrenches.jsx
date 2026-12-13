@@ -2,6 +2,8 @@ import { memo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { IconRocket } from '../Icons.jsx';
+import MarketBannerArtwork, { BannerArrow } from './MarketBannerArtwork';
+import { bannerCopy, useBannerMotion } from './useBannerMotion';
 
 const LAUNCH_NETWORKS = [
   { id: 'solana', label: 'Solana', short: 'SOL', accent: '#19ec9f' },
@@ -15,35 +17,35 @@ const LAUNCH_COPY = {
   fa: {
     badge: 'استودیو لانچ‌پد مولتی‌چین',
     kicker: 'FBT LAUNCHPAD STUDIO',
-    title: 'ساخت، عرضه و کشف توکن‌های جدید در چند ثانیه',
-    sub: 'دیپلوی هوشمند بدون کدنویسی، سوزاندن خودکار نقدینگی (LP Burn) و معامله آنی روی ۵ شبکه اصلی',
+    title: 'ایده‌ات را به یک توکن تبدیل کن',
+    sub: 'شبکه را انتخاب کن، تنظیمات عرضه را بساز و پیش از امضا جزئیات ساخت توکن را بررسی کن.',
     createCta: 'ساخت و لانچ توکن',
     discoverCta: 'کشف لانچ‌های جدید',
-    featBurn: 'سوزاندن خودکار LP',
+    featBurn: 'بررسی تنظیمات عرضه',
     featNoCode: 'دیپلوی بدون کدنویسی',
-    featInstant: 'معامله آنی در DEX'
+    featInstant: 'کشف توکن‌های جدید'
   },
   ar: {
     badge: 'استوديو إطلاق العملات',
     kicker: 'FBT LAUNCHPAD STUDIO',
-    title: 'إنشاء وإطلاق واستكشاف التوكنات الجديدة في ثوانٍ',
-    sub: 'نشر ذكي بدون برمجة، حرق تلقائي للسيولة وتداول فوري عبر 5 شبكات رئيسية',
+    title: 'حوّل فكرتك إلى توكن',
+    sub: 'اختر الشبكة واضبط العرض وراجع تفاصيل إنشاء التوكن قبل التوقيع.',
     createCta: 'إنشاء وإطلاق توكن',
     discoverCta: 'استكشاف الإطلاقات',
-    featBurn: 'حرق تلقائي للسيولة',
+    featBurn: 'مراجعة إعدادات العرض',
     featNoCode: 'نشر بدون كود',
-    featInstant: 'تداول فوري DEX'
+    featInstant: 'اكتشاف توكنات جديدة'
   },
   en: {
     badge: 'Multi-Chain Launchpad Studio',
     kicker: 'FBT LAUNCHPAD STUDIO',
-    title: 'Deploy, Launch & Discover New Tokens in Seconds',
-    sub: 'Zero-code smart contract deployment, automated LP burn & instant DEX routing across 5 networks',
+    title: 'Give your next idea a token.',
+    sub: 'Choose a network, shape the supply and review token creation details before you sign.',
     createCta: 'Create & Launch Token',
     discoverCta: 'Discover Launches',
-    featBurn: 'Auto LP Burn',
+    featBurn: 'Review supply settings',
     featNoCode: 'Zero-Code Studio',
-    featInstant: 'Instant DEX Trade'
+    featInstant: 'Discover new tokens'
   }
 };
 
@@ -54,110 +56,22 @@ const LAUNCH_COPY = {
 function MarketTrenches() {
   const { i18n } = useTranslation();
   const navigate = useNavigate();
-
-  const lang = String(i18n?.resolvedLanguage || i18n?.language || 'fa').split('-')[0];
+  const { ref, moving } = useBannerMotion();
+  const lang = String(i18n?.language || i18n?.resolvedLanguage || 'fa').split('-')[0];
   const locale = lang === 'fa' || lang === 'ar' ? lang : 'en';
-  const copy = LAUNCH_COPY[locale] || LAUNCH_COPY.en;
-
-  return (
-    <section
-      className="mx-trenches mx-launch-hub mx-launch-glass"
-      data-testid="market-trenches"
-    >
-      <span className="mx-launch-sheen" aria-hidden="true" />
-      <span className="mx-launch-aurora" aria-hidden="true" />
-
-      <svg
-        className="mx-launch-vector"
-        viewBox="0 0 420 180"
-        fill="none"
-        preserveAspectRatio="xMidYMid meet"
-        aria-hidden="true"
-      >
-        <circle cx="315" cy="90" r="62" stroke="#19ec9f" strokeOpacity="0.14" strokeWidth="1.2" />
-        <circle cx="315" cy="90" r="42" stroke="#b18cfe" strokeOpacity="0.22" strokeWidth="1.3" strokeDasharray="5 5" className="mx-launch-orbit-spin" />
-        <path d="M235 142 C272 104, 310 68, 368 38" stroke="#19ec9f" strokeOpacity="0.32" strokeWidth="2" strokeLinecap="round" />
-        <path d="M222 152 C264 118, 308 88, 376 58" stroke="#b18cfe" strokeOpacity="0.2" strokeWidth="1.5" strokeDasharray="4 4" />
-        <circle cx="315" cy="48" r="4.5" fill="#19ec9f" />
-        <circle cx="282" cy="98" r="3.8" fill="#b18cfe" />
-        <circle cx="352" cy="48" r="3.8" fill="#22e5f8" />
-      </svg>
-
-      <div className="mx-launch-top">
-        <div className="mx-launch-identity">
-          <span className="mx-launch-emblem" aria-hidden="true">
-            <IconRocket width={21} height={21} />
-            <i className="mx-launch-emblem-ring" />
-            <i className="mx-launch-emblem-glow" />
-          </span>
-
-          <div className="mx-launch-copy">
-            <div className="mx-launch-kicker-row">
-              <span className="mx-launch-badge-pill">
-                <i className="mx-launch-badge-dot" aria-hidden="true" />
-                <span>{copy.badge}</span>
-              </span>
-              <span className="mx-launch-kicker mono" dir="ltr">{copy.kicker}</span>
-            </div>
-
-            <h3 className="mx-launch-title">{copy.title}</h3>
-            <p className="mx-launch-sub">{copy.sub}</p>
-
-            <div className="mx-launch-meta-row" aria-hidden="true">
-              <div className="mx-launch-features">
-                <span className="mx-launch-feat-chip">
-                  <i className="mx-launch-feat-dot is-mint" />
-                  {copy.featBurn}
-                </span>
-                <span className="mx-launch-feat-chip">
-                  <i className="mx-launch-feat-dot is-violet" />
-                  {copy.featNoCode}
-                </span>
-                <span className="mx-launch-feat-chip">
-                  <i className="mx-launch-feat-dot is-cyan" />
-                  {copy.featInstant}
-                </span>
-              </div>
-
-              <div className="mx-launch-chains-rail">
-                {LAUNCH_NETWORKS.map((n) => (
-                  <span key={n.id} className="mx-launch-chain-tag mono" dir="ltr">
-                    <i style={{ background: n.accent }} />
-                    {n.short}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="mx-launch-actions">
-          <button
-            type="button"
-            className="mx-launch-primary-btn"
-            data-testid="market-trenches-launch-link"
-            onClick={() => navigate('/launch')}
-          >
-            <IconRocket width={15} height={15} aria-hidden="true" />
-            <span>{copy.createCta}</span>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M7 17 17 7M7 7h10v10" />
-            </svg>
-          </button>
-
-          <button
-            type="button"
-            className="mx-launch-scan-btn"
-            data-testid="market-trenches-toggle"
-            onClick={() => navigate('/launch?tab=discover')}
-          >
-            <span className="mx-launch-scan-dot" aria-hidden="true" />
-            <span>{copy.discoverCta}</span>
-          </button>
-        </div>
+  const copy = LAUNCH_COPY[locale];
+  const c = bannerCopy(locale);
+  return <section ref={ref} className="mx-trenches mb-banner mb-launch" data-testid="market-trenches" data-motion={moving ? 'running' : 'still'} aria-label={copy.badge}>
+    <div className="mb-portal-top"><span className="mb-eyebrow"><i />{c.launch}</span><span className="mb-folio mono" dir="ltr">FBT / LAUNCH STUDIO</span></div>
+    <div className="mb-portal-stage">
+      <div className="mb-portal-copy"><span className="mb-kicker" dir="ltr">BUILD SOMETHING NEW</span><h3>{copy.title}</h3><p>{copy.sub}</p>
+        <div className="mb-chains" aria-label={copy.badge}>{LAUNCH_NETWORKS.map(network => <span key={network.id} title={network.label} className="mb-chain"><i style={{ background: network.accent }} /><span dir="ltr">{network.short}</span></span>)}</div>
+        <div className="mb-portal-actions"><button type="button" className="mb-primary" data-testid="market-trenches-launch-link" onClick={() => navigate('/launch')}><IconRocket width={16} height={16} aria-hidden="true" /><span>{copy.createCta}</span><span className="mb-arrow" aria-hidden="true"><BannerArrow /></span></button>
+          <button type="button" className="mb-secondary" data-testid="market-trenches-toggle" onClick={() => navigate('/launch?tab=discover')}>{copy.discoverCta}<span aria-hidden="true"><BannerArrow /></span></button></div>
       </div>
-    </section>
-  );
+      <MarketBannerArtwork kind="launch" />
+    </div>
+    <div className="mb-portal-bottom">{[copy.featNoCode, copy.featBurn, copy.featInstant].map((label, i) => <span key={label}><b className="mono" aria-hidden="true">0{i + 1}</b>{label}</span>)}</div>
+  </section>;
 }
-
 export default memo(MarketTrenches);
