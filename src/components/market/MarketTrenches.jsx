@@ -2,7 +2,9 @@ import { memo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { IconRocket } from '../Icons.jsx';
-import MarketBannerArtwork, { BannerArrow } from './MarketBannerArtwork';
+import { BannerArrow } from './MarketBannerArtwork';
+import LaunchStudioArtwork from './LaunchStudioArtwork';
+import '../../styles/market-launch-forge.css';
 import { bannerCopy, useBannerMotion } from './useBannerMotion';
 
 const LAUNCH_NETWORKS = [
@@ -17,7 +19,7 @@ const LAUNCH_COPY = {
   fa: {
     badge: 'استودیو لانچ‌پد مولتی‌چین',
     kicker: 'FBT LAUNCHPAD STUDIO',
-    title: 'ایده‌ات را به یک توکن تبدیل کن',
+    title: 'ساخت، عرضه و کشف؛ از ایده تا توکن',
     sub: 'شبکه را انتخاب کن، تنظیمات عرضه را بساز و پیش از امضا جزئیات ساخت توکن را بررسی کن.',
     createCta: 'ساخت و لانچ توکن',
     discoverCta: 'کشف لانچ‌های جدید',
@@ -61,15 +63,16 @@ function MarketTrenches() {
   const locale = lang === 'fa' || lang === 'ar' ? lang : 'en';
   const copy = LAUNCH_COPY[locale];
   const c = bannerCopy(locale);
-  return <section ref={ref} className="mx-trenches mb-banner mb-launch" data-testid="market-trenches" data-motion={moving ? 'running' : 'still'} aria-label={copy.badge}>
+  return <section ref={ref} className="mx-trenches mb-banner mb-launch mb-launch-forge" data-testid="market-trenches" data-motion={moving ? 'running' : 'still'} aria-label={copy.badge}>
     <div className="mb-portal-top"><span className="mb-eyebrow"><i />{c.launch}</span><span className="mb-folio mono" dir="ltr">FBT / LAUNCH STUDIO</span></div>
+    <div className="forge-marquee" aria-hidden="true"><span>CREATE</span><i /><span>LAUNCH</span><i /><span>DISCOVER</span><span className="forge-marquee-index">01 / ∞</span></div>
     <div className="mb-portal-stage">
-      <div className="mb-portal-copy"><span className="mb-kicker" dir="ltr">BUILD SOMETHING NEW</span><h3>{copy.title}</h3><p>{copy.sub}</p>
+      <div className="mb-portal-copy"><span className="mb-kicker" dir="ltr">THE NEXT WAVE STARTS WITH YOU</span><h3>{copy.title}</h3><p>{copy.sub}</p>
         <div className="mb-chains" aria-label={copy.badge}>{LAUNCH_NETWORKS.map(network => <span key={network.id} title={network.label} className="mb-chain"><i style={{ background: network.accent }} /><span dir="ltr">{network.short}</span></span>)}</div>
         <div className="mb-portal-actions"><button type="button" className="mb-primary" data-testid="market-trenches-launch-link" onClick={() => navigate('/launch')}><IconRocket width={16} height={16} aria-hidden="true" /><span>{copy.createCta}</span><span className="mb-arrow" aria-hidden="true"><BannerArrow /></span></button>
           <button type="button" className="mb-secondary" data-testid="market-trenches-toggle" onClick={() => navigate('/launch?tab=discover')}>{copy.discoverCta}<span aria-hidden="true"><BannerArrow /></span></button></div>
       </div>
-      <MarketBannerArtwork kind="launch" />
+      <LaunchStudioArtwork />
     </div>
     <div className="mb-portal-bottom">{[copy.featNoCode, copy.featBurn, copy.featInstant].map((label, i) => <span key={label}><b className="mono" aria-hidden="true">0{i + 1}</b>{label}</span>)}</div>
   </section>;

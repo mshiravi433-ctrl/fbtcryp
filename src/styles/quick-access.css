@@ -1,250 +1,47 @@
-/* The companion to Market Pulse sits on the opposite, logical end edge. */
-.quick-access {
-  position: fixed;
-  inset-inline-end: 0;
-  top: 50%;
-  z-index: 72;
-  transform: translateY(-50%);
-  color: #f4f8ff;
-  font-family: inherit;
-}
-.quick-access__toggle {
-  position: absolute;
-  inset-inline-end: -22px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 1px solid rgba(139, 163, 210, .35);
-  border-radius: 50%;
-  color: #81e7f6;
-  background: radial-gradient(circle at 30% 25%, #243d5a, #070b14 76%);
-  box-shadow: 0 14px 34px -20px #020610, inset 0 1px rgba(255,255,255,.1);
-  cursor: pointer;
-  transition: inset-inline-end .38s cubic-bezier(.22,1,.36,1), color .2s, border-color .2s;
-}
-.quick-access.is-open .quick-access__toggle { inset-inline-end: 66px; }
-.quick-access__toggle:hover { color: #fff; border-color: #71d9ea; }
-.quick-access__toggle svg { margin-inline-end: 12px; transition: transform .3s; }
-.quick-access.is-open .quick-access__toggle svg { margin: 0; transform: rotate(45deg); }
-.quick-access__rail {
-  width: 92px;
-  max-height: min(78vh, 560px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 15px 6px;
-  border: 1px solid rgba(139, 163, 210, .2);
-  border-inline-end: 0;
-  border-start-start-radius: 30px;
-  border-end-start-radius: 30px;
-  background: linear-gradient(160deg, #122238, #0a1120 57%, #070b14);
-  box-shadow: 0 20px 44px -24px rgba(2,6,16,.95), inset 0 1px rgba(255,255,255,.08);
-  text-align: center;
-  opacity: 0;
-  visibility: hidden;
-  transform: translateX(100%);
-  transition: transform .38s cubic-bezier(.22,1,.36,1), opacity .3s, visibility .38s;
-}
+/* Persistent launcher and direction-aware glass shortcuts. */
+.quick-access { position: fixed; inset-inline-end: 0; top: 50%; z-index: 72; transform: translateY(-50%); color: #f4f8ff; font-family: inherit; }
+.quick-access__toggle { position: absolute; inset-inline-end: 0; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 44px; height: 48px; padding: 0; border: 1px solid #8ba3d259; border-radius: 17px; color: #81e7f6; background: radial-gradient(circle at 30% 25%, #243d5a, #070b14); box-shadow: inset 0 1px #ffffff20; cursor: pointer; }
+.quick-access__rail { max-height: min(74dvh, 620px); overflow-y: auto; overscroll-behavior: contain; text-align: center; opacity: 0; visibility: hidden; transform: translateX(100%); transition: transform .3s, opacity .3s, visibility .3s; }
 .quick-access[dir='rtl'] .quick-access__rail { transform: translateX(-100%); }
 .quick-access.is-open .quick-access__rail { transform: translateX(0); opacity: 1; visibility: visible; }
-.quick-access__caption { display: block; color: #91a8c6; font-size: 10px; line-height: 1.4; margin: 0 0 8px; }
-.quick-access__rail nav { display: grid; gap: 2px; }
-.quick-access__item {
-  display: grid;
-  justify-items: center;
-  gap: 3px;
-  padding: 5px 2px;
-  border-radius: 14px;
-  color: #c6d5e9;
-  font-size: 10px;
-  line-height: 1.35;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-.quick-access__icon {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 12px;
-  color: #80dfed;
-  border: 1px solid rgba(112, 216, 233, .16);
-  background: linear-gradient(145deg, rgba(76, 202, 222, .15), rgba(68, 93, 150, .08));
-}
-.quick-access__item:hover, .quick-access__item:focus-visible { color: #fff; background: rgba(114, 213, 234, .1); }
+.quick-access__item { display: grid; justify-items: center; text-decoration: none; line-height: 1.5; overflow-wrap: anywhere; }
+.quick-access__icon { display: grid; place-items: center; }
 .quick-access__item:focus-visible, .quick-access__toggle:focus-visible { outline: 2px solid #22d3ee; outline-offset: 2px; }
-:root[data-theme='light'] .quick-access { color: #10223b; }
-:root[data-theme='light'] .quick-access__rail { background: linear-gradient(160deg, #fff, #edf5fc); border-color: rgba(13,42,86,.16); }
-:root[data-theme='light'] .quick-access__toggle { color: #087f95; background: radial-gradient(circle at 30% 25%, #fff, #dcecf8); border-color: rgba(13,42,86,.2); }
-:root[data-theme='light'] .quick-access__caption { color: #546b84; }
-:root[data-theme='light'] .quick-access__item { color: #25435e; }
-:root[data-theme='light'] .quick-access__icon { color: #087f95; border-color: rgba(8,127,149,.18); }
-:root[data-theme='light'] .quick-access__item:hover { color: #0b5970; }
-@media (prefers-reduced-motion: reduce) {
-  .quick-access__rail, .quick-access__toggle, .quick-access__toggle svg { transition: none; }
-}
-
-/* The only bottom navigation control on the futures desk. */
-.quick-access.quick-access--centered { inset:auto auto calc(12px + env(safe-area-inset-bottom)) 50%; transform:translateX(-50%); width:50px; height:50px; }
-.quick-access--centered .quick-access__toggle,
-.quick-access--centered.is-open .quick-access__toggle { inset:0; transform:none; width:50px; height:50px; }
-.quick-access--centered .quick-access__toggle svg { margin:0; }
-.quick-access.quick-access--centered .quick-access__rail { position:absolute; bottom:62px; left:50%; transform:translate(-50%,8px); width:min(340px,calc(100vw - 28px)); max-height:60dvh; border-radius:22px; border-inline-end-width:1px; padding:12px; }
-.quick-access.quick-access--centered.is-open .quick-access__rail { transform:translate(-50%,0); }
-.quick-access--centered .quick-access__rail nav { grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
-
-/* A compact launch panel for the centered Futures shortcut. */
+.quick-access.quick-access--centered { inset: auto auto calc(12px + env(safe-area-inset-bottom)) 50%; transform: translateX(-50%); width: 50px; height: 50px; }
+.quick-access--centered .quick-access__toggle { inset: 0; transform: none; width: 50px; height: 50px; border-radius: 50%; padding: 2px; background: #110a20; border-color: #b69aff85; box-shadow: 0 8px 28px -12px #8d68ff99; }
+.quick-access.quick-access--centered .quick-access__rail { position: absolute; bottom: 64px; left: 50%; transform: translate(-50%, 8px); width: min(380px, calc(100vw - 24px)); max-height: min(65dvh, 620px); }
+.quick-access.quick-access--centered.is-open .quick-access__rail { transform: translate(-50%, 0); }
+.quick-access.quick-access--footer { bottom: calc(50px + env(safe-area-inset-bottom)); width: 56px; height: 56px; z-index: 41; }
+.quick-access--footer .quick-access__toggle { width: 56px; height: 56px; }
+.quick-access--centered .fluid-voice-orb { display: block; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .quick-access__rail { transition: none; } }
+/* Glass launch surface — a restrained, translucent sheet with jewel icons. */
+.quick-access .quick-access__rail,
 .quick-access.quick-access--centered .quick-access__rail {
-  width:min(380px,calc(100vw - 24px)); border-radius:22px; padding:14px;
-  background:linear-gradient(155deg,#17263d,#0c1423 70%);
-  box-shadow:0 20px 48px -15px #020610bb, inset 0 1px #ffffff12;
+  background: linear-gradient(135deg, #d9edff14, transparent 48%), #0d1828e8;
+  border: 1px solid #b4d9ff30; box-shadow: inset 0 1px #ffffff24, 0 24px 70px -24px #020814c4;
+  backdrop-filter: blur(22px) saturate(145%); -webkit-backdrop-filter: blur(22px) saturate(145%);
+  padding: 18px; border-radius: 26px;
 }
-.quick-access--centered .quick-access__rail-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; text-align:start; }
-.quick-access--centered .quick-access__caption { color:inherit; font-size:14px; font-weight:800; margin:0; }
-.quick-access__close { display:grid; place-items:center; flex:none; width:44px; height:44px; border:1px solid #91b3dd40; border-radius:13px; color:inherit; background:transparent; cursor:pointer; }
-.quick-access--centered .quick-access__item { min-height:74px; align-content:center; gap:6px; padding:8px 4px; border:1px solid #91b3dd29; background:#a7ccff0b; font-size:11px; }
-.quick-access--centered .quick-access__item[href$='/swap'] { border-color:#6dd8e66b; background:#50c7dd20; font-weight:800; }
-:root[data-theme='light'] .quick-access.quick-access--centered .quick-access__rail { background:#f8fbff; box-shadow:0 18px 44px -18px #15325950; }
-:root[data-theme='light'] .quick-access--centered .quick-access__item { background:#eaf2fc; border-color:#345e8d2e; }
-:root[data-theme='light'] .quick-access--centered .quick-access__item[href$='/swap'] { background:#d9f1f6; border-color:#13859e55; }
-@media (prefers-reduced-motion:reduce) { .quick-access--centered :is(.quick-access__rail,.quick-access__toggle,.quick-access__toggle svg) { transition:none; } }
-
-/* The intel footer's central button replaces the AI shortcut, not the bar. */
-.quick-access.quick-access--footer {
-  bottom: calc(50px + env(safe-area-inset-bottom));
-  width: 56px;
-  height: 56px;
-  z-index: 41;
-}
-.quick-access--footer .quick-access__toggle,
-.quick-access--footer.is-open .quick-access__toggle,
-:root[data-theme='light'] .quick-access--footer .quick-access__toggle {
-  width: 56px;
-  height: 56px;
-  overflow: hidden;
-  border: 1.5px solid rgba(192, 92, 255, 0.52);
-  background: radial-gradient(circle at 32% 28%, #2a0944, #140424 62%, #0a0214 100%);
-  box-shadow:
-    0 8px 24px -6px rgba(138, 35, 195, 0.72),
-    0 0 16px -2px rgba(225, 45, 165, 0.42),
-    inset 0 1px 6px rgba(255, 185, 165, 0.25);
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, border-color 0.25s ease;
-}
-.quick-access--footer .quick-access__toggle:hover,
-.quick-access--footer.is-open .quick-access__toggle {
-  border-color: rgba(235, 125, 255, 0.82);
-  box-shadow:
-    0 10px 28px -4px rgba(162, 42, 224, 0.85),
-    0 0 22px 0 rgba(235, 64, 178, 0.56),
-    inset 0 1px 8px rgba(255, 200, 180, 0.36);
-}
-.quick-access--footer .quick-access__toggle:active {
-  transform: scale(0.93);
-}
-.quick-access--centered .fluid-voice-orb,
-.quick-access--footer .fluid-voice-orb {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-/* Market desk centered-only circle: 50x50 3D fluid RGB orb with animated RGB circular border */
-.quick-access--centered:not(.quick-access--footer) .quick-access__toggle,
-.quick-access--centered:not(.quick-access--footer).is-open .quick-access__toggle,
-:root[data-theme='light'] .quick-access--centered:not(.quick-access--footer) .quick-access__toggle {
-  overflow: visible;
-  padding: 2px;
-  border: 0;
-  background: radial-gradient(circle at 32% 28%, #160c28, #090612 68%, #04030a 100%);
-  box-shadow:
-    0 10px 26px -8px rgba(0, 0, 0, 0.72),
-    0 0 22px -2px rgba(56, 189, 248, 0.42),
-    0 0 28px -4px rgba(236, 72, 153, 0.3);
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
-}
-.quick-access--centered:not(.quick-access--footer) .quick-access__toggle:active {
-  transform: scale(0.93);
-}
-/* Modern frosted glass panel when the centered orb is tapped */
-.quick-access.quick-access--centered .quick-access__rail {
-  background: linear-gradient(155deg, rgba(18, 22, 34, 0.82), rgba(10, 13, 22, 0.9));
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  box-shadow: 0 24px 56px -16px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-}
-.quick-access--centered .quick-access__item {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
-}
-:root[data-theme='light'] .quick-access.quick-access--centered .quick-access__rail {
-  background: rgba(255, 255, 255, 0.86);
-  border-color: rgba(15, 23, 42, 0.1);
-  box-shadow: 0 20px 48px -18px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.95);
-}
-:root[data-theme='light'] .quick-access--centered .quick-access__item {
-  background: rgba(15, 23, 42, 0.04);
-  border-color: rgba(15, 23, 42, 0.08);
-}
-
-/* ── Animated RGB Circular Border for Quick Access Center Button ── */
-@keyframes quickAccessRgbRotate {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
-.quick-access--centered .quick-access__toggle,
-.quick-access--footer .quick-access__toggle {
-  position: relative;
-  overflow: visible !important;
-  border-radius: 999px !important;
-  border: 0 !important;
-  isolation: isolate;
-}
-.quick-access--centered .quick-access__toggle::before,
-.quick-access--footer .quick-access__toggle::before {
-  content: '';
-  position: absolute;
-  inset: -3.5px;
-  border-radius: 999px;
-  padding: 2.5px;
-  background: conic-gradient(from 0deg, #00e5ff, #3b82f6, #7c4dff, #ec4899, #ff2d55, #ffb300, #00ff9d, #00e5ff);
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  animation: quickAccessRgbRotate 3s linear infinite;
-  pointer-events: none;
-  z-index: 2;
-}
-.quick-access--centered .quick-access__toggle::after,
-.quick-access--footer .quick-access__toggle::after {
-  content: '';
-  position: absolute;
-  inset: -5px;
-  border-radius: 999px;
-  background: conic-gradient(from 180deg, rgba(0, 229, 255, 0.5), rgba(124, 77, 255, 0.45), rgba(255, 45, 149, 0.45), rgba(0, 255, 157, 0.45), rgba(0, 229, 255, 0.5));
-  filter: blur(7px);
-  opacity: 0.72;
-  animation: quickAccessRgbRotate 4.8s linear infinite reverse;
-  pointer-events: none;
-  z-index: -1;
-}
-:root[data-theme='light'] .quick-access--centered .quick-access__toggle::after,
-:root[data-theme='light'] .quick-access--footer .quick-access__toggle::after {
-  opacity: 0.52;
-}
-@media (prefers-reduced-motion: reduce) {
-  .quick-access--centered .quick-access__toggle::before,
-  .quick-access--footer .quick-access__toggle::before,
-  .quick-access--centered .quick-access__toggle::after,
-  .quick-access--footer .quick-access__toggle::after {
-    animation: none;
-  }
-}
-
+.quick-access:not(.quick-access--centered) .quick-access__rail { width: min(300px, calc(100vw - 58px)); margin-inline-end: 48px; max-height: min(74dvh, 620px); }
+.quick-access .quick-access__rail-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; text-align: start; }
+.quick-access .quick-access__caption { font-size: 12px; font-weight: 750; margin: 0; color: #edf6ff; }
+.quick-access__edition { font: 7px ui-monospace, monospace; letter-spacing: .12em; color: #95abc6; white-space: nowrap; }
+.quick-access .quick-access__rail nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.quick-access .quick-access__item { min-width: 0; min-height: 84px; align-content: center; gap: 9px; padding: 10px 4px; border: 1px solid #b7d8ff13; border-radius: 18px; background: linear-gradient(145deg, #d8eaff08, #d8eaff02); color: #dbe9f9; font-size: 10px; font-weight: 550; transition: transform .2s, border-color .2s, background .2s; }
+.quick-access .quick-access__icon { position: relative; width: 38px; height: 38px; border-radius: 13px; color: hsl(var(--qa-hue, 185) 88% 78%); background: linear-gradient(140deg, hsl(var(--qa-hue, 185) 85% 60% / .23), hsl(var(--qa-hue, 185) 75% 50% / .04)); border: 1px solid hsl(var(--qa-hue, 185) 80% 75% / .25); box-shadow: inset 0 1px #ffffff26, 0 7px 15px -9px hsl(var(--qa-hue, 185) 85% 60% / .6); }
+.quick-access .quick-access__icon svg { width: 21px; height: 21px; stroke-width: 1.65; }
+.quick-access .quick-access__item:hover { transform: translateY(-2px); border-color: hsl(var(--qa-hue, 185) 65% 70% / .4); background: hsl(var(--qa-hue, 185) 65% 65% / .09); }
+.quick-access:not(.quick-access--centered) .quick-access__toggle,
+.quick-access:not(.quick-access--centered).is-open .quick-access__toggle { inset-inline-end: 0; width: 44px; height: 48px; border-radius: 17px 0 0 17px; }
+.quick-access:not(.quick-access--centered)[dir='rtl'] .quick-access__toggle { border-radius: 0 17px 17px 0; }
+.quick-access .quick-access__toggle svg { margin: 0; }
+.quick-access.is-open .quick-access__toggle svg { transform: none; }
+:root[data-theme='light'] .quick-access .quick-access__rail { background: linear-gradient(135deg, #ffffffb8, #eff5ffe8); border-color: #ffffffb3; box-shadow: inset 0 1px #fff, 0 20px 60px -25px #183a6855; }
+:root[data-theme='light'] .quick-access .quick-access__caption { color: #162d47; }
+:root[data-theme='light'] .quick-access .quick-access__edition { color: #526b85; }
+:root[data-theme='light'] .quick-access .quick-access__item { color: #203d58; background: #ffffff55; border-color: #4c6e9419; }
+:root[data-theme='light'] .quick-access .quick-access__icon { color: hsl(var(--qa-hue, 185) 65% 34%); border-color: hsl(var(--qa-hue, 185) 50% 50% / .2); }
+:root[data-native='true'] .quick-access .quick-access__rail, :root[data-lite='true'] .quick-access .quick-access__rail { backdrop-filter: none; -webkit-backdrop-filter: none; background-color: #101b2b; }
+:root[data-theme='light'][data-native='true'] .quick-access .quick-access__rail, :root[data-theme='light'][data-lite='true'] .quick-access .quick-access__rail { background-color: #f1f6fd; }
+@media (prefers-reduced-motion: reduce) { .quick-access .quick-access__item { transition: none; } }

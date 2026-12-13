@@ -13,10 +13,7 @@
    whole instrument: side, rail curvature, border, chevron and the space the
    page reserves for it. Nothing is duplicated per direction.
 
-   ─── WHY THE WRAPPER ANIMATES ONLY transform + opacity ─────────────────────
-   It disappears in three situations (20 s budget, tap outside, Escape) and
-   every one of them must cost zero frames: a compositor-only transition on a
-   76px element cannot drop a scroll frame even on a low-end Android WebView.
+   Dismissal folds only the rail; the edge handle remains available.
    ========================================================================== */
 
 /* The page reserves room for the open rail on the SAME side as the rail. */
@@ -52,13 +49,6 @@
 }
 
 .dor[dir='rtl'] { --dor-exit: 22px; }
-
-/* Leaving = faded, nudged toward the edge, and click-through until unmount. */
-.dor.is-leaving {
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-50%) translateX(var(--dor-exit)) scale(.92);
-}
 
 /* ── the circle ─────────────────────────────────────────────────────────── */
 .dor-toggle {
@@ -182,3 +172,9 @@
   .dor-toggle,
   .dor-toggle svg { transition: none; }
 }
+
+/* Always-available edge tab: collapsing parks the handle, never fades it. */
+.dor .dor-toggle { inset-inline-start: 0; top: -24px; width: 44px; height: 48px; border-radius: 0 17px 17px 0; box-shadow: 0 8px 25px -15px #020610; }
+.dor[dir='rtl'] .dor-toggle { border-radius: 17px 0 0 17px; }
+.dor.is-open .dor-toggle { inset-inline-start: 76px; top: -24px; }
+.dor .dor-rail { max-height: min(76dvh, 580px); overflow-y: auto; overscroll-behavior: contain; }

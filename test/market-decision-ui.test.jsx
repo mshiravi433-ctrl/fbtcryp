@@ -36,3 +36,19 @@ it('dismisses on an outside pointer press and after twenty seconds', () => {
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
   vi.useRealTimers();
 });
+it('keeps the edge handle mounted and reusable after timeout, outside click and Escape', () => {
+  vi.useFakeTimers();
+  render(<DecisionOrb coins={[]} />);
+  const toggle = screen.getByRole('button');
+  for (const close of [() => act(() => vi.advanceTimersByTime(21_000)), () => fireEvent.pointerDown(document.body), () => fireEvent.keyDown(document, { key: 'Escape' })]) {
+    fireEvent.click(toggle);
+    close();
+    act(() => vi.advanceTimersByTime(1000));
+    expect(document.body.contains(toggle)).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('.dor.is-leaving')).toBeNull();
+  }
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  vi.useRealTimers();
+});
