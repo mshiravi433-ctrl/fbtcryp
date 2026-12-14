@@ -7,7 +7,7 @@ import './wallet-transfer-activity.css';
 /** Local, account-scoped activity. Polling only reads receipts on each row's
  * original chain; changing the connected wallet never changes a transaction.
  */
-export default function WalletTransferActivity({ owner, getReadProvider }) {
+export default function WalletTransferActivity({ owner, getReadProvider, hideBalances = false }) {
   const { t, i18n } = useTranslation();
   const [snapshot, setSnapshot] = useState({ owner: null, rows: [] });
   const [checking, setChecking] = useState(false);
@@ -62,14 +62,14 @@ export default function WalletTransferActivity({ owner, getReadProvider }) {
     {!rows.length && <p className="faint">{t('send.activityEmpty')}</p>}
     <ul>{rows.map(row => <li key={`${row.chainId}:${row.hash}`} data-transfer-status={row.status}>
       <div className="wallet-transfer-line">
-        <strong dir="ltr">{row.amount} {row.symbol}</strong>
+        <strong dir="ltr">{hideBalances ? '••••' : row.amount} {row.symbol}</strong>
         <span className={`wallet-transfer-status is-${row.status}`}>{t(`send.transferStatus.${row.status}`)}</span>
       </div>
       <div className="wallet-transfer-line faint">
         <span>{EVM_CHAINS[row.chainId]?.short ?? row.chainId}</span>
         <time dateTime={new Date(row.createdAt).toISOString()}>{new Date(row.createdAt).toLocaleString(i18n?.resolvedLanguage ?? i18n?.language)}</time>
       </div>
-      <code dir="ltr" className="wallet-transfer-address">{row.to}</code>
+      <code dir="ltr" className="wallet-transfer-address">{hideBalances ? '••••' : row.to}</code>
       {EVM_CHAINS[row.chainId]?.explorer && <a href={`${EVM_CHAINS[row.chainId].explorer}/tx/${row.hash}`} target="_blank" rel="noopener noreferrer">{t('send.viewTx')}</a>}
     </li>)}</ul>
     {!expanded && snapshot.owner === owner && snapshot.rows.length > 8 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setExpanded(true)}>{t('send.activityMore')}</button>}

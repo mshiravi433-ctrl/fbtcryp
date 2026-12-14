@@ -67,6 +67,15 @@ describe('wallet transfer activity', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
     expect(hashes.size).toBe(5);
   });
+  it('masks amounts and recipient text when the wallet privacy switch is on', () => {
+    const row = recordPendingTransfer(details({ amount: '123.123456789' }));
+    applyTransferReceipt(row, { hash: H, status: 1 });
+    const view = render(<WalletTransferActivity owner={A} getReadProvider={vi.fn()} hideBalances />);
+    expect(view.container.textContent).not.toContain('123.123456789');
+    expect(view.container.textContent).not.toContain(B);
+    view.rerender(<WalletTransferActivity owner={A} getReadProvider={vi.fn()} hideBalances={false} />);
+    expect(view.container.textContent).toContain('123.123456789');
+  });
   it('does not poll in a hidden document, and checks on visibility return', async () => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
     recordPendingTransfer(details());

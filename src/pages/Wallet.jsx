@@ -1155,7 +1155,7 @@ export default function Wallet() {
         </div>
       )}
 
-      {tab === 'real' && wallet.address && <WalletTransferActivity owner={wallet.address} getReadProvider={wallet.getReadProvider} />}
+      {tab === 'real' && wallet.address && <WalletTransferActivity owner={wallet.address} getReadProvider={wallet.getReadProvider} hideBalances={hideBalances} />}
 
       {/* ----------------- Solana wallet -----------------
           Connection through Phantom / Solflare / Backpack belongs on the

@@ -13,12 +13,13 @@ The journal stores at most 100 public transfer records on this device: sender, r
 - A missing receipt, timeout, wrong-network response or RPC error never implies failure, confirmation or a new send. Manual/automatic checks never acquire a signer or retry a transaction.
 - Only the exact recorded receipt hash with explicit status 0/1 can settle a journal record. A success can add a trusted recipient, idempotently across receipt polling and the original transaction waiter. Reverts never do.
 - Wallet-reported cancellation or replacement of the original transaction is distinguished from recipient payment. Replacement hashes are not automatically followed or trusted; inspect the wallet/explorer. A repriced transaction may therefore remain labelled replaced rather than claiming the recipient was paid.
+- The wallet privacy switch masks journal amounts and recipient text, without leaving unmasked copies in visible/accessible text.
 - Account changes immediately hide the previous account's rows, including while an earlier RPC is still pending. Original-chain links are derived only from the registry and validated hashes.
 - This is device-local activity, not a complete chain indexer or cross-device backup. It cannot discover an old transaction whose hash was never saved. It is not proof of finality: a mined receipt is a point-in-time observation, and deep reorg/finality monitoring is not implemented. The UI explicitly distinguishes mined from final.
 
 ## Tests and release boundary
 
-`npm run test:wallet-send` passes 11 files / 105 tests: all prior send precision/signer/network/receive/local-chain/session tests plus 23 journal and 8 activity tests and two send-result receipt regressions. Additional browser probe `test/wallet-transfer-journal-browser.mjs` drives the built app with a fake wallet and read-only RPC, covering pending → reload → mined receipt, exact amount, original explorer, recipient-history deduplication and account isolation. It supports UI_TEST_LANG and UI_TEST_WIDTH for responsive English/Persian checks.
+`npm run test:wallet-send` passes 11 files / 106 tests: all prior send precision/signer/network/receive/local-chain/session tests plus 23 journal and 9 activity tests and two send-result receipt regressions. Additional browser probe `test/wallet-transfer-journal-browser.mjs` drives the built app with a fake wallet and read-only RPC, covering pending → reload → mined receipt, exact amount, original explorer, recipient-history deduplication and account isolation. It supports UI_TEST_LANG and UI_TEST_WIDTH for responsive English/Persian checks.
 
 The farm-config production build passes the unchanged 1860 KB first-paint budget. No real signatures, public-chain transfers, swaps, purchases or paid inference are used. Ganache tests use ephemeral local funds. Physical wallet/device testing is still a separate acceptance step.
 
