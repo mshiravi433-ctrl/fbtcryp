@@ -292,7 +292,7 @@ export function createOrchestratorRouter({ orchestrator = null, rag = null, ledg
       owner: ownerFor(req),
       sessionId: req.body?.sessionId || null,
       message,
-      preloadedEvidence: Array.isArray(req.body?.evidence) ? req.body.evidence : null,
+      // HTTP caller assertions are not server-observed tool facts; gather independently.
       forceCouncilMembers: Array.isArray(req.body?.forceCouncilMembers) ? req.body.forceCouncilMembers : null,
       recordTurnMemory: req.body?.recordTurnMemory !== false
     });
@@ -531,7 +531,7 @@ export function createOrchestratorRouter({ orchestrator = null, rag = null, ledg
       owner: ownerFor(req),
       sessionId: req.body?.sessionId || null,
       message,
-      preloadedEvidence: Array.isArray(req.body?.evidence) ? req.body.evidence : null,
+      // HTTP caller assertions are not server-observed tool facts; gather independently.
       forceCouncilMembers: Array.isArray(req.body?.forceMembers) ? req.body.forceMembers : undefined
     });
     if (brainOut.council?.councilConvened) {

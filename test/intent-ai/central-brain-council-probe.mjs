@@ -19,6 +19,7 @@
 
 import assert from 'node:assert/strict';
 import {
+  MODEL_FLEET_CATALOGUE,
   classifyRequest,
   selectOptimalModels,
   decomposeTask,
@@ -53,7 +54,7 @@ await test('Capability 1 & 2: Request classification & strict cost/complexity mo
   assert.equal(trivial.complexity, 'TRIVIAL');
   const trivialModels = selectOptimalModels({ classification: trivial });
   assert.equal(trivialModels.selectedModels.length, 0, 'trivial request must spend 0 models');
-  assert.equal(trivialModels.skippedModels.length, 8);
+  assert.equal(trivialModels.skippedModels.length, Object.keys(MODEL_FLEET_CATALOGUE).length);
 
   // Simple price lookup -> 1 low-cost model, NO council!
   const simple = classifyRequest('قیمت بیت کوین چنده؟');

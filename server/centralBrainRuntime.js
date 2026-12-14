@@ -16,10 +16,12 @@ import { createSmartMemory } from '../src/lib/intent-ai/orchestrator/smartMemory
 import { createPerformanceLearning } from '../src/lib/intent-ai/orchestrator/performanceLearning.js';
 import { createAdaptiveCouncil } from '../src/lib/intent-ai/orchestrator/adaptiveCouncil.js';
 import { createCentralBrain, MODEL_FLEET_CATALOGUE } from '../src/lib/intent-ai/orchestrator/centralBrain.js';
+import { SPECIALIST_SYSTEM, parseSpecialistOutput } from '../src/lib/intent-ai/orchestrator/specialistProtocol.js';
 import { synthesizeInternalAnswer } from './aiInternalReasoner.js';
 import { executeToolRequests } from './aiToolBroker.js';
 import {
   executeProviderChat,
+  beginAiTurnBudget,
   getActiveProviderIds,
   isProviderHealthy,
   resolveIntelligenceMode,
@@ -222,6 +224,18 @@ export function getCouncilWeights(owner = null) {
   }
 }
 
+/** The strict production adapter; injectable dependencies keep quality tests offline. */
+export function createCentralSpecialistInvoker({ execute = executeProviderChat, providers = getActiveProviderIds } = {}) {
+  return async ({ provider, model, prompt, timeoutMs = 4500, signal = null, budget = null }) => {
+    if (!providers().includes(provider)) throw new Error(`PROVIDER_NOT_CONFIGURED:${provider}`);
+    const out = await execute(provider, {
+      system: SPECIALIST_SYSTEM, user: prompt, model, temperature: 0.2,
+      maxTokens: 700, json: true, timeout: timeoutMs, signal, budget
+    });
+    return { ...parseSpecialistOutput(out.text, prompt), model: out.model };
+  };
+}
+
 export function getCentralBrain() {
   if (!sharedCentralBrain) {
     const activeExternal = () => {
@@ -236,6 +250,7 @@ export function getCentralBrain() {
 
     sharedCentralBrain = createCentralBrain({
       intelligenceMode,
+      executionContextFactory: () => ({ budget: beginAiTurnBudget() }),
       /* Functions, not snapshots: the fleet and provider health change while
          the singleton lives. */
       modelLadders: () => buildSeatLadders({ mode: resolveIntelligenceMode(null).mode, providers: reachable() }),
@@ -317,27 +332,11 @@ export function getCentralBrain() {
           facetId: row.facetId || facetId,
           status: row.status,
           summary: row.summary,
+          provenance: row.provenance || null,
           ms: row.durationMs
         };
       },
-      providerInvoker: async ({ provider, model, prompt, timeoutMs = 4500 }) => {
-        const configured = getActiveProviderIds();
-        if (!configured.includes(provider)) {
-          throw new Error(`PROVIDER_NOT_CONFIGURED:${provider}`);
-        }
-        const out = await executeProviderChat(provider, {
-          system: 'شما یکی از متخصصان مغز مرکزی غیرامانی FBT هستید. صرفاً بر اساس شواهد ارائه‌شده تحلیل کوتاه، دقیق و بدون جعل عدد ارائه دهید.',
-          user: prompt,
-          model,
-          temperature: 0.25,
-          maxTokens: 450,
-          timeout: timeoutMs
-        });
-        return {
-          text: out.text,
-          model: out.model
-        };
-      }
+      providerInvoker: createCentralSpecialistInvoker()
     });
   }
   return sharedCentralBrain;

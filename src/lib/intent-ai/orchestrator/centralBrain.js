@@ -22,6 +22,7 @@
  *   • Every input/output/trace passes through `redactSecrets`.
  */
 
+import { buildSpecialistPacket } from './specialistProtocol.js';
 import { cosine, embedText } from './vectorStore.js';
 import { clipDeep, containsSensitiveKeyOrPhrase, redactSecrets } from './redact.js';
 import { createSmartMemory } from './smartMemory.js';
@@ -398,8 +399,8 @@ export function selectOptimalModels({
      the server runtime. Absent → the catalogue default, exactly as before. */
   modelLadders = null
 } = {}) {
-  const fleetIds = Array.isArray(availableProviders) && availableProviders.length
-    ? availableProviders.filter((id) => MODEL_FLEET_CATALOGUE[id])
+  const fleetIds = Array.isArray(availableProviders)
+    ? [...new Set(availableProviders)].filter((id) => MODEL_FLEET_CATALOGUE[id])
     : Object.keys(MODEL_FLEET_CATALOGUE);
 
   const weights = seatWeightsForMode(intelligenceMode);
@@ -628,7 +629,9 @@ export async function executeWithProviderFailover({
   prompt,
   agentId,
   timeoutMs = 4500,
-  onProviderError = null
+  onProviderError = null,
+  signal = null,
+  budget = null
 } = {}) {
   if (!assignment || typeof invokeProvider !== 'function') {
     return {
@@ -650,10 +653,16 @@ export async function executeWithProviderFailover({
   const attemptedProviders = [];
   const errorTrail = [];
 
-  for (let i = 0; i < candidates.length; i++) {
+  const deadline = Date.now() + Math.max(1, timeoutMs);
+  for (let i = 0; i < Math.min(candidates.length, 4); i++) {
+    if (signal?.aborted || Date.now() >= deadline) break;
+    const remainingMs = Math.max(1, deadline - Date.now());
+    const ctrl = new AbortController();
+    const abort = () => ctrl.abort();
+    signal?.addEventListener('abort', abort, { once: true });
     const cand = candidates[i];
     attemptedProviders.push(cand.provider);
-    let timer = null;
+    let timer = null, timedOut = false;
     try {
       const res = await Promise.race([
         invokeProvider({
@@ -661,10 +670,11 @@ export async function executeWithProviderFailover({
           model: cand.model,
           prompt,
           agentId,
-          timeoutMs
+          timeoutMs: remainingMs,
+          signal: ctrl.signal, budget
         }),
         new Promise((_, reject) => {
-          timer = setTimeout(() => reject(new Error(`PROVIDER_TIMEOUT_${timeoutMs}MS`)), timeoutMs);
+          timer = setTimeout(() => { timedOut = true; ctrl.abort(); reject(new Error(`PROVIDER_TIMEOUT_${timeoutMs}MS`)); }, remainingMs);
         })
       ]);
       const text = String(res?.text ?? res?.reply ?? res?.summary ?? '').trim();
@@ -676,6 +686,7 @@ export async function executeWithProviderFailover({
         stance: res?.stance || null,
         action: res?.action || null,
         confidence: res?.confidence ?? null,
+        ...(Array.isArray(res?.evidenceCited) ? { evidenceCited: res.evidenceCited, risks: res.risks || [], limits: res.limits || [], outputValidation: res.outputValidation || null } : {}),
         provider: cand.provider,
         model: res?.model || cand.model,
         failoverUsed: i > 0,
@@ -686,11 +697,13 @@ export async function executeWithProviderFailover({
     } catch (err) {
       const errMsg = String(err?.message || err).slice(0, 140);
       errorTrail.push({ provider: cand.provider, error: errMsg });
+      if (timedOut || signal?.aborted || err?.localBudget || ['AI_BUSY', 'AI_DEADLINE', 'ABORTED'].includes(err?.reasonCode)) break;
       if (typeof onProviderError === 'function') {
         onProviderError(cand.provider, errMsg);
       }
     } finally {
       if (timer) clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
     }
   }
 
@@ -1264,9 +1277,15 @@ export function assessUncertaintyAndClarify({
     }
   }
 
-  const requiredUnavailable = classification.requiresToolTruth
-    && evidence.length > 0
-    && evidence.every((e) => e.status !== 'observed');
+  const toolFacets = {
+    fbt_get_market_snapshot: 'market_prices', fbt_get_signals: 'smart_money',
+    fbt_get_news: 'news_flow', fbt_get_macro_snapshot: 'macro_state',
+    fbt_get_yields: 'yield_rates', fbt_get_portfolio: 'portfolio_state',
+    fbt_get_wallet_state: 'wallet_state', fbt_get_quote_preview: 'venue_quote'
+  };
+  const relevantFacets = (classification.requiredTools || []).map(t => toolFacets[t]).filter(Boolean);
+  const requiredUnavailable = Boolean(classification.requiresToolTruth)
+    && !evidence.some(e => e.status === 'observed' && (!relevantFacets.length || relevantFacets.includes(e.facetId)));
 
   const highConflictCount = contradictions.filter((c) => c.severity === 'HIGH' || c.severity === 'CRITICAL').length;
   const uncertaintyScore = clamp(
@@ -1304,6 +1323,7 @@ export function createCentralBrain({
   toolRunner = null,       // async (toolName, args, ctx) => { status, summary, ms }
   providerInvoker = null,  // async ({ provider, model, prompt, agentId, timeoutMs }) => { text, stance, confidence, model }
   availableProviders = null,
+  executionContextFactory = null, // server-owned per-turn budget, never taken from request body
   internalSynthesizer = null, // optional server-side deterministic multi-domain reasoner
   /* Which intelligence mode the deployment/request is in, and the gateway's
      flagship ladders (`{ provider: [modelId, …] }`). Both are supplied by the
@@ -1505,6 +1525,7 @@ export function createCentralBrain({
       recordTurnMemory = true
     } = {}) {
       const startedAt = now();
+      const executionContext = typeof executionContextFactory === 'function' ? executionContextFactory() : {};
       runSeq += 1;
       const runId = `cb_${startedAt.toString(36)}_${runSeq}`;
       const stages = [];
@@ -1645,6 +1666,7 @@ export function createCentralBrain({
             tool: toolName,
             status: g.output.status || (g.output.ok === false ? 'unavailable' : 'observed'),
             summary: g.output.summary ?? g.output.data ?? g.output,
+            provenance: g.output.provenance || null,
             ms: g.durationMs
           };
         });
@@ -1669,24 +1691,24 @@ export function createCentralBrain({
       t0 = now();
       const failoverEvents = [];
 
-      const modelExecutor = typeof providerInvoker === 'function' && modelPlan.selectedModels.length > 0
-        ? async ({ member, baseline }) => {
+      const modelExecutor = !preUncertainty.required && !preUncertainty.requiredDataUnavailable
+        && typeof providerInvoker === 'function' && modelPlan.selectedModels.length > 0
+        ? async ({ member, baseline, peerOpinions = [] }) => {
           const taskId = `task_${member.id}`;
           const assignment = modelPlan.taskAssignments[taskId] || Object.values(modelPlan.taskAssignments)[0];
           if (!assignment) return null;
-          const prompt = [
-            `نقش تخصصی شما: ${member.roleFa} (${member.roleEn})`,
-            `سؤال کاربر: ${redactSecrets(message)}`,
-            memoryContext.promptSummary ? `حافظه مرتبط کاربر:\n${memoryContext.promptSummary}` : '',
-            `ارزیابی پایه مبتنی بر داده‌های واقعی ابزار: ${baseline.summary}`,
-            'بر اساس داده‌های مشاهده‌شده و بدون جعل هیچ عدد جدیدی، جمع‌بندی کوتاه و دقیق تخصصی ارائه دهید.'
-          ].filter(Boolean).join('\n\n');
+          const prompt = buildSpecialistPacket({
+            question: message, role: `${member.roleFa} (${member.roleEn})`,
+            memory: memoryContext.promptSummary, baseline: baseline.summary,
+            evidence, preferredFacets: member.facets || [], peerOpinions, assets: classification.entities.assets
+          });
 
           const res = await executeWithProviderFailover({
             assignment,
             invokeProvider: providerInvoker,
             prompt,
             agentId: member.id,
+            ...executionContext,
             onProviderError: (prov, err) => recordProviderFailure(prov, err)
           });
           if (res.ok) recordProviderSuccess(res.provider);
@@ -1702,21 +1724,14 @@ export function createCentralBrain({
             ? {
               summary: res.text,
               stance: res.stance || baseline.stance,
-              confidence: res.confidence ?? baseline.confidence,
+              confidence: Math.min(res.confidence ?? baseline.confidence, baseline.confidence),
+              ...(Array.isArray(res.evidenceCited) ? { evidenceCited: res.evidenceCited, risks: res.risks, limits: res.limits, outputValidation: res.outputValidation } : {}),
               provider: res.provider,
               model: res.model,
               failoverUsed: res.failoverUsed,
               attemptedProviders: res.attemptedProviders
             }
-            : {
-              summary: baseline.summary,
-              stance: baseline.stance,
-              confidence: baseline.confidence,
-              provider: res.provider,
-              model: res.model,
-              failoverUsed: res.failoverUsed,
-              attemptedProviders: res.attemptedProviders
-            };
+            : null;
         }
         : null;
 
@@ -1756,29 +1771,29 @@ export function createCentralBrain({
         let usedModel = 'fbt-fast-path-v2';
         let failoverUsed = false;
         let attemptedProviders = [];
+        let directValidation = null;
 
         if (preUncertainty.required) {
           directText = preUncertainty.questions.join(' ');
         } else if (preUncertainty.requiredDataUnavailable) {
           directText = 'ابزار خوانش داده موردنیاز در این لحظه پاسخ نداد؛ برای جلوگیری از ارائه عدد نادرست، لطفاً لحظاتی دیگر تلاش کنید.';
         } else if (assignment && typeof providerInvoker === 'function') {
-          const prompt = [
-            `سؤال کاربر: ${redactSecrets(message)}`,
-            memoryContext.promptSummary ? `حافظه مرتبط کاربر:\n${memoryContext.promptSummary}` : '',
-            evidence.filter((e) => e.status === 'observed').length
-              ? `داده‌های مشاهده‌شده: ${JSON.stringify(evidence.filter((e) => e.status === 'observed').map((e) => ({ facet: e.facetId, summary: e.summary })))}`
-              : ''
-          ].filter(Boolean).join('\n');
+          const prompt = buildSpecialistPacket({
+            question: message, role: directTask.roleFa || directTask.agentId,
+            memory: memoryContext.promptSummary, evidence, assets: classification.entities.assets
+          });
           const res = await executeWithProviderFailover({
             assignment,
             invokeProvider: providerInvoker,
             prompt,
             agentId: directTask.agentId,
+            ...executionContext,
             onProviderError: (prov, err) => recordProviderFailure(prov, err)
           });
           if (res.ok) {
             recordProviderSuccess(res.provider);
             directText = res.text;
+            if (Array.isArray(res.evidenceCited)) directValidation = res;
             usedProvider = res.provider;
             usedModel = res.model;
           }
@@ -1855,11 +1870,12 @@ export function createCentralBrain({
           memberId: directTask.agentId,
           agentId: directTask.agentId,
           roleFa: directTask.roleFa,
-          stance: preUncertainty.required ? 'uncertain' : 'neutral',
+          stance: directValidation?.stance || (preUncertainty.required ? 'uncertain' : 'neutral'),
           action: preUncertainty.required ? 'CLARIFY' : (preUncertainty.requiredDataUnavailable ? 'ABSTAIN' : 'ANSWER'),
-          confidence: preUncertainty.required ? 35 : (preUncertainty.requiredDataUnavailable ? 20 : 78),
+          confidence: directValidation ? Math.min(78, directValidation.confidence) : preUncertainty.required ? 35 : (preUncertainty.requiredDataUnavailable ? 20 : 78),
           summary: directText,
-          evidenceCited: evidence.filter((e) => e.status === 'observed').map((e) => e.facetId),
+          evidenceCited: directValidation ? directValidation.evidenceCited : evidence.filter((e) => e.status === 'observed').map((e) => e.facetId),
+          ...(directValidation ? { risks: directValidation.risks, limits: directValidation.limits, outputValidation: directValidation.outputValidation } : {}),
           provider: usedProvider,
           model: usedModel,
           failoverUsed,

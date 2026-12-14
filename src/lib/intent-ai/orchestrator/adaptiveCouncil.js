@@ -270,6 +270,14 @@ export function selectCouncilMembers({
 
 /* ───────────────────── Specialist Deterministic Grounding ───────────────── */
 
+/** A rewritten model answer must cite its OWN observed inputs, not inherit a baseline's authority. */
+function opinionCitations(augment, baseline, evidence) {
+  const ids = augment ? (Array.isArray(augment.evidenceCited) ? augment.evidenceCited : []) : baseline.evidenceCited;
+  const observed = new Set(evidence.filter(e => e.status === 'observed').map(e => e.facetId));
+  return [...new Set((ids || []).filter(id => observed.has(id)))];
+}
+const combinedRisks = (baseline, augment) => [...new Set([...(baseline || []), ...(augment?.risks || []), ...(augment?.limits || [])])].slice(0, 10);
+
 function findFacet(evidence = [], facetIds = []) {
   return evidence.filter((e) => facetIds.includes(e.facetId));
 }
@@ -791,7 +799,8 @@ export function createAdaptiveCouncil({
         const agentTrust = Number(guidance?.agentTrustWeights?.[sel.memberId] ?? 1.0);
         const modelProvider = llmAugment?.provider || 'deterministic-specialist';
         const modelTrust = Number(guidance?.modelTrustWeights?.[modelProvider] ?? 1.0);
-        const citedObs = evidence.filter((e) => baseline.evidenceCited.includes(e.facetId));
+        const evidenceCited = opinionCitations(llmAugment, baseline, evidence);
+        const citedObs = evidence.filter((e) => evidenceCited.includes(e.facetId));
         const avgEvCred = citedObs.length
           ? citedObs.reduce((s, e) => s + (SOURCE_CREDIBILITY[e.status] ?? 0.3), 0) / citedObs.length
           : 0.35;
@@ -804,11 +813,13 @@ export function createAdaptiveCouncil({
           selectionReason: sel.reason,
           stance: llmAugment?.stance || baseline.stance,
           action: llmAugment?.action || baseline.action,
-          confidence: clamp(Math.round(llmAugment?.confidence ?? baseline.confidence), 15, 92),
+          confidence: clamp(Math.round(Math.min(llmAugment?.confidence ?? baseline.confidence, baseline.confidence)), llmAugment ? 0 : 15, 92),
           summary: cleanText(llmAugment?.summary || baseline.summary, 520),
-          keyArguments: baseline.keyArguments,
-          risks: baseline.risks,
-          evidenceCited: baseline.evidenceCited,
+          keyArguments: llmAugment ? [cleanText(llmAugment.summary, 520)] : baseline.keyArguments,
+          risks: combinedRisks(baseline.risks, llmAugment),
+          limits: llmAugment?.limits || [],
+          outputValidation: llmAugment?.outputValidation || null,
+          evidenceCited,
           evidenceCredibility: Math.round(avgEvCred * 100) / 100,
           agentTrustWeight: agentTrust,
           modelTrustWeight: modelTrust,
@@ -879,12 +890,14 @@ export function createAdaptiveCouncil({
           selectionReason: selection.selectedMembers.find((m) => m.memberId === 'decision_critic')?.reason || 'ADVERSARIAL_AUDIT',
           stance: llmCrit?.stance || baseCrit.stance,
           action: baseCrit.action,
-          confidence: baseCrit.confidence,
+          confidence: Math.min(baseCrit.confidence, llmCrit?.confidence ?? baseCrit.confidence),
           summary: cleanText(llmCrit?.summary || baseCrit.summary, 520),
-          keyArguments: baseCrit.keyArguments,
-          risks: baseCrit.risks,
-          evidenceCited: baseCrit.evidenceCited,
-          evidenceCredibility: 0.85,
+          keyArguments: llmCrit ? [cleanText(llmCrit.summary, 520)] : baseCrit.keyArguments,
+          risks: combinedRisks(baseCrit.risks, llmCrit),
+          limits: llmCrit?.limits || [],
+          outputValidation: llmCrit?.outputValidation || null,
+          evidenceCited: opinionCitations(llmCrit, baseCrit, evidence),
+          evidenceCredibility: opinionCitations(llmCrit, baseCrit, evidence).length ? 0.85 : 0.35,
           agentTrustWeight: criticTrust,
           modelTrustWeight: 1.0,
           effectiveWeight: Math.round(0.75 * criticTrust * 1000) / 1000,
