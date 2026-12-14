@@ -69,11 +69,11 @@ describe('the Farm screen mounts', () => {
     }
   });
 
-  it('keeps the position hub a separate chunk, so an adapter cannot crash the page', async () => {
+  it('keeps the execution dialog a separate chunk, so an adapter cannot crash the page', async () => {
     const src = (await import('node:fs')).readFileSync('src/pages/Farm.jsx', 'utf8');
     // Lazy import, not a static component import…
-    expect(src).toMatch(/const FarmPositionHub = lazyRetry\(\(\) => import\('\.\.\/components\/Farm\/FarmPositionHub'\)\)/);
+    expect(src).toMatch(/const FarmExecutionDialog = lazyRetry\(\(\) => import\('\.\.\/components\/Farm\/FarmExecutionDialog'\)\)/);
     // …rendered inside its own Suspense, so a pending/failed chunk is local.
-    expect(src).toMatch(/<Suspense fallback=\{null\}>\s*<FarmPositionHub \/>\s*<\/Suspense>/);
+    expect(src).toMatch(/<Suspense fallback=\{null\}>\s*<FarmExecutionDialog \/>\s*<\/Suspense>/);
   });
 });

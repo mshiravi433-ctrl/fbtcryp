@@ -306,12 +306,13 @@ export function AutonomyCard({
         ))}
       </div>
 
+      <p>{fa ? 'اجرای خودکار استراتژی بدون مجوز محدود امضاشده مسدود است. جمع‌آوری LP و لغو مجوز از پنل حساب مالی، با بررسی و امضای جداگانه انجام می‌شود؛ سفارش‌های قبلی را در محل اصلی معامله مدیریت کن.' : 'Unattended strategy execution is blocked without a signed bounded mandate. LP collection and allowance revocation use the financial account panel with separate review and signatures. Manage existing orders at their original venue.'}</p>
       <div className="iaos-goal-actions">
         {onMode ? (
           <select className="iaos-auto-input" value={status?.mode || 'PAPER'} onChange={(e) => onMode(e.target.value)} data-testid="autonomy-mode">
             <option value="PAPER">{fa ? 'کاغذی (بدون امضا)' : 'Paper (no signature)'}</option>
             <option value="ARMED">{fa ? 'نیمه‌خودکار (هر بار تأیید)' : 'Armed (confirm each run)'}</option>
-            <option value="LIVE">{fa ? 'زنده (اجرا با امضای تو)' : 'Live (executes, you sign)'}</option>
+            <option value="LIVE" disabled>{fa ? 'زنده: مسدود تا مجوز محدود استراتژی' : 'Live: blocked pending bounded strategy mandate'}</option>
           </select>
         ) : null}
         {onStart && !status?.running ? (

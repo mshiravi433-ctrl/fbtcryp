@@ -1184,7 +1184,7 @@ export function advanceOrder(order, fillOrNow = null, maybeNow = undefined) {
 /** Mark expiry so the list can show why an order stopped, rather than hiding it. */
 export function expireStale(orders, now = Date.now()) {
   return orders.map((o) =>
-    o.status === 'active' && o.expiresAt && now >= o.expiresAt
+    !o.keeper && (o.status === 'active' || o.status === 'paused') && o.expiresAt && now >= o.expiresAt
       ? { ...o, status: 'expired' }
       : o
   );
@@ -1204,12 +1204,13 @@ export function expireStale(orders, now = Date.now()) {
  * advanceOrder does.
  */
 export function pauseOrder(order) {
-  if (!order || order.status !== 'active') return order;
+  if (!order || order.keeper || order.status !== 'active') return order;
   return { ...order, status: 'paused' };
 }
 
 export function resumeOrder(order, now = Date.now()) {
-  if (!order || order.status !== 'paused') return order;
+  if (!order || order.keeper || order.status !== 'paused') return order;
+  if (order.expiresAt && now >= order.expiresAt) return { ...order, status: 'expired' };
   const next = { ...order, status: 'active' };
   if (order.type === 'dca' || order.type === 'twap') next.nextRunAt = now;
   /*

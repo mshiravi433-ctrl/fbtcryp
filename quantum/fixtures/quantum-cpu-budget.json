@@ -1,0 +1,69 @@
+{
+  "ok": true,
+  "schema": "fbt.quantum.cpu-budget.v1",
+  "machine": {
+    "platform": "Linux-6.1.158+-x86_64-with-glibc2.36",
+    "python": "3.11.2"
+  },
+  "budget": {
+    "monthlyCpuSeconds": 14400,
+    "dailyCpuSeconds": 480.0,
+    "note": "سهم Hobby: ۴ ساعت Fluid Active CPU در ۳۰ روز — همان سقفی که ۱۴۰۵/۰۸/۲۰ حساب را مکث کرد"
+  },
+  "cases": {
+    "report_v2 default (governed width, 399 windows)": {
+      "cpuMsBest": 745.9,
+      "cpuMsAvg": 840.84,
+      "wallMsBest": 746.38,
+      "out": {
+        "usedWork": 6332928,
+        "exactStates": 399,
+        "approxStates": 0
+      }
+    },
+    "report_v2 max_work=2M (tight budget)": {
+      "cpuMsBest": 272.22,
+      "cpuMsAvg": 276.4,
+      "wallMsBest": 272.29,
+      "out": {
+        "usedWork": 1174656,
+        "exactStates": 399,
+        "approxStates": 0
+      }
+    },
+    "report_v2 max_work=40M (12q-class budget)": {
+      "cpuMsBest": 3002.79,
+      "cpuMsAvg": 3380.4,
+      "wallMsBest": 3003.53,
+      "out": {
+        "exactStates": 399,
+        "approxStates": 0
+      }
+    },
+    "single 8-qubit circuit (one window)": {
+      "cpuMsBest": 0.92,
+      "cpuMsAvg": 0.94,
+      "wallMsBest": 0.92,
+      "out": 256
+    },
+    "single 12-qubit circuit (max width)": {
+      "cpuMsBest": 25.8,
+      "cpuMsAvg": 25.96,
+      "wallMsBest": 25.83,
+      "out": 4096
+    },
+    "window_features only (no circuit, cheapest path)": {
+      "cpuMsBest": 0.01,
+      "cpuMsAvg": 0.02,
+      "wallMsBest": 0.01,
+      "out": 8
+    }
+  },
+  "translation": {
+    "defaultReportCpuMs": 745.9,
+    "defaultReportShareOfDailyBudget": 0.1554,
+    "maxReportsPerDayOnBudget": 643,
+    "neverOnRequestPath": true,
+    "note": "این لایه در هیچ مسیر درخواستی اجرا نمی‌شود؛ فقط CLI/cron/GitHub Action. اگر روزی به API وصل شد، همان سقف را با work_budget کمتر رعایت کن."
+  }
+}

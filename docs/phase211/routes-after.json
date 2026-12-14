@@ -1,7 +1,7 @@
 {
   "schema": "fbt.phase211.route-inventory.v1",
   "label": "after",
-  "generatedAt": "2026-11-12T20:29:58.726Z",
+  "generatedAt": "2026-12-06T21:29:38.351Z",
   "frontend": {
     "routeCount": 85,
     "routes": [
@@ -346,7 +346,7 @@
         "component": "InsuranceSettings"
       }
     ],
-    "lazyImportCount": 87,
+    "lazyImportCount": 88,
     "lazyImportsMissing": [],
     "lazyImports": [
       {
@@ -387,6 +387,10 @@
       },
       {
         "spec": "./components/ScreenshotSharePrompt.jsx",
+        "exists": true
+      },
+      {
+        "spec": "./components/UniDock.jsx",
         "exists": true
       },
       {
@@ -828,18 +832,22 @@
     "routers": {
       "server/agentHub/router.js": [
         "DELETE /connections/:connectionId",
+        "DELETE /provider-keys/:providerId",
         "DELETE /sources/:sourceId",
         "DELETE /sources/:sourceId/credential",
         "GET /agents/:agentId",
         "GET /catalog",
         "GET /connections",
         "GET /provider-health",
+        "GET /provider-keys",
         "GET /providers/:providerId/connections/callback",
         "GET /sources",
         "GET /tasks",
         "GET /tasks/:taskId",
         "POST /agents/:agentId/tasks",
         "POST /provider-health/kill",
+        "POST /provider-keys/:providerId/ask",
+        "POST /provider-keys/:providerId/connect",
         "POST /providers/:providerId/connections/callback",
         "POST /providers/:providerId/connections/start",
         "POST /providers/:providerId/webhook",
@@ -893,6 +901,7 @@
         "GET /questions/gaps",
         "GET /research/agenda",
         "GET /system-prompt",
+        "GET /telemetry/opik",
         "GET /tools",
         "POST /approval/verify",
         "POST /automations",
@@ -989,6 +998,7 @@
         "DELETE /api/v1/smart-money/registry/:chain/:address",
         "DELETE /api/v1/smart-money/watchlist/:id",
         "GET /api/ai/diagnose",
+        "GET /api/ai/fleet/probe",
         "GET /api/ai/status",
         "GET /api/audio",
         "GET /api/avantis/equities",
@@ -1005,6 +1015,7 @@
         "GET /api/coin-venue/:id",
         "GET /api/coin-venues",
         "GET /api/coin/:id",
+        "GET /api/coin/:id/profile",
         "GET /api/community",
         "GET /api/cron/daily",
         "GET /api/cron/daily/:job",
@@ -1045,6 +1056,7 @@
         "GET /api/ecosystem/review/queue",
         "GET /api/ecosystem/status",
         "GET /api/ecosystem/strategies",
+        "GET /api/edge/status",
         "GET /api/environments",
         "GET /api/etf",
         "GET /api/etf/:symbol",
@@ -1111,11 +1123,13 @@
         "GET /api/intents/v1/outcome/auctions/:intentHash/watcher-reports",
         "GET /api/intents/v1/outcome/log/:intentHash",
         "GET /api/intents/v1/output-locales",
+        "GET /api/intents/v1/phase-probe",
         "GET /api/intents/v1/phase-status",
         "GET /api/intents/v1/phase-status/summary",
         "GET /api/intents/v1/plane-attestations",
         "GET /api/intents/v1/public-status",
         "GET /api/intents/v1/scheduler-status",
+        "GET /api/intents/v1/secret-manager/probe",
         "GET /api/intents/v1/self-probe",
         "GET /api/intents/v1/simulator-status",
         "GET /api/intents/v1/slo-status",
@@ -1430,6 +1444,9 @@
       ],
       "server/ci/api.js": [
         "GET /intent/:id",
+        "GET /plugins",
+        "GET /plugins/watches",
+        "GET /system/brain-capabilities",
         "GET /system/capabilities",
         "GET /system/events",
         "GET /system/health",
@@ -1440,6 +1457,10 @@
         "POST /intent/:id/cancel",
         "POST /intent/:id/confirm",
         "POST /intent/:id/receipt",
+        "POST /plugins/attach",
+        "POST /plugins/detach",
+        "POST /plugins/watch",
+        "POST /plugins/watch/stop",
         "POST /system/context",
         "POST /system/test-source",
         "POST /tools/${operation}"

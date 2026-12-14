@@ -1,0 +1,201 @@
+{
+  "schema": "fbt.quantum.grover_bitcoin.v1",
+  "at": "2026-12-06T21:50:58Z",
+  "question": "با کوانتوم و هوش مصنوعی خودمان، هش بیت‌کوین شکسته می‌شود؟",
+  "answer": "نه برای «شکستن»، و «تسریع» هم فقط ۲√ با Grover است که هزینهٔ اصلاح خطا آن را می‌خورد. هوش مصنوعی هم هیچ نشتی در SHA-256 ندارد که فضای جست‌وجو را کوچک کند.",
+  "groverCore": {
+    "schema": "fbt.quantum.grover_bitcoin.v1",
+    "kind": "grover-core-exact",
+    "nQubits": 6,
+    "domainSize": 64,
+    "markedCount": 8,
+    "targetBits": 3,
+    "iterations": 2,
+    "successProbability": 0.945312,
+    "bestOutcomeProbability": 0.118164,
+    "foundNonce": 0,
+    "foundHeaderHash": "0eca356319671abd72a01920e22ca6a10898a3d943a1b5c44f7492163f092d72",
+    "foundLeadingZeroBits": 4,
+    "oracleIsRealSha256": true,
+    "classicalQueriesExpected": 8.0,
+    "quantumQueriesExpected": 2.221,
+    "speedupFactor": 3.601,
+    "oracleEvaluations": 64,
+    "runtimeMs": 0.3,
+    "honestNote": "اینجا فقط ۶۴ حالت است. «سرعت» فقط وقتی دیده می‌شود که دامنه بزرگ باشد؛ در مقیاس بیت‌کوین همین محاسبه به ۱۰²³ کیوبیت می‌رسد.",
+    "laws": {
+      "canExecute": false,
+      "canSign": false,
+      "canMoveFunds": false,
+      "noAdvice": true,
+      "noNetworkInThisFile": true
+    }
+  },
+  "costModel": {
+    "kind": "cost-model",
+    "difficultyBits": 79,
+    "hitProbability": "1.654e-24",
+    "networkHashrate": "8.600e+20",
+    "hashesPerBlock": "6.045e+23",
+    "groverIterations": "6.106e+11",
+    "oracleTGates": 474168,
+    "runsForTargetProbability": 2,
+    "targetProbability": 0.75,
+    "totalTGates": "5.791e+17",
+    "tGateRateHz": "1.000e+09",
+    "secondsPerGroverIteration": 0.000474,
+    "wallClockSecondsOneMachine": "5.791e+08",
+    "wallClockYearsOneMachine": 18.3,
+    "machinesToFitTenMinuteWindow": "9.651e+05",
+    "logicalQubitsPerMachine": 6200,
+    "naiveToRealOverhead": "2.749e+11",
+    "externalAnchors": {
+      "note": "از مقاله — بازسازی نشده، فقط نقل شده",
+      "atB32": "~۱۰⁸ کیوبیت فیزیکی و ~۱۰⁴ مگاوات",
+      "atB79": "~۱۰²³ کیوبیت فیزیکی و ~۱۰²⁵ وات (نزدیک تیپ II کارداشف)",
+      "url": "https://arxiv.org/abs/2603.25519"
+    },
+    "verdict": "حتی با یک ماشین تحمل‌پذیر خطا، یک بلاک 18.3 سال طول می‌کشد؛ برای جا شدن در پنجرهٔ ۱۰ دقیقه به ~1e+06 ماشین نیاز است. پس کوانتوم نه سرعتِ امروز است و نه صرفه.",
+    "laws": {
+      "canExecute": false,
+      "canSign": false,
+      "canMoveFunds": false,
+      "noAdvice": true,
+      "noNetworkInThisFile": true
+    }
+  },
+  "aiSideChannel": {
+    "kind": "ai-side-channel",
+    "requestedLeakBits": 0.0,
+    "measuredLeakBits": 0.0,
+    "effectiveDifficultyBits": 79.0,
+    "groverIterationGain": 1.0,
+    "table": [
+      {
+        "leakBits": 0,
+        "effectiveDifficultyBits": 79,
+        "groverIterations": "6.106e+11",
+        "speedupVsNoLeak": "1.000e+00",
+        "wallClockSecondsOneMachine": 289538921.0,
+        "fitsTenMinuteWindow": false
+      },
+      {
+        "leakBits": 1,
+        "effectiveDifficultyBits": 78,
+        "groverIterations": "4.318e+11",
+        "speedupVsNoLeak": "1.414e+00",
+        "wallClockSecondsOneMachine": 204734934.5,
+        "fitsTenMinuteWindow": false
+      },
+      {
+        "leakBits": 4,
+        "effectiveDifficultyBits": 75,
+        "groverIterations": "1.527e+11",
+        "speedupVsNoLeak": "4.000e+00",
+        "wallClockSecondsOneMachine": 72384730.3,
+        "fitsTenMinuteWindow": false
+      },
+      {
+        "leakBits": 8,
+        "effectiveDifficultyBits": 71,
+        "groverIterations": "3.816e+10",
+        "speedupVsNoLeak": "1.600e+01",
+        "wallClockSecondsOneMachine": 18096182.6,
+        "fitsTenMinuteWindow": false
+      },
+      {
+        "leakBits": 16,
+        "effectiveDifficultyBits": 63,
+        "groverIterations": "2.385e+09",
+        "speedupVsNoLeak": "2.560e+02",
+        "wallClockSecondsOneMachine": 1131011.4,
+        "fitsTenMinuteWindow": false
+      },
+      {
+        "leakBits": 30,
+        "effectiveDifficultyBits": 49,
+        "groverIterations": "1.863e+07",
+        "speedupVsNoLeak": "3.277e+04",
+        "wallClockSecondsOneMachine": 8836.0,
+        "fitsTenMinuteWindow": false
+      },
+      {
+        "leakBits": 47,
+        "effectiveDifficultyBits": 32,
+        "groverIterations": "5.147e+04",
+        "speedupVsNoLeak": "1.186e+07",
+        "wallClockSecondsOneMachine": 24.4,
+        "fitsTenMinuteWindow": true
+      },
+      {
+        "leakBits": 79,
+        "effectiveDifficultyBits": 1.0,
+        "groverIterations": "1.111e+00",
+        "speedupVsNoLeak": "7.775e+11",
+        "wallClockSecondsOneMachine": 0.0,
+        "fitsTenMinuteWindow": true
+      }
+    ],
+    "whatWouldBeNeeded": [
+      "نشت حداقل ۴۷ بیت از ۷۹ بیت سختی تا Grover «شاید» به چند ساعت برسد — یعنی مدل باید نیمهٔ ورودی بلاک را از خروجی حدس بزند.",
+      "SHA-256 در برابر این نوع یادگیری مقاوم طراحی شده: هر بیت خروجی تابع غیرخطیِ همهٔ ۵۱۲ بیت ورودی است.",
+      "بایت‌های قابل‌تغییر (nonce/extraNonce/زمان) همان چیزی است که Grover روی آن جست‌وجو می‌کند؛ هوش مصنوعی نمی‌تواند آن‌ها را «حدس بزند» چون هیچ سیگنالی از هدف ندارند.",
+      "آنچه هوش مصنوعی واقعاً بهتر می‌کند: انتخاب تراکنش برای کارمزد بیشتر و زمان‌بندی برق — همان چیزی که ابزارهای استخر oggi می‌کنند، نه شکستن هش."
+    ],
+    "verdict": "با نشتِ اندازه‌گیری‌شده (0.0 بیت) هیچ سودی وجود ندارد؛ حتی با نشت ۸ بیت، سختی مؤثر ۷۱ بیت است و هنوز ~۲³⁵ تکرار لازم است.",
+    "laws": {
+      "canExecute": false,
+      "canSign": false,
+      "canMoveFunds": false,
+      "noAdvice": true,
+      "noNetworkInThisFile": true
+    }
+  },
+  "leakage": {
+    "kind": "ai-leakage-measurement",
+    "samples": 4096,
+    "worstBitBias": 0.02441,
+    "expectedBiasOfFairCoin": 0.0078,
+    "leadingZeroRate": 0.50098,
+    "nonceToFirstByteCorrelation": -0.01261,
+    "leakBitsMeasured": 0.0,
+    "verdict": "هیچ نشتی پیدا نشد: بایاس بیت‌ها در حد نوسان نمونه‌گیری است و همبستگی nonce→هش صفر. پس مدل هوش مصنوعی چیزی برای یادگرفتن ندارد که فضای جست‌وجو را کوچک کند.",
+    "runtimeMs": 66.3,
+    "laws": {
+      "canExecute": false,
+      "canSign": false,
+      "canMoveFunds": false,
+      "noAdvice": true,
+      "noNetworkInThisFile": true
+    }
+  },
+  "sources": [
+    {
+      "id": "kardashev-2026",
+      "url": "https://arxiv.org/abs/2603.25519",
+      "claim": "b≈۷۹ ⇒ ~۱۰²³ کیوبیت فیزیکی و ~۱۰²⁵ وات؛ b=۳۲ ⇒ ~۱۰⁸ کیوبیت و ۱۰⁴ مگاوات"
+    },
+    {
+      "id": "quantum-horizon-2026",
+      "url": "https://arxiv.org/html/2606.14484v1",
+      "claim": "سختی ژوئن ۲۰۲۶ ≈ ۲⁷⁹ هش/بلاک؛ یک ماشین ۱۰۰GHz ≈ ۲۱ TH/s؛ ۵۱٪ ⇒ ~۷×۱۰¹³ ماشین"
+    },
+    {
+      "id": "ibm-2026-qec",
+      "url": "https://newsroom.ibm.com/2026-07-30-ibm-and-the-university-of-chicago-demonstrate-quantum-advantage,-establishing-trusted-quantum-computation-on-logical-circuits",
+      "claim": "۷۰ کیوبیت منطقی، ۴۶۸ گیت T منطقی — بهترین دموی عمومی؛ فاصله با ۱۰⁵ گیت T در یک اوراکل"
+    },
+    {
+      "id": "quantinuum-2026",
+      "url": "https://www.newscientist.com/article/2594366-error-correction-record-pushes-quantum-computers-closer-to-usefulness/",
+      "claim": "۵ خطا در یک میلیون چرخه (کد رنگ، distance-7) — بهترین نرخ خطای منطقی ۲۰۲۶"
+    }
+  ],
+  "laws": {
+    "canExecute": false,
+    "canSign": false,
+    "canMoveFunds": false,
+    "noAdvice": true,
+    "noNetworkInThisFile": true
+  }
+}

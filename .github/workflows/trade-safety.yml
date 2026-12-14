@@ -1,0 +1,40 @@
+name: Trade execution safety
+
+on:
+  push:
+    branches: [main, 'arena/**']
+    paths:
+      - 'src/lib/hyperliquid/**'
+      - 'src/components/AiTrade/**'
+      - 'src/lib/intent-ai/autonomy/**'
+      - 'test/*trade*'
+      - 'test/autonomy-equity-order.test.js'
+      - '.github/workflows/trade-safety.yml'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trade-safety-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  trade-safety:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # All exchange/transaction effects are injected fixtures, never live trades.
+      - run: npm run test:ai-trade
+      - run: node --test test/ai-trade-execution-safety.test.mjs
+      - run: npx vitest run test/autonomy-equity-order.test.js test/ai-trade-session-guards.test.jsx --maxWorkers=2 --no-file-parallelism
+      - run: npm run test:autonomy
+      - run: npm run test:spot

@@ -821,7 +821,7 @@ export async function verifyMorphoReceipt({
 }
 
 export function isMorphoBlueBaseMarket(pool) {
-  if (!pool) return false;
+  if (!pool || pool.ilRisk === true || pool.exposure === 'multi') return false;
   return String(pool.project ?? '').toLowerCase() === 'morpho-blue'
     && String(pool.chain ?? '').toLowerCase() === 'base'
     && String(pool.pool ?? pool.id ?? '') === MORPHO_BLUE_BASE.defiLlamaPoolId;

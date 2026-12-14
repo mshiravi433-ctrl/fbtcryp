@@ -7,6 +7,7 @@ export function createLearningLoop({ store, adapters, minSamples = 10 }) {
     running = true;
     let evaluated = 0;
     try {
+      store.expireForecasts();
       for (const p of store.duePredictions(5)) {
         if (store.getState('emergency-stop', false) || store.getState(`emergency-stop:${p.owner}`, false)) continue;
         try {
@@ -14,13 +15,15 @@ export function createLearningLoop({ store, adapters, minSamples = 10 }) {
           const verification = verifyReceipt(out.evidence, { inspectRaw: out.inspectRaw });
           if (!verification.ok) continue;
           if (store.recordOutcome(p, out.evidence, verification, out.price)) evaluated++;
-          const metrics = store.learningMetrics(p.owner);
-          const judge = metrics.find((m) => m.agent_id === 'final_judge');
-          if (judge?.samples >= minSamples) {
-            const current = store.policy(p.owner);
-            const next = { ...current.policy, optionalResearch: judge.accuracy >= 0.5, modelEnabled: judge.accuracy >= 0.5, minOpportunityConfidence: judge.accuracy >= 0.6 ? 0.6 : 0.75, measuredAccuracy: judge.accuracy, measuredSamples: judge.samples };
-            if (JSON.stringify({ ...current.policy, measuredAccuracy: undefined, measuredSamples: undefined }) !== JSON.stringify({ ...next, measuredAccuracy: undefined, measuredSamples: undefined })) store.savePolicy(p.owner, next);
-          }
+          const report = store.predictiveReport(p.owner);
+          // Directional hit rate alone must never enable models or execution.
+          // This release records a shadow recommendation, never applies it.
+          if (report.evaluated >= minSamples) store.setState(`learning-shadow:${p.owner}`, {
+            mode: 'shadow-only', samples: report.evaluated, brier: report.metrics.brier,
+            brierSkillVsPrior: report.metrics.brierSkillVsPrior,
+            recommendation: report.metrics.brierSkillVsPrior > 0 ? 'REVIEW_WITH_HELD_OUT_DATA' : 'KEEP_CURRENT_POLICY',
+            policyApplied: false, financialAuthority: false,
+          });
         } catch (error) {
           // A missing future price is not a wrong prediction. Keep it pending,
           // record the gap, and retry on a later scheduler tick.
@@ -35,5 +38,5 @@ export function createLearningLoop({ store, adapters, minSamples = 10 }) {
     if (!row) { const e = new Error('POLICY_VERSION_NOT_FOUND'); e.status = 404; throw e; }
     return store.savePolicy(owner, JSON.parse(row.policy));
   }
-  return { tick, rollback, summary: (owner) => ({ metrics: store.learningMetrics(owner), policy: store.policy(owner), minSamples, pending: store.db.prepare("SELECT count(*) n FROM predictions WHERE owner=? AND status='pending'").get(owner).n }) };
+  return { tick, rollback, summary: (owner) => ({ metrics: store.learningMetrics(owner), metricsScope: 'legacy-compatible-directional-receipts', predictive: store.predictiveReport(owner), adaptation: { mode: 'shadow-only', recommendation: store.getState(`learning-shadow:${owner}`, null) }, policy: store.policy(owner), minSamples, pending: store.db.prepare("SELECT count(*) n FROM predictions WHERE owner=? AND status='pending'").get(owner).n }) };
 }

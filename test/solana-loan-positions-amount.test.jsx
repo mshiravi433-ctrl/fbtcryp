@@ -46,10 +46,12 @@ vi.mock('../src/hooks/useSolanaWallet.js', () => ({
 
 let marketAnswer = null;
 const marketCalls = [];
+const { buildSpy } = vi.hoisted(() => ({ buildSpy: vi.fn() }));
 vi.mock('../src/lib/solanaLending.js', async () => {
   const actual = await vi.importActual('../src/lib/solanaLending.js');
   return {
     ...actual,
+    buildSolanaLendingTransactions: buildSpy,
     readSolanaLendingMarket: (args) => {
       marketCalls.push(args);
       return marketAnswer instanceof Error ? Promise.reject(marketAnswer) : Promise.resolve(marketAnswer);
@@ -70,6 +72,7 @@ const snapshot = (overrides = {}) => ({
   ok: true,
   via: 'browser',
   dataStatus: 'live',
+  readAt: new Date().toISOString(),
   assets: [USDC, SOL],
   positions: {
     reserveUsdc: { supplied: '0', borrowed: '0', suppliedUsd: 0, borrowedUsd: 0, walletBalance: '25.5' },
@@ -86,6 +89,7 @@ beforeEach(() => {
   walletAddress = '7vXfQmQ9pQZjK2nR5tYwU8sVbNcD4eF6gHjK1mNoPqRs';
   marketAnswer = snapshot();
   marketCalls.length = 0;
+  buildSpy.mockReset();
   connectSpy.mockClear();
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
 });
@@ -152,12 +156,12 @@ describe('the market read', () => {
     expect(seen[1]).not.toContain('refresh=1');
   });
 
-  it('the panel mounts with a normal read (fresh is only for after a transaction)', async () => {
+  it('the panel mounts with a normal read and requests fresh reads around transactions', async () => {
     mount();
     await screen.findByTestId('solana-loan-amount');
     expect(marketCalls[0]).toMatchObject({ wallet: walletAddress, fresh: false });
     const src = read('src/components/SolanaLendingPanel.jsx');
-    expect((src.match(/await refresh\(\{ fresh: true \}\)/g) || []).length, 'both success endings re-read fresh').toBe(2);
+    expect((src.match(/await refresh\(\{ fresh: true \}\)/g) || []).length, 'preflight and both success endings re-read fresh').toBe(3);
     expect(src).not.toMatch(/await refresh\(\);/);
   });
 
@@ -244,5 +248,28 @@ describe('the positions tab', () => {
     const box = await screen.findByTestId('solana-loan-positions-connect');
     fireEvent.click(box.querySelector('button'));
     expect(connectSpy).toHaveBeenCalledOnce();
+  });
+});
+
+describe('fresh Solana preflight before opening a wallet', () => {
+  it('uses the newly read balance, not the older visible balance', async () => {
+    mount();
+    await screen.findByTestId('solana-loan-amount');
+    fireEvent.change(screen.getByTestId('solana-loan-amount'), { target: { value: '10' } });
+    marketAnswer = snapshot({ balances: { reserveUsdc: '0', reserveSol: '0' } });
+    fireEvent.click(screen.getByTestId('solana-loan-action'));
+    await screen.findByTestId('solana-loan-action-error');
+    expect(marketCalls.at(-1).fresh).toBe(true);
+    expect(buildSpy).not.toHaveBeenCalled();
+  });
+  it('does not build a transaction against a stale server snapshot', async () => {
+    mount();
+    await screen.findByTestId('solana-loan-amount');
+    fireEvent.change(screen.getByTestId('solana-loan-amount'), { target: { value: '10' } });
+    marketAnswer = snapshot({ stale: true });
+    fireEvent.click(screen.getByTestId('solana-loan-action'));
+    await screen.findByTestId('solana-loan-action-error');
+    expect(marketCalls.at(-1).fresh).toBe(true);
+    expect(buildSpy).not.toHaveBeenCalled();
   });
 });

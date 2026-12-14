@@ -4,6 +4,7 @@
  * SINGLE durable Node volume. Multiple processes may share that local database;
  * multiple hosts must use one worker, not independent copies of this file.
  */
+import { migratePredictionLedger, registerForecast, forecastContract, recordForecastOutcome, predictiveReport } from './predictionLedger.js';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -28,7 +29,7 @@ export function createMissionStore({ path = ':memory:', now = () => Date.now() }
   // A migration and its version marker commit together. Never silently reuse a
   // database written by a newer release.
   const version = db.prepare('PRAGMA user_version').get().user_version;
-  if (version > 1) throw new MissionError('DATABASE_VERSION_UNSUPPORTED', 503);
+  if (version > 2) { db.close(); throw new MissionError('DATABASE_VERSION_UNSUPPORTED', 503); }
   if (version === 0) {
     db.exec(`BEGIN IMMEDIATE;
       CREATE TABLE missions (
@@ -88,6 +89,10 @@ export function createMissionStore({ path = ':memory:', now = () => Date.now() }
       );
       CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL);
       PRAGMA user_version=1; COMMIT;`);
+  }
+  if (version < 2) {
+    try { migratePredictionLedger(db); }
+    catch (error) { try { db.exec('ROLLBACK'); } catch {} db.close(); throw error; }
   }
   const q = (sql) => db.prepare(sql);
   function tx(fn) {
@@ -208,8 +213,8 @@ export function createMissionStore({ path = ':memory:', now = () => Date.now() }
       if (m.status !== 'Running') throw new MissionError('MISSION_NOT_RUNNING', 409);
       if (evidence) insertEvidence({ ...evidence, missionId: m.id, taskId: id, owner: m.owner, ...(verification ? { status: verification.ok ? 'verified' : 'rejected', verification } : {}) });
       for (const p of predictions) {
-        q(`INSERT OR IGNORE INTO predictions(id,owner,mission_id,agent_id,instrument,direction,probability,baseline,baseline_evidence,due_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`)
-          .run(`pred_${m.id}_${p.instrument}`, m.owner, m.id, t.agent_id, p.instrument, p.direction, p.probability, p.baseline, evidence.id, now() + p.horizonMs, now());
+        const contract = registerForecast(db, { mission: m, task: t, prediction: p, at: now() });
+        event(m.owner, 'prediction.registered', { predictionId: contract.id, dueAt: contract.dueAt, priorSamples: contract.priorSamples }, m.id);
       }
       for (const o of observations) q('INSERT INTO observations(id,instrument,metric,asset_class,value_num,received_at,evidence_id) VALUES(?,?,?,?,?,?,?)')
         .run(newId('obs'), o.instrument, o.metric, o.assetClass || 'crypto', o.value, o.receivedAt, evidence.id);
@@ -255,13 +260,32 @@ export function createMissionStore({ path = ':memory:', now = () => Date.now() }
       const p = q("SELECT * FROM predictions WHERE id=? AND status='pending'").get(prediction.id);
       if (!p) return false;
       if (!verification.ok) throw new MissionError('OUTCOME_NOT_VERIFIED');
+      const raw = JSON.parse(evidence.rawJson || '{}');
+      if (p.due_at > now() || !Number.isFinite(actualPrice) || actualPrice <= 0
+        || raw.instrument !== p.instrument || Number(raw.priceUsd) !== actualPrice
+        || evidence.receivedAt < p.due_at || evidence.id === p.baseline_evidence) {
+        throw new MissionError('OUTCOME_SCOPE_OR_TIME_MISMATCH');
+      }
       insertEvidence({ ...evidence, missionId: p.mission_id, taskId: null, owner: p.owner, status: 'verified', verification });
+      const contract = forecastContract(db, p.id);
+      if (contract) recordForecastOutcome(db, contract, evidence, actualPrice, now());
       const actualDirection = actualPrice > p.baseline ? 'up' : actualPrice < p.baseline ? 'down' : 'flat';
       const correct = actualDirection === p.direction ? 1 : 0;
       const brier = (p.probability - correct) ** 2;
       q("UPDATE predictions SET status='evaluated',outcome_evidence=?,brier=?,correct=? WHERE id=?").run(evidence.id, brier, correct, p.id);
       event(p.owner, 'learning.evaluated', { predictionId: p.id, agentId: p.agent_id, correct, brier }, p.mission_id);
       return true;
+    });
+  }
+  function expireForecasts() {
+    return tx(() => {
+      const rows = q(`SELECT p.id,p.owner,p.mission_id FROM predictions p JOIN prediction_contracts c ON c.prediction_id=p.id
+        WHERE p.status='pending' AND c.due_at+json_extract(c.contract_json,'$.maxLatenessMs')<? LIMIT 1000`).all(now());
+      for (const p of rows) {
+        q("UPDATE predictions SET status='expired' WHERE id=? AND status='pending'").run(p.id);
+        event(p.owner, 'prediction.expired', { predictionId: p.id, scoredAsFailure: false }, p.mission_id);
+      }
+      return rows.length;
     });
   }
   function learningMetrics(owner) {
@@ -291,6 +315,7 @@ export function createMissionStore({ path = ':memory:', now = () => Date.now() }
     db, durable: path !== ':memory:', path, tx, event, mission, task, setMission, finishMission, createMission, addTasks, tasksFor,
     recover, claim, renew, completeTask, failTask, insertEvidence, evidenceFor, verifyEvidence,
     listMissions, events, getState, setState, observations, duePredictions, recordOutcome, learningMetrics, policy, savePolicy, stats, hash,
+    expireForecasts, predictiveReport: owner => predictiveReport(db, owner, now()),
     close: () => db.close()
   };
   return api;

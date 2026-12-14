@@ -1,3 +1,4 @@
+import { horizonBars, signalReference } from './signalTime.js';
 /**
  * THE VERDICT ENGINE
  * ---------------------------------------------------------------------------
@@ -152,7 +153,7 @@ function technicalLayer(analysis, horizon) {
  * merely fail to support the technical read, it argues against it, and that is
  * represented by a score with the opposite sign.
  */
-function historicalLayer(series, analysis, horizonBars) {
+function historicalLayer(series, analysis, horizonBars, horizonDays = horizonBars) {
   const v = clean(series);
   const bt = backtest(v, horizonBars);
   if (!bt || !analysis) return { score: 0, weight: 0, reasons: [] };
@@ -168,7 +169,7 @@ function historicalLayer(series, analysis, horizonBars) {
     return {
       score: 0,
       weight: 0,
-      reasons: [{ id: 'thinBacktest', kind: 'caution', values: { samples: side?.total ?? 0, horizon: horizonBars } }]
+      reasons: [{ id: 'thinBacktest', kind: 'caution', values: { samples: side?.total ?? 0, horizon: horizonDays } }]
     };
   }
 
@@ -191,7 +192,7 @@ function historicalLayer(series, analysis, horizonBars) {
           rate: Math.round(side.rate),
           base: Math.round(bt.baseRate),
           samples: side.total,
-          horizon: horizonBars
+          horizon: horizonDays
         }
       }
     ]
@@ -410,12 +411,13 @@ const stanceFor = (score) =>
  *        well as in lib/learning.js — the hot path never trusts a remote
  *        number. Null ⇒ today's exact behaviour.
  */
-function buildHorizon(horizon, { analysis, series, macro, multipliers, derivatives }) {
-  const bars = horizon === 'long' ? 30 : 7;
+function buildHorizon(horizon, { analysis, series, intervalDays = 1, macro, multipliers, derivatives }) {
+  const days = horizon === 'long' ? 30 : 7;
+  const bars = horizonBars(days, intervalDays);
 
   const layers = {
     technical: technicalLayer(analysis, horizon),
-    historical: historicalLayer(series, analysis, bars),
+    historical: bars == null ? { score: 0, weight: 0, reasons: [] } : historicalLayer(series, analysis, bars, days),
     structural: structuralLayer(series, horizon),
     macro: macroLayer(macro, horizon),
     derivatives: derivativesLayer(derivatives, horizon)
@@ -442,7 +444,7 @@ function buildHorizon(horizon, { analysis, series, macro, multipliers, derivativ
   if (totalWeight === 0) {
     return {
       horizon,
-      days: bars,
+      days,
       stance: 'unclear',
       confidence: 0,
       score: 0,
@@ -520,7 +522,7 @@ function buildHorizon(horizon, { analysis, series, macro, multipliers, derivativ
 
   return {
     horizon,
-    days: bars,
+    days,
     stance,
     confidence,
     score: Math.round(score),
@@ -550,7 +552,7 @@ function buildHorizon(horizon, { analysis, series, macro, multipliers, derivativ
  *        weights — identical behaviour to before this feature existed.
  * @returns {{short, long, macro, facts, agree}|null}
  */
-export function verdict({ analysis, series = [], btcSeries = [], coin: coinArg, global = null, perpMarkets = null, tune = null } = {}) {
+export function verdict({ analysis, series = [], intervalDays = 1, btcSeries = [], coin: coinArg, global = null, perpMarkets = null, tune = null } = {}) {
   /*
    * ─── A DEFAULT PARAMETER DOES NOT CATCH `null` ──────────────────────────
    * This signature was `coin = {}`, which looks safe and is not: a default
@@ -597,6 +599,7 @@ export function verdict({ analysis, series = [], btcSeries = [], coin: coinArg, 
   const short = buildHorizon('short', {
     analysis,
     series: v,
+    intervalDays,
     macro,
     multipliers: tune?.layers?.short,
     derivatives
@@ -604,6 +607,7 @@ export function verdict({ analysis, series = [], btcSeries = [], coin: coinArg, 
   const long = buildHorizon('long', {
     analysis,
     series: v,
+    intervalDays,
     macro,
     multipliers: tune?.layers?.long,
     derivatives
@@ -630,8 +634,8 @@ export function verdict({ analysis, series = [], btcSeries = [], coin: coinArg, 
     macro,
     agree,
     /* Structural facts about the past, for the "why" panel. */
-    facts: historyFacts(v, { volume: coin?.volume, days: v.length }),
-    baseRate: baseRate(v, 7),
+    facts: historyFacts(signalReference({ series: v, intervalDays }, 1), { volume: coin?.volume, days: Math.max(1, Math.round((v.length - 1) * intervalDays)) }),
+    baseRate: horizonBars(7, intervalDays) == null ? null : baseRate(v, horizonBars(7, intervalDays)),
     generatedAt: Date.now()
   };
 }

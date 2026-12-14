@@ -33,6 +33,8 @@
  * Solana adapter for real.
  */
 
+import { equityOperation } from './equityOrder.js';
+
 export const VENUE_EXECUTOR_SCHEMA = 'fbt.ai-venue-executor.v1';
 
 /* ── helpers ────────────────────────────────────────────────────────────── */
@@ -897,7 +899,7 @@ const perpVeloExecutor = {
 const equitySolExecutor = {
   id: 'equity-solana',
   title: 'Tokenised equity (Solana swap)',
-  kinds: ['STOCKS', 'EQUITY', 'BUY_STOCK', 'RWA', 'HORIZON'],
+  kinds: ['STOCKS', 'EQUITY', 'BUY_STOCK', 'SELL_STOCK', 'RWA', 'HORIZON'],
   chains: [501],
   requiresSolana: true,
   priority: 18,
@@ -905,6 +907,7 @@ const equitySolExecutor = {
 
   matches(action, norm) {
     if (norm.venue && norm.venue !== this.id) return false;
+    if (norm.venue === this.id) return true;
     if (norm.raw.kind === 'equity' || norm.raw.equity === true) return true;
     return this.kinds.includes(norm.type);
   },
@@ -912,25 +915,34 @@ const equitySolExecutor = {
   probe({ action, norm, wallet, drivers }) {
     const E = drivers?.equity;
     if (!E?.resolveAsset) return fail('NO_EQUITY_DRIVER');
-    if (!wallet?.solana?.connected && !wallet?.connected) return fail('WALLET_REQUIRED');
+    // An EVM connection is not a Solana signer or taker address.
+    if (!wallet?.solana?.connected || !wallet.solana.address) return fail('SOLANA_WALLET_REQUIRED');
+    const op = equityOperation(action);
+    if (!op) return fail('EQUITY_OPERATION_INVALID');
     const asset = E.resolveAsset(norm.symbol || norm.raw.ticker);
     if (!asset?.mint) return fail('EQUITY_NOT_BUYABLE', norm.symbol);
-    if (!(norm.amountUsd > 0)) return fail('AMOUNT_REQUIRED');
-    return { ok: true, code: 'READY', asset };
+    if (op === 'sell') {
+      if (!(norm.amount > 0)) return fail('EQUITY_TOKEN_AMOUNT_REQUIRED');
+      if (upper(norm.amountUnit) !== upper(asset.symbol)) return fail('EQUITY_AMOUNT_UNIT_REQUIRED');
+      if (!Number.isInteger(asset.decimals)) return fail('EQUITY_DECIMALS_REQUIRED');
+    } else if (!(norm.amountUsd > 0)) return fail('AMOUNT_REQUIRED');
+    return { ok: true, code: 'READY', asset, op };
   },
 
   async plan({ action, norm, wallet, drivers }) {
     const probe = this.probe({ action, norm, wallet, drivers });
     if (!probe.ok) return probe;
     const E = drivers.equity;
-    const { asset } = probe;
+    const { asset, op } = probe;
     let order = null;
     try {
       order = await E.getOrder?.({
-        inputMint: E.USDC_MINT,
-        outputMint: asset.mint,
+        inputMint: op === 'sell' ? asset.mint : E.USDC_MINT,
+        outputMint: op === 'sell' ? E.USDC_MINT : asset.mint,
         amountUsd: norm.amountUsd,
-        walletAddress: wallet?.solana?.address || firstAddress(wallet)
+        amount: action.amount,
+        inputDecimals: asset.decimals,
+        walletAddress: wallet.solana.address
       });
     } catch (err) {
       return fail('QUOTE_FAILED', String(err?.message || '').slice(0, 160));
@@ -940,12 +952,12 @@ const equitySolExecutor = {
       ok: true,
       code: 'PLAN_READY',
       venue: this.id,
-      op: 'buy',
+      op,
       chainId: 501,
       asset,
       amountUsd: norm.amountUsd,
       order,
-      action: { ...action, venue: this.id, op: 'buy', chainId: 501, asset: asset.symbol, mint: asset.mint, amountUsd: norm.amountUsd }
+      action: { ...action, venue: this.id, op, chainId: 501, asset: asset.symbol, mint: asset.mint, amountUsd: norm.amountUsd }
     };
   },
 

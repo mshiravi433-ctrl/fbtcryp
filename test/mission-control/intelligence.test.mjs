@@ -43,16 +43,17 @@ test('opportunity ranking requires liquidity and does not invent a volume baseli
   const withBaseline = detectOpportunities({ pairs: [pair], historyFor: () => history, evidenceIds: ['ev1'], now });
   assert.equal(withBaseline[0].metrics.unusualVolume, 10); assert.ok(withBaseline[0].signals.includes('UNUSUAL_VOLUME_VS_OBSERVED_BASELINE'));
 });
-test('self-learning waits for a real future observation and policy rollback is append-only', async () => {
+test('sealed forecasts wait for their real horizon and policy rollback remains append-only', async () => {
   const store = createMissionStore(); const adapters = createAdapters({ store, env, deps: deps() });
   const c = createMissionControl({ env, store, adapters, tickMs: 100000 }); await c.runtime.tick();
   const m = c.submit('owner-a', { goal: 'بررسی سرمایه هوشمند', kind: 'smart_money_scan', idempotencyKey: 'learn-00001' }).mission;
   const done = await drain(c, m.id); assert.equal(done.status, 'Completed');
   assert.equal(store.duePredictions().length, 0);
-  store.db.prepare('UPDATE predictions SET due_at=?').run(Date.now() - 1);
+  assert.equal(store.predictiveReport('owner-a').registered, 1);
+  assert.throws(() => store.db.prepare('UPDATE predictions SET due_at=?').run(Date.now() - 1), /PREDICTION_CONTRACT_IMMUTABLE/);
   const learning = createLearningLoop({ store, adapters, minSamples: 10 });
-  const result = await learning.tick(); assert.equal(result.evaluated, 1);
-  const metrics = store.learningMetrics('owner-a'); assert.equal(metrics[0].samples, 1); assert.ok(Number.isFinite(metrics[0].brier));
+  const result = await learning.tick(); assert.equal(result.evaluated, 0);
+  assert.equal(store.predictiveReport('owner-a').evaluated, 0); assert.deepEqual(store.learningMetrics('owner-a'), []);
   const p1 = store.savePolicy('owner-a', { optionalResearch: false, minOpportunityConfidence: 0.75 });
   const p2 = learning.rollback('owner-a', p1.version); assert.equal(p2.version, 2); assert.deepEqual(p2.policy, p1.policy); assert.equal(p2.previousId, p1.id);
   await c.runtime.stop(); store.close();

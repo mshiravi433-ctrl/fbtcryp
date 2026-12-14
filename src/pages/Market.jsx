@@ -137,6 +137,9 @@ import '../styles/market-token-2026.css';
  * breakpoint so a narrow screen never pays for the desktop bento.
  */
 import '../styles/market-studio.css';
+import '../styles/market-banners-studio.css';
+import '../styles/market-workspace.css';
+import MarketWorkspaceHeader from '../components/market/MarketWorkspaceHeader';
 import { marketCapSeries } from '../lib/globalTrend';
 import { useCoinSearch, useGlobalStats, useMarkets, useTrending } from '../hooks/useMarket';
 import { fmtCompact, fmtNum, fmtPct } from '../lib/format';
@@ -1030,9 +1033,10 @@ export default function Market() {
     <>
       <DecisionOrb coins={coins} updatedAt={updatedAt} unavailable={!!marketError || !!isOffline} onOpenChange={setDecisionOpen} />
       <div className={`market-decision-content${decisionOpen ? ' is-open' : ''}`}>
-        <PageTransition className="page mx-market">
+        <PageTransition className="page mx-market market-workspace">
           {isOffline && <div className="notice mx-offline">{t('common.offlineData')}</div>}
 
+          <MarketWorkspaceHeader />
           <MarketStackedHero coins={coins} global={global} />
 
           {/* ─── THE TWO TABS, AND WHAT EACH ONE HOLDS ──────────────────────

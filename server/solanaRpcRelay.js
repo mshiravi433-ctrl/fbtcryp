@@ -73,6 +73,10 @@ const upstreamTimeoutMs = () => num('SOLANA_RELAY_TIMEOUT_MS', 12_000);
 
 /** Heavy reads (getProgramAccounts, parsed token accounts) get more room. */
 const heavyTimeoutMs = () => num('SOLANA_RELAY_HEAVY_TIMEOUT_MS', 20_000);
+/** Bound fan-out and the entire walk, not just each individual hop. */
+const maxAttempts = () => Math.min(9, Math.max(1, Math.floor(num('SOLANA_RELAY_MAX_ATTEMPTS', 3))));
+const totalTimeoutMs = () => num('SOLANA_RELAY_TOTAL_TIMEOUT_MS', 25_000);
+const transientCooldownMs = () => num('SOLANA_RELAY_TRANSIENT_COOLDOWN_MS', 15_000);
 
 /** Vercel's serverless response ceiling is 4.5 MB; we stay under it and say
     so, rather than letting the platform truncate a body mid-JSON. */
@@ -308,14 +312,15 @@ const prune = (map, now) => {
   for (const [key, row] of map) if (row.until <= now) map.delete(key);
 };
 
-const noteHostRefusal = (url, status, now) => {
+const noteHostRefusal = (url, status, now, reason) => {
   const refusal = status === 401 || status === 403 || status === 451;
   const throttled = status === 429;
-  if (!refusal && !throttled) return;
+  const transient = status >= 500 || status === 0 || reason === 'BAD_BODY';
+  if (!refusal && !throttled && !transient) return;
   hostRefusals.set(hostOf(url), {
-    until: now + (refusal ? hostRefusalMs() : hostThrottleMs()),
-    status,
-    reason: refusal ? 'BLOCKED' : 'RATE_LIMITED'
+    until: now + (refusal ? hostRefusalMs() : throttled ? hostThrottleMs() : transientCooldownMs()),
+    status: refusal || throttled ? status : 502,
+    reason: refusal ? 'BLOCKED' : throttled ? 'RATE_LIMITED' : 'UNAVAILABLE'
   });
 };
 
@@ -331,6 +336,9 @@ export function resetRelayMemory() {
   hostRefusals.clear();
   methodRefusals.clear();
   cache.clear();
+  inFlight.clear();
+  stats.coalesced = 0;
+  stats.cooldownSkips = 0;
   buckets.clear();
   heavyBuckets.clear();
   stats.hits = 0;
@@ -357,9 +365,11 @@ export function relayMemorySnapshot(now = Date.now()) {
 /* ── shared answer cache ──────────────────────────────────────────────────── */
 
 const cache = new Map(); // key → { at, expires, body }
+// Only cacheable reads may share an in-progress request. Never signing inputs.
+const inFlight = new Map();
 const cacheMaxEntries = () => num('SOLANA_RELAY_CACHE_MAX', 400);
 
-const stats = { hits: 0, misses: 0, upstreamCalls: 0, failures: 0 };
+const stats = { hits: 0, misses: 0, upstreamCalls: 0, failures: 0, coalesced: 0, cooldownSkips: 0 };
 
 /** Stable JSON: key order must not change the cache key. */
 function stableStringify(value) {
@@ -466,7 +476,11 @@ async function upstreamCall(url, payload, timeoutMs) {
       signal: controller.signal
     });
     const ms = Date.now() - started;
-    if (!res.ok) return { ok: false, ms, status: res.status, reason: res.status === 429 ? 'RATE_LIMITED' : 'HTTP' };
+    if (!res.ok) {
+      // Release the failed response without downloading a potentially huge body.
+      await res.body?.cancel();
+      return { ok: false, ms, status: res.status, reason: res.status === 429 ? 'RATE_LIMITED' : 'HTTP' };
+    }
     const text = await res.text();
     const bytes = Buffer.byteLength(text, 'utf8');
     if (bytes > maxResponseBytes()) {
@@ -474,7 +488,7 @@ async function upstreamCall(url, payload, timeoutMs) {
     }
     let body = null;
     try { body = text ? JSON.parse(text) : null; } catch { /* parsed below as BAD_BODY */ }
-    if (!body || typeof body !== 'object') return { ok: false, ms, status: res.status, reason: 'BAD_BODY' };
+    if (!body || Array.isArray(body) || body.jsonrpc !== '2.0' || (!Object.hasOwn(body, 'result') && !body.error)) return { ok: false, ms, status: res.status, reason: 'BAD_BODY' };
     return { ok: true, ms, status: res.status, body, bytes };
   } catch (cause) {
     const msg = String(cause?.message || cause || '');
@@ -578,14 +592,48 @@ export async function relaySolanaRpc({ body, cluster = 'mainnet-beta', ip = null
     }
   }
 
-  /* Walk the upstreams. Warm hosts first, then the ones that recently refused
-     us — never removed, because a refusal is a fact about a moment, not about
-     a node, and the last resort must still exist. */
+  // Budgets apply to joiners too, preventing concurrent reads bypassing limits.
+  const shared = rule.cacheMs > 0 ? inFlight.get(key) : null;
+  if (shared) {
+    stats.coalesced += 1;
+    const out = await shared;
+    return { ...out, body: { ...out.body, id }, meta: { ...out.meta, method, coalesced: true } };
+  }
+  const task = walkUpstreams({ cl, wire, method, params, rule, key, id, now });
+  if (rule.cacheMs > 0) inFlight.set(key, task);
+  try {
+    return await task;
+  } finally {
+    if (inFlight.get(key) === task) inFlight.delete(key);
+  }
+}
+
+async function walkUpstreams({ cl, wire, method, params, rule, key, id, now }) {
+  const started = Date.now();
+  // `now` can be injected by tests; elapsed time still advances during I/O.
+  const clock = () => now + (Date.now() - started);
+  const coolingRow = (url) => {
+    const host = hostRefusals.get(hostOf(url));
+    const method = methodRefusals.get(`${hostOf(url)}|${wire}`);
+    return !host ? method : !method ? host : host.until >= method.until ? host : method;
+  };
   prune(hostRefusals, now);
   prune(methodRefusals, now);
   const all = relayUpstreams(cl);
-  const isWarm = (url) => !hostRefusals.has(hostOf(url)) && !methodRefusals.has(`${hostOf(url)}|${wire}`);
-  const candidates = [...all.filter(isWarm), ...all.filter((url) => !isWarm(url))];
+  const candidates = all.filter((url) => !coolingRow(url));
+  stats.cooldownSkips += all.length - candidates.length;
+  if (!candidates.length) {
+    stats.failures += 1;
+    const rows = all.map(coolingRow);
+    const retryAfterMs = Math.max(1, Math.min(...rows.map((row) => row.until)) - now);
+    const status = rows.every((row) => row.status === 429) ? 429
+      : rows.every((row) => [401, 403, 451].includes(row.status)) ? rows[0].status : 503;
+    return {
+      status,
+      body: rpcError(id, RPC_UPSTREAM_UNAVAILABLE, 'Solana nodes are temporarily cooling down; retry after the indicated delay', { attempts: [] }),
+      meta: { cluster: cl, method, stage: 'cooldown', retryAfterMs, attempts: [] }
+    };
+  }
 
   const attempts = [];
   let dominantStatus = 0;
@@ -593,8 +641,14 @@ export async function relaySolanaRpc({ body, cluster = 'mainnet-beta', ip = null
   let sawThrottle = false;
 
   for (const url of candidates) {
+    if (attempts.length >= maxAttempts()) break;
+    const remaining = totalTimeoutMs() - (Date.now() - started);
+    if (remaining <= 0) break;
+    // A concurrent request may have learned this failure while we awaited I/O.
+    const cooled = coolingRow(url);
+    if (cooled && cooled.until > clock()) { stats.cooldownSkips += 1; continue; }
     const host = hostOf(url);
-    const timeoutMs = rule.heavy ? heavyTimeoutMs() : upstreamTimeoutMs();
+    const timeoutMs = Math.min(remaining, rule.heavy ? heavyTimeoutMs() : upstreamTimeoutMs());
     stats.upstreamCalls += 1;
     const call = await upstreamCall(url, { jsonrpc: '2.0', id: 1, method: wire, params: params ?? [] }, timeoutMs);
     attempts.push({ host, ok: call.ok, ms: call.ms, status: call.status || null, reason: call.ok ? null : call.reason });
@@ -611,7 +665,7 @@ export async function relaySolanaRpc({ body, cluster = 'mainnet-beta', ip = null
           meta: { cluster: cl, method, stage: 'size', attempts }
         };
       }
-      noteHostRefusal(url, call.status, now);
+      noteHostRefusal(url, call.status, clock(), call.reason);
       if (call.status === 401 || call.status === 403 || call.status === 451) { sawRefusal = true; dominantStatus = dominantStatus || call.status; }
       if (call.status === 429) sawThrottle = true;
       continue;
@@ -627,7 +681,7 @@ export async function relaySolanaRpc({ body, cluster = 'mainnet-beta', ip = null
         /* The node ANSWERED and said it does not serve this method. Remember it
            per method and keep walking — this host is still useful for reads it
            does serve. */
-        noteMethodRefusal(url, wire, code, now);
+        noteMethodRefusal(url, wire, code, clock());
         continue;
       }
       /* Any other JSON-RPC error is the protocol's own answer to THIS request
@@ -640,7 +694,7 @@ export async function relaySolanaRpc({ body, cluster = 'mainnet-beta', ip = null
     }
 
     stats.misses += 1;
-    writeCache(key, payload, rule.cacheMs, now);
+    writeCache(key, payload, rule.cacheMs, clock());
     return {
       status: 200,
       body: { ...payload, id },
@@ -654,14 +708,14 @@ export async function relaySolanaRpc({ body, cluster = 'mainnet-beta', ip = null
   stats.failures += 1;
   const status = sawRefusal ? dominantStatus || 403 : sawThrottle ? 429 : 502;
   const message = sawRefusal
-    ? `${status}: every Solana node this relay tried refused the request (blocked by the provider, not a rate limit)`
+    ? `${status}: the attempted Solana nodes refused the request (blocked by the provider, not a rate limit)`
     : sawThrottle
-      ? '429: every Solana node this relay tried is rate limiting it — retry in a moment'
+      ? '429: the attempted Solana nodes are rate limiting it — retry in a moment'
       : `no Solana node answered this relay for ${wire}`;
   return {
     status,
     body: rpcError(id, RPC_UPSTREAM_UNAVAILABLE, message, { attempts }),
-    meta: { cluster: cl, method, stage: 'upstreams', attempts }
+    meta: { cluster: cl, method, stage: 'upstreams', attempts, attemptLimit: maxAttempts() }
   };
 }
 
@@ -679,9 +733,15 @@ export function relayStatus(now = Date.now()) {
       heavyPerMinute: maxHeavyPerWindow(),
       upstreamTimeoutMs: upstreamTimeoutMs(),
       heavyTimeoutMs: heavyTimeoutMs(),
+      maxAttempts: maxAttempts(),
+      totalTimeoutMs: totalTimeoutMs(),
+      transientCooldownMs: transientCooldownMs(),
       maxResponseBytes: maxResponseBytes()
     },
     cache: { entries: cache.size, maxEntries: cacheMaxEntries(), hits: stats.hits, misses: stats.misses },
+    coalesced: stats.coalesced,
+    inFlight: inFlight.size,
+    cooldownSkips: stats.cooldownSkips,
     upstreamCalls: stats.upstreamCalls,
     failures: stats.failures,
     cooling: snapshot,

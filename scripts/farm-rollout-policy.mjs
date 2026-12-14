@@ -10,6 +10,16 @@ const ZERO_ADDRESS = /^0x0{40}$/i;
  * from bypassing the release gate.
  */
 export const FARM_ROLLOUT_PROTOCOLS = Object.freeze({
+  'aave-ethereum': Object.freeze({
+    label: 'Aave v3 Ethereum native USDC', flag: 'VITE_ENABLE_AAVE_ETHEREUM_SUPPLY',
+    allowlist: 'VITE_AAVE_ETHEREUM_SUPPLY_ALLOWLIST', publicFlag: 'VITE_AAVE_ETHEREUM_SUPPLY_PUBLIC',
+    canaryFlag: 'FARM_AAVE_ETHEREUM_CANARY_CONFIRMED'
+  }),
+  'aave-optimism': Object.freeze({
+    label: 'Aave v3 Optimism native USDC', flag: 'VITE_ENABLE_AAVE_OPTIMISM_SUPPLY',
+    allowlist: 'VITE_AAVE_OPTIMISM_SUPPLY_ALLOWLIST', publicFlag: 'VITE_AAVE_OPTIMISM_SUPPLY_PUBLIC',
+    canaryFlag: 'FARM_AAVE_OPTIMISM_CANARY_CONFIRMED'
+  }),
   'aave-base': Object.freeze({
     label: 'Aave v3 Base native USDC',
     flag: 'VITE_ENABLE_AAVE_BASE_SUPPLY',
@@ -117,6 +127,10 @@ export function inspectFarmRollout(env = process.env) {
         errors.push(`${protocol.publicFlag}=true requires ${protocol.flag}=true.`);
       } else {
         publicEnabled.push(id);
+        // A successful old five-market canary is not evidence for a new chain.
+        if (protocol.canaryFlag && value(env, protocol.canaryFlag) !== 'true') {
+          errors.push(`${protocol.publicFlag}=true requires ${protocol.canaryFlag}=true after that market's successful canary.`);
+        }
       }
     }
   }

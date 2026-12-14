@@ -1,0 +1,171 @@
+{
+  "schema": "fbt.predictive-replay-corpus.v1",
+  "version": "1.0.0",
+  "synthetic": true,
+  "note": "Hand-authored price paths and labels. A deliberately overconfident method underperforms the neutral baseline. This gate checks evaluation correctness, not market skill.",
+  "expected": {
+    "registered": 9,
+    "evaluated": 5,
+    "expired": 4,
+    "brier": 0.348,
+    "accuracy": 0.6,
+    "brierSkillVsNeutral": -0.392
+  },
+  "cases": [
+    {
+      "id": "up-hit",
+      "issuedAt": 1700000000000,
+      "horizonMs": 1000,
+      "direction": "up",
+      "probability": 0.8,
+      "baseline": 100,
+      "expectedRegistration": true,
+      "expectedAttempt": "accepted",
+      "outcome": {
+        "price": 110,
+        "observedAt": 1700000001000,
+        "availableAt": 1700000001000
+      }
+    },
+    {
+      "id": "overlapping-miss",
+      "issuedAt": 1700000000500,
+      "horizonMs": 1000,
+      "direction": "up",
+      "probability": 0.9,
+      "baseline": 100,
+      "expectedRegistration": true,
+      "expectedAttempt": "accepted",
+      "outcome": {
+        "price": 95,
+        "observedAt": 1700000001500,
+        "availableAt": 1700000001500
+      }
+    },
+    {
+      "id": "up-miss",
+      "issuedAt": 1700000002000,
+      "horizonMs": 1000,
+      "direction": "up",
+      "probability": 0.8,
+      "baseline": 100,
+      "expectedRegistration": true,
+      "expectedAttempt": "accepted",
+      "outcome": {
+        "price": 90,
+        "observedAt": 1700000003000,
+        "availableAt": 1700000003000
+      }
+    },
+    {
+      "id": "down-hit",
+      "issuedAt": 1700000004000,
+      "horizonMs": 1000,
+      "direction": "down",
+      "probability": 0.6,
+      "baseline": 100,
+      "expectedRegistration": true,
+      "expectedAttempt": "accepted",
+      "outcome": {
+        "price": 90,
+        "observedAt": 1700000005000,
+        "availableAt": 1700000005000
+      }
+    },
+    {
+      "id": "flat-hit",
+      "issuedAt": 1700000006000,
+      "horizonMs": 1000,
+      "direction": "flat",
+      "probability": 0.7,
+      "baseline": 100,
+      "expectedRegistration": true,
+      "expectedAttempt": "accepted",
+      "outcome": {
+        "price": 100,
+        "observedAt": 1700000007000,
+        "availableAt": 1700000007000
+      }
+    },
+    {
+      "id": "missing-observation",
+      "issuedAt": 1700000008000,
+      "horizonMs": 1000,
+      "direction": "up",
+      "probability": 0.8,
+      "baseline": 100,
+      "expectedRegistration": true,
+      "expectedAttempt": "absent",
+      "outcome": null
+    },
+    {
+      "id": "late-arrival",
+      "issuedAt": 1700000010000,
+      "horizonMs": 1000,
+      "direction": "up",
+      "probability": 0.8,
+      "baseline": 100,
+      "expectedRegistration": true,
+      "expectedAttempt": "expired",
+      "outcome": {
+        "price": 110,
+        "observedAt": 1700000011000,
+        "availableAt": 1700000013001
+      }
+    },
+    {
+      "id": "old-observation",
+      "issuedAt": 1700000014000,
+      "horizonMs": 1000,
+      "direction": "up",
+      "probability": 0.8,
+      "baseline": 100,
+      "expectedRegistration": true,
+      "expectedAttempt": "rejected",
+      "outcome": {
+        "price": 110,
+        "observedAt": 1700000014999,
+        "availableAt": 1700000015000
+      }
+    },
+    {
+      "id": "future-feature",
+      "issuedAt": 1700000016000,
+      "horizonMs": 1000,
+      "direction": "up",
+      "probability": 0.8,
+      "baseline": 100,
+      "expectedRegistration": false,
+      "expectedAttempt": "absent",
+      "outcome": null,
+      "featureAvailableAt": 1700000016001
+    },
+    {
+      "id": "invalid-probability",
+      "issuedAt": 1700000018000,
+      "horizonMs": 1000,
+      "direction": "up",
+      "probability": 1.2,
+      "baseline": 100,
+      "expectedRegistration": false,
+      "expectedAttempt": "absent",
+      "outcome": null
+    },
+    {
+      "id": "wrong-instrument",
+      "issuedAt": 1700000020000,
+      "horizonMs": 1000,
+      "direction": "up",
+      "probability": 0.8,
+      "baseline": 100,
+      "expectedRegistration": true,
+      "expectedAttempt": "rejected",
+      "outcome": {
+        "price": 110,
+        "observedAt": 1700000021000,
+        "availableAt": 1700000021000,
+        "instrument": "crypto:ethereum"
+      }
+    }
+  ]
+}

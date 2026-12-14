@@ -16,17 +16,23 @@ import { createSmartMemory } from '../src/lib/intent-ai/orchestrator/smartMemory
 import { createPerformanceLearning } from '../src/lib/intent-ai/orchestrator/performanceLearning.js';
 import { createAdaptiveCouncil } from '../src/lib/intent-ai/orchestrator/adaptiveCouncil.js';
 import { createCentralBrain, MODEL_FLEET_CATALOGUE } from '../src/lib/intent-ai/orchestrator/centralBrain.js';
+import { SPECIALIST_SYSTEM, parseSpecialistOutput } from '../src/lib/intent-ai/orchestrator/specialistProtocol.js';
 import { synthesizeInternalAnswer } from './aiInternalReasoner.js';
 import { executeToolRequests } from './aiToolBroker.js';
 import {
   executeProviderChat,
+  beginAiTurnBudget,
   getActiveProviderIds,
   isProviderHealthy,
   resolveIntelligenceMode,
   intelligenceModelLadder
 } from './aiGateway.js';
 import { storeGet, storeSet } from './store.js';
+import { governPersonalMemory } from './personalMemory.js';
+import { brainMemoryGovernance, brainSnapshotPersistence } from './brainSnapshotRuntime.js';
 import { readCortex, marketStateFromFrame } from './aiCortexBridge.js';
+import { readQuantumResearch } from './researchSensorRuntime.js';
+import { reweightedCouncilReport, weightsFromScoreboard } from './councilRuntime.js';
 
 const SMART_MEM_KV_KEY = 'ai:smart-memory:v1';
 const PERF_LEARN_KV_KEY = 'ai:perf-learning:v1';
@@ -121,15 +127,15 @@ export function getOperationalVectorStore() {
 
 export function getSmartMemory() {
   if (!sharedSmartMemory) {
-    sharedSmartMemory = createSmartMemory({
+    sharedSmartMemory = governPersonalMemory(createSmartMemory({
       vector: getOperationalVectorStore(),
-      persist: {
+      persist: brainSnapshotPersistence('memory', {
         load: () => storeGet(SMART_MEM_KV_KEY, null),
         save: async (snap) => {
           try { await storeSet(SMART_MEM_KV_KEY, snap); } catch { /* best-effort when Blob paused */ }
         }
-      }
-    });
+      })
+    }), { governance: brainMemoryGovernance() });
   }
   return sharedSmartMemory;
 }
@@ -138,12 +144,12 @@ export function getPerformanceLearning() {
   if (!sharedPerformanceLearning) {
     sharedPerformanceLearning = createPerformanceLearning({
       smartMemory: getSmartMemory(),
-      persist: {
+      persist: brainSnapshotPersistence('learning', {
         load: () => storeGet(PERF_LEARN_KV_KEY, null),
         save: async (snap) => {
           try { await storeSet(PERF_LEARN_KV_KEY, snap); } catch { /* best-effort */ }
         }
-      }
+      })
     });
   }
   return sharedPerformanceLearning;
@@ -177,6 +183,61 @@ export function buildSeatLadders({ mode, providers = [] } = {}) {
   return ladders;
 }
 
+/**
+ * منبع آمار اعضا (Brier) — **تزریقی**، نه import ایستا.
+ *
+ * چرا تزریقی: `missionControl` به SQLite وصل است و import ایستای آن، مغز را
+ * به یک وابستگی باینری گره می‌زند. اگر در محیطی نصب نباشد، مغز نباید بالا
+ * نیاید. پس هر لایه‌ای که به آن دسترسی دارد، این تابع را یک‌بار در boot
+ * صدا می‌زند:
+ *
+ *     setCouncilScoreboardSource(() => getAgentScoreboard(owner));
+ *
+ * و اگر کسی این کار را نکند، خروجی «وزن برابر + degraded» است — که یک
+ * حالتِ صادقانه است، نه شکست.
+ */
+let councilScoreboardSource = null;
+
+export function setCouncilScoreboardSource(fn) {
+  councilScoreboardSource = typeof fn === 'function' ? fn : null;
+  return councilScoreboardSource !== null;
+}
+
+/** آیا وزن‌دهی داده‌ای برای تکیه دارد؟ (برای trace و تست) */
+export function councilWeightingSourceAttached() {
+  return typeof councilScoreboardSource === 'function';
+}
+
+/**
+ * وزن شورا از Brier ارزیابی‌شده.
+ *
+ * هزینه: یک تابع تزریقی (معمولاً یک SELECT گروهی) — صفر مدل، صفر شبکه.
+ * هر خطا ⇒ وزن برابر با `degraded:true`، نه وزن صفر برای همه.
+ */
+export function getCouncilWeights(owner = null) {
+  if (typeof councilScoreboardSource !== 'function') {
+    return weightsFromScoreboard([]);
+  }
+  try {
+    const rows = councilScoreboardSource(owner);
+    return weightsFromScoreboard(Array.isArray(rows) ? rows : []);
+  } catch {
+    return weightsFromScoreboard([]);
+  }
+}
+
+/** The strict production adapter; injectable dependencies keep quality tests offline. */
+export function createCentralSpecialistInvoker({ execute = executeProviderChat, providers = getActiveProviderIds } = {}) {
+  return async ({ provider, model, prompt, timeoutMs = 4500, signal = null, budget = null }) => {
+    if (!providers().includes(provider)) throw new Error(`PROVIDER_NOT_CONFIGURED:${provider}`);
+    const out = await execute(provider, {
+      system: SPECIALIST_SYSTEM, user: prompt, model, temperature: 0.2,
+      maxTokens: 700, json: true, timeout: timeoutMs, signal, budget
+    });
+    return { ...parseSpecialistOutput(out.text, prompt), model: out.model };
+  };
+}
+
 export function getCentralBrain() {
   if (!sharedCentralBrain) {
     const activeExternal = () => {
@@ -191,12 +252,30 @@ export function getCentralBrain() {
 
     sharedCentralBrain = createCentralBrain({
       intelligenceMode,
+      executionContextFactory: () => ({ budget: beginAiTurnBudget() }),
       /* Functions, not snapshots: the fleet and provider health change while
          the singleton lives. */
       modelLadders: () => buildSeatLadders({ mode: resolveIntelligenceMode(null).mode, providers: reachable() }),
       smartMemory: getSmartMemory(),
       performanceLearning: getPerformanceLearning(),
       adaptiveCouncil: getAdaptiveCouncil(),
+      /*
+       * ─── وزن‌دهی شورا (لبهٔ جدید) ─────────────────────────────────────
+       * مغز برای «چرا این تصمیم» باید بتواند بگوید هر عضو چقدر وزن داشت.
+       * اینجا فقط یک تابع تزریق می‌شود؛ تصمیم شورا دست‌نخورده می‌ماند و
+       * خوانش وزن‌دار **در کنارش** ثبت می‌شود.
+       */
+      councilWeighting: (report) => {
+        try {
+          const weights = getCouncilWeights();
+          /* حتی وقتی اعمال نمی‌شود، نتیجه برگردانده می‌شود تا trace بگوید
+             «وزن‌دهی نشد و چرا» — سکوت، جعبه‌سیاه می‌سازد. */
+          return reweightedCouncilReport(report, weights);
+        } catch {
+          /* وزن‌دهی هرگز نباید شورا را بشکند. */
+          return null;
+        }
+      },
       availableProviders: () => reachable(),
       internalSynthesizer: synthesizeInternalAnswer,
       /*
@@ -214,8 +293,9 @@ export function getCentralBrain() {
        * central brain had NO neuromorphic input at all — the cortex was a
        * spectator to the whole pipeline.
        */
-      cortexReader: async ({ message } = {}) => {
+      cortexReader: async ({ assets = [] } = {}) => {
         try {
+          const quantum = await readQuantumResearch({ assets });
           const frame = await buildBrainMarketFrame();
           if (!frame) return null;
           const state = marketStateFromFrame(frame);
@@ -227,7 +307,8 @@ export function getCentralBrain() {
             directional: read.directional || null,
             regime: read.regime || null,
             discrimination: read.discrimination ?? null,
-            reason: read.reason || null
+            reason: read.reason || null,
+            quantum
           };
         } catch {
           /* A cortex that fails must never take the brain down with it. */
@@ -253,27 +334,11 @@ export function getCentralBrain() {
           facetId: row.facetId || facetId,
           status: row.status,
           summary: row.summary,
+          provenance: row.provenance || null,
           ms: row.durationMs
         };
       },
-      providerInvoker: async ({ provider, model, prompt, timeoutMs = 4500 }) => {
-        const configured = getActiveProviderIds();
-        if (!configured.includes(provider)) {
-          throw new Error(`PROVIDER_NOT_CONFIGURED:${provider}`);
-        }
-        const out = await executeProviderChat(provider, {
-          system: 'شما یکی از متخصصان مغز مرکزی غیرامانی FBT هستید. صرفاً بر اساس شواهد ارائه‌شده تحلیل کوتاه، دقیق و بدون جعل عدد ارائه دهید.',
-          user: prompt,
-          model,
-          temperature: 0.25,
-          maxTokens: 450,
-          timeout: timeoutMs
-        });
-        return {
-          text: out.text,
-          model: out.model
-        };
-      }
+      providerInvoker: createCentralSpecialistInvoker()
     });
   }
   return sharedCentralBrain;

@@ -1,23 +1,5 @@
 // @vitest-environment jsdom
-/**
- * MARKET PULSE — the dismissal contract of 2026-10-30
- * ---------------------------------------------------------------------------
- * «دایره که رویش می‌زنی بعد از ۲۰ ثانیه ناپدید شود، یا دست را می‌زنی در
- *  قسمت‌های دیگر صفحه ناپدید شود، و با توجه به زبان تغییر کند.»
- *
- * Three requirements, three pins. They are separate from
- * market-decision-ui.test.jsx (which owns the rail's DATA honesty) because
- * these are about the instrument's own behaviour:
- *
- *   1. the 20-second budget closes the rail AND removes the whole circle —
- *      the old code left the toggle on the page for the rest of the session;
- *   2. a pointer press anywhere outside does the same thing;
- *   3. the instrument sits on the reading column's START edge, so Farsi and
- *      Arabic see it on the right and English on the left.
- *
- * A tap on the circle itself is deliberately NOT a dismissal: it folds the
- * rail, because a control that vanishes when you press it is a bug.
- */
+/** Latest contract: dismissal closes readings but always preserves the edge handle. */
 import React from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -37,7 +19,7 @@ afterEach(() => {
 const coins = [{ change24h: 2, high24h: 110, low24h: 100 }];
 
 describe('market pulse — dismissal', () => {
-  it('removes the whole circle after the twenty-second budget', () => {
+  it('folds the rail after twenty seconds without removing the edge handle', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     render(<DecisionOrb coins={coins} updatedAt={Date.now()} />);
 
@@ -45,24 +27,26 @@ describe('market pulse — dismissal', () => {
     expect(document.querySelector('.dor')).toBeTruthy();
 
     act(() => { vi.advanceTimersByTime(20_100); });
-    /* The fade-out is a transition, so the element is still mounted but
-       leaving — and it is already click-through. */
-    expect(document.querySelector('.dor').classList.contains('is-leaving')).toBe(true);
+    expect(screen.getByRole('button').getAttribute('aria-expanded')).toBe('false');
 
     act(() => { vi.advanceTimersByTime(500); });
-    expect(document.querySelector('.dor')).toBeNull();
+    expect(document.querySelector('.dor')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button'));
+    expect(screen.getByRole('button').getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('removes the whole circle on a press anywhere outside it', () => {
+  it('folds the rail on an outside press and leaves the handle reusable', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     render(<DecisionOrb coins={coins} updatedAt={Date.now()} />);
     fireEvent.click(screen.getByRole('button'));
 
     fireEvent.pointerDown(document.body);
-    expect(document.querySelector('.dor').classList.contains('is-leaving')).toBe(true);
+    expect(screen.getByRole('button').getAttribute('aria-expanded')).toBe('false');
 
     act(() => { vi.advanceTimersByTime(500); });
-    expect(document.querySelector('.dor')).toBeNull();
+    expect(document.querySelector('.dor')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button'));
+    expect(screen.getByRole('button').getAttribute('aria-expanded')).toBe('true');
   });
 
   it('treats a press INSIDE the rail as use, not dismissal', () => {

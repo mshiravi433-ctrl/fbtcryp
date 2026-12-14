@@ -63,7 +63,7 @@ const LIVE_FIVE = [
 describe('the five pinned execution venues', () => {
   it('pins exactly the five the execution hub can transact', () => {
     expect(VENUE_PINS.map((p) => p.venue)).toEqual([
-      'aave-base', 'compound-base', 'aave-arbitrum', 'lido', 'morpho-base'
+      'aave-base', 'compound-base', 'aave-arbitrum', 'lido', 'morpho-base', 'aave-ethereum', 'aave-optimism'
     ]);
   });
 
@@ -79,7 +79,7 @@ describe('the five pinned execution venues', () => {
 
   it('returns all five when two of them sit below the discovery floor', () => {
     const { venues, missing } = extractVenueRows(LIVE_FIVE);
-    expect(missing).toEqual([]);
+    expect(missing).toEqual(['aave-ethereum', 'aave-optimism']);
     expect(venues.map((v) => v.venue)).toEqual([
       'aave-base', 'compound-base', 'aave-arbitrum', 'lido', 'morpho-base'
     ]);
@@ -107,7 +107,7 @@ describe('the five pinned execution venues', () => {
   it('reports a venue the feed does not contain instead of inventing one', () => {
     const { venues, missing } = extractVenueRows([LIVE_FIVE[0], LIVE_FIVE[3]]);
     expect(venues.map((v) => v.venue)).toEqual(['aave-base', 'lido']);
-    expect(missing).toEqual(['compound-base', 'aave-arbitrum', 'morpho-base']);
+    expect(missing).toEqual(['compound-base', 'aave-arbitrum', 'morpho-base', 'aave-ethereum', 'aave-optimism']);
   });
 
   it('refuses a pinned row that is a broken observation, not a yield', () => {
@@ -138,7 +138,7 @@ describe('the five pinned execution venues', () => {
     try {
       const feed = await fetchYields();
       expect(feed.venues.map((v) => v.venue)).toHaveLength(5);
-      expect(feed.venuesMissing).toEqual([]);
+      expect(feed.venuesMissing).toEqual(['aave-ethereum', 'aave-optimism']);
       // The discovery list still holds only what cleared its floor.
       expect(feed.pools.map((p) => p.id)).not.toContain(MORPHO_POOL);
       expect(feed.venues.find((v) => v.venue === 'morpho-base').freshness).toBe('FRESH');

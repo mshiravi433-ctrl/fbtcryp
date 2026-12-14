@@ -24,9 +24,11 @@
  */
 
 import { Router } from 'express';
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   createOrchestrator,
+  getReasoningGraph,
+  setReasoningGraphForTests,
   getOrchestratorRag,
   getOrchestratorLedger,
   orchestratorEnabled,
@@ -81,12 +83,8 @@ export function sanitizeClientData(input = {}) {
 }
 
 /** A single shared orchestrator; tests inject deps via `createOrchestrator`. */
-let singleton = null;
-export function getOrchestrator() {
-  if (!singleton) singleton = createOrchestrator();
-  return singleton;
-}
-export function _setOrchestrator(o) { singleton = o; }
+export function getOrchestrator() { return getReasoningGraph(); }
+export function _setOrchestrator(o) { setReasoningGraphForTests(o); }
 
 export function createOrchestratorRouter({ orchestrator = null, rag = null, ledger = null, log = () => {} } = {}) {
   const router = Router();
@@ -105,6 +103,24 @@ export function createOrchestratorRouter({ orchestrator = null, rag = null, ledg
       }
     }
   };
+
+  router.use((req, res, next) => {
+    const privatePath = ['/smart-memory', '/learning', '/central-brain', '/council'].some(p => req.path.startsWith(p));
+    const device = String(req.get('x-fbt-device') || '');
+    if (privatePath && !req.tgUser?.id && (!DEVICE_RE.test(device) || device.length < 32)) {
+      return res.status(401).json({ ok: false, code: 'PRIVATE_BRAIN_IDENTITY_REQUIRED' });
+    }
+    const mutation = req.path.startsWith('/learning') && req.method !== 'GET';
+    const diagnostic = req.path === '/smart-memory/qdrant/test';
+    if (mutation || diagnostic) {
+      const expected = Buffer.from(process.env.AI_LEARNING_OPS_TOKEN || '');
+      const actual = Buffer.from(req.get('x-fbt-learning-ops') || '');
+      if (expected.length < 32 || actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+        return res.status(403).json({ ok: false, code: 'VERIFIED_LEARNING_OPERATOR_REQUIRED' });
+      }
+    }
+    res.set('Cache-Control', 'no-store'); next();
+  });
 
   /* ── topology & health ────────────────────────────────────────────────── */
 
@@ -292,7 +308,7 @@ export function createOrchestratorRouter({ orchestrator = null, rag = null, ledg
       owner: ownerFor(req),
       sessionId: req.body?.sessionId || null,
       message,
-      preloadedEvidence: Array.isArray(req.body?.evidence) ? req.body.evidence : null,
+      // HTTP caller assertions are not server-observed tool facts; gather independently.
       forceCouncilMembers: Array.isArray(req.body?.forceCouncilMembers) ? req.body.forceCouncilMembers : null,
       recordTurnMemory: req.body?.recordTurnMemory !== false
     });
@@ -339,15 +355,19 @@ export function createOrchestratorRouter({ orchestrator = null, rag = null, ledg
     });
   }));
 
+  router.get('/smart-memory/privacy', wrap(req => getSmartMemory().getPrivacy(ownerFor(req))));
+  router.post('/smart-memory/privacy', wrap(req => getSmartMemory().setPrivacy(ownerFor(req), req.body || {})));
+  router.post('/smart-memory/forget', wrap(req => getSmartMemory().forgetOwner(ownerFor(req), req.body || {})));
   router.post('/smart-memory/profile', wrap(async (req) => {
     const owner = ownerFor(req);
     const mem = getSmartMemory();
+    if (!(await mem.getPrivacy(owner)).enabled) throw Object.assign(new Error('MEMORY_CONSENT_REQUIRED'), { code: 'MEMORY_CONSENT_REQUIRED', status: 403 });
     const results = { goals: [], preferences: [] };
     if (req.body?.goal && typeof req.body.goal === 'object') {
-      results.goals.push(await mem.setGoal({ owner, ...req.body.goal }));
+      results.goals.push(await mem.setGoal({ ...req.body.goal, owner }));
     }
     if (req.body?.preference && typeof req.body.preference === 'object') {
-      results.preferences.push(await mem.setPreference({ owner, ...req.body.preference }));
+      results.preferences.push(await mem.setPreference({ ...req.body.preference, owner }));
     }
     const profile = await mem.getUserProfile(owner);
     return { ok: true, updated: results, profile };
@@ -458,8 +478,8 @@ export function createOrchestratorRouter({ orchestrator = null, rag = null, ledg
 
   router.post('/learning/predictions', wrap(async (req) => {
     return getPerformanceLearning().recordPrediction({
-      owner: ownerFor(req),
-      ...req.body
+      ...req.body,
+      owner: ownerFor(req)
     });
   }));
 
@@ -481,8 +501,7 @@ export function createOrchestratorRouter({ orchestrator = null, rag = null, ledg
   }));
 
   router.get('/learning/metrics', wrap((req) => {
-    const scopeAll = req.query.scope === 'global';
-    return getPerformanceLearning().summary({ owner: scopeAll ? null : ownerFor(req) });
+    return getPerformanceLearning().summary({ owner: ownerFor(req) });
   }));
 
   router.get('/learning/policies', wrap((req) => ({
@@ -531,7 +550,7 @@ export function createOrchestratorRouter({ orchestrator = null, rag = null, ledg
       owner: ownerFor(req),
       sessionId: req.body?.sessionId || null,
       message,
-      preloadedEvidence: Array.isArray(req.body?.evidence) ? req.body.evidence : null,
+      // HTTP caller assertions are not server-observed tool facts; gather independently.
       forceCouncilMembers: Array.isArray(req.body?.forceMembers) ? req.body.forceMembers : undefined
     });
     if (brainOut.council?.councilConvened) {

@@ -1,0 +1,66 @@
+name: Read-only report evidence
+
+on:
+  push:
+    branches: [main, 'arena/**']
+    paths:
+      - 'src/lib/intent-ai/guided*'
+      - 'src/lib/quantum/*'
+      - 'src/components/ai/OpenQuantumResultPanel.jsx'
+      - 'src/components/ai/ParallelUniversesPanel.jsx'
+      - 'quantum/results/*'
+      - 'test/openquantum-result*'
+      - 'test/openquantum-job.test.mjs'
+      - 'scripts/check-openquantum-job.mjs'
+      - 'src/lib/intent-ai/evidenceIntegrity.js'
+      - 'src/lib/intent-ai/closedCandleAnalysis.js'
+      - 'src/lib/neuromorphic/researchDecision.js'
+      - 'src/lib/intent-ai/orchestrator/centralBrain.js'
+      - 'src/components/Guided*'
+      - 'server/centralBrainRuntime.js'
+      - 'server/quantumBridge.js'
+      - 'server/researchSensorRuntime.js'
+      - 'server/openQuantum*.js'
+      - 'server/app.js'
+      - 'scripts/check-openquantum.mjs'
+      - 'quantum/openquantum.env.example'
+      - 'test/openquantum-connection.test.mjs'
+      - 'quantum/ibm*'
+      - 'quantum/requirements-ibm.txt'
+      - 'quantum/test_ibm_runtime.py'
+      - 'test/guided-*'
+      - 'test/report-evidence-integrity.test.js'
+      - 'test/report-source-projection.test.js'
+      - 'test/closed-candle-analysis.test.js'
+      - 'test/research-sensor-runtime.test.mjs'
+      - 'test/research-decision*'
+      - '.github/workflows/report-evidence.yml'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: report-evidence-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # Injected read-only fixtures: no wallet, trade, live provider credentials or paid research service.
+      - run: npx vitest run test/guided-*.test.js test/guided-*.test.jsx test/report-evidence-integrity.test.js test/report-source-projection.test.js test/closed-candle-analysis.test.js test/research-decision.test.js test/research-decision-runtime.test.jsx test/openquantum-result-ui.test.jsx --maxWorkers=2 --no-file-parallelism
+      - run: node --test test/openquantum-job.test.mjs test/openquantum-result.test.mjs test/openquantum-connection.test.mjs test/research-sensor-runtime.test.mjs test/quantum-bridge.test.js test/quantum-cortex-wiring.test.js test/council-wiring.test.js test/ai-trade-execution-safety.test.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python3 -m unittest discover -s quantum -p "test_ibm_runtime.py"

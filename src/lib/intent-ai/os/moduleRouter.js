@@ -32,6 +32,7 @@ export const CHAIN_ALIASES = Object.freeze({
   eth: 1,
   اتریوم: 1,
   optimism: 10,
+  op: 10,
   آپتیمیزم: 10,
   اپتیمیزم: 10,
   bsc: 56,
@@ -45,13 +46,16 @@ export const CHAIN_ALIASES = Object.freeze({
   base: 8453,
   بیس: 8453,
   arbitrum: 42161,
+  arb: 42161,
   آربیتروم: 42161,
   اربیتروم: 42161,
   avalanche: 43114,
+  avax: 43114,
   اولانچ: 43114,
   آوالانچ: 43114,
   linea: 59144,
   solana: 501,
+  sol: 501,
   سولانا: 501
 });
 

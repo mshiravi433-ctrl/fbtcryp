@@ -369,15 +369,23 @@ describe('a 200 that says «I do not serve that» is remembered per method', () 
     expect(hostsAsked(), 'a caller-level refusal is about the caller, so the host waits').not.toContain(refusing);
   });
 
-  it('still tries a cooled host when nothing else answers — the last resort is never deleted', async () => {
+  it('does not redial cooled hosts, and retries them after cooldown expires', async () => {
+    process.env.SOLANA_RELAY_UPSTREAMS = 'https://one.example,https://two.example';
     behaviour = () => ({ status: 403 });
-    await relaySolanaRpc({ body: rpc('getHealth'), ip: '4.4.4.6' });
-    const upstreamCount = relayUpstreams('mainnet-beta').length;
+    const now = Date.now();
+    await relaySolanaRpc({ body: rpc('getHealth'), ip: '4.4.4.6', now });
+    expect(calls.length).toBe(2);
 
     calls = [];
-    const again = await relaySolanaRpc({ body: rpc('getHealth'), ip: '4.4.4.7' });
-    expect(calls.length, 'every host is still walked, cooled ones last').toBe(upstreamCount);
+    const again = await relaySolanaRpc({ body: rpc('getHealth'), ip: '4.4.4.7', now: now + 100 });
+    expect(calls.length).toBe(0);
     expect(again.status).toBe(403);
+    expect(again.meta.stage).toBe('cooldown');
+    expect(again.meta.retryAfterMs).toBeGreaterThan(0);
+    behaviour = () => ({ status: 200, result: 'recovered' });
+    const recovered = await relaySolanaRpc({ body: rpc('getHealth'), now: now + 601_000 });
+    expect(recovered.body.result).toBe('recovered');
+    expect(calls.length).toBe(1);
   });
 });
 

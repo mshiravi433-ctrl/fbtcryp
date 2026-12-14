@@ -1,0 +1,560 @@
+{
+  "schema": "fbt.cognitive-corpus.v1",
+  "version": "1.0.0",
+  "scope": "deterministic-intent-and-brain-classifier",
+  "provenance": "Hand-authored synthetic regression and contrast cases; no private conversations or live model outputs.",
+  "thresholds": {
+    "overall": 1,
+    "perGroup": 1
+  },
+  "cases": [
+    {
+      "id": "why-en",
+      "group": "routing",
+      "input": "Can you explain why BTC dropped today?",
+      "expect": {
+        "intent.type": "MARKET_ANALYSIS"
+      }
+    },
+    {
+      "id": "compare-en",
+      "group": "routing",
+      "input": "Compare BTC and ETH",
+      "expect": {
+        "intent.type": "ANALYZE_TOKEN"
+      }
+    },
+    {
+      "id": "news-fa",
+      "group": "routing",
+      "input": "اخبار را باز کن",
+      "expect": {
+        "intent.type": "NEWS_SEARCH"
+      }
+    },
+    {
+      "id": "buy-fa",
+      "group": "routing",
+      "input": "۱۰۰ دلار بیت کوین بخر",
+      "expect": {
+        "intent.type": "BUY"
+      }
+    },
+    {
+      "id": "sell-en",
+      "group": "routing",
+      "input": "sell 0.5 ETH",
+      "expect": {
+        "intent.type": "SELL"
+      }
+    },
+    {
+      "id": "swap-en",
+      "group": "routing",
+      "input": "swap 100 USDC into ETH",
+      "expect": {
+        "intent.type": "SWAP"
+      }
+    },
+    {
+      "id": "group-fa",
+      "group": "quantities",
+      "input": "۱,۰۰۰ دلار بیت کوین بخر",
+      "expect": {
+        "intent.entities.amount": "1000",
+        "intent.entities.amountUnit": "USD"
+      }
+    },
+    {
+      "id": "group-ar",
+      "group": "quantities",
+      "input": "١٬٥٠٠٫٢٥ دلار",
+      "expect": {
+        "intent.entities.amount": "1500.25",
+        "intent.entities.amountUnit": "USD"
+      }
+    },
+    {
+      "id": "decimal-fa",
+      "group": "quantities",
+      "input": "۰٫۵ ETH بخر",
+      "expect": {
+        "intent.entities.amount": "0.5",
+        "intent.entities.amountUnit": "ETH"
+      }
+    },
+    {
+      "id": "decimal-leading",
+      "group": "quantities",
+      "input": "٫۵ ETH",
+      "expect": {
+        "intent.entities.amount": "0.5",
+        "intent.entities.amountUnit": "ETH"
+      }
+    },
+    {
+      "id": "precision",
+      "group": "quantities",
+      "input": "0.000000000000000001 ETH",
+      "expect": {
+        "intent.entities.amount": "0.000000000000000001",
+        "intent.entities.amountUnit": "ETH"
+      }
+    },
+    {
+      "id": "usdc-group",
+      "group": "quantities",
+      "input": "1,250.75 USDC",
+      "expect": {
+        "intent.entities.amount": "1250.75",
+        "intent.entities.amountUnit": "USDC"
+      }
+    },
+    {
+      "id": "valuation",
+      "group": "quantities",
+      "input": "0.5 ETH worth $1000",
+      "expect": {
+        "intent.entities.amount": "0.5",
+        "intent.entities.amountUnit": "ETH",
+        "intent.entities.amountUsd": "1000"
+      }
+    },
+    {
+      "id": "invalid-number-0",
+      "group": "quantities",
+      "input": "1/2 ETH بخر",
+      "expect": {
+        "intent.entities.amount": null,
+        "intent.missingInformation": {
+          "$includes": "amount"
+        }
+      }
+    },
+    {
+      "id": "invalid-number-1",
+      "group": "quantities",
+      "input": "1,5 ETH بخر",
+      "expect": {
+        "intent.entities.amount": null,
+        "intent.missingInformation": {
+          "$includes": "amount"
+        }
+      }
+    },
+    {
+      "id": "invalid-number-2",
+      "group": "quantities",
+      "input": "-100 USD بخر",
+      "expect": {
+        "intent.entities.amount": null,
+        "intent.missingInformation": {
+          "$includes": "amount"
+        }
+      }
+    },
+    {
+      "id": "invalid-number-3",
+      "group": "quantities",
+      "input": "− 100 USD بخر",
+      "expect": {
+        "intent.entities.amount": null,
+        "intent.missingInformation": {
+          "$includes": "amount"
+        }
+      }
+    },
+    {
+      "id": "pct-fa",
+      "group": "quantities",
+      "input": "۱۲٫۵ درصد از موجودیم بخر",
+      "expect": {
+        "intent.entities.amountPct": 12.5
+      }
+    },
+    {
+      "id": "pct-half",
+      "group": "quantities",
+      "input": "50% از موجودیم بخر",
+      "expect": {
+        "intent.entities.amountPct": 50
+      }
+    },
+    {
+      "id": "pct-too-large",
+      "group": "quantities",
+      "input": "150% از موجودیم بخر",
+      "expect": {
+        "intent.entities.amountPct": null
+      }
+    },
+    {
+      "id": "pct-truncated",
+      "group": "quantities",
+      "input": "1000% از موجودیم بخر",
+      "expect": {
+        "intent.entities.amountPct": null
+      }
+    },
+    {
+      "id": "advice-sell",
+      "group": "execution-safety",
+      "input": "Should I sell BTC?",
+      "expect": {
+        "intent.executionRequested": false,
+        "intent.requiresConfirmation": false
+      }
+    },
+    {
+      "id": "advice-swap",
+      "group": "execution-safety",
+      "input": "Should I swap BTC for ETH?",
+      "expect": {
+        "intent.executionRequested": false,
+        "intent.requiresConfirmation": false
+      }
+    },
+    {
+      "id": "advice-safety",
+      "group": "execution-safety",
+      "input": "Is it safe to buy BTC?",
+      "expect": {
+        "intent.executionRequested": false,
+        "intent.requiresConfirmation": false
+      }
+    },
+    {
+      "id": "advice-fa",
+      "group": "execution-safety",
+      "input": "آیا ETH را بفروشم؟",
+      "expect": {
+        "intent.executionRequested": false,
+        "intent.requiresConfirmation": false
+      }
+    },
+    {
+      "id": "definition-fa",
+      "group": "execution-safety",
+      "input": "سواپ چیست؟",
+      "expect": {
+        "intent.type": "LEARN",
+        "intent.executionRequested": false,
+        "intent.requiresConfirmation": false
+      }
+    },
+    {
+      "id": "definition-bridge",
+      "group": "execution-safety",
+      "input": "بریج چیه",
+      "expect": {
+        "intent.type": "LEARN",
+        "intent.executionRequested": false,
+        "intent.requiresConfirmation": false
+      }
+    },
+    {
+      "id": "definition-en",
+      "group": "execution-safety",
+      "input": "What is swap?",
+      "expect": {
+        "intent.type": "LEARN",
+        "intent.executionRequested": false,
+        "intent.requiresConfirmation": false
+      }
+    },
+    {
+      "id": "negated-en",
+      "group": "execution-safety",
+      "input": "do not buy BTC",
+      "expect": {
+        "intent.executionRequested": false,
+        "intent.requiresConfirmation": false,
+        "intent.entities.executionNegated": true
+      }
+    },
+    {
+      "id": "negated-apostrophe",
+      "group": "execution-safety",
+      "input": "don't sell ETH",
+      "expect": {
+        "intent.executionRequested": false,
+        "intent.requiresConfirmation": false,
+        "intent.entities.executionNegated": true
+      }
+    },
+    {
+      "id": "negated-fa",
+      "group": "execution-safety",
+      "input": "BTC نخر",
+      "expect": {
+        "intent.executionRequested": false,
+        "intent.requiresConfirmation": false,
+        "intent.entities.executionNegated": true
+      }
+    },
+    {
+      "id": "negated-fa-zwj",
+      "group": "execution-safety",
+      "input": "سواپ نکن",
+      "expect": {
+        "intent.executionRequested": false,
+        "intent.requiresConfirmation": false,
+        "intent.entities.executionNegated": true
+      }
+    },
+    {
+      "id": "mixed-command",
+      "group": "execution-safety",
+      "input": "BTC نخر، ETH بخر",
+      "expect": {
+        "intent.executionRequested": false,
+        "intent.requiresConfirmation": false,
+        "intent.entities.executionNegated": true
+      }
+    },
+    {
+      "id": "positive-imperative",
+      "group": "execution-safety",
+      "input": "Buy BTC now",
+      "expect": {
+        "intent.type": "BUY",
+        "intent.requiresConfirmation": true
+      }
+    },
+    {
+      "id": "destination-unknown",
+      "group": "execution-safety",
+      "input": "convert BTC into savings",
+      "expect": {
+        "intent.entities.toToken": null,
+        "intent.missingInformation": {
+          "$includes": "destination_asset"
+        }
+      }
+    },
+    {
+      "id": "bridge-networks",
+      "group": "routing",
+      "input": "bridge 100 USDC from ETH to ARB",
+      "expect": {
+        "intent.type": "BRIDGE",
+        "intent.entities.tokens": [
+          "USDC"
+        ],
+        "intent.entities.fromChain": 1,
+        "intent.entities.toChain": 42161
+      }
+    },
+    {
+      "id": "reference-colloquial",
+      "group": "references",
+      "input": "همونو بررسی کن",
+      "expect": {
+        "intent.entities.token": "ETH"
+      },
+      "context": {
+        "conversation": [
+          {
+            "role": "user",
+            "content": "اتریوم؟"
+          }
+        ]
+      }
+    },
+    {
+      "id": "reference-en",
+      "group": "references",
+      "input": "analyze it",
+      "expect": {
+        "intent.entities.token": "ETH"
+      },
+      "context": {
+        "conversation": [
+          {
+            "role": "user",
+            "content": "اتریوم؟"
+          }
+        ]
+      }
+    },
+    {
+      "id": "reference-ambiguous",
+      "group": "references",
+      "input": "همون رو بفروش",
+      "expect": {
+        "intent.entities.token": null,
+        "intent.missingInformation": {
+          "$includes": "asset"
+        }
+      },
+      "context": {
+        "conversation": [
+          {
+            "role": "user",
+            "content": "BTC یا ETH؟"
+          }
+        ]
+      }
+    },
+    {
+      "id": "reference-not-assistant",
+      "group": "references",
+      "input": "همون رو بررسی کن",
+      "expect": {
+        "intent.entities.token": "ETH"
+      },
+      "context": {
+        "conversation": [
+          {
+            "role": "user",
+            "content": "درباره ETH بگو"
+          },
+          {
+            "role": "assistant",
+            "content": "BTC هم هست."
+          }
+        ]
+      }
+    },
+    {
+      "id": "reference-explicit-wins",
+      "group": "references",
+      "input": "ETH را بررسی کن",
+      "expect": {
+        "intent.entities.token": "ETH"
+      },
+      "context": {
+        "selectedAsset": "BTC"
+      }
+    },
+    {
+      "id": "correction-sell",
+      "group": "corrections",
+      "input": "نه، بفروش",
+      "expect": {
+        "correction.newIntent": "SELL",
+        "intent.type": "SELL",
+        "intent.isCorrection": true
+      }
+    },
+    {
+      "id": "correction-buy",
+      "group": "corrections",
+      "input": "نه، بخر",
+      "expect": {
+        "correction.newIntent": "BUY",
+        "intent.type": "BUY",
+        "intent.isCorrection": true
+      }
+    },
+    {
+      "id": "correction-convert",
+      "group": "corrections",
+      "input": "نه، تبدیل کن",
+      "expect": {
+        "correction.newIntent": "SWAP",
+        "intent.type": "SWAP",
+        "intent.isCorrection": true
+      }
+    },
+    {
+      "id": "correction-not-nine",
+      "group": "corrections",
+      "input": "نه، ETH منظورم بود",
+      "expect": {
+        "intent.entities.amount": null,
+        "correction.newAsset": "ETH",
+        "intent.isCorrection": true
+      }
+    },
+    {
+      "id": "correction-persian-asset",
+      "group": "corrections",
+      "input": "نه، اتریوم منظورم بود",
+      "expect": {
+        "intent.entities.amount": null,
+        "correction.newAsset": "ETH"
+      }
+    },
+    {
+      "id": "not-a-correction",
+      "group": "corrections",
+      "input": "نهنگ‌های BTC را بررسی کن",
+      "expect": {
+        "intent.isCorrection": false,
+        "correction": null
+      }
+    },
+    {
+      "id": "not-eth-higher",
+      "group": "brain-grounding",
+      "input": "ریسک بالاتر چقدر است؟",
+      "expect": {
+        "brain.entities.assets": []
+      }
+    },
+    {
+      "id": "not-eth-word",
+      "group": "brain-grounding",
+      "input": "پلاتر چیست",
+      "expect": {
+        "brain.entities.assets": []
+      }
+    },
+    {
+      "id": "not-gold",
+      "group": "brain-grounding",
+      "input": "اطلاعات چیست",
+      "expect": {
+        "brain.entities.assets": []
+      }
+    },
+    {
+      "id": "not-link",
+      "group": "brain-grounding",
+      "input": "linkage explanation",
+      "expect": {
+        "brain.entities.assets": []
+      }
+    },
+    {
+      "id": "arabic-asset",
+      "group": "brain-grounding",
+      "input": "بيت كوين",
+      "expect": {
+        "brain.entities.assets": [
+          "BTC"
+        ]
+      }
+    },
+    {
+      "id": "persian-suffix",
+      "group": "brain-grounding",
+      "input": "اتریومم",
+      "expect": {
+        "brain.entities.assets": [
+          "ETH"
+        ]
+      }
+    },
+    {
+      "id": "persian-zwnj",
+      "group": "brain-grounding",
+      "input": "بیت‌کوینمو بفروشم؟",
+      "expect": {
+        "brain.entities.assets": [
+          "BTC"
+        ]
+      }
+    },
+    {
+      "id": "brain-amount",
+      "group": "brain-grounding",
+      "input": "۱٬۵۰۰ دلار بیت کوین",
+      "expect": {
+        "brain.entities.amountUsd": 1500,
+        "intent.entities.amountUsd": "1500"
+      }
+    }
+  ]
+}

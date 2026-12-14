@@ -49,6 +49,16 @@ export function createMissionRouter({ control, env = process.env }) {
   router.get('/evidence/:id', wrap((req) => { const evidence = control.store.evidenceFor(req.params.id, req.missionOwner); if (!evidence) throw new MissionError('EVIDENCE_NOT_FOUND', 404); return { evidence }; }));
   router.get('/events', wrap((req) => ({ events: control.store.events(req.missionOwner, Math.max(0, Number(req.query.after) || 0), Math.min(200, Number(req.query.limit) || 100)) })));
   router.get('/opportunities', wrap((req) => ({ opportunities: control.status(req.missionOwner).opportunities })));
+  // No live provider is registered here. These endpoints can only rehearse
+  // with explicitly synthetic, server-injected adapters; never accept a quote
+  // or a simulation-success flag supplied by a browser.
+  router.get('/financial-sandbox/status', wrap(() => control?.enabled ? control.financialSandbox.status() : { configured: false, mode: 'paper-only', financialAuthority: false, liveExecutionAvailable: false }));
+  router.post('/financial-sandbox/proposals', wrap(req => control.financialSandbox.prepare(req.missionOwner, req.body), true));
+  router.get('/financial-sandbox/proposals/:id', wrap(req => control.financialSandbox.get(req.missionOwner, req.params.id)));
+  router.post('/financial-sandbox/proposals/:id/consent', wrap(req => control.financialSandbox.consent(req.missionOwner, req.params.id, req.body), true));
+  router.post('/financial-sandbox/proposals/:id/dry-run', wrap(req => control.financialSandbox.dryRun(req.missionOwner, req.params.id, req.body), true));
+  // Revocation must remain available while the scheduler is down.
+  router.post('/financial-sandbox/grants/:id/revoke', wrap(req => control.financialSandbox.revoke(req.missionOwner, req.params.id)));
   router.get('/learning', wrap((req) => control.learning.summary(req.missionOwner)));
   router.post('/learning/rollback', wrap((req) => ({ policy: control.learning.rollback(req.missionOwner, Number(req.body?.version)) }), true));
   router.post('/emergency-stop', wrap((req) => control.emergencyStop(req.missionOwner, String(req.body?.reason || 'user-stop').slice(0, 160)), true));
@@ -60,7 +70,9 @@ export function createMissionRouter({ control, env = process.env }) {
       if (!equal(req.get('x-mission-ops-token'), env.MISSION_OPS_TOKEN) || String(env.MISSION_OPS_TOKEN || '').length < 32) throw new MissionError('OPS_AUTH_REQUIRED', 403);
       if (!control?.enabled) throw new MissionError('MISSION_CONTROL_DISABLED', 503);
       const stopped = req.body?.release !== true;
-      control.store.setState('emergency-stop', stopped); control.store.event('system', stopped ? 'emergency.global.stop' : 'emergency.global.release', {});
+      if (stopped) control.financialSandbox.revokeAll(null, { stop: true });
+      else control.store.setState('emergency-stop', false);
+      control.store.event('system', stopped ? 'emergency.global.stop' : 'emergency.global.release', {});
       if (stopped) {
         control.store.db.prepare("UPDATE missions SET status='Paused',error=?,updated_at=? WHERE status NOT IN ('Completed','Failed','Cancelled')").run(JSON.stringify({ code: 'EMERGENCY_STOP', reason: 'operator' }), Date.now());
         control.store.db.prepare("UPDATE tasks SET status='cancelled' WHERE mission_id IN (SELECT id FROM missions WHERE status='Paused') AND status='queued'").run();

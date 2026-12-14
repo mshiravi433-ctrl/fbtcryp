@@ -1,3 +1,6 @@
+import { createGroundedReportHandler } from "./guidedReportChat.js";
+import { gatewayRequestLifetime } from './aiRequestLifetime.js';
+import { gatewayLanguageInstruction } from './aiReplyLanguage.js';
 /**
  * FBT INTENT AI OS — the unified AI gateway (V1).
  * ---------------------------------------------------------------------------
@@ -81,7 +84,8 @@ import {
   evaluateAllMonitors,
   monitorEngineStatus
 } from './intentMonitoring.js';
-import { storeGet, storeSet, storeDurable, EPHEMERAL_TTL_MS } from './store.js';
+import { storeGet, storeSet, storeDurable, storeDurableFor, EPHEMERAL_TTL_MS } from './store.js';
+import { intentAiPersistenceActive, intentAiPersistenceBackend, isIntentAiDurableKey } from './intentAiPersistenceRuntime.js';
 import { getSmartMemory } from './centralBrainRuntime.js';
 /* Long-term semantic memory (Walrus Memory / MemWal). OFF unless the operator
    sets MEMWAL_ACCOUNT_ID + MEMWAL_PRIVATE_KEY, and every call is fail-open: a
@@ -197,9 +201,10 @@ import { fetchNews } from './news.js';
    reply inside its deadline, the Upgrade-13 escalation ladder below still runs
    exactly as before. */
 import { orchestratorEnabled, ORCHESTRATOR_SCHEMA } from './aiOrchestrator.js';
-/* The process-level orchestrator singleton lives with its routes (that is
-   where `_setOrchestrator` lets a probe or an operator swap it). */
-import { getOrchestrator } from './aiOrchestratorRoutes.js';
+/* Intent OS consumes the independent FBT Brain application service; the
+   shared graph belongs to the brain layer, not this HTTP router. */
+import { getFbtBrain } from './fbtBrain.js';
+import { brainPersistenceStatus } from './brainSnapshotRuntime.js';
 import { getNeuromorphicSwarm } from './aiNeuromorphic.js';
 import { cortexBridgeStatus } from './aiCortexBridge.js';
 import { opikStatus, resetOpikStats } from './opikTrace.js';
@@ -554,9 +559,9 @@ async function buildAIContext(req, body = {}, opts = {}) {
     ctxDeadline(solanaAssetsContext()).then((v) => v || null),
     ctxDeadline(readGoals(userId)).then((v) => v || { ok: true, dataStatus: 'unavailable', goals: [] }),
     ctxDeadline(newsContext(), 4000).then((v) => v || { dataStatus: 'unavailable', at: null, items: [] }),
-    opts.longTermQuery ? longTermMemoryContext() : Promise.resolve(null),
+    opts.longTermQuery && !userId.startsWith('ip:') ? longTermMemoryContext() : Promise.resolve(null),
     ctxDeadline(
-      getSmartMemory().contextualRecall({
+      userId.startsWith('ip:') ? Promise.resolve(null) : getSmartMemory().contextualRecall({
         owner: userId,
         query: typeof opts.longTermQuery === 'string' ? opts.longTermQuery.trim().slice(0, 300) : '',
         limitPerKind: 3
@@ -564,7 +569,7 @@ async function buildAIContext(req, body = {}, opts = {}) {
       400
     ).catch(() => null),
     ctxDeadline(
-      getSmartMemory().recallConversations({ owner: userId, query: '', limit: 4 }),
+      userId.startsWith('ip:') ? Promise.resolve({ rows: [] }) : getSmartMemory().recallConversations({ owner: userId, query: '', limit: 4 }),
       400
     ).catch(() => ({ rows: [] }))
   ]);
@@ -590,7 +595,7 @@ async function buildAIContext(req, body = {}, opts = {}) {
   /* Read through the same normalizer the writer uses, so a row written before
      the `summary`/`conversationSummary` fix (only `summary`) still contributes
      its text here instead of reading as empty forever. */
-  const memoryRows = normalizeMemoryRow(await optionalRead(storeGet(MEMORY_KEY(userId), null), 1000));
+  const memoryRows = normalizeMemoryRow(await optionalRead(readMemory(userId), 1000));
   const summary = safe(memoryRows.conversationSummary, 600) || '';
   const rememberedAssets = [];
   for (const row of [...(recentSmartConvs?.rows || []), ...(smartMemorySnapshot?.relevantConversations || [])]) {
@@ -686,7 +691,7 @@ async function buildAIContext(req, body = {}, opts = {}) {
       yield: Array.isArray(yields) ? 'live' : 'unavailable',
       news: news?.dataStatus || 'unavailable',
       longTerm: longTermMemory ? (longTermMemory.ok ? 'live' : longTermMemory.reason) : (bridgeStatus().enabled ? 'idle' : 'disabled'),
-      durable: storeDurable() ? 'live' : 'memory'
+      durable: storeDurableFor(MEMORY_KEY(userId)) ? 'live' : 'memory'
     }
   };
 }
@@ -725,6 +730,7 @@ function normalizeMemoryRow(raw) {
 }
 
 async function readMemory(owner) {
+  if (intentAiPersistenceActive() && !isIntentAiDurableKey(MEMORY_KEY(owner))) return normalizeMemoryRow(null);
   const saved = await storeGet(MEMORY_KEY(owner), null);
   return normalizeMemoryRow(saved);
 }
@@ -750,7 +756,12 @@ const MEMORY_WRITE_WAIT_MS = Number.isFinite(Number(process.env.AI_MEMORY_WRITE_
   ? Math.max(0, Number(process.env.AI_MEMORY_WRITE_WAIT_MS))
   : 700;
 
-async function appendMemory(owner, payload = {}) {
+async function appendMemory(owner, payload = {}, { strict = false } = {}) {
+  const privacy = intentAiPersistenceActive() && isIntentAiDurableKey(MEMORY_KEY(owner)) ? intentAiPersistenceBackend().getPolicy(owner) : null;
+  if (intentAiPersistenceActive() && (!privacy || !privacy.enabled)) {
+    if (strict) throw Object.assign(new Error('INTENT_MEMORY_CONSENT_REQUIRED'), { code: 'INTENT_MEMORY_CONSENT_REQUIRED', status: 403 });
+    return normalizeMemoryRow(null);
+  }
   const mem = await readMemory(owner);
   const next = { ...mem };
   const summary = safeMemoryText(payload.summary, 600);
@@ -774,14 +785,18 @@ async function appendMemory(owner, payload = {}) {
   /* An assistant memory is a convenience, not a record: it is per-account and
      grows with every conversation, so it carries the short TTL rather than
      occupying metered storage forever. */
-  const write = storeSet(MEMORY_KEY(owner), next, EPHEMERAL_TTL_MS)
+  const write = storeSet(MEMORY_KEY(owner), next, EPHEMERAL_TTL_MS, { expectedRevision: privacy?.revision })
     .then(() => { memoryPersist.lastOkAt = nowMs(); memoryPersist.lastError = null; return true; })
     .catch((err) => {
-      memoryPersist.lastError = String(err?.message || err).slice(0, 160);
+      memoryPersist.lastError = /^[A-Z_]{3,80}$/.test(String(err?.code || '')) ? err.code : 'MEMORY_PERSIST_FAILED';
       memoryPersist.lastErrorAt = nowMs();
       logInternal('memory-persist-failed', { error: memoryPersist.lastError });
       return false;
     });
+  if (strict) {
+    if (!await write) throw Object.assign(new Error('INTENT_MEMORY_PERSIST_FAILED'), { status: 503, code: 'INTENT_MEMORY_PERSIST_FAILED' });
+    return next;
+  }
   if (MEMORY_WRITE_WAIT_MS > 0) {
     const settled = await Promise.race([
       write,
@@ -1616,7 +1631,11 @@ function gatewayEvidenceBlockedResponse(evidencePack, { locale, intentType, reso
   };
 }
 
+// Exact-report interpretation uses attributed browser observations, not product-knowledge shortcuts.
+router.post('/gateway/report', createGroundedReportHandler({ chat: routedChat, lifetime: gatewayRequestLifetime }));
+
 router.post('/gateway/chat', async (req, res) => {
+  const lifetime = gatewayRequestLifetime(req, res);
   try {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const taskType = String(body.taskType || 'general');
@@ -1658,6 +1677,7 @@ router.post('/gateway/chat', async (req, res) => {
 
     const evidenceExcerpt = gatewayEvidenceExcerpt(evidencePack);
     const system = [
+      gatewayLanguageInstruction(locale),
       String(body.system || ''),
       evidenceExcerpt
         ? 'Evidence rule: the appended verified evidence block is the factual source for this turn. Do not add unsupported facts, dates, numbers, prices or conclusions; state gaps plainly.'
@@ -1666,7 +1686,12 @@ router.post('/gateway/chat', async (req, res) => {
     const user = evidenceExcerpt
       ? `${userPrompt}\n\nVERIFIED EVIDENCE FOR THIS TURN:\n${evidenceExcerpt}`.slice(0, 12000)
       : userPrompt;
-    const result = await routedChat({ ...body, system, user, intelligence: resolved.mode });
+    const cacheOwner = ownerFor(req);
+    const result = await routedChat({
+      ...body, system, user, intelligence: resolved.mode, signal: lifetime.signal,
+      cacheScope: cacheOwner.startsWith('ip:') ? null : `gateway:${cacheOwner}`,
+      cacheTtlMs: 15000, budget: null
+    });
     const providerAnswered = Boolean(
       String(result?.provider || '').toLowerCase() !== 'internal'
       && String(result?.text || '').trim()
@@ -1694,8 +1719,9 @@ router.post('/gateway/chat', async (req, res) => {
       intelligence: { ...(result.intelligence || {}), ...autoModeMetadata(resolved) }
     });
   } catch (err) {
+    if (lifetime.signal.aborted) return;
     return res.status(500).json({ ok: false, error: err.message });
-  }
+  } finally { lifetime.cleanup(); }
 });
 
 router.post('/gateway/consensus', async (req, res) => {
@@ -3315,7 +3341,8 @@ router.post('/chat', async (req, res) => {
            budget is arithmetic nobody checked — the function dies at 60 s
            before the answer is written. */
         const roomForLadder = Math.max(2500, turnCeiling - ladderFloorMs - elapsedMs);
-        orchestration = await getOrchestrator().run({
+        orchestration = await getFbtBrain().answer({
+          recallMemory: false, recordMemory: false, // Intent OS already gathers/remembers the full final turn.
           message,
           context,
           entities: u4?.entities || {},
@@ -3829,16 +3856,17 @@ router.post('/chat', async (req, res) => {
     locale: locale || 'fa'
   }).catch(() => {});
 
-  /* Smart Long-Term Semantic Memory — asynchronously index conversation turn &
-     extract explicit user goals/preferences without adding chat latency. */
-  getSmartMemory().rememberConversation({
+  /* Acknowledged conversation memory: do not return success before the durable
+     write completes. Anonymous IP-scoped callers never share private history. */
+  const brainMemoryWrite = !ownerFor(req).startsWith('ip:') ? await getSmartMemory().rememberConversation({
     owner: ownerFor(req),
     userMessage: message,
     assistantReply: reply.text,
     intentType: reply.intent?.type || 'GENERAL',
     assets: u4?.entities?.tokens || (u4?.entities?.token ? [u4.entities.token] : []),
     lang: locale || 'fa'
-  }).catch(() => {});
+  }).catch(() => ({ ok: false, error: 'MEMORY_WRITE_FAILED' })) : { ok: false, error: 'PRIVATE_IDENTITY_REQUIRED' };
+  reply.memoryWrite = { ok: brainMemoryWrite.ok === true, error: brainMemoryWrite.error || null, persistence: brainPersistenceStatus() };
 
   /* AI Upgrade 5 — Customer Question Intelligence (§28): anonymized,
      fire-and-forget. The secret guard inside recordQuestion rejects anything
@@ -4307,7 +4335,7 @@ router.get('/automations', async (req, res) => {
     ok: true,
     schema: 'fbt.ai-automations.v1',
     automations: rows,
-    durable: storeDurable(),
+    durable: storeDurableFor(`ai:automations:v1:${owner}`),
     executionModel: 'real-schedule-recorded; each run goes through wallet signature, never a fake complete',
     scheduler: { ...checkScheduleAuthorization({ userAuthorization: true, guardianApproved: true, policyRechecked: true }), signs: false, submits: false }
   });
@@ -4320,7 +4348,7 @@ router.post('/automations', async (req, res) => {
   const rows = await readAutomations(owner);
   const next = upsertAutomation(rows, made.automation, { now: nowMs() });
   await writeAutomations(owner, next.rows);
-  return res.json({ ok: true, automation: made.automation, automations: next.rows, durable: storeDurable() });
+  return res.json({ ok: true, automation: made.automation, automations: next.rows, durable: storeDurableFor(`ai:automations:v1:${ownerFor(req)}`) });
 });
 
 router.delete('/automations/:id', async (req, res) => {
@@ -4483,13 +4511,31 @@ router.get('/monitors/status', async (_req, res) => {
 
 /* --------------------------------- memory --------------------------------- */
 
+// Legacy summary consent is deliberately separate from governed SmartMemory.
+function legacyMemoryOwner(req) {
+  const device = String(req.get(DEVICE_HEADER) || '');
+  if (!req.tgUser?.id && !/^[A-Za-z0-9_-]{32,64}$/.test(device)) throw Object.assign(new Error('INTENT_MEMORY_STRONG_IDENTITY_REQUIRED'), { status: 401, code: 'INTENT_MEMORY_STRONG_IDENTITY_REQUIRED' });
+  return ownerFor(req);
+}
+const privacyRoute = operation => async (req, res) => {
+  try {
+    if (!intentAiPersistenceActive()) return res.status(503).json({ ok: false, error: 'INTENT_AI_STORAGE_NOT_CONFIGURED' });
+    const owner = legacyMemoryOwner(req), backend = intentAiPersistenceBackend();
+    const policy = operation === 'get' ? backend.getPolicy(owner) : operation === 'delete' ? backend.forget(owner, req.body) : backend.setPolicy(owner, req.body);
+    return res.set('Cache-Control', 'no-store').json({ ok: true, policy, scope: 'legacy-intent-summary-only', financialAuthority: false, otherStoresDeleted: false });
+  } catch(e) { return res.status(e.status || 503).json({ ok: false, error: e.code || 'INTENT_AI_STORAGE_UNAVAILABLE' }); }
+};
+router.get('/memory/privacy', privacyRoute('get'));
+router.post('/memory/privacy', privacyRoute('set'));
+router.delete('/memory', privacyRoute('delete'));
+
 router.get('/memory', async (req, res) => {
   const mem = await readMemory(ownerFor(req));
   return res.json({
     ok: true,
     schema: 'fbt.ai-memory.v1',
     memory: mem,
-    durable: storeDurable(),
+    durable: storeDurableFor(MEMORY_KEY(ownerFor(req))),
     /* How the durable half of the last write actually went. Without this, a
        failing Blob backend looked identical to a working one from outside. */
     persistence: {
@@ -4525,9 +4571,17 @@ router.post('/memory/long-term/recall', async (req, res) => {
 });
 
 router.post('/memory', async (req, res) => {
+  if (intentAiPersistenceActive()) {
+    try {
+      const owner = legacyMemoryOwner(req), p = intentAiPersistenceBackend().getPolicy(owner);
+      if (!p.enabled) return res.status(403).json({ ok: false, error: 'INTENT_MEMORY_CONSENT_REQUIRED' });
+      const mem = await appendMemory(owner, req.body || {}, { strict: true });
+      return res.json({ ok: true, memory: mem, durable: storeDurableFor(MEMORY_KEY(owner)), secrets: false });
+    } catch(e) { return res.status(e.status || 503).json({ ok: false, error: e.code || 'INTENT_AI_STORAGE_UNAVAILABLE' }); }
+  }
   const body = req.body && typeof req.body === 'object' ? req.body : {};
   const mem = await appendMemory(ownerFor(req), body);
-  return res.json({ ok: true, memory: mem, durable: storeDurable(), secrets: false });
+  return res.json({ ok: true, memory: mem, durable: storeDurableFor(MEMORY_KEY(ownerFor(req))), secrets: false });
 });
 
 /* --------------------------------- goals ---------------------------------- */
@@ -4568,6 +4622,11 @@ router.post('/goal/:id/plan', async (req, res) => {
     goal,
     next: { route: `/financial-goals?goal=${goal.id}`, action: 'POST /api/v1/financial-goals/:id/plan' }
   });
+});
+
+router.use((err, req, res, next) => {
+  if (!req.path.startsWith('/memory')) return next(err);
+  return res.status(err.status || 503).json({ ok: false, error: /^[A-Z_]{3,80}$/.test(String(err.code || '')) ? err.code : 'INTENT_AI_STORAGE_UNAVAILABLE' });
 });
 
 export default router;

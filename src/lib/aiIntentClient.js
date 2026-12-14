@@ -17,7 +17,9 @@ function deviceScope() {
     if (typeof window === 'undefined') return '';
     let id = window.localStorage.getItem(DEVICE_KEY);
     if (!id) {
-      id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+      const bytes = new Uint8Array(32);
+      globalThis.crypto.getRandomValues(bytes);
+      id = Array.from(bytes, v => v.toString(16).padStart(2, '0')).join('');
       window.localStorage.setItem(DEVICE_KEY, id);
     }
     return id;
@@ -128,6 +130,20 @@ export const aiAutomationResult = (id, result) => call(`/v1/ai/automations/${enc
 
 export const aiMemory = () => call('/v1/ai/memory');
 export const aiAppendMemory = (memory) => call('/v1/ai/memory', { method: 'POST', body: memory });
+// Explicit identity upgrade only. Old tokens are retained locally for manual recovery;
+// remote rows are never silently copied into a newly consented namespace.
+export function prepareDurableIntentMemoryIdentity() {
+  const old = window.localStorage.getItem(DEVICE_KEY);
+  if (old && /^[A-Za-z0-9_-]{32,64}$/.test(old)) return;
+  const bytes = new Uint8Array(32); globalThis.crypto.getRandomValues(bytes);
+  const next = Array.from(bytes, v => v.toString(16).padStart(2, '0')).join('');
+  if (old) window.localStorage.setItem(`${DEVICE_KEY}.before-durable`, old);
+  window.localStorage.setItem(DEVICE_KEY, next);
+}
+export const aiMemoryPrivacy = () => call('/v1/ai/memory/privacy');
+export const aiUpdateMemoryPrivacy = body => call('/v1/ai/memory/privacy', { method: 'POST', body });
+export const aiDeleteLegacyMemory = revision => call('/v1/ai/memory', { method: 'DELETE', body: { revision, confirm: 'DELETE_INTENT_MEMORY' } });
+
 /* Long-term (semantic) memory tier — status is a free GET; the recall probe is
    a POST because it spends a rate-limit point on the memory relayer. */
 export const aiLongTermMemory = () => call('/v1/ai/memory/long-term');

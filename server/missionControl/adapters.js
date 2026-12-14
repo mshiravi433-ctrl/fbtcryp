@@ -107,7 +107,19 @@ export function createAdapters({ store, env = process.env, deps = {} }) {
     const raw = { dataStatus: 'observed', status: 'approval_required', canSign: false, evidenceIds: evidenceRows.map((e) => e.id), receivedAt: Date.now() };
     return { output: { kind: 'execution_guard', status: 'approval_required', handoff: { route: '/intent', symbol: mission.input.symbol, requiresWalletSignature: true }, summary: 'A financial action requires the existing wallet approval and signature flow. No transaction was submitted.' }, evidence: receipt('execution.handoff', 'FBT fail-closed execution policy', null, raw) };
   }
+  async function experiment({ mission }) {
+    const { runResearchProtocol } = await import('./researchProtocols.js');
+    const report = await runResearchProtocol(mission.input.researchProtocol);
+    const raw = { dataStatus: 'observed', report };
+    return { output: { report, summary: 'Versioned offline experiment completed; not independent evidence of general intelligence.' },
+      evidence: receipt('analysis.experiment', 'FBT fixed offline protocol runner', null, raw) };
+  }
   async function finalJudge({ mission, prior, evidenceRows, signal }) {
+    if (mission.kind === 'research_experiment') {
+      const raw = { dataStatus: 'observed', decision: prior.research_runner?.report ? 'ANSWER' : 'ABSTAIN', evidenceIds: evidenceRows.map(e => e.id) };
+      return { output: { ...raw, report: prior.research_runner?.report, costUsd: 0, policyApplied: false, financialAuthority: false },
+        evidence: receipt('analysis.judge', 'FBT deterministic experiment review', null, raw) };
+    }
     const analyses = Object.entries(prior).map(([id, p]) => ({ provider: `fbt-native:${id}`, ok: true, answer: p.summary, stance: p.stance || 'neutral', confidence: 0.7, claims: [{ kind: 'claim', text: p.summary }] }));
     const evidence = evidenceRows.map((e) => ({ facetId: e.producer, tool: e.producer, status: 'observed', summary: JSON.parse(e.raw_json) }));
     const plan = { facets: { requests: evidenceRows.map((e) => ({ facetId: e.producer })), satisfied: [], deferred: [] }, stakes: { level: mission.kind === 'trade_request' ? 'HIGH' : 'MEDIUM' } };
@@ -120,7 +132,7 @@ export function createAdapters({ store, env = process.env, deps = {} }) {
     const raw = { dataStatus: 'observed', decision: veto ? 'ABSTAIN' : verdict.decision, evidenceIds: evidenceRows.map((e) => e.id), verdict, consensus, opportunities, model: enrichment, receivedAt: Date.now() };
     return { output: { kind: 'decision', decision: raw.decision, summary: verdict.verdict.summary || analyses.map((a) => a.answer).join('\n'), modelSummary: enrichment.text, modelStatus: enrichment.status, costUsd: enrichment.costUsd || 0, confidence: verdict.confidence, stance: verdict.verdict.stance, dissent: verdict.dissent, conflicts: verdict.conflicts, limits: verdict.limits, opportunities, evidenceIds: raw.evidenceIds, handoff: prior.execution_guard?.handoff || null }, evidence: receipt('analysis.judge', 'FBT AI Judge + Consensus (deterministic authority)', null, raw) };
   }
-  const runners = { market_analyst: market, technical_analyst: technical, smart_money: smart, onchain_analyst: onchain, news_analyst: news, risk_manager: risk, research_agent: research, execution_guard: guard, final_judge: finalJudge };
+  const runners = { research_runner: experiment, market_analyst: market, technical_analyst: technical, smart_money: smart, onchain_analyst: onchain, news_analyst: news, risk_manager: risk, research_agent: research, execution_guard: guard, final_judge: finalJudge };
   const inspectors = {
     'world.market': (r) => ({ ok: finite(r.row?.price) && r.row.price > 0 && !!r.row?.symbol }),
     'world.technical': (r) => ({ ok: Array.isArray(r.candles) && r.candles.length >= 15 && r.candles.every((c) => Array.isArray(c) && c.length >= 5 && [c[2], c[3], c[4]].every((v) => finite(v) && Number(v) > 0) && Number(c[2]) >= Number(c[3])) }),
@@ -128,26 +140,37 @@ export function createAdapters({ store, env = process.env, deps = {} }) {
     'world.onchain': (r) => ({ ok: !!r.overview?.coverage }),
     'world.news': (r) => ({ ok: Array.isArray(r.items) && r.items.every((i) => i.title && i.source) }),
     'analysis.risk': (r, e) => ({ ok: ['LOW', 'MODERATE', 'ELEVATED', 'HIGH', 'CRITICAL'].includes(r.riskLevel) && r.canExecute === false && Array.isArray(r.evidenceIds) && r.evidenceIds.every((id) => store.evidenceFor(id)?.status === 'verified') }),
+    'analysis.experiment': r => ({ ok: r.report?.schema === 'fbt.research-result.v1' && typeof r.report.summary?.gatePassed === 'boolean' && r.report.financialAuthority === false && r.report.generalIntelligenceEstablished === false }),
     'analysis.research': (r) => ({ ok: Array.isArray(r.evidenceIds) && Array.isArray(r.passages) && r.evidenceIds.every((id) => store.evidenceFor(id)?.status === 'verified') }),
     'execution.handoff': (r) => ({ ok: r.status === 'approval_required' && r.canSign === false }),
     'analysis.judge': (r) => ({ ok: ['ANSWER', 'ABSTAIN', 'CLARIFY'].includes(r.decision) && Array.isArray(r.evidenceIds) && r.evidenceIds.length > 0 && r.evidenceIds.every((id) => store.evidenceFor(id)?.status === 'verified') })
   };
   async function readOutcome(instrument) {
     const parts = instrument.split(':');
-    let price, source, url;
+    let price, source, url, selected;
     if (parts[0] === 'crypto' && parts.length === 2) {
       const rows = await readers.markets({ page: 1, perPage: 50 });
       const row = rows.find((r) => r.id === parts[1]);
+      selected = row;
       price = Number(row?.price); source = row?.marketProvider || 'CoinGecko'; url = 'https://www.coingecko.com/';
-    } else {
-      const chain = parts[1]; const address = parts.slice(2).join(':');
+    } else if (parts[0] === 'crypto' && parts.length === 3) {
+      const chain = parts[1]; const address = parts[2];
       const out = await readers.dex([address], { timeoutMs: 9000 });
-      const matching = (out.pairs || []).filter((p) => p.chain === chain && p.baseToken?.address?.toLowerCase() === address.toLowerCase() && finite(p.priceUsd)).sort((a, b) => (b.liquidityUsd || 0) - (a.liquidityUsd || 0));
+      if (out.dataStatus && out.dataStatus !== 'live') unavailable('OUTCOME_SOURCE_NOT_LIVE');
+      const sameAddress = candidate => /^0x/i.test(address) ? String(candidate).toLowerCase() === address.toLowerCase() : candidate === address;
+      const matching = (out.pairs || []).filter(p => p.chain === chain && sameAddress(p.baseToken?.address) && finite(p.priceUsd)).sort((a, b) => (b.liquidityUsd || 0) - (a.liquidityUsd || 0));
+      selected = matching[0];
       price = Number(matching[0]?.priceUsd); source = 'DexScreener'; url = matching[0]?.url || 'https://dexscreener.com/';
-    }
+    } else unavailable('INVALID_OUTCOME_INSTRUMENT');
     if (!finite(price) || price <= 0) unavailable('OUTCOME_PRICE_UNAVAILABLE');
-    const raw = { dataStatus: 'live', instrument, priceUsd: price, receivedAt: Date.now() };
-    return { price, evidence: receipt('world.outcome', source, url, raw), inspectRaw: (r) => ({ ok: r.instrument === instrument && finite(r.priceUsd) && r.priceUsd > 0 }) };
+    if (selected?.dataStatus && !['live', 'fresh', 'observed'].includes(selected.dataStatus)) unavailable('OUTCOME_SOURCE_NOT_LIVE');
+    const receivedAt = Date.now();
+    const vendorTime = selected?.lastUpdated;
+    const observedAt = vendorTime == null ? receivedAt : typeof vendorTime === 'number' ? vendorTime : Date.parse(vendorTime);
+    if (!Number.isFinite(observedAt) || observedAt > receivedAt) unavailable('OUTCOME_SOURCE_TIME_INVALID');
+    const raw = { dataStatus: 'live', instrument, priceUsd: price, receivedAt, observedAt,
+      observationTimeBasis: vendorTime == null ? 'local-read-no-vendor-timestamp' : 'vendor-last-updated' };
+    return { price, evidence: toolReceipt({ producer: 'world.outcome', source, sourceUrl: url, raw, receivedAt, observedAt }), inspectRaw: r => ({ ok: r.instrument === instrument && finite(r.priceUsd) && r.priceUsd > 0 }) };
   }
   return { ...Object.fromEntries(Object.entries(runners).map(([id, run]) => [id, { id, scope: AGENTS[id].scope, run, inspectRaw: inspectors[AGENTS[id].tools[0]] }])), readOutcome };
 }

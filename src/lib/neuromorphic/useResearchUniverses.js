@@ -39,6 +39,7 @@ const COIN_SLUG = Object.freeze({
 
 const listeners = new Set();
 let engine = null;
+let runtimeContext = null;
 
 let store = Object.freeze({
   ready: false,
@@ -89,7 +90,7 @@ function persist() {
   if (!engine) return false;
   try {
     if (typeof localStorage === 'undefined') return false;
-    localStorage.setItem(UNIVERSES_STORAGE_KEY, JSON.stringify(engine.toJSON()));
+    localStorage.setItem(UNIVERSES_STORAGE_KEY, JSON.stringify({ ...engine.toJSON(), runtimeContext }));
     return true;
   } catch {
     return false;
@@ -109,6 +110,10 @@ function ensureEngine() {
         if (parsed?.schema === UNIVERSES_SCHEMA) {
           const result = engine.restore(parsed);
           restored = Boolean(result?.ok);
+          const savedContext = typeof parsed.runtimeContext === 'string' ? parsed.runtimeContext : '';
+          const parts = savedContext.split(':');
+          if (restored && COIN_SLUG[parts[0]] && parts[1] === 'public-ohlc-read'
+            && parts.length === 3 && Number(parts[2]) > 0 && Number(parts[2]) <= 7 * 86400000) runtimeContext = savedContext;
           if (!restored) engine.reset();
         }
       }
@@ -130,27 +135,25 @@ function ensureEngine() {
   return engine;
 }
 
-function normalizeOhlc(rows) {
+export function normalizeResearchOhlc(rows) {
   if (!Array.isArray(rows)) return [];
-  return rows
-    .map((row) => ({
-      t: row?.t ?? row?.time ?? null,
-      o: Number(row?.o ?? row?.open),
-      h: Number(row?.h ?? row?.high),
-      l: Number(row?.l ?? row?.low),
-      c: Number(row?.c ?? row?.close)
-    }))
-    .filter(
-      (row) =>
-        Number.isFinite(row.c) && row.c > 0 &&
-        Number.isFinite(row.h) && Number.isFinite(row.l)
-    );
+  const out = [];
+  for (const row of rows) {
+    if (!row || row.offline || ['offline', 'synthetic', 'stale'].includes(row.dataProvenance)) return [];
+    const item = { t: row.t ?? row.time, o: Number(row.o ?? row.open), h: Number(row.h ?? row.high), l: Number(row.l ?? row.low), c: Number(row.c ?? row.close) };
+    if (typeof item.t !== 'number' || !Number.isFinite(item.t) || item.t <= 0
+      || ![item.o, item.h, item.l, item.c].every(n => Number.isFinite(n) && n > 0)
+      || item.h < Math.max(item.o, item.c) || item.l > Math.min(item.o, item.c)
+      || (out.length && item.t <= out.at(-1).t)) return [];
+    out.push(item);
+  }
+  return out;
 }
 
 async function fetchLiveCandles(symbol) {
   const id = COIN_SLUG[String(symbol || 'BTC').toUpperCase()] || 'bitcoin';
   const rows = await getOhlc(id, 90, 'usd');
-  return normalizeOhlc(rows);
+  return normalizeResearchOhlc(rows);
 }
 
 /**
@@ -162,16 +165,31 @@ export async function runResearchPulse({ symbol = null, candles = null, bars = 1
   ensureEngine();
   if (store.running) return { ok: false, reason: 'ALREADY_RUNNING' };
   const activeSymbol = String(symbol || store.symbol || 'BTC').toUpperCase().slice(0, 8);
+  if (!COIN_SLUG[activeSymbol]) return { ok: false, reason: 'UNSUPPORTED_SYMBOL' };
   emit({ running: true, error: null });
   try {
-    const series = Array.isArray(candles) && candles.length >= 12
-      ? normalizeOhlc(candles)
-      : await fetchLiveCandles(activeSymbol);
+    const supplied = candles != null;
+    const sourceMode = supplied ? 'provided-candles-unverified' : 'public-ohlc-read';
+    const series = supplied ? normalizeResearchOhlc(candles) : await fetchLiveCandles(activeSymbol);
     if (series.length < 12) {
       emit({ running: false, error: 'INSUFFICIENT_LIVE_CANDLES' });
       return { ok: false, reason: 'INSUFFICIENT_LIVE_CANDLES', bars: series.length };
     }
-    const pulse = engine.runPulse({ candles: series, symbol: activeSymbol, maxBars: bars });
+    if (!supplied && series.at(-1).t > Date.now() + 60_000) {
+      emit({ running: false, error: 'FUTURE_SOURCE_TIME' });
+      return { ok: false, reason: 'FUTURE_SOURCE_TIME' };
+    }
+    // Never merge different markets, supplied fixtures or untrusted restored
+    // histories into one prospective validation record. No price is fabricated.
+    const tail = series.slice(-13);
+    const deltas = tail.slice(1).map((r, i) => r.t - tail[i].t);
+    const cadenceMs = deltas.length && deltas.every(n => n === deltas[0]) ? deltas[0] : null;
+    const context = `${activeSymbol}:${sourceMode}:${cadenceMs || 'irregular'}`;
+    const pending = engine.report().pendingAt;
+    const nextBar = pending ? series.find(r => r.t > pending.at) : null;
+    const missingNextBar = nextBar && (!cadenceMs || nextBar.t - pending.at !== cadenceMs);
+    if (runtimeContext !== context || missingNextBar) { engine.reset(); runtimeContext = context; }
+    const pulse = engine.runPulse({ candles: series, symbol: activeSymbol, maxBars: bars, receivedAt: Date.now() });
     if (!pulse.ok) {
       emit({ running: false, error: pulse.reason || 'PULSE_FAILED' });
       return pulse;
@@ -182,9 +200,12 @@ export async function runResearchPulse({ symbol = null, candles = null, bars = 1
       running: false,
       error: null,
       symbol: activeSymbol,
+      restored: false,
       report: pulse.report,
       lastPulse: {
         symbol: activeSymbol,
+        sourceMode,
+        cadenceMs,
         bars: pulse.bars,
         skipped: pulse.skipped,
         ties: pulse.ties,
@@ -231,6 +252,7 @@ export async function resetResearchUniverses() {
   ensureEngine();
   try {
     engine.reset();
+    runtimeContext = null;
     if (typeof localStorage !== 'undefined') localStorage.removeItem(UNIVERSES_STORAGE_KEY);
   } catch { /* ignore storage failures */ }
   emit({ report: engine.report(), lastPulse: null, error: null, restored: false });
@@ -255,7 +277,7 @@ export function getResearchUniversesReport() {
 /** Full snapshot for export/audit (same schema the hook persists). */
 export function exportResearchUniverses() {
   ensureEngine();
-  return engine.toJSON();
+  return { ...engine.toJSON(), runtimeContext };
 }
 
 export function useResearchUniverses() {
@@ -287,6 +309,7 @@ export function useResearchUniverses() {
 /** Test-only helper: drop the in-memory engine (does not touch storage). */
 export function __resetResearchUniverseRuntime() {
   engine = null;
+  runtimeContext = null;
   store = Object.freeze({
     ready: false,
     report: null,

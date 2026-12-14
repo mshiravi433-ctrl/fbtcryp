@@ -1,0 +1,330 @@
+{
+  "ok": true,
+  "schema": "fbt.quantum.bridge.v1",
+  "version": "2",
+  "at": "2026-12-06T21:26:32.950615+00:00",
+  "symbol": "BTCUSDT",
+  "engine": {
+    "name": "fbt-quantum-statevector-exact",
+    "widths": [
+      4,
+      6,
+      8
+    ],
+    "displayQubits": 8,
+    "layers": 2,
+    "gates": 62,
+    "hilbertDim": 256,
+    "shots": null,
+    "noise": null,
+    "hardware": "none (exact simulation)"
+  },
+  "input": {
+    "candles": 420,
+    "span": 20,
+    "windows": 399,
+    "lookAhead": "none — features use bars ≤ t, label uses t+1",
+    "synthetic": true,
+    "source": "synthetic_candles(seed=7)"
+  },
+  "budget": {
+    "workBudget": 6332928,
+    "usedWork": 6332928,
+    "states": 399,
+    "exactStates": 399,
+    "approxStates": 0,
+    "exhausted": null,
+    "elapsedS": 0.5926,
+    "timeBudgetS": 8.0,
+    "widthGovernor": {
+      "chosenWidth": 8,
+      "plannedWork": 6332928,
+      "maxWork": 8000000,
+      "rule": "بزرگ‌ترین عرضی که windows × cost(width) در سقف جا شود"
+    },
+    "policy": "کار = دامنه×گیت؛ هر پنجره یک مدار در بزرگ‌ترین عرض، برش برای عرض‌های کمتر",
+    "when_exhausted": "پنجره‌های بعدی با خوانش تقریبی و برچسب approx ادامه می‌یابند"
+  },
+  "split": {
+    "trainSamples": 199,
+    "holdoutSamples": 200,
+    "featureDims": 8
+  },
+  "byWidth": [
+    {
+      "qubits": 4,
+      "samples": 200,
+      "hitRateRaw": 0.525,
+      "brierRaw": 0.275212,
+      "hitRateTrained": 0.525,
+      "brierTrained": 0.267562,
+      "meanEntropyRenyi2Bits": 1.7658
+    },
+    {
+      "qubits": 6,
+      "samples": 200,
+      "hitRateRaw": 0.515,
+      "brierRaw": 0.266285,
+      "hitRateTrained": 0.525,
+      "brierTrained": 0.266687,
+      "meanEntropyRenyi2Bits": 1.7658
+    },
+    {
+      "qubits": 8,
+      "samples": 200,
+      "hitRateRaw": 0.515,
+      "brierRaw": 0.267214,
+      "hitRateTrained": 0.525,
+      "brierTrained": 0.266488,
+      "meanEntropyRenyi2Bits": 1.7658
+    }
+  ],
+  "baselines": {
+    "classicalLogistic": {
+      "samples": 200,
+      "hitRate": 0.52,
+      "brier": 0.277915,
+      "logLoss": 0.764715,
+      "ceilings": {
+        "hitRate": 1.0,
+        "brier": 0.0,
+        "logLoss": 0.0
+      }
+    },
+    "alwaysLong": {
+      "samples": 200,
+      "hitRate": 0.525,
+      "brier": 0.25,
+      "logLoss": 0.693147,
+      "ceilings": {
+        "hitRate": 1.0,
+        "brier": 0.0,
+        "logLoss": 0.0
+      }
+    }
+  },
+  "readouts": {
+    "4": {
+      "z": [
+        0.706779,
+        -0.045624,
+        0.422536,
+        0.443556
+      ],
+      "bias": 0.228973
+    },
+    "6": {
+      "z": [
+        0.712461,
+        -0.048566,
+        0.421558,
+        0.439372,
+        0.216094,
+        0.27
+      ],
+      "bias": 0.227757
+    },
+    "8": {
+      "z": [
+        0.710196,
+        -0.042483,
+        0.424176,
+        0.44273,
+        0.216195,
+        0.270928,
+        0.073798,
+        -0.130046
+      ],
+      "bias": 0.22552
+    }
+  },
+  "quality": {
+    "benchmarkByQubits": {
+      "4": {
+        "samples": 200,
+        "hitRate": 0.525,
+        "brier": 0.275212,
+        "logLoss": 0.753879,
+        "ceilings": {
+          "hitRate": 1.0,
+          "brier": 0.0,
+          "logLoss": 0.0
+        }
+      },
+      "6": {
+        "samples": 200,
+        "hitRate": 0.515,
+        "brier": 0.266285,
+        "logLoss": 0.730478,
+        "ceilings": {
+          "hitRate": 1.0,
+          "brier": 0.0,
+          "logLoss": 0.0
+        }
+      },
+      "8": {
+        "samples": 200,
+        "hitRate": 0.515,
+        "brier": 0.267214,
+        "logLoss": 0.732268,
+        "ceilings": {
+          "hitRate": 1.0,
+          "brier": 0.0,
+          "logLoss": 0.0
+        }
+      }
+    },
+    "selection": {
+      "chosenOnTrain": 6,
+      "trainBrier": 0.243739,
+      "holdout": {
+        "samples": 200,
+        "hitRate": 0.515,
+        "brier": 0.266285,
+        "logLoss": 0.730478,
+        "ceilings": {
+          "hitRate": 1.0,
+          "brier": 0.0,
+          "logLoss": 0.0
+        }
+      },
+      "note": "انتخاب عرض روی نیمهٔ اول انجام شده، نه روی holdout"
+    },
+    "regime": {
+      "choppyShare": 0.1103,
+      "label": "trending",
+      "note": "از نرخ برگشت کندل‌ها در همان پنجره‌ها؛ هیچ دادهٔ تازه‌ای نمی‌خواهد"
+    }
+  },
+  "latest": {
+    "t": 418,
+    "close": 148.099193,
+    "closeNext": 150.363168,
+    "labelNext": 1.0,
+    "qubits": 8,
+    "exact": true,
+    "score": 0.027339,
+    "pUp": 0.538122,
+    "pUpTrained": 0.601752,
+    "gates": 62,
+    "z": [
+      0.246305,
+      -0.076839,
+      -0.011477,
+      0.001956,
+      -0.009413,
+      0.001284,
+      0.052666,
+      -0.083528
+    ],
+    "angles": [
+      3.131855,
+      1.616369,
+      2.290085,
+      3.062909,
+      2.149511,
+      1.745329,
+      1.703006,
+      2.460497
+    ],
+    "entropyRenyi2Bits": 2.354083,
+    "volPercentile": 0.14
+  },
+  "patchBullet": {
+    "bestWidthOnHoldout": 8,
+    "bestBrierTrained": 0.266488,
+    "alwaysLongBrier": 0.25,
+    "verdict": "quantum readout does not beat alwaysLong on this sample"
+  },
+  "laws": {
+    "canExecute": false,
+    "canSign": false,
+    "canMoveFunds": false,
+    "zeroServerGpu": true,
+    "noAdvice": true
+  },
+  "honesty": {
+    "quantumAdvantageClaimed": false,
+    "pricePredictionClaimed": false,
+    "rawProbabilityCalibrated": false,
+    "baselines": [
+      "alwaysLong (p=0.5)",
+      "classicalLogistic (same features, trained on first half only)"
+    ],
+    "note": "انتخاب عرض مدار روی نیمهٔ اول انجام شده؛ هیچ عددی از holdout انتخاب نشده است."
+  },
+  "patch": {
+    "schema": "fbt.quantum.patch.v1",
+    "at": "2026-12-06T21:26:32.951408+00:00",
+    "symbol": "BTCUSDT",
+    "window": {
+      "span": 20,
+      "t": 418,
+      "close": 148.099193
+    },
+    "readout": {
+      "score": 0.027339,
+      "pUp": 0.538122,
+      "pUpTrained": 0.601752,
+      "action": "lean_long",
+      "z": [
+        0.246305,
+        -0.076839,
+        -0.011477,
+        0.001956,
+        -0.009413,
+        0.001284,
+        0.052666,
+        -0.083528
+      ],
+      "entropyRenyi2Bits": 2.354083,
+      "qubits": 8,
+      "gates": 62
+    },
+    "riskFlags": [],
+    "thresholds": {
+      "pUpSpan": 0.35,
+      "leanUp": 0.58,
+      "leanDown": 0.42,
+      "highVolQuantile": 0.8
+    },
+    "provenance": {
+      "engine": "fbt-quantum-statevector-exact",
+      "exact": true,
+      "shots": null,
+      "seed": "0x2050FB71"
+    },
+    "laws": {
+      "canExecute": false,
+      "canSign": false,
+      "canMoveFunds": false,
+      "noAdvice": true,
+      "descriptiveOnly": true
+    },
+    "honesty": {
+      "pricePredictionClaimed": false,
+      "quantumAdvantageClaimed": false,
+      "rawProbabilityCalibrated": false,
+      "approximation": null,
+      "rawProbabilityNote": "pUp خام فقط یک نگاشت یکنوا از score است؛ کالیبراسیون فقط برای pUpTrained (holdout) گزارش می‌شود.",
+      "note": "خوانش کوانتومی فقط یک سیگنال توصیفی است؛ نرخ درست‌بودن در holdout گزارش شده و ممکن است از خط پایهٔ کلاسیک بهتر نباشد."
+    }
+  },
+  "metrics": {
+    "holdout": {
+      "q4": {
+        "hitRate": 0.525,
+        "brier": 0.267562
+      },
+      "q6": {
+        "hitRate": 0.525,
+        "brier": 0.266687
+      },
+      "q8": {
+        "hitRate": 0.525,
+        "brier": 0.266488
+      }
+    },
+    "holdoutWindows": 200
+  }
+}

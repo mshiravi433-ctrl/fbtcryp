@@ -127,6 +127,7 @@ async function runBounded(items, worker, concurrency) {
  * @param {number} [opts.concurrency]
  * @param {number} [opts.timeoutMs]
  * @param {number} [opts.cacheTtlMs]
+ * @param {number} [opts.maxDomains] Explicit per-review domain budget; default 24, hard maximum 32.
  * @param {number} [opts.maxRows]
  * @param {Function} [opts.now]
  */
@@ -136,6 +137,7 @@ export function createEcosystemReader({
   timeoutMs = ECOSYSTEM_BUDGET.timeoutMs,
   cacheTtlMs = ECOSYSTEM_BUDGET.cacheTtlMs,
   maxRows = ECOSYSTEM_BUDGET.maxRows,
+  maxDomains = ECOSYSTEM_BUDGET.maxDomains,
   now = () => Date.now()
 } = {}) {
   /** domainId → { at, result } — bounded by the domain list, never grows. */
@@ -205,7 +207,7 @@ export function createEcosystemReader({
   async function read({ only = null, force = false } = {}) {
     const wanted = (only && only.length ? only : DOMAIN_IDS)
       .filter((id) => domainById.has(id) || readers[id])
-      .slice(0, ECOSYSTEM_BUDGET.maxDomains);
+      .slice(0, Number.isSafeInteger(maxDomains) ? Math.max(1, Math.min(32, maxDomains)) : ECOSYSTEM_BUDGET.maxDomains);
     const started = now();
     const results = await runBounded(wanted, (id) => readDomain(id, { force }), concurrency);
     const domains = Object.fromEntries(results.map((r) => [r.domain, r]));

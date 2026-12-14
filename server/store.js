@@ -1,4 +1,7 @@
 /**
+ * An explicitly scoped SQLite tier for legacy AI summaries/workflows is bound
+ * at Node boot (INTENT_AI_DB); it never changes GLOBAL storeDurable().
+ * Other keys retain the remote/volatile semantics documented below.
  * Small persistent key-value store for things the API owns rather than
  * proxies: leaderboard scores and push subscriptions.
  *
@@ -24,10 +27,14 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { blobGet, blobSet, blobConfigured } from './blobCache.js';
+import { intentAiPersistenceActive, intentAiPersistenceBackend, intentAiPersistenceStatus, isIntentAiDurableKey } from './intentAiPersistenceRuntime.js';
 
 const mem = new Map();
 
+// Global durability stays remote-only: local AI storage must not unlock payments.
 export const storeDurable = () => blobConfigured();
+export const storeDurableFor = key => intentAiPersistenceActive() && isIntentAiDurableKey(key)
+  ? intentAiPersistenceStatus().durable : storeDurable();
 
 const YEAR = 365 * 24 * 3600_000;
 
@@ -171,6 +178,7 @@ export async function storeGet(key, fallback = null) {
      scope. Everything else falls through, so a probe inspecting real product
      state still sees the real product state. */
   if (probeScope && probeScope.writes.has(key)) return probeScope.writes.get(key);
+  if (intentAiPersistenceActive() && isIntentAiDurableKey(key)) return intentAiPersistenceBackend().get(key, fallback);
   const local = mem.get(key);
   if (local !== undefined) return local;
   if (blobConfigured()) {
@@ -196,6 +204,8 @@ export async function storeGet(key, fallback = null) {
  * compare-and-set transition must also take an Upstash atomic lease.
  */
 export async function storeGetFresh(key, fallback = null) {
+  if (probeScope && probeScope.writes.has(key)) return probeScope.writes.get(key);
+  if (intentAiPersistenceActive() && isIntentAiDurableKey(key)) return intentAiPersistenceBackend().get(key, fallback);
   if (blobConfigured()) {
     const v = await blobGet(`kv:${key}`);
     if (v !== null && v !== undefined) {
@@ -218,7 +228,7 @@ export async function storeGetFresh(key, fallback = null) {
  * The budget matters: Upstash is metered on storage, and the cheapest byte is
  * the one that expires on its own.
  */
-export async function storeSet(key, value, ttlMs = YEAR) {
+export async function storeSet(key, value, ttlMs = YEAR, options = {}) {
   if (probeScope) {
     /* Keep it in memory for the duration of the run, and mirror it into the
        durable tier under a nonce so a probe on a later instance can still
@@ -230,6 +240,8 @@ export async function storeSet(key, value, ttlMs = YEAR) {
     if (blobConfigured()) await blobSet(`kv:${scopedKey}`, value, PROBE_SCOPE_TTL_MS);
     return value;
   }
+  // Persist BEFORE acknowledging, with no RAM/remote fallback on disk errors.
+  if (intentAiPersistenceActive() && isIntentAiDurableKey(key)) return intentAiPersistenceBackend().set(key, value, ttlMs, options);
   mem.set(key, value);
   /* Best-effort container-local copy FIRST, so a soft restart on this container
      can still read it even if the durable write below throws. */

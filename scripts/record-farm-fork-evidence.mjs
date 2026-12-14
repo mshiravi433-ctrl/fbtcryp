@@ -28,7 +28,7 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const KNOWN = new Set(['aave-base', 'compound-base', 'aave-arbitrum', 'lido', 'morpho', 'morpho-base']);
+const KNOWN = new Set(['aave-ethereum', 'aave-optimism', 'aave-base', 'compound-base', 'aave-arbitrum', 'lido', 'morpho', 'morpho-base']);
 const ALIASES = Object.freeze({ morpho: 'morpho-base' });
 
 function parseOutcome(log) {

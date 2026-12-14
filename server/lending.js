@@ -937,7 +937,7 @@ export function lendingRouter() {
       liquidationThresholdPct: account.liquidationThresholdPct,
       liquidationRisk: risk.liquidationRisk,
       riskLevel: risk.riskLevel,
-      meta: { schema: 'fbt.lending-position.v1', dataStatus: 'live', source: 'on-chain' }
+      meta: { schema: 'fbt.lending-position.v1', dataStatus: 'live', source: 'on-chain', observedAt: Date.now() }
     });
   });
 

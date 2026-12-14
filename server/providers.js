@@ -115,6 +115,7 @@ export function normalizeCoin(c) {
     name: c.name,
     image: c.image,
     price: c.current_price ?? 0,
+    lastUpdated: c.last_updated ?? c.lastUpdated ?? null,
     change1h: c.price_change_percentage_1h_in_currency ?? null,
     change24h: c.price_change_percentage_24h_in_currency ?? c.price_change_percentage_24h ?? null,
     change7d: c.price_change_percentage_7d_in_currency ?? null,
@@ -687,6 +688,7 @@ export async function fetchCoinDetail(id, vs = 'usd', options = {}) {
       atl: md.atl?.[vs] ?? 0,
       athChange: md.ath_change_percentage?.[vs] ?? 0,
       supply: md.circulating_supply ?? 0,
+      lastUpdated: md.last_updated ?? raw.last_updated ?? null,
       sparkline: md.sparkline_7d?.price ?? [],
       marketProvider: 'coingecko'
     };

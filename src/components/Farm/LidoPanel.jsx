@@ -50,7 +50,9 @@ import {
 } from '../../lib/defi/guardedExecution';
 import { farmErrorLabel, farmErrorText } from '../../lib/defi/farmErrors';
 import { withRpcRetry } from '../../lib/defi/rpcRetry.js';
-import { loadSplitRouterInfo, routeSupplyPlan } from '../../lib/defi/splitRouter.js';
+import { loadSplitRouterInfo } from '../../lib/defi/splitRouter.js';
+import { prepareFarmDepositFees } from '../../lib/defi/farmDepositFees';
+import FarmDirectFeeNotice from './FarmDirectFeeNotice';
 
 const fmt = (n, d = 4) => {
   if (n == null || !Number.isFinite(Number(n))) return '—';
@@ -179,25 +181,8 @@ export default function LidoPanel({ pool }) {
           history: loadLidoHistoryFor(owner),
           nativeBalance: wallet.nativeBalance == null ? null : await toWei(wallet.nativeBalance)
         });
-        /*
-         * SPLIT ROUTER — the fee-on-deposit seam, native-ETH shape. ONLY the
-         * stake plan: wrap / unwrap / requestWithdraw / claim are user-side
-         * exits and conversions and stay exactly as direct as they are today.
-         * routeSupplyPlan returns the SAME plan (same reference, fee-less,
-         * direct) unless a router is configured for Ethereum, its feeBps was
-         * read on-chain and the plan carries a valued stake step — every
-         * other case fails open to the direct stake.
-         */
-        if (Array.isArray(built?.steps) && built.steps.length > 0) {
-          const rinfo = await loadSplitRouterInfo(provider, LIDO.chainId);
-          if (rinfo) {
-            built = routeSupplyPlan(built, {
-              chainId: LIDO.chainId,
-              protocolId: 'lido',
-              feeBps: rinfo.feeBps
-            });
-          }
-        }
+        // Only a new stake can carry a deposit fee. Queue exits and wraps never do.
+        built = await prepareFarmDepositFees(built, { provider, chainId:LIDO.chainId, protocolId:'lido' });
       } else if (nextMode === 'wrap') {
         built = await buildWrapPlan({ provider, owner, amountStETH: nextAmount });
       } else if (nextMode === 'unwrap') {
@@ -618,6 +603,7 @@ export default function LidoPanel({ pool }) {
           {/* THE FEE, disclosed before the signature — not in a receipt.
               Rendered only when this plan is actually routed; a direct
               stake shows nothing, because it charges nothing. */}
+          <FarmDirectFeeNotice plan={mode === 'stake' ? plan : null} t={t} />
           {plan?.checks?.splitRouter && (
             <p className="notice" style={{ margin: '8px 0 0' }}>
               {t('farm.splitRouter.feeNotice', {

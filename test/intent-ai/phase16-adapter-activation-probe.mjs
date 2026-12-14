@@ -40,11 +40,11 @@ try {
   check('failed simulation is no-sign', badSim.status === 'unavailable' && badSim.noSign === true);
   const goodSim = await simulateTransaction({ adapter, transaction, expected: { chainId: 42161, to: transaction.to, data: transaction.data }, provider, now });
   check('passing simulation returns evidence but not completion', goodSim.ok && goodSim.status === 'passed' && goodSim.noSign === true);
-  const blocked = await executeWithAdapter({ adapter, transaction, provider, authorization: null, runtimeEvidence: evidence, signer: async () => { signCalls += 1; return { ok: true, signedTx: '0xabc' }; }, idempotencyKey: 'attempt-16', now });
+  const blocked = await executeWithAdapter({ adapter, transaction, provider, authorization: null, runtimeEvidence: evidence, signer: async () => { signCalls += 1; return { ok: true, signedTx: '0xabc' }; }, idempotencyKey: 'attempt-16', environment: 'test', now });
   check('execution without the authorization boundary does not call signer', !blocked.ok && blocked.noSign === true && signCalls === 0);
-  const submitted = await executeWithAdapter({ adapter, transaction, expected: { chainId: 42161, to: transaction.to, data: transaction.data }, provider, authorization, runtimeEvidence: evidence, signer: async () => { signCalls += 1; return { ok: true, signedTx: '0xabc123' }; }, idempotencyKey: 'attempt-16', now });
+  const submitted = await executeWithAdapter({ adapter, transaction, expected: { chainId: 42161, to: transaction.to, data: transaction.data }, provider, authorization, runtimeEvidence: evidence, signer: async () => { signCalls += 1; return { ok: true, signedTx: '0xabc123' }; }, idempotencyKey: 'attempt-16', environment: 'test', now });
   check('activated adapter submits only after all gates pass', submitted.ok && submitted.status === 'submitted' && submitted.completed === false && signCalls === 1);
-  const replay = await executeWithAdapter({ adapter, transaction, provider, authorization, runtimeEvidence: evidence, signer: async () => { signCalls += 1; return { ok: true, signedTx: '0xsecond' }; }, idempotencyKey: 'attempt-16', now });
+  const replay = await executeWithAdapter({ adapter, transaction, provider, authorization, runtimeEvidence: evidence, signer: async () => { signCalls += 1; return { ok: true, signedTx: '0xsecond' }; }, idempotencyKey: 'attempt-16', environment: 'test', now });
   check('idempotent replay cannot create a second transaction', replay.idempotent && replay.signCalled === false && signCalls === 1);
   const bridge = checkAdapterReadiness({ adapter: { id: 'bridge-16', kind: 'bridge', activated: false, simulate: async () => ({ ok: true, status: 'passed' }), submit: async () => ({ ok: true }) }, provider, signer: () => null, now });
   check('bridge remains unavailable without activation evidence', bridge.status === 'unavailable' && bridge.code === 'BRIDGE_ADAPTER_NOT_ACTIVATED');

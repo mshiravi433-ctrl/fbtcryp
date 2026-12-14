@@ -1,0 +1,98 @@
+{
+  "session": {
+    "schema": "fbt.admin.miner.v1",
+    "sessionId": "m-mxcd29hs",
+    "status": "stopped",
+    "startedAt": 1796592961936,
+    "stoppedAt": 1796592963572,
+    "targetMs": 2000,
+    "hashCap": 400000,
+    "hashes": 400000,
+    "nonceStart": 400000,
+    "best": {
+      "nonce": 363118,
+      "hash": "000034a3e45cb0a36dab5345fc53358de943235a613c8e27b01767d38d7ce8d9",
+      "leadingZeroBits": 18
+    },
+    "difficulty": 1,
+    "reason": "hash-cap",
+    "elapsedMs": 1636,
+    "hashesPerSecond": 244499,
+    "expectedShares": 0.00009313,
+    "foundShare": {
+      "nonce": 363118,
+      "hash": "000034a3e45cb0a36dab5345fc53358de943235a613c8e27b01767d38d7ce8d9",
+      "leadingZeroBits": 18
+    }
+  },
+  "receipt": {
+    "schema": "fbt.admin.miner.v1.receipt",
+    "at": "2026-12-06T21:36:03.573Z",
+    "sessionId": "m-mxcd29hs",
+    "worked": {
+      "hashes": 400000,
+      "elapsedMs": 1636,
+      "hashesPerSecond": 244499,
+      "bestLeadingZeroBits": 18,
+      "bestHash": "000034a3e45cb0a36dab5345fc53358de943235a613c8e27b01767d38d7ce8d9",
+      "expectedShares": 0.00009313
+    },
+    "payout": {
+      "configured": true,
+      "address": "0xaf5CE154cEfd22Da5BD1D0a54479E81963A224d6",
+      "reason": null,
+      "ethEarned": 0,
+      "weiEarned": "0",
+      "whyZero": "اتریوم Proof-of-Stake است؛ هش کردن هیچ ETH تولید نمی‌کند."
+    },
+    "reality": {
+      "consensus": "proof-of-stake",
+      "since": "2022-09-15 (The Merge)",
+      "hashRewardsEth": 0,
+      "issuancePerYearEth": 0,
+      "blockTimeSeconds": 12,
+      "powAlternatives": [
+        {
+          "chain": "ethereum-classic",
+          "reachesEthAddress": false,
+          "note": "ETC، نه ETH"
+        },
+        {
+          "chain": "ergo",
+          "reachesEthAddress": false,
+          "note": "ERG"
+        }
+      ],
+      "waysEthCanReachAddress": [
+        {
+          "path": "solo-staking",
+          "requirement": "32 ETH + validator hardware",
+          "operatorActionOnly": true
+        },
+        {
+          "path": "staking-pool",
+          "requirement": "~0.01 ETH minimum, pool keeps a fee",
+          "operatorActionOnly": true
+        },
+        {
+          "path": "transfer",
+          "requirement": "buy or receive ETH",
+          "operatorActionOnly": true
+        }
+      ],
+      "note": "هیچ‌کدام از این‌ها از هش کردن به دست نمی‌آید؛ این ماژول هیچ‌کدام را خودش اجرا نمی‌کند."
+    },
+    "laws": {
+      "canExecute": false,
+      "canSign": false,
+      "canMoveFunds": false,
+      "adminOnly": true
+    },
+    "honesty": {
+      "realHashWork": true,
+      "fakeIncome": false,
+      "note": "این رسید کار واقعیِ محاسباتی را نشان می‌دهد و درآمد صفر آن را پنهان نمی‌کند."
+    }
+  },
+  "wallMs": 1637.047925
+}

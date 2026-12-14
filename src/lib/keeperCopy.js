@@ -15,7 +15,7 @@
 const FA = {
   mode1Title: '⚡ اجرای خودکار روی زنجیره (On-Chain Keeper)',
   mode1Body:
-    'سفارش روی زنجیره ثبت می‌شود و شبکهٔ solver (CoW Protocol) یا Jupiter آن را، وقتی قیمت به حداقل تعیین‌شده رسید، بدون نیاز به باز بودن برنامه اجرا می‌کند. امضای شما فقط برای ثبت سفارش است؛ کلید خصوصی شما هرگز از کیف پول خارج نمی‌شود و تأیید بی‌نهایت (Unlimited Approval) داده نمی‌شود.',
+    'در CoW سفارش امضاشده خارج از زنجیره به دفتر سفارش ارسال می‌شود و تسویه روی زنجیره است؛ در Jupiter ثبت سفارش با تراکنش امضاشده انجام می‌شود. پس از پذیرش سفارش، اجرای آن طبق حداقل دریافتی و اعتبار سفارش به شبکه وابسته است و به باز بودن برنامه نیاز ندارد. کلید خصوصی از کیف پول خارج نمی‌شود؛ تبدیل توکن بومی و مجوز مقدار مشخص ممکن است امضای جداگانه بخواهند.',
   mode1Note:
     'فقط توکن‌های ERC-20 و SPL روی Ethereum، Arbitrum، Base، Polygon، BNB Chain، Avalanche و Solana. کارمزد ۰٫۷٪ پلتفرم در سفارش ثبت می‌شود، اما اعمال آن به قوانین شبکهٔ solver بستگی دارد و برای سفارش‌های حد ممکن است اعمال نشود.',
   mode2Title: '🔔 رصد قیمت + تأیید یک‌لمسی با اعلان',
@@ -28,6 +28,7 @@ const FA = {
     'توکن بومی را solver مستقیماً نمی‌فروشد. با تأیید شما ابتدا به توکن wrapped (مثلاً WETH) تبدیل می‌شود؛ این یک تراکنش جداگانه و قابل‌مشاهده است.',
   wrapAndPlace: 'تبدیل و ثبت سفارش خودکار',
   placeKeeper: 'ثبت سفارش خودکار',
+  stageCheck: 'بررسی دوبارهٔ تنظیمات پیش از امضا…',
   stageApprove: 'تأیید مجوز برای مقدار دقیق سفارش…',
   stageSign: 'امضا در کیف پول شما…',
   stageSubmit: 'ارسال سفارش به شبکهٔ solver…',
@@ -41,10 +42,11 @@ const FA = {
   stateExpired: 'منقضی شد',
   stateNotOpen: 'دیگر در لیست باز نیست — در Solscan بررسی کنید',
   solanaNote:
-    'Solana از طریق Jupiter Trigger اجرا می‌شود. سفارش با امضای کیف پول شما روی زنجیره ثبت می‌شود و دارایی‌ها تا لحظهٔ اجرا در کیف پول شما می‌مانند.',
+    'Solana از طریق Jupiter Trigger اجرا می‌شود. ثبت سفارش با امضای کیف پول شما تراکنش روی زنجیره است و می‌تواند دارایی ورودی را در حساب سفارش قفل کند؛ تا اجرا یا لغو، آزادبودن آن در کیف پول را فرض نکنید. هزینه‌ها و جابه‌جایی دارایی را پیش از امضا بررسی کنید.',
   modeUnavailable: 'این توکن یا شبکه برای اجرای خودکار پشتیبانی نمی‌شود؛ از رصد قیمت استفاده کنید.',
   err: {
     NATIVE_NOT_WRAPPED: 'برای فروش توکن بومی ابتدا آن را تبدیل کنید.',
+    READINESS_NOT_VERIFIED: 'تنظیمات فعلی سرور قابل تأیید نیست. پیش از امضا بررسی را تکرار کنید.',
     WALLET_REQUIRED: 'ابتدا کیف پول را متصل کنید.',
     WRONG_NETWORK: 'کیف پول روی شبکهٔ سفارش نیست. شبکه را در کیف پول عوض کنید و دوباره تلاش کنید.',
     REJECTED: 'درخواست در کیف پول رد شد. چیزی ثبت نشد.',
@@ -56,13 +58,13 @@ const FA = {
     BAD_EXPIRY: 'مدت اعتبار سفارش معتبر نیست.',
     NOT_CONFIGURED: 'اجرای خودکار روی Solana در این سرور فعال نیست.'
   },
-  errGeneric: 'ثبت سفارش خودکار انجام نشد. چیزی روی زنجیره ارسال نشده است.'
+  errGeneric: 'ثبت سفارش خودکار تأیید نشد. پیش از تلاش دوباره وضعیت کیف پول و سرویس را بررسی کنید؛ ممکن است تبدیل، مجوز یا ارسال قبلاً انجام شده باشد.'
 };
 
 const EN = {
   mode1Title: '⚡ Automatic on-chain execution (On-Chain Keeper)',
   mode1Body:
-    'The order is placed on-chain and the CoW solver network (or Jupiter) executes it once the price reaches your minimum, without the app being open. Your signature only places the order: the private key never leaves your wallet, and no unlimited approval is given.',
+    'CoW receives an off-chain signed order and settles on-chain; Jupiter places an order through a signed transaction. After acceptance, execution depends on the network, minimum received and order validity, without the app being open. Your private key stays in your wallet; wrapping native tokens and approving an exact amount may require separate signatures.',
   mode1Note:
     'ERC-20 and SPL tokens only, on Ethereum, Arbitrum, Base, Polygon, BNB Chain, Avalanche and Solana. The 0.7% platform fee is recorded in the order, but whether the solver applies it to a limit order depends on its rules and may not apply.',
   mode2Title: '🔔 Price watch + one-tap confirm with a notification',
@@ -75,6 +77,7 @@ const EN = {
     'A solver cannot sell a native token directly. With your confirmation it is first wrapped (for example to WETH); this is a separate, visible transaction.',
   wrapAndPlace: 'Wrap and place automatic order',
   placeKeeper: 'Place automatic order',
+  stageCheck: 'Rechecking configuration before signing…',
   stageApprove: 'Approving the exact order amount…',
   stageSign: 'Signing in your wallet…',
   stageSubmit: 'Sending the order to the solver network…',
@@ -88,10 +91,11 @@ const EN = {
   stateExpired: 'Expired',
   stateNotOpen: 'No longer open — check Solscan',
   solanaNote:
-    'Solana runs through Jupiter Trigger. The order is placed on-chain with your wallet signature, and your funds stay in your wallet until it executes.',
+    'Solana uses Jupiter Trigger. Placing an order is a wallet-signed on-chain transaction that can lock the input funds in an order account; do not assume they remain freely spendable until execution or cancellation. Review fees and asset movements before signing.',
   modeUnavailable: 'This token or network does not support automatic execution; use price watch instead.',
   err: {
     NATIVE_NOT_WRAPPED: 'Wrap the native token first to sell it.',
+    READINESS_NOT_VERIFIED: 'Current server configuration could not be verified. Check again before signing.',
     WALLET_REQUIRED: 'Connect your wallet first.',
     WRONG_NETWORK: 'Your wallet is not on the order network. Switch networks and try again.',
     REJECTED: 'The request was rejected in your wallet. Nothing was placed.',
@@ -103,7 +107,7 @@ const EN = {
     BAD_EXPIRY: 'The order expiry is not valid.',
     NOT_CONFIGURED: 'Automatic Solana execution is not enabled on this server.'
   },
-  errGeneric: 'The automatic order was not placed. Nothing was sent on-chain.'
+  errGeneric: 'Order placement could not be verified. Check your wallet and venue status before retrying; wrapping, approval or submission may already have occurred.'
 };
 
 const AR = {
