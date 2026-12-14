@@ -737,6 +737,7 @@ export async function sendToken({ signer, token, to, amount }) {
   if (!isAddress(to)) throw new Error('INVALID_ADDRESS');
 
   const amountWei = parseUnits(String(amount), token.decimals);
+  if (amountWei <= 0n) throw new Error('BAD_AMOUNT');
 
   if (token.native) {
     const tx = await signer.sendTransaction({ to, value: amountWei });

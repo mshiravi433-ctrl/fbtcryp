@@ -44,23 +44,27 @@ export function readSendHistory(owner = null) {
     .map((row) => ({
       address: norm(row?.address),
       owner: norm(row?.owner),
-      direction: row?.direction === 'in' ? 'in' : 'out',
+      direction: row?.direction === 'out' ? 'out' : 'in',
       valueUsd: Number.isFinite(Number(row?.valueUsd)) ? Number(row.valueUsd) : null,
       at: Number.isFinite(Number(row?.at)) ? Number(row.at) : null,
-      chainId: Number.isFinite(Number(row?.chainId)) ? Number(row.chainId) : null
+      chainId: Number.isFinite(Number(row?.chainId)) ? Number(row.chainId) : null,
+      hash: /^0x[0-9a-f]{64}$/i.test(row?.hash ?? '') ? row.hash.toLowerCase() : null
     }))
-    .filter((row) => row.address && (me === null || row.owner === null || row.owner === me));
+    .filter((row) => row.address && (owner == null || (me !== null && row.owner === me)));
 }
 
 /** Record a transfer that actually happened. */
-export function recordSend({ owner = null, address = null, direction = 'out', valueUsd = null, chainId = null, at = Date.now() } = {}) {
+export function recordSend({ owner = null, address = null, direction = 'out', valueUsd = null, chainId = null, hash = null, at = Date.now() } = {}) {
   const ls = store();
   const to = norm(address);
   if (!ls || !to) return false;
   try {
     const raw = JSON.parse(ls.getItem(KEY) || '[]');
     const rows = Array.isArray(raw) ? raw : [];
+    const txHash = /^0x[0-9a-f]{64}$/i.test(hash ?? '') ? hash.toLowerCase() : null;
+    if (txHash && rows.some(row => row.hash?.toLowerCase() === txHash && norm(row.owner) === norm(owner) && Number(row.chainId) === Number(chainId))) return true;
     rows.unshift({
+      hash: txHash,
       owner: norm(owner),
       address: to,
       direction: direction === 'in' ? 'in' : 'out',

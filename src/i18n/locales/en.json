@@ -5912,6 +5912,18 @@
     "starting": "Starting the camera…"
   },
   "send": {
+    "activityMore": "Show all local transfers",
+    "journalUnavailable": "Local history is unavailable. Keep this hash and check the explorer.",
+    "activityTitle": "Recent transfers",
+    "activityNote": "Saved on this device. Mined does not guarantee finality.",
+    "activityEmpty": "No transfers recorded for this account.",
+    "checkStatus": "Check status",
+    "receiptUnavailable": "Receipt check unavailable. Status is unverified; do not resend blindly.",
+    "receiptDetails": "Check the transaction details in the explorer.",
+    "transferStatus": {"pending": "Pending / unverified", "confirmed": "Mined successfully", "failed": "Reverted", "cancelled": "Cancelled in wallet", "replaced": "Replaced — check wallet"},
+    "balanceLoading": "Reading balance on the selected network…",
+    "balanceUnavailable": "The balance could not be read. Review is locked until a balance is available.",
+    "retryBalance": "Retry balance",
     "title": "Send crypto",
     "toAddress": "Recipient address",
     "amount": "Amount",
@@ -5930,10 +5942,12 @@
     "irreversible": "On-chain transfers are final. If the address is wrong the funds are gone — nobody, including us, can reverse or recover them. Check the address again before confirming.",
     "gasReserve": "Max leaves a small amount of the network coin behind so you can still pay the transaction fee. Sending everything would leave the wallet unable to move funds.",
     "err": {
+      "CONTEXT_CHANGED": "The wallet account, network or asset changed. Review the transfer again before sending.",
+      "BAD_AMOUNT": "Enter a positive amount using no more decimal places than this token supports.",
       "INVALID_ADDRESS": "That is not a valid address. It must start with 0x and be 42 characters long.",
       "INSUFFICIENT": "More than your balance. Remember the network fee is paid on top.",
       "REJECTED": "You rejected the request in your wallet.",
-      "FAILED": "The transfer failed. Nothing was sent.",
+      "FAILED": "The transfer could not be verified. Check your wallet and explorer before retrying; a transaction may already have been submitted.",
       "NO_SIGNER": "Wallet is locked. Unlock it and try again.",
       "WRONG_NETWORK": "Your wallet is on a network this app does not support. Switch to BNB Smart Chain, Ethereum, Polygon, Arbitrum, Base, Optimism, Avalanche, Linea or Sonic and try again.",
       "RECIPIENT_BLOCKED": "This recipient did not pass the address check, so nothing was sent."
@@ -5942,6 +5956,7 @@
     "ensResolving": "Resolving ENS name…",
     "ensFailed": "Could not resolve this name on this network.",
     "risk": {
+      "unavailable": "On-chain recipient checks are unavailable. This address has not been verified; check it independently before sending.",
       "fresh": "This address has no previous on-chain activity — double-check it before sending.",
       "contract": "Contract address detected. Funds sent to a contract may be unrecoverable.",
       "unchecksummed": "Address is not EIP-55 checksummed — verify it carefully.",
