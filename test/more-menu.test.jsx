@@ -63,14 +63,15 @@ describe('More sheet — liquid glass pass', () => {
     expect(document.querySelector('[data-testid="more-menu-dialog"]')).not.toBeNull();
   });
 
-  it('renders every destination once, each a real button with an icon', async () => {
+  it('renders every destination once, each a native link with an icon', async () => {
     const { tiles } = await mountMore();
     /* 25 is the directory's size with the default feature flags; the exact
        number is owned by GROUPS in MoreSheet.jsx — what must not change
-       silently is "every row is a tappable labelled button". */
+       silently is "every row is a tappable labelled link". */
     expect(tiles().length).toBeGreaterThanOrEqual(20);
     for (const tile of tiles()) {
-      expect(tile.getAttribute('type')).toBe('button');
+      expect(tile.tagName).toBe('A');
+      expect(tile.getAttribute('href')).toMatch(/^\//);
       expect(tile.querySelector('.more-tile-icon svg')).not.toBeNull();
       expect(tile.querySelector('.more-tile-label')?.textContent.trim()).not.toBe('');
       /* the cascade delay token the CSS reads */
@@ -497,9 +498,11 @@ describe('More sheet — noir pass: the open is faster', () => {
     expect(/infinite/i.test(CSS)).toBe(false);
   });
 
-  it('closes before navigating, with less dead time after the tap', () => {
-    expect(MORE_CODE).toMatch(/\}, 55\);/);
-    const goStart = MORE_CODE.indexOf('const go = ');
-    expect(MORE_CODE.indexOf('onClose?.()', goStart)).toBeLessThan(MORE_CODE.indexOf('navigate(to)', goStart));
+  it('uses native router links without delayed programmatic navigation', () => {
+    expect(MORE_CODE).toContain('to={item.to}');
+    expect(MORE_CODE).toContain('closeForNavigation(event, item.to)');
+    expect(MORE_CODE).not.toContain('navigate(to)');
+    expect(MORE_CODE).not.toContain('}, 55)');
+    expect(MORE_CODE).toContain('event.metaKey || event.ctrlKey');
   });
 });

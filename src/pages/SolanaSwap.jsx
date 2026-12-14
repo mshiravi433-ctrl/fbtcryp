@@ -1,3 +1,4 @@
+import SwapDirectionButton from '../components/SwapDirectionButton';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
@@ -1658,12 +1659,8 @@ export default function SolanaSwap({ embedded = false }) {
           </div>
         </div>
 
-        <div className="solswap-flip-wrap">
-          <button className="solswap-flip" type="button" onClick={flip} aria-label={t('solana.flipLabel')} title={t('solana.flipLabel')}>
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M7 4v15m0 0-3-3m3 3 3-3M17 20V5m0 0-3 3m3-3 3 3" />
-            </svg>
-          </button>
+        <div className="swap-direction-row">
+          <SwapDirectionButton onClick={flip} label={t('solana.flipLabel')} />
         </div>
 
         <div className="sol-swap-box solswap-asset-box solswap-to-box">

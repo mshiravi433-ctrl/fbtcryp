@@ -1624,155 +1624,33 @@ select option {
    press transform never touches the bar's layout.
    =========================================================================== */
 
+/* Fixed outside the masked bar; RTL-safe centering and a quiet AI surface. */
 .nav-centre {
-  position: fixed;
-  /* RTL-safe centre: stretch horizontally then let margin-inline:auto centre
-     the 56px button. The old `left:50%; transform:translateX(-50%)` is a
-     physical offset and on RTL pages it pulls the drop to the wrong side
-     together with the bar itself. */
-  left: 0;
-  right: 0;
-  inset-inline: 0;
-  margin-inline: auto;
-  /*
-     ─── THE CIRCLE MUST FILL THE HOLLOW, NOT FLOAT INSIDE IT ─────────────
-     Reported: «دایره وسط منو پایین صفحه به اندازه همون حفره باشد ... و حفره
-     را پر کند» — make the circle the size of the hollow and fill it.
-
-     The arithmetic was the whole problem: notch radius 31px → hollow 62px;
-     circle 56px leaves a 3px ring of clearance so the antialiased seam
-     between the mask feather and the circle's edge never shimmers during
-     the nav-float animation.
-
-     Bottom offset re-derived from geometry: the bar's top edge sits at
-     14 (offset) + 64 (9 + 46 + 9) = 78px. The notch is cut at that edge,
-     so the circle's centre must also sit at 78px: 78 - 56/2 = 50.
-  */
-  bottom: calc(50px + env(safe-area-inset-bottom));
-  width: 56px;
-  height: 56px;
-  border: none;
-  background: none;
-  padding: 0;
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-  /* Above the bar (40) so it is never clipped by it. */
-  z-index: 41;
+  position: fixed; left: 0; right: 0; margin-inline: auto;
+  bottom: calc(55px + env(safe-area-inset-bottom)); width: 46px; height: 46px;
+  border: none; background: none; padding: 0; cursor: pointer;
+  display: grid; place-items: center; z-index: 41;
   -webkit-tap-highlight-color: transparent;
 }
-
-/*
- * A plain circle in one flat accent colour.
- *
- * The shadow is NEUTRAL (black), not tinted. A coloured shadow reads as a
- * glow — the thing that made the old button look inflated. A black shadow
- * reads as depth, which is what "resting above the surface" needs.
- */
 .nav-centre-drop {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  /*
-   * ─── RGB, LIKE THE REST OF THE APP ────────────────────────────────────
-   * Requested: «رنگش rgb باشه مثل بقیه اپ».
-   *
-   * One flat accent read as foreign next to the RGB spectrum every other
-   * accent in this app uses — the primary button, the segment pill, the
-   * brand mark are all multi-stop.
-   *
-   * The reason a gradient was removed last round still holds though: a busy
-   * 3-stop ramp on a 44px circle is noise. So this is the SAME palette in
-   * its calmest possible form — two neighbouring stops on one diagonal.
-   * It belongs to the family without becoming detail nobody can resolve.
-   */
-  background: linear-gradient(135deg, var(--rgb-1), var(--rgb-2));
-  /*
-   * ─── WHY THE SHADOW IS TIGHT ──────────────────────────────────────────
-   * Reported: «توپ به کف چسبیده» — the ball looked stuck to the floor.
-   *
-   * There WAS a gap: the drop's bottom sits at 57px and the notch floor at
-   * 49px, so eight clear pixels. The shadow was hiding them. At
-   * `0 4px 12px -2px` it fell 4px downward and blurred 12, which spanned the
-   * whole gap and visually welded the drop to the rim.
-   *
-   * Now `0 2px 6px -1px`: half the drop, half the spread. The shadow still
-   * grounds the shape but stays under it instead of bridging to the bar.
-   * Combined with lifting the drop 3px, the gap is both real and visible.
-   *
-   * Neutral black, not a coloured glow — a glow is what made an earlier
-   * version look inflated.
-   */
-  /*
-   * Tighter again now that the circle fills the hollow. With only 3px of
-   * clearance a shadow that spreads 6px would spill onto the bar's rim on
-   * every side and re-create the welded look — the shadow has to stay
-   * inside the gap it is describing.
-   */
-  box-shadow: 0 1px 4px -1px rgba(0, 0, 0, 0.55);
-  transition: box-shadow 0.2s ease, filter 0.2s ease;
-  /* NOTE: `transform` is intentionally absent from the transition. Framer
-     owns this element's transform for the press animation, and a CSS
-     transition on the same property fights it and makes the press mushy. */
+  position: absolute; inset: 0; display: grid; place-items: center;
+  border-radius: 17px; color: #d0c4ee;
+  background: linear-gradient(145deg, #ffffff0b, transparent 65%), #191922;
+  border: 1px solid #c7b4e843;
+  box-shadow: inset 0 1px #ffffff12, 0 5px 16px -10px #000c;
 }
-
-:root[data-theme='light'] .nav-centre-drop {
-  box-shadow: 0 1px 4px -2px rgba(15, 23, 42, 0.28);
-}
-
-.nav-centre-glyph {
-  position: relative;
-  display: grid;
-  place-items: center;
-  /* Dark ink on the accent fill — the same contrast rule the primary button
-     already follows. Near-black rather than pure, so the stroke reads as
-     soft rather than stamped. */
-  color: #05060b;
-}
-
-/*
- * Current route: the drop settles a little lower, as if about to touch the
- * surface. A position change rather than a brightness change, because the
- * flat fill has nowhere brighter to go without becoming a glow again.
- */
-/*
- * Current route. Brightness, NOT a transform — Framer owns this element's
- * transform for the press animation, and a CSS `transform` here would be
- * overwritten the first time it is tapped and then never reapplied.
- * That is the same class of conflict that made the button jump right.
- */
-.nav-centre.active .nav-centre-drop {
-  filter: saturate(1.25) brightness(1.08);
-  box-shadow: 0 2px 6px -1px rgba(0, 0, 0, 0.6);
-}
-
-/* Small phones: shrink the drop AND the hollow together, or the hollow
-   swallows the button and the separation reads as a mistake. */
+.nav-centre-glyph { position: relative; color: inherit; }
+.nav-centre.active .nav-centre-drop { border-color: #c7b4e876; background: linear-gradient(145deg, #b49adc14, transparent), #1d1b29; }
+.nav-centre:focus-visible { outline: 2px solid #bfa1ee; outline-offset: 4px; }
+:root[data-theme='light'] .nav-centre-drop { color: #72569c; background: linear-gradient(145deg, #ad94ce0c, transparent), #fcfaff; border-color: #9375b43f; box-shadow: inset 0 1px #fff, 0 4px 14px -10px #49335670; }
 @media (max-width: 360px) {
   .bottom-nav { --notch-r: 27px; }
   .nav-notch-gap { width: 40px; }
-  .nav-centre {
-    /* Hollow is 54px here; 48 fills it with the same 3px ring. */
-    width: 48px;
-    height: 48px;
-    /* Same derivation: 78 - 48/2 = 54. */
-    bottom: calc(54px + env(safe-area-inset-bottom));
-  }
 }
-
-/* Landscape phones: the bar is already compressed. */
 @media (max-height: 480px) and (orientation: landscape) {
   .bottom-nav { --notch-r: 25px; }
   .nav-notch-gap { width: 36px; }
-  .nav-centre {
-    /* Hollow is 50px; 44 fills it and stays above the 44px tap minimum. */
-    width: 44px;
-    height: 44px;
-    /* Landscape shrinks --nav-h to 62, so the bar top edge is lower:
-       14 + (9 + 46 + 9) still holds because .nav-item keeps its min-height;
-       the drop centre lands at 78 again. 78 - 44/2 = 56. */
-    bottom: calc(56px + env(safe-area-inset-bottom));
-  }
+  .nav-centre { width: 44px; height: 44px; bottom: calc(56px + env(safe-area-inset-bottom)); }
 }
 
 :root[data-theme='light'] .bottom-nav {
