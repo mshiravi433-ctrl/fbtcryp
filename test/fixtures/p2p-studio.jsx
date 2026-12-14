@@ -1,0 +1,12 @@
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
+import i18n, { setLanguage } from '../../src/i18n/index.js';
+import { WalletProvider } from '../../src/context/WalletContext.jsx';
+import P2P from '../../src/pages/P2P.jsx';
+import '../../src/index.css';
+const params = new URLSearchParams(location.search);
+await setLanguage(params.get('lang') || 'fa');
+document.documentElement.dir = i18n.dir();
+document.documentElement.dataset.theme = params.get('theme') || 'dark';
+createRoot(document.getElementById('root')).render(<MemoryRouter initialEntries={['/p2p']}><div className="app-shell"><WalletProvider><P2P /></WalletProvider></div></MemoryRouter>);

@@ -635,11 +635,6 @@
         "note": "We choose which lending markets the money enters. That is a real responsibility and a real risk."
       },
       "bridge": {
-    "safetyCenter": {
-      "title": "BEFORE YOU BRIDGE",
-      "caption": "How it works · risks · self-custody",
-      "footnote": "Check the network and recipient before signing."
-    },
         "title": "Bridge between chains",
         "body": "Move your own assets onto the chain you need, and pay the bridge fee on the way.",
         "tag": "Not a yield — a route",
@@ -5507,6 +5502,14 @@
     "cta": "View signals"
   },
   "p2p": {
+    "studio": {
+      "safetyKicker": "TRADE WITH CONTEXT",
+      "marketBoundary": "Escrow and disputes are handled by Hodl Hodl, not FBT.",
+      "loading": "Fetching offers…",
+      "unavailable": "Feed unavailable",
+      "cached": "Cached offers · check freshness",
+      "offers": "{{n}} loaded offers"
+    },
     "title": "P2P",
     "subtitle": "Buy and sell bitcoin for local money with real escrow, or send crypto directly, person to person.",
     "eyebrow": "P2P SETTLEMENT DESK",
@@ -7908,6 +7911,11 @@
     "calibrated": "Calibrated on {{n}} signals"
   },
   "bridge": {
+    "safetyCenter": {
+      "title": "BEFORE YOU BRIDGE",
+      "caption": "How it works · risks · self-custody",
+      "footnote": "Check the network and recipient before signing."
+    },
     "title": "Bridge",
     "subtitle": "Move stablecoins between networks without leaving the app.",
     "live": "Live routing",

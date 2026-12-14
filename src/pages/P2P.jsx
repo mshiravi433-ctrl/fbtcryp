@@ -10,19 +10,20 @@ import { useWallet, shortAddress } from '../context/WalletContext';
 import SendSheet from '../components/SendSheet';
 import TapToPay from '../components/TapToPay';
 import P2PMarket from '../components/P2PMarket';
+import P2PSafetyCenter from '../components/P2PSafetyCenter';
 import '../styles/tab-rail.css';
 import P2PHeroMark from '../components/P2PHeroMark';
 import { AnimatedMarket, AnimatedSwap, AnimatedWallet, useStill } from '../components/AnimatedIcon';
 import {
-  IconArrowUpRight, IconCard, IconCheck, IconChevronLeft, IconShield, IconTrend, IconWallet
+  IconArrowUpRight, IconCard, IconChevronLeft, IconCoins, IconShield, IconWallet
 } from '../components/Icons';
 import SegIndicator from '../components/SegIndicator';
 import PayGatewayPanel from '../components/PayGatewayPanel';
 import '../styles/pay-gateway.css';
 import '../styles/p2p-modern.css';
+import '../styles/p2p-studio.css';
 
 const TAB_KEYS = ['market', 'otc', 'pay'];
-const SCAMS = ['reversal', 'thirdParty', 'offPlatform', 'overpay'];
 
 /**
  * The tab's own animated glyph.
@@ -68,7 +69,7 @@ export default function P2P() {
 
   return (
     <PageTransition>
-      <div className={`p2p-page${still ? ' is-still' : ''}`}>
+      <div className={`p2p-page p2p-studio${still ? ' is-still' : ''}`}>
         <motion.header className="p2p-hero" variants={riseIn} initial="hidden" animate="show">
           <span className="p2p-hero-grid" aria-hidden="true" />
           <span className="p2p-hero-bloom p2p-hero-bloom-a" aria-hidden="true" />
@@ -83,27 +84,9 @@ export default function P2P() {
               <span className="p2p-hero-live" aria-hidden="true"><i /><i /><i /></span>
             </div>
 
-            <div className="p2p-hero-route" aria-hidden="true">
-              <span className="p2p-hero-route-node">
-                <IconTrend width={13} height={13} />{t('p2p.tab.market')}
-              </span>
-              <i />
-              <span className="p2p-hero-route-node">
-                <IconWallet width={13} height={13} />{t('p2p.tab.otc')}
-              </span>
-              <i />
-              <span className="p2p-hero-route-node">
-                <IconCard width={13} height={13} />{t('p2p.tab.pay')}
-              </span>
-            </div>
-
             <h1 className="p2p-title">{t('p2p.title')}</h1>
             <p className="p2p-subtitle">{t('p2p.subtitle')}</p>
 
-            <div className="p2p-hero-footnote">
-              <IconShield width={14} height={14} aria-hidden="true" />
-              <span>{t('p2p.heroNote')}</span>
-            </div>
           </div>
 
           <P2PHeroMark still={still} />
@@ -154,59 +137,13 @@ export default function P2P() {
         >
           {tab === 'market' ? (
             <>
-              <div className="p2p-section-heading">
-                <div>
-                  <span className="p2p-section-kicker">{t('p2p.marketKicker')}</span>
-                  <h2>{t('p2p.marketHeading')}</h2>
-                  <p>{t('p2p.marketIntro')}</p>
-                </div>
-                <span className="p2p-market-badge"><IconTrend width={14} height={14} />{t('p2p.marketBadge')}</span>
+              <div className="p2p-desk-heading">
+                <div><span className="p2p-section-kicker">{t('p2p.marketKicker')}</span><h2>{t('p2p.marketHeading')}</h2></div>
+                <span className="p2p-desk-symbol" aria-hidden="true"><IconCoins width={21} height={21} /></span>
               </div>
 
-              <motion.section className="p2p-escrow-note" variants={riseIn} initial="hidden" animate="show" aria-label={t('p2p.escrowTitle')}>
-                <span className="p2p-note-icon"><IconShield width={19} height={19} /></span>
-                <div className="p2p-escrow-copy">
-                  <div className="p2p-escrow-heading">
-                    <h3>{t('p2p.escrowTitle')}</h3>
-                    <span>{t('p2p.escrowBadge')}</span>
-                  </div>
-                  <p>{t('p2p.escrowBody')}</p>
-                </div>
-              </motion.section>
+              <P2PMarket showFeedStatus />
 
-              <P2PMarket />
-
-              <section className="p2p-safety-section" aria-labelledby="p2p-safety-title">
-                <div className="p2p-safety-heading">
-                  <span className="p2p-safety-icon"><IconShield width={17} height={17} /></span>
-                  <div>
-                    <h2 id="p2p-safety-title">{t('p2p.safetyHeading')}</h2>
-                    <p>{t('p2p.safetyIntro')}</p>
-                  </div>
-                </div>
-                <div className="p2p-safety-grid">
-                  <InfoBox title={t('p2p.scamsTitle')} tone="warn" id="p2p-scams">
-                    <p style={{ marginBottom: 10 }}>{t('p2p.scamsIntro')}</p>
-                    <div className="stack" style={{ gap: 10 }}>
-                      {SCAMS.map((key, index) => (
-                        <div key={key} className="row p2p-scam-row" style={{ gap: 10, alignItems: 'flex-start' }}>
-                          <span className="p2p-scam-index">{index + 1}</span>
-                          <div>
-                            <div className="p2p-scam-title">{t(`p2p.scam.${key}.title`)}</div>
-                            <p className="prose-sm" style={{ marginTop: 3 }}>{t(`p2p.scam.${key}.body`)}</p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </InfoBox>
-                  <InfoBox title={t('p2p.cashTitle')} tone="warn" id="p2p-cash">
-                    <p>{t('p2p.cashBody')}</p>
-                  </InfoBox>
-                  <InfoBox title={t('p2p.noticeTitle')} tone="danger" id="p2p-notice">
-                    <p>{t('p2p.notice')}</p>
-                  </InfoBox>
-                </div>
-              </section>
             </>
           ) : tab === 'otc' ? (
             <>
@@ -217,20 +154,6 @@ export default function P2P() {
                 </div>
                 <h2>{t('p2p.otcTitle')}</h2>
                 <p>{t('p2p.otcBody')}</p>
-                <div className="p2p-otc-facts">
-                  <div className="p2p-otc-fact">
-                    <span className="p2p-fact-icon"><IconWallet width={15} height={15} /></span>
-                    <span>{t('p2p.otcFact.wallet')}</span>
-                  </div>
-                  <div className="p2p-otc-fact">
-                    <span className="p2p-fact-icon"><IconCheck width={15} height={15} /></span>
-                    <span>{t('p2p.otcFact.agreement')}</span>
-                  </div>
-                  <div className="p2p-otc-fact">
-                    <span className="p2p-fact-icon"><IconShield width={15} height={15} /></span>
-                    <span>{t('p2p.otcFact.escrow')}</span>
-                  </div>
-                </div>
               </motion.section>
 
               <div className="p2p-otc-grid">
@@ -282,18 +205,6 @@ export default function P2P() {
                   </div>
                 </motion.section>
 
-                <motion.section className="p2p-checklist-card" variants={riseIn} initial="hidden" animate="show">
-                  <div className="p2p-checklist-head">
-                    <span className="p2p-checklist-icon"><IconCheck width={17} height={17} /></span>
-                    <div>
-                      <h3>{t('p2p.stepsTitle')}</h3>
-                      <p>{t('p2p.stepsHint')}</p>
-                    </div>
-                  </div>
-                  <ol className="p2p-steps">
-                    {['s1', 's2', 's3', 's4', 's5'].map((key) => <li key={key}>{t(`p2p.step.${key}`)}</li>)}
-                  </ol>
-                </motion.section>
               </div>
 
               <InfoBox title={t('tap.title')} tone="info" id="tap-to-pay" icon={<IconCard width={16} height={16} />}>
@@ -309,6 +220,7 @@ export default function P2P() {
             </div>
           )}
         </motion.div>
+        {tab !== 'pay' && <P2PSafetyCenter key={`safety-${tab}`} mode={tab} />}
       </div>
     </PageTransition>
   );

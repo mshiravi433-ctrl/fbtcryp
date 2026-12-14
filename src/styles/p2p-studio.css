@@ -1,0 +1,170 @@
+/* Peer Studio — graphite, soft lime and lavender. Strictly page-scoped:
+   P2PMarket is shared with /buy; its layout and transaction flow stay intact. */
+.p2p-page.p2p-studio {
+  --p2p-cyan: #c4e78a;
+  --p2p-mint: #b2db85;
+  --p2p-violet: #b4a0e7;
+  --p2p-amber: #e2b783;
+  --p2p-rose: #ed9eac;
+  --p2p-solid: #12151a;
+  --p2p-surface: #171b22;
+  --p2p-surface-2: #1d222b;
+  --p2p-line: #c4cce015;
+  --p2p-line-2: #c4cce02b;
+  --p2p-hero-ink: #edf0f7;
+  --p2p-hero-muted: #a1aabc;
+  --p2p-tab-fill: #c4e78a;
+  --p2p-tab-ink: #202b13;
+  --ps-text: #edf0f7;
+  --ps-muted: #a1aabc;
+  --ps-faint: #818b9e;
+  gap: 18px;
+}
+.p2p-studio.p2p-page .p2p-hero {
+  display: grid;
+  min-height: 0;
+  padding: 23px;
+  grid-template-columns: minmax(0, 1fr) 128px;
+  gap: 20px;
+  border: 1px solid var(--p2p-line-2);
+  border-radius: 26px;
+  background: radial-gradient(ellipse at 100% 0, #b4a0e714, transparent 65%), var(--p2p-solid);
+  box-shadow: none;
+}
+.p2p-studio .p2p-hero::after {
+  content: '';
+  position: absolute;
+  inset-inline: 23px;
+  inset-block-end: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #c4e78a55, #b4a0e744, transparent);
+}
+.p2p-studio .p2p-hero-grid { background-size: 30px 30px; opacity: .045; }
+.p2p-studio .p2p-hero-bloom { display: none; }
+.p2p-studio .p2p-hero-topline { margin-bottom: 15px; gap: 10px; }
+.p2p-studio .p2p-eyebrow { color: var(--p2p-violet); font-size: 9px; letter-spacing: .05em; background: none; border: none; padding: 0; }
+.p2p-studio .p2p-eyebrow-dot { background: var(--p2p-violet); box-shadow: none; animation: none; }
+.p2p-studio .p2p-hero-live { display: none; }
+.p2p-studio .p2p-back { width: 29px; height: 29px; border-radius: 9px; border-color: var(--p2p-line-2); background: var(--p2p-surface); color: var(--ps-muted); }
+.p2p-studio .p2p-title { margin-top: 0; font-size: clamp(25px, 4.2vw, 36px); letter-spacing: -.04em; color: var(--ps-text); background: none; -webkit-text-fill-color: currentColor; }
+.p2p-studio .p2p-subtitle { max-width: 58ch; font-size: 11.5px; line-height: 1.95; color: var(--ps-muted); margin-top: 9px; }
+.p2p-studio .p2p-mark { flex: none; width: 120px; height: 120px; }
+.p2p-studio .p2p-mark-aura { opacity: .3; }
+.p2p-studio .p2p-mark-disc { background: var(--p2p-surface); box-shadow: inset 0 1px 0 #ffffff0b; }
+.p2p-studio .p2p-mark-rim { opacity: .55; }
+.p2p-studio .p2p-mark-glyph { color: var(--p2p-cyan); }
+.p2p-studio .p2p-mark-orbit { opacity: .35; }
+.p2p-studio .p2p-main-tabs.segmented { padding: 5px; gap: 5px; border-radius: 21px; background: var(--p2p-solid); }
+.p2p-studio.p2p-page .p2p-main-tabs.segmented button { min-height: 62px; padding: 10px 13px; border-radius: 16px; color: var(--ps-muted); }
+.p2p-studio.p2p-page .p2p-main-tabs.segmented button.active {
+  color: var(--p2p-cyan);
+  background: color-mix(in srgb, var(--p2p-cyan) 8%, var(--p2p-solid));
+  border-color: color-mix(in srgb, var(--p2p-cyan) 22%, transparent);
+  box-shadow: none;
+}
+.p2p-studio .p2p-tab-indicator { background: none; box-shadow: none; border: none; }
+.p2p-studio .p2p-tab-icon { background: none; border: none; width: 28px; height: 28px; box-shadow: none; }
+.p2p-studio .p2p-tab-hint { color: var(--ps-faint); font-size: 9px; }
+.p2p-studio .p2p-main-tabs button.active .p2p-tab-hint { color: var(--ps-muted); }
+.p2p-studio .p2p-tab-panel { min-width: 0; }
+.p2p-studio .p2p-desk-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 3px 4px 0; }
+.p2p-studio .p2p-section-kicker { color: var(--p2p-violet); font-size: 9px; letter-spacing: .04em; }
+.p2p-studio .p2p-desk-heading h2 { margin: 6px 0 0; color: var(--ps-text); font-size: 15px; font-weight: 650; line-height: 1.7; }
+.p2p-studio .p2p-desk-symbol { display: grid; place-items: center; width: 36px; height: 36px; flex: none; color: var(--p2p-cyan); background: color-mix(in srgb, var(--p2p-cyan) 6%, transparent); border: 1px solid color-mix(in srgb, var(--p2p-cyan) 17%, transparent); border-radius: 12px; font-size: 23px; transform: rotate(-8deg); }
+.p2p-studio .p2pm { gap: 14px; margin-top: 17px; }
+.p2p-studio .p2pm > .segmented { align-self: start; display: flex; padding: 4px; gap: 4px; border: 1px solid var(--p2p-line); border-radius: 13px; background: var(--p2p-solid); }
+.p2p-studio .p2pm > .segmented button { min-width: 90px; min-height: 38px; border-radius: 9px; color: var(--ps-muted); }
+.p2p-studio .p2pm > .segmented button.active { background: var(--p2p-tab-fill); color: var(--p2p-tab-ink); }
+.p2p-studio .p2pm > .segmented .seg-indicator { background: var(--p2p-tab-fill); border-radius: 9px; box-shadow: none; }
+.p2p-studio.p2p-page .p2pm-filters { padding: 17px; border-radius: 21px; background: var(--p2p-surface); box-shadow: none; }
+.p2p-studio.p2p-page :is(.p2pm-field input, .p2pm-picker-trigger, .p2pm-address input) { border: 1px solid var(--p2p-line-2); border-radius: 12px; background: var(--p2p-solid); color: var(--ps-text); min-height: 47px; }
+.p2p-studio .p2pm-field-amount input { font-size: 20px; letter-spacing: -.025em; }
+.p2p-studio .p2pm :is(.field-label, .p2pm-picker-value) { color: var(--ps-muted); }
+.p2p-studio .p2pm-picker-trigger .p2pm-picker-value { color: var(--ps-text); }
+.p2p-studio .p2pm-ticker { color: var(--p2p-violet); background: color-mix(in srgb, var(--p2p-violet) 9%, transparent); border-color: transparent; }
+.p2p-studio.p2p-page .p2pm-toggle { border-radius: 9px; background: var(--p2p-solid); border-color: var(--p2p-line); color: var(--ps-muted); }
+.p2p-studio.p2p-page .p2pm-toggle.active { color: var(--p2p-cyan); background: color-mix(in srgb, var(--p2p-cyan) 7%, var(--p2p-solid)); border-color: color-mix(in srgb, var(--p2p-cyan) 25%, transparent); box-shadow: none; }
+.p2p-studio.p2p-page .p2pm-address { border-radius: 19px; border-color: var(--p2p-line); background: none; padding: 15px 17px; }
+.p2p-studio .p2pm-feed-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 3px 0; color: var(--ps-muted); font-size: 10px; line-height: 1.8; }
+.p2p-studio .p2pm-feed-source { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; }
+.p2p-studio .p2pm-feed-source > span { color: var(--ps-faint); font-weight: 400; }
+.p2p-studio .p2pm-feed-source i { width: 5px; height: 5px; border-radius: 50%; background: var(--ps-faint); }
+.p2p-studio .p2pm-feed-status.is-ok .p2pm-feed-source i { background: var(--p2p-cyan); }
+.p2p-studio .p2pm-feed-status:is(.is-stale, .is-error) .p2pm-feed-source i { background: var(--p2p-amber); }
+.p2p-studio.p2p-page .p2pm-card { position: relative; padding: 18px; border-radius: 20px; border-color: var(--p2p-line); background: linear-gradient(135deg, color-mix(in srgb, var(--p2p-violet) 3%, transparent), transparent 60%), var(--p2p-surface); box-shadow: none; color: var(--ps-text); }
+.p2p-studio.p2p-page .p2pm-card:not(.skel):hover { border-color: color-mix(in srgb, var(--p2p-violet) 35%, var(--p2p-line)); box-shadow: none; }
+.p2p-studio .p2pm-price { font-size: 24px; letter-spacing: -.045em; font-weight: 650; }
+.p2p-studio .p2pm-price-cc { font-size: 10px; letter-spacing: 0; color: var(--ps-muted); }
+.p2p-studio .p2pm-card-bottom { padding-top: 13px; border-top: 1px solid var(--p2p-line); }
+.p2p-studio.p2p-page .p2pm-chip { border-radius: 6px; background: var(--p2p-solid); color: var(--ps-muted); font-size: 9px; }
+.p2p-studio .p2pm-trade-btn { background: color-mix(in srgb, var(--p2p-cyan) 9%, transparent); color: var(--p2p-cyan); border: 1px solid color-mix(in srgb, var(--p2p-cyan) 25%, transparent); border-radius: 10px; }
+.p2p-studio.p2p-page .btn-primary { background: var(--p2p-tab-fill); color: var(--p2p-tab-ink); box-shadow: none; border-color: transparent; }
+.p2p-studio.p2p-page .p2pm-bar { position: static; border-radius: 18px; background: var(--p2p-solid); box-shadow: none; border-color: var(--p2p-line-2); }
+.p2p-studio.p2p-page .p2pm-swap-cta { padding: 16px; border: 1px dashed var(--p2p-line-2); border-radius: 18px; background: none; box-shadow: none; }
+.p2p-studio .p2pm-swap-cta::before, .p2p-studio .p2pm-swap-cta::after, .p2p-studio .p2pm-swap-cta .aurora { display: none; }
+.p2p-studio .p2pm-swap-cta .p2pm-cta-btn { width: auto; min-height: 36px; font-size: 11px; border-radius: 10px; background: color-mix(in srgb, var(--p2p-violet) 10%, transparent); color: var(--p2p-violet); }
+/* OTC: one actionable card, with education in the shared safety disclosure. */
+.p2p-studio.p2p-page .p2p-otc-hero { border: 0; border-radius: 0; padding: 5px 3px; background: none; box-shadow: none; }
+.p2p-studio .p2p-otc-hero h2 { font-size: 17px; line-height: 1.8; }
+.p2p-studio .p2p-otc-hero p { font-size: 11.5px; color: var(--ps-muted); line-height: 1.9; }
+.p2p-studio .p2p-otc-facts { display: none; }
+.p2p-studio .p2p-otc-grid { grid-template-columns: minmax(0, 1fr); }
+.p2p-studio.p2p-page .p2p-send-card { border-radius: 22px; background: var(--p2p-surface); box-shadow: none; }
+.p2p-studio .p2p-wallet-preview { background: var(--p2p-solid); border-color: var(--p2p-line); border-radius: 14px; }
+.p2p-studio .p2p-irreversible-note { color: var(--p2p-amber); border-color: color-mix(in srgb, var(--p2p-amber) 20%, transparent); background: color-mix(in srgb, var(--p2p-amber) 4%, transparent); border-radius: 12px; }
+/* One safety center. No nested accordions or repeated warning boxes. */
+.p2p-studio .p2p-safety-hub { border: 1px solid color-mix(in srgb, var(--p2p-amber) 24%, transparent); border-radius: 21px; overflow: hidden; background: color-mix(in srgb, var(--p2p-amber) 2%, var(--p2p-solid)); }
+.p2p-studio .p2p-safety-trigger { width: 100%; display: grid; grid-template-columns: 42px minmax(0, 1fr) 28px; gap: 13px; padding: 18px; text-align: start; align-items: center; border: 0; background: none; color: var(--ps-text); font: inherit; cursor: pointer; }
+.p2p-studio .p2p-safety-seal { width: 42px; height: 48px; display: grid; place-items: center; border: 1px solid color-mix(in srgb, var(--p2p-amber) 20%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--p2p-amber) 6%, transparent); color: var(--p2p-amber); }
+.p2p-studio .p2p-safety-label { display: grid; gap: 5px; }
+.p2p-studio .p2p-safety-label > span { color: var(--p2p-amber); font-size: 9px; letter-spacing: .06em; }
+.p2p-studio .p2p-safety-label strong { font-size: 13px; font-weight: 650; line-height: 1.7; }
+.p2p-studio .p2p-safety-label small { font-size: 10px; color: var(--ps-muted); line-height: 1.7; }
+.p2p-studio .p2p-safety-expand { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--p2p-line-2); border-radius: 50%; font-size: 19px; color: var(--ps-muted); }
+.p2p-studio .p2p-safety-baseline { display: flex; align-items: baseline; gap: 7px; padding: 11px 18px; margin: 0; border-top: 1px solid var(--p2p-line); color: var(--ps-muted); font-size: 10px; line-height: 1.9; }
+.p2p-studio .p2p-safety-baseline svg { flex: none; align-self: center; color: var(--p2p-amber); }
+.p2p-studio .p2p-safety-body { padding: 0 18px; }
+.p2p-studio .p2p-disclosure { display: grid; grid-template-columns: 19px minmax(0, 1fr); gap: 10px; padding: 17px 0; border-top: 1px solid var(--p2p-line); }
+.p2p-studio .p2p-disclosure > svg { color: var(--p2p-amber); margin-top: 5px; }
+.p2p-studio .p2p-disclosure h3 { font-size: 12px; line-height: 1.9; margin: 0 0 6px; color: var(--ps-text); }
+.p2p-studio .p2p-disclosure p, .p2p-studio .p2p-transfer-guide { font-size: 11.5px; line-height: 2; color: var(--ps-muted); margin: 0; overflow-wrap: anywhere; }
+.p2p-studio .p2p-scam-guide { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 17px 22px; margin: 16px 0 0; padding-inline-start: 18px; }
+.p2p-studio .p2p-scam-guide li::marker, .p2p-studio .p2p-transfer-guide li::marker { color: var(--p2p-amber); font-size: 10px; }
+.p2p-studio .p2p-scam-guide h4 { font-size: 11px; line-height: 1.8; margin: 0 0 5px; color: var(--ps-text); }
+.p2p-studio .p2p-transfer-guide { display: grid; gap: 13px; padding-inline-start: 20px; margin-top: 15px; }
+.p2p-studio .p2p-safety-trigger:hover { background: color-mix(in srgb, var(--p2p-amber) 3%, transparent); }
+.p2p-studio .p2p-safety-trigger:focus-visible { outline: 2px solid var(--p2p-amber); outline-offset: -4px; }
+:root[data-theme='light'] .p2p-page.p2p-studio {
+  --p2p-cyan: #4f6e21; --p2p-mint: #527627; --p2p-violet: #7758ab;
+  --p2p-amber: #996320; --p2p-rose: #b53b56; --p2p-solid: #fafbf8;
+  --p2p-surface: #ffffff; --p2p-surface-2: #f4f5f0;
+  --p2p-line: #242b1a13; --p2p-line-2: #242b1a25;
+  --p2p-hero-ink: #242b28; --p2p-hero-muted: #637066;
+  --p2p-tab-fill: #d1e6ab; --p2p-tab-ink: #283819;
+  --ps-text: #242b28; --ps-muted: #637066; --ps-faint: #6f786f;
+}
+:root[data-theme='light'] .p2p-studio.p2p-page :is(.p2pm-card, .p2pm-filters, .p2p-send-card) { background: var(--p2p-surface); box-shadow: none; border-color: var(--p2p-line-2); }
+:root[data-theme='light'] .p2p-studio.p2p-page .p2p-hero { background: radial-gradient(ellipse at 100% 0, #b4a0e713, transparent 65%), var(--p2p-solid); box-shadow: none; }
+@media (max-width: 520px) {
+  .p2p-studio.p2p-page .p2p-hero { padding: 18px; grid-template-columns: minmax(0, 1fr) 82px; gap: 9px; border-radius: 22px; }
+  .p2p-studio .p2p-mark { width: 84px; height: 84px; }
+  .p2p-studio .p2p-mark-disc { inset: 20%; }
+  .p2p-studio .p2p-hero-topline { margin-bottom: 11px; flex-wrap: wrap; }
+  .p2p-studio .p2p-title { font-size: 25px; }
+  .p2p-studio .p2p-subtitle { font-size: 10.5px; }
+  .p2p-studio.p2p-page .p2p-main-tabs.segmented button { min-height: 65px; padding: 9px 4px; flex-direction: column; gap: 4px; align-items: center; text-align: center; }
+  .p2p-studio .p2p-tab-copy { align-items: center; gap: 3px; }
+  .p2p-studio .p2p-tab-icon { width: 20px; height: 20px; }
+  .p2p-studio .p2p-tab-label { font-size: 10px; white-space: normal; }
+  .p2p-studio .p2p-tab-hint { font-size: 8px; white-space: normal; }
+  .p2p-studio .p2p-desk-heading h2 { font-size: 13px; }
+  .p2p-studio.p2p-page .p2pm-filters { padding: 13px; }
+  .p2p-studio .p2p-scam-guide { grid-template-columns: 1fr; }
+  .p2p-studio .p2p-safety-trigger { padding: 15px; gap: 10px; grid-template-columns: 36px minmax(0, 1fr) 24px; }
+  .p2p-studio .p2p-safety-seal { width: 36px; height: 42px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .p2p-studio .p2pm-card { transition: none; }
+}
+
+:root[data-theme='light'] .p2p-studio.p2p-page .p2pm-bar { background: var(--p2p-solid); box-shadow: none; }
