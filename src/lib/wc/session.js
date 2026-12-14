@@ -873,7 +873,7 @@ export function createWcSession({
    */
   function honestChain(instance) {
     const fromSession = chainFromSession(instance);
-    if (fromSession != null && supportsChain(fromSession)) return fromSession;
+    if (fromSession != null) return fromSession;
     return defaultChain ?? fromSession ?? null;
   }
 

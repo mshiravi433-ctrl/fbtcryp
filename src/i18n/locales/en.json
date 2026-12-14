@@ -765,6 +765,7 @@
     "pairSubtitle": "Choose your wallet app, or scan the code from another device.",
     "pairPreparing": "Preparing the connection request…",
     "pairOpenIn": "Open in app",
+    "pairOpenFailed": "Could not open the installed wallet directly. Install or update the wallet and this app, then retry; or copy this same connection link into your wallet’s WalletConnect scanner. No browser intermediary was opened.",
     "pairOpened": "Opened — approve the request in your wallet",
     "pairWaiting": "Waiting for your approval — the timer pauses while you are inside the wallet.",
     "pairNoOpen": "If the wallet app did not open, scan the QR code below or copy the link into it — that route needs no deep link.",

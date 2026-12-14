@@ -1,0 +1,49 @@
+name: WalletConnect regressions
+on:
+  push:
+    branches: [main, 'arena/**']
+    paths:
+      - 'src/lib/wc/**'
+      - 'src/lib/walletBalance.js'
+      - 'src/context/WalletContext.jsx'
+      - 'src/components/WalletConnectSheet.jsx'
+      - 'android/app/src/main/**'
+      - 'test/*wallet*'
+      - 'test/wc-*'
+      - '.github/workflows/walletconnect.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/lib/wc/**'
+      - 'src/lib/walletBalance.js'
+      - 'src/context/WalletContext.jsx'
+      - 'src/components/WalletConnectSheet.jsx'
+      - 'android/app/src/main/**'
+      - 'test/*wallet*'
+      - 'test/wc-*'
+      - '.github/workflows/walletconnect.yml'
+permissions:
+  contents: read
+concurrency:
+  group: walletconnect-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  walletconnect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      AI_PLUGIN_ATTACH: 'false'
+      AI_ORCH_VECTOR: local
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # Wallet, relay and signing effects are fixtures. Never sign/send on chain.
+      - run: node test/wc-connection-correctness-probe.mjs
+      - run: node test/walletconnect-stack-probe.mjs
+      - run: node test/wc-request-handoff-probe.mjs
+      - run: node --test test/walletconnect-restore-regression.test.mjs test/walletconnect-indexeddb.test.mjs test/dydx-wallet-return.test.mjs
+      - run: npx vitest run test/walletconnect-account-network.test.jsx test/wallet-session-lease.test.jsx test/walletconnect-reload-indexeddb.test.jsx test/walletconnect-sdk-storage.test.jsx test/network-select.test.jsx test/wallet-health-panel.test.jsx --maxWorkers=2 --no-file-parallelism

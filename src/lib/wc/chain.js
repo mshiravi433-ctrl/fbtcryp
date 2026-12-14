@@ -52,9 +52,9 @@ export function parseChainId(cid) {
  */
 export function chainFromSession(wc) {
   try {
-    const accounts = wc?.session?.namespaces?.eip155?.accounts;
-    if (Array.isArray(accounts)) {
-      for (const account of accounts) {
+    for (const [key, ns] of Object.entries(wc?.session?.namespaces ?? {})) {
+      if (!/^eip155(?::[1-9]\d*)?$/.test(key)) continue;
+      for (const account of Array.isArray(ns?.accounts) ? ns.accounts : []) {
         if (typeof account !== 'string' || !account.startsWith('eip155:')) continue;
         const n = parseChainId(account.split(':')[1]);
         if (n != null) return n;

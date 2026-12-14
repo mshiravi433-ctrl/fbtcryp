@@ -36,3 +36,17 @@ test('a failed silent restore does not revoke a session', async () => {
   assert.equal((await manager.restore()).code, 'WC_NO_SESSION');
   assert.equal(instance.disconnects, 0);
 });
+
+test('restore preserves unsupported settled chain rather than syncing the default', async () => {
+  globalThis.localStorage = storage();
+  const instance = provider({ self: { metadata }, namespaces: {
+    'eip155:999999': { accounts: ['eip155:999999:0x1111111111111111111111111111111111111111'], methods: ['personal_sign'] }
+  } });
+  instance.chainId = 56;
+  const manager = createWcSession({ metadata, chains: [56], supportsChain: id => id === 56, initEthereumProvider: async () => instance });
+  const result = await manager.restore();
+  assert.equal(result.ok, true);
+  assert.equal(result.chainId, 999999);
+  assert.equal(instance.chainId, 999999);
+  await manager.disconnect();
+});
