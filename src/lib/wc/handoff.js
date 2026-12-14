@@ -492,7 +492,9 @@ function routesFor({ channel, win, url, raw, wallet, fallbackUrl, urlForChannel 
   const list = [];
 
   if (channel === 'native-app') {
-    list.push({ route: 'java-bridge', url: raw, mode: 'bridge' });
+    // Never send an APK pairing into a browser landing page. That page
+    // becomes the wallet's return target instead of our still-live activity.
+    return [{ route: 'java-bridge', url: raw, mode: 'bridge' }];
   }
   /*
    * `mode: 'place'` — NAVIGATE THIS DOCUMENT TO THE INTENT.
@@ -593,7 +595,8 @@ export function openWalletLinkSync(url, options = {}) {
   if (first.route === 'java-bridge') {
     if (raw && walletPackage && win.FBTWalletLink?.openWallet) {
       try {
-        if (win.FBTWalletLink.openWallet(raw, walletPackage)) {
+        const accepted = win.FBTWalletLink.openWallet(raw, walletPackage);
+        if (accepted === true || accepted === 'true') {
           announceHandoff({ url: first.url, wallet, route: first.route });
           return { ok: true, route: first.route };
         }

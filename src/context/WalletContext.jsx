@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppStore } from '../store/useAppStore';
 import { DEFAULT_CHAIN, EVM_CHAINS } from '../lib/chains';
+import { parseChainId } from '../lib/wc/chain.js';
+import { balanceIdentity, createBalanceTracker } from '../lib/walletBalance.js';
 import { clearVault, loadVault, signerFromMnemonic, unlockVaultWithSecret } from '../lib/localWallet';
 import {
   clearLocalSession,
@@ -203,8 +205,9 @@ export function WalletProvider({ children }) {
   const wcRestoreCodeRef = useRef(null);
   /** Last time the lease was rolled forward, so a busy tab writes rarely. */
   const leaseTouchedRef = useRef(0);
-  /** Which address `nativeBalance` describes — see refreshBalance(). */
-  const balanceAddressRef = useRef(null);
+  /** Identity and request generation for native balance reads. */
+  const balanceTrackerRef = useRef(null);
+  if (!balanceTrackerRef.current) balanceTrackerRef.current = createBalanceTracker(setNativeBalance);
 
   /* Kept in refs so a signer or provider never lands in React state (and thus
      never in a devtools snapshot or a serialized store). */
@@ -238,7 +241,11 @@ export function WalletProvider({ children }) {
   /** The user's «how long should the wallet stay connected» answer. */
   const walletSessionMinutes = useSettingsStore((s) => s.walletSessionMinutes);
 
-  const chain = EVM_CHAINS[chainId] ?? EVM_CHAINS[DEFAULT_CHAIN];
+  const chain = EVM_CHAINS[chainId] ?? (chainId == null ? EVM_CHAINS[DEFAULT_CHAIN] : {
+    id: chainId, hexId: `0x${Number(chainId).toString(16)}`,
+    name: `Unsupported network (${chainId})`, short: String(chainId),
+    native: { symbol: '—', decimals: 18 }, rpc: [], explorer: '', unsupported: true
+  });
 
   /* ----------------------------- read helpers ---------------------------- */
 
@@ -254,6 +261,7 @@ export function WalletProvider({ children }) {
   const buildReadProviders = useCallback(async (targetChain = DEFAULT_CHAIN) => {
     const { JsonRpcProvider } = await loadEthers();
     const cfg = EVM_CHAINS[targetChain];
+    if (!cfg) throw new Error('UNSUPPORTED_CHAIN');
 
     /* The user's own node comes FIRST, if they set one. Settings has a custom
        RPC field, and it used to store the URL, redraw its own label and never
@@ -327,22 +335,29 @@ export function WalletProvider({ children }) {
    * wallet B's address is a money-screen error rather than a stale one.
    */
   const refreshBalance = useCallback(
-    async (addr = address, cid = chainId ?? DEFAULT_CHAIN) => {
-      if (!addr) return;
-      const key = String(addr).toLowerCase();
-      if (balanceAddressRef.current && balanceAddressRef.current !== key) setNativeBalance(null);
+    async (addr = addressRef.current, cid = chainIdRef.current) => {
+      const key = balanceIdentity(addr, cid);
+      const tracker = balanceTrackerRef.current;
+      const token = tracker.begin(key);
+      if (!key || !EVM_CHAINS[cid]) return;
       try {
         const { formatEther } = await loadEthers();
         const provider = await getReadProvider(cid);
         const wei = await provider.getBalance(addr);
-        balanceAddressRef.current = key;
-        setNativeBalance(Number(formatEther(wei)));
+        tracker.commit(token, Number(formatEther(wei)));
       } catch {
-        /* Keep the last known number: see the note above. */
+        /* A failed read is not a zero balance; keep this identity's last value. */
       }
     },
-    [address, chainId, getReadProvider]
+    [getReadProvider]
   );
+
+  // Invalidate old reads immediately when the account/network changes, not at
+  // the next 30-second poll. Also fetch the new balance without waiting a tick.
+  useEffect(() => {
+    balanceTrackerRef.current.select(balanceIdentity(address, chainId));
+    if (address && chainId) void refreshBalance(address, chainId);
+  }, [address, chainId, refreshBalance]);
 
   /* ----------------------------- session lease ---------------------------- */
   /*
@@ -458,11 +473,45 @@ export function WalletProvider({ children }) {
    */
   const attachInjectedListeners = useCallback((eip, { destructive = true } = {}) => {
     if (!eip?.on) return;
+    // ethers JsonRpcSigner is account-bound. Rebuild it after a wallet change;
+    // a pending rebuild must not resurrect the signer from an older account.
+    let signerEpoch = 0;
+    const rebuildSigner = () => {
+      const epoch = ++signerEpoch;
+      signerRef.current = null;
+      const active = eip1193Ref.current;
+      const acct = addressRef.current;
+      const cid = chainIdRef.current;
+      if (!active || !acct) return;
+      void (async () => {
+        try {
+          const { BrowserProvider } = await loadEthers();
+          const signer = await withTimeout(new BrowserProvider(active, 'any').getSigner(acct), 12_000, 'WALLET_ATTACH_TIMEOUT');
+          if (epoch === signerEpoch && eip1193Ref.current === active && addressRef.current === acct && chainIdRef.current === cid) {
+            signerRef.current = signer;
+          }
+        } catch { /* ensureSigner can retry on the next user action */ }
+      })();
+    };
     const onAccounts = (accs) => {
-      if (accs?.length) setAddress(accs[0]);
+      if (accs?.length) {
+        signerRef.current = null;
+        addressRef.current = accs[0];
+        balanceTrackerRef.current.select(balanceIdentity(accs[0], chainIdRef.current));
+        setAddress(accs[0]);
+        rebuildSigner();
+      }
       else if (destructive) disconnectRef.current();
     };
-    const onChain = (hex) => setChainId(Number(hex));
+    const onChain = (hex) => {
+      const next = parseChainId(hex);
+      if (!next) return;
+      signerRef.current = null;
+      chainIdRef.current = next;
+      balanceTrackerRef.current.select(balanceIdentity(addressRef.current, next));
+      setChainId(next);
+      rebuildSigner();
+    };
     const onDisconnect = () => disconnectRef.current();
     eip.on?.('accountsChanged', onAccounts);
     eip.on?.('chainChanged', onChain);
@@ -685,7 +734,7 @@ export function WalletProvider({ children }) {
         try {
           const net = await withTimeout(provider.getNetwork(), 5_000, 'WALLET_NETWORK_TIMEOUT');
           const n = Number(net?.chainId);
-          if (EVM_CHAINS[n]) cid = n;
+          if (Number.isInteger(n) && n > 0) cid = n;
         } catch { /* the leased chain stands */ }
         const signer = await provider.getSigner();
         detachInjectedListeners();
@@ -793,14 +842,14 @@ export function WalletProvider({ children }) {
    */
   const attachExternal = useCallback(
     async ({ eip, address: acct, chainId: cid, mode: nextMode, rdns = null }) => {
-      if (!eip || !acct) {
+      if (!eip) {
         wcEvent('wc_attach_no_provider');
         return false;
       }
 
       // ── 1. Resolve address / chainId directly via EIP-1193, no ethers ──
       let resolvedAddr = acct;
-      let resolvedCid = cid != null ? Number(cid) : null;
+      let resolvedCid = parseChainId(cid);
 
       if (!resolvedAddr) {
         try {
@@ -824,11 +873,11 @@ export function WalletProvider({ children }) {
         return false;
       }
 
-      const honestChain = (() => {
-        if (resolvedCid && EVM_CHAINS[resolvedCid]) return resolvedCid;
-        if (cid && EVM_CHAINS[Number(cid)]) return Number(cid);
-        return DEFAULT_CHAIN;
-      })();
+      if (!resolvedCid) {
+        wcEvent('wc_attach_no_chain');
+        return false;
+      }
+      const honestChain = resolvedCid;
 
       // ── 2. The ethers path: signer first, then the network it reports ──
       try {
@@ -895,7 +944,7 @@ export function WalletProvider({ children }) {
         try {
           const net = await withTimeout(provider.getNetwork(), 5_000, 'WALLET_NETWORK_TIMEOUT');
           const n = Number(net?.chainId);
-          if (Number.isInteger(n) && n > 0) netChain = EVM_CHAINS[n] ? n : (EVM_CHAINS[honestChain] ? honestChain : DEFAULT_CHAIN);
+          if (Number.isInteger(n) && n > 0) netChain = n;
         } catch {
           // keep honestChain
         }
@@ -952,7 +1001,10 @@ export function WalletProvider({ children }) {
     session.on('relay', (relay) => setWcRelay(relay));
     session.on('modal', ({ active }) => setWcModalActive(Boolean(active)));
     session.on('accounts', ({ address: next }) => setAddress(next));
-    session.on('chain', ({ chainId: next }) => setChainId(EVM_CHAINS[next] ? next : DEFAULT_CHAIN));
+    session.on('chain', ({ chainId: next }) => {
+      const parsed = parseChainId(next);
+      if (parsed) setChainId(parsed);
+    });
 
     session.on('closed', ({ reason }) => {
       /* Only session_delete / session_expire / an explicit disconnect end a
@@ -1527,7 +1579,7 @@ export function WalletProvider({ children }) {
        mean it there too, or a refresh would bring back the connection the user
        just ended. */
     clearLocalSession();
-    balanceAddressRef.current = null;
+    balanceTrackerRef.current.reset();
     /* WalletConnect first: tell the peer the session is over (bounded — a dead
        relay must never stall the UI) and purge the storage artifacts, then the
        injected listeners. */
@@ -1971,11 +2023,14 @@ export function WalletProvider({ children }) {
       ensureSigner: async () => {
         if (signerRef.current) return signerRef.current;
         const eip = eip1193Ref.current;
-        if (!eip) return null;
+        const acct = addressRef.current;
+        const cid = chainIdRef.current;
+        if (!eip || !acct) return null;
         try {
           const { BrowserProvider } = await loadEthers();
           const provider = new BrowserProvider(eip, 'any');
-          const signer = await provider.getSigner();
+          const signer = await withTimeout(provider.getSigner(acct), 12_000, 'WALLET_ATTACH_TIMEOUT');
+          if (eip1193Ref.current !== eip || addressRef.current !== acct || chainIdRef.current !== cid) return null;
           signerRef.current = signer;
           return signer;
         } catch {

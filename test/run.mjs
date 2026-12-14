@@ -1221,6 +1221,12 @@ console.log('▸ probing the WalletConnect request hand-off (APK: proved socket,
   report('WalletConnect request hand-off', await runRequestHandoff());
 }
 
+console.log('▸ probing WalletConnect return routing, permissions and balance races…');
+{
+  const { run } = await import('./wc-connection-correctness-probe.mjs');
+  report('WalletConnect connection correctness', await run());
+}
+
 /* 0b₃. The ONE verdict, and the Solana layer next to it.
    `src/lib/wc/diagnostics.js` answers the question the report has been asking
    since the first «Invalid domain»: WHICH of the eight things is wrong. The

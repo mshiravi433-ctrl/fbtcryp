@@ -210,7 +210,8 @@ export default function Swap() {
   const wallet = useWallet();
 
   const chainId = wallet.chainId ?? 56;
-  const cfg = EVM_CHAINS[chainId] ?? EVM_CHAINS[56];
+  const supportedChain = Boolean(EVM_CHAINS[chainId]);
+  const cfg = EVM_CHAINS[chainId] ?? wallet.chain;
   const curated = TOKENS[chainId] ?? TOKENS[56];
 
   const [tokens, setTokens] = useState(() => getTokensSync(chainId));
@@ -852,12 +853,13 @@ export default function Swap() {
   }, [exec.simulation?.status, fromToken?.symbol, toToken?.symbol, haptic]);
 
   const runGasless = async () => {
+    if (!supportedChain) { setTxState({ stage: 'error', error: 'UNSUPPORTED_CHAIN' }); return; }
     if (confidentialRequested) {
       setTxState({ stage: 'error', message: 'CONFIDENTIAL_MODE_UNAVAILABLE' });
       return;
     }
     if (!enforcePolicy()) return;
-    const signer = wallet.getSigner?.();
+    const signer = await wallet.ensureSigner?.() ?? wallet.getSigner?.();
     if (!signer) return;
 
     setTxState({ stage: 'preparing' });
@@ -949,6 +951,7 @@ export default function Swap() {
   };
 
   const runSwap = async () => {
+    if (!supportedChain) { setTxState({ stage: 'error', error: 'UNSUPPORTED_CHAIN' }); return; }
     if (confidentialRequested) {
       setTxState({ stage: 'error', message: 'CONFIDENTIAL_MODE_UNAVAILABLE' });
       return;
@@ -960,7 +963,7 @@ export default function Swap() {
     if (useGasless) return runGasless();
     if (!enforcePolicy()) return;
 
-    const signer = wallet.getSigner?.();
+    const signer = await wallet.ensureSigner?.() ?? wallet.getSigner?.();
     if (!signer || !quote || quote.error) return;
 
     setTxState({ stage: 'preparing' });
@@ -1558,7 +1561,7 @@ export default function Swap() {
       : quote?.rate
     : quote?.rate;
   const highImpact = displayPriceImpact != null && displayPriceImpact > 5;
-  const canSwap = !confidentialRequested
+  const canSwap = supportedChain && !confidentialRequested
     && wallet.isConnected
     && !insufficient
     && Number(amount) > 0
@@ -1992,6 +1995,7 @@ export default function Swap() {
               )}
             </div>
           )}
+          {!supportedChain && <p role="alert" className="notice notice-danger">{t('swap.err.UNSUPPORTED_CHAIN')}</p>}
           {highImpact && <p className="notice notice-danger" style={{ marginTop: 10 }}>{t('swap.highImpact')}</p>}
           {insufficient && <p className="notice notice-danger" style={{ marginTop: 10 }}>{t('swap.insufficient')}</p>}
           {policyBlock && (

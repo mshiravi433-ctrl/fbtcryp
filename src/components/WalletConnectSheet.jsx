@@ -152,6 +152,7 @@ export default function WalletConnectSheet({ open, onClose }) {
   const [openedWallet, setOpenedWallet] = useState(null);
   /** Which route the last hand-off took — 'intent' | 'native' | 'universal'. */
   const [handoffRoute, setHandoffRoute] = useState(null);
+  const [handoffFailed, setHandoffFailed] = useState(false);
   /**
    * Has the user come BACK to this document since a hand-off?
    *
@@ -289,6 +290,7 @@ export default function WalletConnectSheet({ open, onClose }) {
       return;
     }
     event.preventDefault();
+    setHandoffFailed(false);
     setOpenedWallet(walletEntry.key);
     haptic?.('light');
     wcEvent('sheet_wallet_tap');
@@ -304,11 +306,13 @@ export default function WalletConnectSheet({ open, onClose }) {
         if (result.ok) wcEvent('sheet_wallet_opened');
         else {
           wcEvent('sheet_wallet_open_failed');
+          setHandoffFailed(true);
           setOpenedWallet(null);
         }
       },
       () => {
         wcEvent('sheet_wallet_open_failed');
+        setHandoffFailed(true);
         setOpenedWallet(null);
       }
     );
@@ -331,6 +335,7 @@ export default function WalletConnectSheet({ open, onClose }) {
     event?.preventDefault?.();
     haptic?.('light');
     setReturned(false);
+    setHandoffFailed(false);
     wcEvent('sheet_wallet_reopen');
     const links = walletLinks(entry, pairUri);
     openWalletHandoff(links.native, {
@@ -341,9 +346,10 @@ export default function WalletConnectSheet({ open, onClose }) {
     }).then(
       (result) => {
         setHandoffRoute(result.route);
+        setHandoffFailed(!result.ok);
         wcEvent(result.ok ? 'sheet_wallet_reopened' : 'sheet_wallet_reopen_failed');
       },
-      () => wcEvent('sheet_wallet_reopen_failed')
+      () => { setHandoffFailed(true); wcEvent('sheet_wallet_reopen_failed'); }
     );
   };
 
@@ -762,6 +768,8 @@ export default function WalletConnectSheet({ open, onClose }) {
               );
             })}
           </div>
+
+          {handoffFailed && <p role="alert" className="notice notice-danger">{t('wallet.pairOpenFailed')}</p>}
 
           {openedWallet && pairUri && (
             /*

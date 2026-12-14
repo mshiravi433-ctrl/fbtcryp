@@ -390,7 +390,7 @@
     "test:phase210": "node test/intent-ai/phase210-financial-brain-probe.mjs",
     "test:farm:public": "vitest run --config test/vitest.public.config.mjs",
     "test:welcome": "vitest run test/proxy-advice.test.jsx",
-    "test:wallet-connection": "node test/walletconnect-stack-probe.mjs && node test/wallet-diagnostics-probe.mjs && vitest run test/wallet-health-panel.test.jsx test/wallet-session-lease.test.jsx test/network-select.test.jsx",
+    "test:wallet-connection": "node test/wc-connection-correctness-probe.mjs && node test/wc-request-handoff-probe.mjs && node test/walletconnect-stack-probe.mjs && node test/wallet-diagnostics-probe.mjs && vitest run test/wallet-health-panel.test.jsx test/wallet-session-lease.test.jsx test/network-select.test.jsx",
     "test:solana-connect": "node test/solana-deeplink-probe.mjs && node test/wallet-diagnostics-probe.mjs && vitest run test/solana-connect-sheet.test.jsx",
     "test:solana-swap": "vitest run test/solana-swap-chain-reads.test.js test/solana-swap-presentation.test.js",
     "test:solana-relay-cost": "node --test test/solana-relay-cost.test.mjs && vitest run test/loan-solana-relay.test.js test/loan-solana-relay-client.test.js test/loan-solana-rpc-sign.test.js --maxWorkers=2 --no-file-parallelism",

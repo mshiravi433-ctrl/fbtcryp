@@ -409,8 +409,8 @@ export default async function run() {
     t('the APK hands the raw pairing URI to the Java bridge', okCap && bridgeCalls[0][0] === URI);
     t('the APK scopes the intent to one package', bridgeCalls[0][1] === 'com.wallet.crypto.trustapp');
     const mainActivity = readFileSync('android/app/src/main/java/ir/fbtswap/app/MainActivity.java', 'utf8');
-    const nativeLaunch = mainActivity.indexOf('if (canOpen(nativeIntent)) return launch(nativeIntent);');
-    const protocolLaunch = mainActivity.indexOf('return canOpen(protocolIntent) && launch(protocolIntent);');
+    const nativeLaunch = mainActivity.indexOf('if (launch(nativeIntent)) return true;');
+    const protocolLaunch = mainActivity.indexOf('return launch(protocolIntent);');
     t('the APK tries the selected wallet branded URI before generic wc:',
       nativeLaunch >= 0 && protocolLaunch > nativeLaunch);
     t('the APK emits a real lifecycle resume signal to the pending pairing',

@@ -645,10 +645,10 @@ public class MainActivity extends BridgeActivity {
         .appendQueryParameter("uri", pairingUri)
         .build();
       Intent nativeIntent = walletIntent(nativeUri, packageName);
-      if (canOpen(nativeIntent)) return launch(nativeIntent);
+      if (launch(nativeIntent)) return true;
 
       Intent protocolIntent = walletIntent(Uri.parse(pairingUri), packageName);
-      return canOpen(protocolIntent) && launch(protocolIntent);
+      return launch(protocolIntent);
     }
 
     /*
@@ -707,18 +707,14 @@ public class MainActivity extends BridgeActivity {
       return intent;
     }
 
-    private boolean canOpen(Intent intent) {
-      return intent.resolveActivity(activity.getPackageManager()) != null;
-    }
-
     private boolean launch(final Intent intent) {
-      activity.runOnUiThread(new Runnable() {
-        @Override
-        public void run() {
-          activity.startActivity(intent);
-        }
-      });
-      return true;
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      try {
+        activity.startActivity(intent);
+        return true;
+      } catch (Exception e) {
+        return false;
+      }
     }
 
     /* Package + scheme are a pair. Never accept either value from JavaScript

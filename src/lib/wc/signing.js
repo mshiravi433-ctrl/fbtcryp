@@ -47,6 +47,7 @@
  */
 
 import { TIMEOUT } from './config.js';
+import { parseChainId } from './chain.js';
 import { pauseBound } from './timing.js';
 import { verifyRelayLive } from './requestHandoff.js';
 
@@ -93,53 +94,38 @@ export const SIGN_ERRORS = Object.freeze({
  *
  * `namespaces` is the shape the SDK settled with the wallet:
  * `session.namespaces.eip155 = { chains: ['eip155:56'], methods: [...],
- * accounts: ['eip155:56:0xabc…'] }`. Optional namespaces live beside it and
- * count just as much — a wallet that accepted the optional chains approved
- * them.
+ * accounts: ['eip155:56:0xabc…'] }`. Only settled namespaces count;
+ * required/optional proposal namespaces never grant permission.
  *
- * An EMPTY set means «unknown», not «none»: this function never invents a
- * refusal, and every check below fails open on a set it could not read.
+ * Unreadable namespace data remains unknown. An explicit settled methods
+ * array (even empty) is authoritative, not a reason to grant every method.
  */
-export function sessionCoverage(session) {
-  const empty = { methods: new Set(), chains: new Set(), accounts: new Set(), byChain: new Set() };
-  if (!session || typeof session !== 'object') return empty;
-  const namespaces = session.namespaces ?? {};
-  const target = namespaces.eip155 ?? namespaces['eip155:1'] ?? null;
-  if (!target) return empty;
-  const methods = new Set();
-  const chains = new Set();
-  const accounts = new Set();
-  const byChain = new Set();
-  for (const value of target.methods ?? []) methods.add(String(value));
-  for (const value of target.chains ?? []) chains.add(String(value).toLowerCase());
-  for (const value of target.accounts ?? []) {
-    const text = String(value).toLowerCase();
-    accounts.add(text);
-    const [ns, chain] = text.split(':');
-    if (ns && chain) byChain.add(chain);
-  }
-  /* `requiredNamespaces`/`optionalNamespaces` are the pre-settlement names of
-     the same thing — some SDK revisions keep them alive on the record. */
-  for (const key of ['requiredNamespaces', 'optionalNamespaces']) {
-    const ns = session[key]?.eip155;
-    if (!ns) continue;
-    for (const value of ns.methods ?? []) methods.add(String(value));
-    for (const value of ns.chains ?? []) chains.add(String(value).toLowerCase());
-    for (const value of ns.accounts ?? []) {
+export function sessionCoverage(session, chainId = null) {
+  const result = { methods: new Set(), chains: new Set(), accounts: new Set(), byChain: new Set(), methodsKnown: false };
+  const requested = chainId == null ? null : `eip155:${Number(chainId)}`;
+  // Only SETTLED namespaces grant permission. Proposal optional/required
+  // namespaces describe what we asked for, not what the wallet approved.
+  for (const [key, ns] of Object.entries(session?.namespaces ?? {})) {
+    if (!/^eip155(?::[1-9]\d*)?$/.test(key) || !ns || typeof ns !== 'object') continue;
+    const nsChains = new Set(Array.isArray(ns.chains) ? ns.chains : []);
+    if (key !== 'eip155') nsChains.add(key);
+    const accounts = Array.isArray(ns.accounts) ? ns.accounts : [];
+    for (const value of accounts) {
       const text = String(value).toLowerCase();
-      accounts.add(text);
+      if (!/^eip155:[1-9]\d*:0x[0-9a-f]{40}$/.test(text)) continue;
+      result.accounts.add(text);
       const [, chain] = text.split(':');
-      if (chain) byChain.add(chain);
+      result.byChain.add(chain);
+      nsChains.add(`eip155:${chain}`);
+    }
+    for (const value of nsChains) result.chains.add(String(value).toLowerCase());
+    // Methods in a chain-specific namespace do not authorize another chain.
+    if (!requested || nsChains.size === 0 || nsChains.has(requested)) {
+      if (Array.isArray(ns.methods)) result.methodsKnown = true;
+      for (const method of Array.isArray(ns.methods) ? ns.methods : []) result.methods.add(String(method));
     }
   }
-  /* NOTE, deliberately: a chain present in `chains` is NOT treated as covering
-     its accounts. It is exactly the state the «no signature screen» report
-     describes — the namespace says Base is allowed while the only account the
-     wallet ever named is on BSC — and a request built for `eip155:8453:0x…`
-     against that record is one the wallet is entitled to drop. The fix is a
-     switch, which the guard performs; the guard does not pretend the switch
-     already happened. */
-  return { methods, chains, accounts, byChain };
+  return result;
 }
 
 /** `eip155:8453:0xabc…` — the CAIP-10 account a request is aimed at. */
@@ -176,9 +162,9 @@ export function preflightSignRequest({
     return { ok: false, code: SIGN_ERRORS.RELAY_DOWN, fix: 'reopen' };
   }
 
-  const coverage = sessionCoverage(session);
+  const coverage = sessionCoverage(session, chainId);
 
-  if (coverage.methods.size > 0 && !coverage.methods.has(String(method))) {
+  if (coverage.methodsKnown && !coverage.methods.has(String(method))) {
     return {
       ok: false,
       code: SIGN_ERRORS.METHOD_UNAPPROVED,
@@ -192,6 +178,9 @@ export function preflightSignRequest({
     /* An EMPTY account list is «unknown», and unknown fails open: a guard that
        refuses a signature because it could not read a namespace is a worse bug
        than the one it was written to catch. */
+    if (coverage.chains.size > 0 && !inChains) {
+      return { ok: false, code: SIGN_ERRORS.CHAIN_NOT_APPROVED, detail: { chainId: cid, approved: false } };
+    }
     const accountCovered =
       coverage.accounts.size === 0 || coverage.accounts.has(caipAccount(cid, address));
     if (!accountCovered) {
@@ -207,6 +196,37 @@ export function preflightSignRequest({
     }
   }
 
+  return { ok: true };
+}
+
+/** Validate explicit signing payload identity without rewriting any calldata,
+ * amount, recipient or signature data. The wallet still performs validation.
+ */
+export function preflightRequestParams(args, chainId, address) {
+  const method = args?.method;
+  const params = args?.params ?? [];
+  const active = String(address ?? '').split(':').pop().toLowerCase();
+  const mismatchAccount = (value) => value != null && String(value).toLowerCase() !== active;
+  const mismatchChain = (value) => value != null && parseChainId(value) !== parseChainId(chainId);
+  let account;
+  let requestedChain;
+  if (method === 'eth_sendTransaction' || method === 'eth_signTransaction' || method === 'wallet_sendCalls') {
+    account = params[0]?.from;
+    requestedChain = params[0]?.chainId;
+  } else if (method === 'personal_sign') {
+    account = params[1];
+  } else if (method === 'eth_sign' || /^eth_signTypedData/.test(method)) {
+    account = params[0];
+    if (/^eth_signTypedData/.test(method)) {
+      let data = params[1];
+      if (typeof data === 'string') {
+        try { data = JSON.parse(data); } catch { /* let the wallet reject malformed data */ }
+      }
+      requestedChain = data?.domain?.chainId;
+    }
+  }
+  if (mismatchAccount(account)) return { ok: false, code: SIGN_ERRORS.NO_ACCOUNT, detail: { reason: 'payload_account_mismatch' } };
+  if (mismatchChain(requestedChain)) return { ok: false, code: SIGN_ERRORS.CHAIN_NOT_APPROVED, detail: { reason: 'payload_chain_mismatch' } };
   return { ok: true };
 }
 
@@ -419,13 +439,7 @@ export function guardEip1193(eip, options = {}) {
     } catch { /* tracing is never load-bearing */ }
   };
 
-  const chainIdOf = () => {
-    const raw = eip.chainId;
-    const n = typeof raw === 'string' && raw.startsWith('eip155:')
-      ? Number(raw.slice(7))
-      : Number(raw);
-    return Number.isFinite(n) && n > 0 ? n : null;
-  };
+  const chainIdOf = () => parseChainId(eip.chainId);
 
   const runPreflight = (method) => {
     const chainId = chainIdOf();
@@ -496,6 +510,10 @@ export function guardEip1193(eip, options = {}) {
     /* The request is about to be published: make sure the socket it goes
        out on is a socket, not a memory of one. */
     await proveRelay('pre_sign');
+    // Relay recovery/switching can yield to account/network changes. Never
+    // send a transaction built for yesterday's selection under today's one.
+    const payloadCheck = preflightRequestParams(args, chainIdOf(), eip.accounts?.[0]);
+    if (!payloadCheck.ok) throw signError(payloadCheck.code, payloadCheck.detail);
 
     const bound = pauseBound(timeoutMs, SIGN_ERRORS.NO_RESPONSE, {
       hardCapMs, hardCode: SIGN_ERRORS.NO_RESPONSE
