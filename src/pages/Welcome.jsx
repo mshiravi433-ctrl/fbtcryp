@@ -5,7 +5,8 @@ import LanguagePicker from '../components/LanguagePicker';
 import ProxyAdvicePopup from '../components/ProxyAdvicePopup';
 import UsernameField from '../components/UsernameField';
 import { IconChevronRight } from '../components/Icons';
-import { OnbTile, GlyphLanguages } from '../components/OnboardingIcons';
+import LaunchEmblem from '../components/LaunchEmblem';
+import '../styles/launch-studio.css';
 import '../styles/onboarding-icons.css';
 import LaunchProgress from '../components/LaunchProgress';
 
@@ -47,14 +48,13 @@ export default function Welcome({ onDone }) {
   return (
     <div className="welcome-stage">
       <div className="welcome-head">
+        <div className="launch-edition">FBT / WELCOME ABOARD</div>
         <motion.div
           initial={{ scale: 0.6, rotate: -12, opacity: 0 }}
           animate={{ scale: 1, rotate: 0, opacity: 1 }}
           transition={{ type: 'spring', stiffness: 260, damping: 18 }}
         >
-          <OnbTile hues={['#00b8e6', '#7c4dff']} size={68} radius={22} className="is-badge">
-            <GlyphLanguages a="#00b8e6" b="#7c4dff" size={42} />
-          </OnbTile>
+          <LaunchEmblem small />
         </motion.div>
         <motion.h1
           className="h1"

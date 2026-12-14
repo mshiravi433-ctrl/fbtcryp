@@ -60,6 +60,8 @@ it.each(['/swap', '/signals', '/intent', '/ai-analysis', '/ai-control'])('keeps 
   const button = container.querySelector('.nav-centre');
   expect(button.tagName).toBe('BUTTON');
   expect(button.getAttribute('aria-label')).toBeTruthy();
+  expect(button.querySelectorAll('.nav-centre-glyph circle')).toHaveLength(4);
+  expect(button.querySelector('.nav-centre-glyph svg').getAttribute('width')).toBe('21');
   expect(container.querySelectorAll('.nav-centre')).toHaveLength(1);
   expect(button.classList.contains('active')).toBe(path === '/intent');
 });

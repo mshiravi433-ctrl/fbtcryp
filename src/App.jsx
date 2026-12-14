@@ -32,7 +32,8 @@ import RouteBoundary, { noteRoutePainted } from './components/RouteBoundary';
  * CoinDetail during idle time and swallows failures. See lib/lazyRetry.js.
  */
 import lazyRetry from './lib/lazyRetry';
-import { seoEntryHandoff } from './lib/webEntry';
+import { usesAppWelcome } from './lib/webEntry';
+import { isStandalone } from './lib/platform';
 
 // Welcome is reached only after the first-run splash's Start action. Loading it
 // on demand keeps its language/name UI out of the initial app payload; the
@@ -70,7 +71,8 @@ const FbtRadioPill = lazyRetry(() => import('./components/FbtRadioPill'));
 // persistent providers so a chunk load never resets wallet/session state.
 const Onboarding = lazyRetry(() => import('./pages/Onboarding'));
 const Guide = lazyRetry(() => import('./pages/Guide'));
-import Splash from './pages/Splash';
+const Splash = lazyRetry(() => import('./pages/Splash'));
+const BrowserGuideSheet = lazyRetry(() => import('./components/BrowserGuideSheet'));
 import { pingWatchTick } from './lib/watchTick';
 import GalaxyBackdrop from './components/GalaxyBackdrop';
 import AppLock from './components/AppLock';
@@ -750,23 +752,11 @@ function normalizeColdStartRoute() {
 export default function App() {
   const { t } = useTranslation();
 
-  /*
-   * ─── THE WEB FRONT DOOR GOES TO THE SEO PAGE, THE APP KEEPS ITS WELCOME ───
-   * «صفحهٔ خوش‌آمد فقط در اپ اندروید و در حالت اپ وب بماند؛ کاربر مرورگر باید
-   *  برود به /decentralized-crypto-exchange تا گوگل ایندکس کند.»
-   *
-   * Runs FIRST, and as a lazy initialiser for the same reason the route
-   * normaliser below is one: this has to decide before anything paints. It
-   * returns true only when the document is already navigating away — the app
-   * then renders nothing rather than a splash nobody will ever see.
-   *
-   * The whole rule (native always wins, `?app=1` always wins, a returning user
-   * and a deep link are never redirected) lives in lib/webEntry.js, where it is
-   * a pure function and where the tests can reach it. `true` here means the
-   * browser is on its way to the landing page.
-   */
-  const [seoHandoff] = useState(seoEntryHandoff);
-  if (seoHandoff) return null;
+  // A normal browser opens the market, not a setup wizard. Installed web
+  // apps and Capacitor retain the app's welcome/start experience.
+  const [appWelcome] = useState(() => usesAppWelcome({
+    native: Boolean(window.Capacitor?.isNativePlatform?.()), standalone: isStandalone()
+  }));
 
   /*
    * Lazy initialiser, so this runs exactly once and BEFORE <HashRouter> is
@@ -790,9 +780,9 @@ export default function App() {
    * Only shown to someone who has not onboarded. A returning user goes
    * straight to the app; a splash on every launch is a delay, not a brand.
    */
-  const [showSplash, setShowSplash] = useState(!onboarded);
-  const [showWelcome, setShowWelcome] = useState(() => !onboarded && languageIsUnset());
-  const [showOnb, setShowOnb] = useState(!onboarded);
+  const [showSplash, setShowSplash] = useState(appWelcome && !onboarded);
+  const [showWelcome, setShowWelcome] = useState(() => appWelcome && !onboarded && languageIsUnset());
+  const [showOnb, setShowOnb] = useState(appWelcome && !onboarded);
 
   /*
    * APP LOCK.
@@ -888,11 +878,11 @@ export default function App() {
   }, []);
   void pickPromoKey;
 
-  // First-launch order: onboarding → four-part guide → the app.
-  // The guide is a hard gate: nothing else mounts until it is acknowledged,
-  // which is the point — someone who swaps before reading about gas and
-  // slippage loses real money, and that refunds to nobody.
-  const showGuide = !showOnb && !guideReadAt;
+  // Installed apps retain the full welcome/onboarding sequence. Browsers
+  // keep Market mounted behind the same educational content in a half sheet.
+  // Reading the guide never records acceptance of wallet terms or consent.
+  const showGuide = appWelcome && !showOnb && !guideReadAt;
+  const showBrowserGuide = !appWelcome && !guideReadAt;
 
   /* A shared payment link is a customer landing, not a first-run. Skip
      lock → splash → welcome → onboarding → guide so `#/pay/:code` opens
@@ -916,7 +906,7 @@ export default function App() {
    */
   useEffect(() => {
     if (payLanding) return;
-    if (locked || showSplash || showWelcome || showOnb || showGuide) return;
+    if (locked || showSplash || showWelcome || showOnb || showGuide || showBrowserGuide) return;
     const id = setTimeout(() => {
       autoRegisterNativePush().catch(() => {});
       /* The web twin of the line above: native devices re-register their FCM
@@ -935,7 +925,7 @@ export default function App() {
     }, 900);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locked, showSplash, showWelcome, showOnb, showGuide, payLanding]);
+  }, [locked, showSplash, showWelcome, showOnb, showGuide, showBrowserGuide, payLanding]);
 
   let screen;
   /*
@@ -1054,6 +1044,7 @@ export default function App() {
         <Suspense fallback={null}>
           <NotificationBar />
         </Suspense>
+        {showBrowserGuide && <Suspense fallback={null}><BrowserGuideSheet /></Suspense>}
       </HashRouter>
     );
   }

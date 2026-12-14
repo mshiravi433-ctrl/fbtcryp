@@ -1,3 +1,4 @@
+import '../styles/launch-studio.css';
 import { useState } from 'react';
 import LaunchProgress from '../components/LaunchProgress';
 import { AnimatePresence, motion } from 'framer-motion';

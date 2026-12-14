@@ -24,21 +24,14 @@
  * real tree can. So this file mounts the REAL App, in jsdom, and asserts the
  * frame that must survive: no boot error, and the app shell actually painted.
  *
- * Two stubs, both of them environment, not behaviour:
- *   · `seoEntryHandoff` — main's redirect hook: in jsdom the entry rule decides
- *     to bounce to a landing page, and App correctly renders `null`. Pinned to
- *     false so the test sees the SPA.
- *   · the WalletConnect verify enclave — network warm-up, irrelevant here.
+ * The WalletConnect verify enclave is stubbed: network warm-up is unrelated
+ * to the router/boot contract. First-run platform routing has dedicated tests.
  */
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 import React from 'react';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.mock('../src/lib/webEntry.js', async (importOriginal) => {
-  const mod = await importOriginal();
-  return { ...mod, seoEntryHandoff: false };
-});
 vi.mock('../src/lib/wc/verify.js', () => ({
   measureVerifyEnclave: () => {},
   warmVerifyEnclave: () => {}

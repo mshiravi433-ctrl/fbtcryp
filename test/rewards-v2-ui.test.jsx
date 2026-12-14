@@ -98,6 +98,13 @@ describe('Rewards hub surface', () => {
     await setLanguage('en');
   });
 
+  it('keeps the section rail in its document position instead of following scroll', () => {
+    const css = readFileSync('src/styles/rewards.css', 'utf8');
+    const dock = /\.rwd-dock\s*\{([^}]+)\}/.exec(css)?.[1] || '';
+    expect(dock).toMatch(/position:\s*relative/);
+    expect(dock).toMatch(/top:\s*auto/);
+  });
+
   it('keeps the rank animal upright and softens the distracting flicker', () => {
     const css = readFileSync('src/styles/rewards.css', 'utf8');
     expect(css).toMatch(/\.rwd-ring-wrap\s*>\s*svg\s*\{[^}]*transform:\s*rotate\(-90deg\)/);

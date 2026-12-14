@@ -1,8 +1,10 @@
+import LaunchEmblem from '../components/LaunchEmblem';
+import '../styles/launch-studio.css';
 import { useEffect, useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { openUrl, isSafeUrl } from '../lib/browser';
-import { IconInstagram, IconLinkedin, IconBriefcase, IconMail, IconXLogo } from '../components/Icons';
+import { IconInstagram, IconLinkedin, IconBriefcase, IconMail, IconXLogo, IconSwap, IconShield, IconWallet, IconChevronRight } from '../components/Icons';
 import { SOCIAL_CHANNELS, isMailChannel } from '../lib/socials';
 import GalaxyBackdrop from '../components/GalaxyBackdrop';
 import { fluidSupported } from '../lib/fluidSupported';
@@ -61,7 +63,6 @@ const SOCIAL_MARKS = {
  */
 export default function Splash({ onStart, hideGalaxy }) {
   const { t } = useTranslation();
-  const reduce = useReducedMotion();
 
   // The optional GPU engine is not part of the first-paint graph. Keep the
   // galaxy and Start button usable while it loads, or if the chunk is offline.
@@ -77,10 +78,6 @@ export default function Splash({ onStart, hideGalaxy }) {
     return () => { active = false; };
   }, [fluid, hideGalaxy]);
 
-  // With reduced motion the mark simply appears; nothing rotates or breathes.
-  const ringSpin = reduce
-    ? {}
-    : { rotate: 360, transition: { duration: 18, repeat: Infinity, ease: 'linear' } };
 
   return (
     <div className="splash">
@@ -94,45 +91,8 @@ export default function Splash({ onStart, hideGalaxy }) {
       <div className="splash-glow" aria-hidden="true" />
 
       <div className="splash-center">
-        <motion.div
-          className="splash-mark"
-          initial={reduce ? { opacity: 0 } : { scale: 0.72, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ type: 'spring', stiffness: 200, damping: 16 }}
-        >
-          {/* Orbiting ring — the only looping element on the screen. */}
-          <motion.span className="splash-ring" animate={ringSpin} aria-hidden="true" />
-
-          <svg viewBox="0 0 24 24" width="46" height="46" fill="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="splashGrad" x1="0" y1="0" x2="24" y2="24">
-                <stop offset="0%" stopColor="#00e5ff" />
-                <stop offset="55%" stopColor="#7c4dff" />
-                <stop offset="100%" stopColor="#ff2d95" />
-              </linearGradient>
-            </defs>
-            <motion.circle
-              cx="12" cy="12" r="9"
-              stroke="url(#splashGrad)" strokeWidth="1.8"
-              initial={{ pathLength: 0 }}
-              animate={{ pathLength: 1 }}
-              transition={{ duration: 1, ease: 'easeOut' }}
-            />
-            {/*
-              An "F" for FBT. This was a "B" — the glyph was drawn with two
-              stacked bowls, which is the wrong initial for the product.
-              Three strokes: the stem, the top arm, the middle arm.
-            */}
-            <motion.path
-              d="M9.6 7.2v9.6M9.6 7.2h5.2M9.6 11.6h4.2"
-              stroke="url(#splashGrad)" strokeWidth="1.9"
-              strokeLinecap="round" strokeLinejoin="round"
-              initial={{ pathLength: 0, opacity: 0 }}
-              animate={{ pathLength: 1, opacity: 1 }}
-              transition={{ duration: 0.8, delay: 0.35, ease: 'easeOut' }}
-            />
-          </svg>
-        </motion.div>
+        <div className="launch-edition">FBT / YOUR ONCHAIN SPACE</div>
+        <LaunchEmblem />
 
         <motion.h1
           className="splash-name"
@@ -153,6 +113,10 @@ export default function Splash({ onStart, hideGalaxy }) {
         </motion.p>
       </div>
 
+      <div className="launch-capabilities">
+        {[[IconSwap, 'swap'], [IconWallet, 'wallet'], [IconShield, 'security']].map(([Icon, key]) =>
+          <span key={key}><Icon width={18} height={18} aria-hidden="true" /><span>{t(`guide.rail.${key}`)}</span></span>)}
+      </div>
       <motion.div
         className="splash-foot"
         initial={{ opacity: 0, y: 18 }}
@@ -166,7 +130,7 @@ export default function Splash({ onStart, hideGalaxy }) {
           onClick={onStart}
           autoFocus
         >
-          {t('splash.start')}
+          <span>{t('splash.start')}</span><IconChevronRight width={19} height={19} aria-hidden="true" />
         </motion.button>
 
         {/*

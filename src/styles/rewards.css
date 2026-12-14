@@ -458,11 +458,10 @@
    THE DOCK — the rewards tab's sub-navigation (one chip, one section)
    -------------------------------------------------------------------------- */
 .rwd-dock {
-  /* Parks directly under the app's sticky .top-bar (index.css), which is
-     z-index 30 — without the offset the dock would scroll *behind* it. */
-  position: sticky;
-  top: calc(env(safe-area-inset-top, 0px) + 54px);
-  z-index: 8;
+  /* This rail belongs here in the page, not floating over the wheel. */
+  position: relative;
+  top: auto;
+  z-index: auto;
   margin: 0 calc(var(--s1) * -1);
   padding: var(--s1);
   border-radius: 18px;

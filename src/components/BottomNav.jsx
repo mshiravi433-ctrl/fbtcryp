@@ -46,12 +46,15 @@ const CENTRE = { to: '/intent', key: 'nav.intentOS' };
 export function CentreAction({ active, onClick, label, still }) {
   return (
     <motion.button type="button" className={`nav-centre${active ? ' active' : ''}`}
-      onClick={onClick} aria-label={label} title={label}
-      initial={false} whileTap={still ? undefined : { scale: 0.94 }}>
-      <span className="nav-centre-drop" aria-hidden="true">
-        <svg className="nav-centre-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-          <path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3Z" />
-          <path d="m19 3 .7 1.8L21.5 5.5l-1.8.7L19 8l-.7-1.8-1.8-.7 1.8-.7L19 3Z" />
+      onClick={onClick} aria-label={label} title={label} initial={false} animate="rest"
+      whileTap={still ? undefined : 'pressed'}>
+      <motion.span className="nav-centre-drop" aria-hidden="true"
+        variants={{ rest: { scale: 1 }, pressed: { scale: 0.9 } }}
+        transition={{ type: 'spring', stiffness: 520, damping: 26 }} />
+      <span className="nav-centre-glyph" aria-hidden="true">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="2.4" /><circle cx="5" cy="6" r="1.6" /><circle cx="19" cy="6" r="1.6" /><circle cx="12" cy="20" r="1.6" />
+          <path d="M10.2 10.4 6.3 7.1m7.5 3.3 3.9-3.3M12 14.4v4" />
         </svg>
       </span>
     </motion.button>

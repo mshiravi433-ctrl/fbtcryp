@@ -61,3 +61,7 @@
 .quick-access--centered .quick-access__toggle > svg { width: 18px; height: 18px; pointer-events: none; }
 .quick-access.quick-access--centered .quick-access__rail { bottom: 56px; }
 :root[data-theme='light'] .quick-access--centered .quick-access__toggle { color: #654a96; background: #fbfaff; border-color: #79639b40; }
+
+/* Restore the original dimensional orb, retaining the compact hit target. */
+.quick-access--centered .quick-access__toggle { border-radius: 50%; background: #110a20; border-color: #b69aff66; box-shadow: inset 0 1px #ffffff16, 0 6px 20px -12px #8d68ff99; }
+:root[data-theme='light'] .quick-access--centered .quick-access__toggle { background: #f6f1ff; }

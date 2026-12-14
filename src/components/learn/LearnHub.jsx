@@ -31,6 +31,7 @@ import { onTabListKeyDown } from './rovingTabs';
 import LearnHero from './LearnHero';
 import LearnOrbMark from './LearnOrbMark';
 import '../../styles/learn-hub.css';
+import '../../styles/learn-studio.css';
 
 export default function LearnHub({ tabs, stats }) {
   const { t, i18n } = useTranslation();
@@ -66,7 +67,7 @@ export default function LearnHub({ tabs, stats }) {
 
   return (
     <PageTransition>
-      <div className="lh-shell lh-focus">
+      <div className="lh-shell lh-focus lh-studio">
         <span className="lh-orb a" aria-hidden="true" />
         <span className="lh-orb b" aria-hidden="true" />
         <span className="lh-orb c" aria-hidden="true" />
@@ -89,7 +90,7 @@ export default function LearnHub({ tabs, stats }) {
           data-tablist-id={`${uid}-main`}
           onKeyDown={(e) => onTabListKeyDown(e, tabs, active, (tab) => select(tab.id))}
         >
-          {tabs.map((tab) => {
+          {tabs.map((tab, index) => {
             const isActive = tab.id === active;
             return (
               <button
@@ -117,6 +118,7 @@ export default function LearnHub({ tabs, stats }) {
                     transition={{ type: 'spring', stiffness: 430, damping: 34 }}
                   />
                 )}
+                <span className="lh-tab-step" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
                 <span className="lh-tab-inner">
                   <span className="lh-tab-badge">
                     <tab.Icon width={18} height={18} aria-hidden="true" style={{ position: 'relative', zIndex: 1 }} />
