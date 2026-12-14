@@ -6,6 +6,7 @@ on:
       - 'src/lib/wc/**'
       - 'src/lib/walletBalance.js'
       - 'src/context/WalletContext.jsx'
+      - 'src/pages/Swap.jsx'
       - 'src/components/WalletConnectSheet.jsx'
       - 'android/app/src/main/**'
       - 'test/*wallet*'
@@ -17,6 +18,7 @@ on:
       - 'src/lib/wc/**'
       - 'src/lib/walletBalance.js'
       - 'src/context/WalletContext.jsx'
+      - 'src/pages/Swap.jsx'
       - 'src/components/WalletConnectSheet.jsx'
       - 'android/app/src/main/**'
       - 'test/*wallet*'
@@ -46,4 +48,5 @@ jobs:
       - run: node test/walletconnect-stack-probe.mjs
       - run: node test/wc-request-handoff-probe.mjs
       - run: node --test test/walletconnect-restore-regression.test.mjs test/walletconnect-indexeddb.test.mjs test/dydx-wallet-return.test.mjs
-      - run: npx vitest run test/walletconnect-account-network.test.jsx test/wallet-session-lease.test.jsx test/walletconnect-reload-indexeddb.test.jsx test/walletconnect-sdk-storage.test.jsx test/network-select.test.jsx test/wallet-health-panel.test.jsx --maxWorkers=2 --no-file-parallelism
+      - run: node test/intent-ai/swap-quote-review-probe.mjs
+      - run: npx vitest run test/intent-swap-quote-review.test.jsx test/swap-dock.test.jsx test/walletconnect-account-network.test.jsx test/wallet-session-lease.test.jsx test/walletconnect-reload-indexeddb.test.jsx test/walletconnect-sdk-storage.test.jsx test/network-select.test.jsx test/wallet-health-panel.test.jsx --maxWorkers=2 --no-file-parallelism

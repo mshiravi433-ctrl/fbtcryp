@@ -8,6 +8,7 @@
 - **Approved permissions:** inspect only settled `session.namespaces`, including chain-specific namespaces. Proposal `requiredNamespaces`/`optionalNamespaces` do not grant permission. Methods in a chain-specific namespace do not authorize another chain; explicit empty methods grants none. Unreadable legacy namespace information retains the existing compatibility behavior; the wallet remains the ultimate authorization boundary.
 - **Signing payload:** check explicit transaction/sendCalls `from` and `chainId`, personal-sign signer, typed-data signer/domain chain after relay recovery and before forwarding. Never rewrite recipient, value, calldata or typed data. Existing one-request relay-ack signing handoff and hidden-document pause/return behavior are retained; no transaction auto-retry was introduced.
 - **Network/account:** preserve unsupported network IDs instead of relabeling as BSC. Show an unsupported-network descriptor, do not read a default-chain balance. Resolve an absent attach-result account through `eth_accounts`, never a fresh permission prompt. Rebuild account-bound ethers signers after account/network changes and discard stale rebuilds.
+- **Swap entry:** unsupported networks cannot enter ordinary or gasless submission/review; the screen no longer labels an unsupported wallet network as BSC. Submission awaits `ensureSigner` so a signer being rebuilt is not silently ignored.
 - **Balance:** identity is `(chain, account)`. Clear when either changes, fetch immediately, and discard out-of-order responses and any read outstanding at disconnect. Preserve the last good balance after a failed refresh only for the same identity. Soft refresh reads current refs instead of an old closure.
 
 ## Automated evidence
@@ -22,7 +23,7 @@ node --test test/walletconnect-restore-regression.test.mjs test/walletconnect-in
 AI_PLUGIN_ATTACH=false AI_ORCH_VECTOR=local npx vitest run test/walletconnect-account-network.test.jsx test/wallet-session-lease.test.jsx test/walletconnect-reload-indexeddb.test.jsx test/walletconnect-sdk-storage.test.jsx test/network-select.test.jsx test/wallet-health-panel.test.jsx --maxWorkers=2 --no-file-parallelism
 ```
 
-Results at implementation: 34 correctness checks, 423 existing stack checks, 42 existing request-handoff checks, 15 Node tests, and 45 React/Vitest tests passed. The dedicated WalletConnect CI workflow repeats these gates. The APK workflow performs the actual Android compilation; this workspace has no Java/Android SDK.
+Results at implementation: 34 correctness checks, 423 existing stack checks, 42 existing request-handoff checks, 15 Node tests, and 45 React/Vitest tests passed. The swap quote-review probe also passed 6 Node tests and two swap UI suites passed another 13 tests. Full-app Chromium checks cover browser/installed entry flow and an injected unsupported network on the actual Swap page (explicit warning, disabled review, no signing). The dedicated WalletConnect CI workflow repeats the wallet and swap unit/probe gates. The APK workflow performs the actual Android compilation; this workspace has no Java/Android SDK.
 
 ## Device acceptance still required
 
