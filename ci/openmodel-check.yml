@@ -1,5 +1,6 @@
 # Installation copy of .github/workflows/openmodel-check.yml
 # Push check runs only when this workflow file changes on the active work branch.
+# Reports sanitized status annotations for diagnostics without reading logs.
 # No cron or PR trigger. Secrets never leave the job environment.
 # This does NOT configure Freestyle runtime secrets.
 name: OpenModel connection check
