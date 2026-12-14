@@ -65,16 +65,13 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('the merchant payment gateway', () => {
-  /*
-   * The network and token pickers live inside the collapsible «payment» box,
-   * which starts closed — so the test opens it the way a merchant does instead
-   * of reaching past the UI.
-   */
+  // The current gateway keeps payment controls visible in step 03; do not
+  // try to open the obsolete payment accordion before testing the pickers.
   const openPanel = () => {
     const utils = render(<MemoryRouter><PayGatewayPanel /></MemoryRouter>);
-    const head = [...utils.container.querySelectorAll('.infobox-head')]
-      .find((b) => b.textContent.includes(en.pay.section.payment));
-    fireEvent.click(head);
+    expect(utils.container.querySelector('#pay-payment h3').textContent).toBe(en.pay.section.payment);
+    expect(screen.getByTestId('pay-network-select')).toBeTruthy();
+    expect(screen.getByTestId('pay-token-select')).toBeTruthy();
     return utils;
   };
 

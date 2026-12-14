@@ -272,7 +272,7 @@ function staleAge(t, fetchedAt) {
   return t('p2pMarket.staleHours', { n: Math.round(mins / 60) });
 }
 
-export default function P2PMarket({ side: controlledSide, onSideChange }) {
+export default function P2PMarket({ side: controlledSide, onSideChange, showFeedStatus = false }) {
   const { t } = useTranslation();
   const { haptic } = useTelegram();
   const navigate = useNavigate();
@@ -571,7 +571,7 @@ export default function P2PMarket({ side: controlledSide, onSideChange }) {
               /* The ticker is the identity — a trader searches "TRY", not
                  "Turkish Lira" — so it leads, in the existing pill style, and
                  the full name rides along only as search fodder. */
-              label: c.code,
+              label: showFeedStatus ? (c.name || c.code) : c.code,
               lead: <span className="p2pm-ticker">{c.code}</span>,
               search: c.name
             }))}
@@ -741,6 +741,16 @@ export default function P2PMarket({ side: controlledSide, onSideChange }) {
         <p className="notice" role="status">
           {t('p2pMarket.stale', { age: staleAge(t, offers.fetchedAt) })}
         </p>
+      )}
+
+      {showFeedStatus && (
+        <div className={`p2pm-feed-status is-${offers.stale ? 'stale' : offers.status}`} role="status" aria-live="polite">
+          <span className="p2pm-feed-source"><i aria-hidden="true" />Hodl Hodl <span>· BTC</span></span>
+          <span>{offers.status === 'loading' ? t('p2p.studio.loading')
+            : offers.status === 'error' ? t('p2p.studio.unavailable')
+              : offers.stale ? t('p2p.studio.cached')
+                : t('p2p.studio.offers', { n: offers.list.length })}</span>
+        </div>
       )}
 
       {/* ------------------------------ offer list -------------------------- */}

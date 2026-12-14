@@ -293,6 +293,26 @@ describe('the P2P desk', () => {
   });
 });
 
+describe('Peer Studio disclosure layout', () => {
+  it('removes duplicate route/escrow cards and keeps one contextual safety center', async () => {
+    const { container } = render(<MemoryRouter><P2P /></MemoryRouter>);
+    expect(container.querySelector('.p2p-hero-route')).toBeNull();
+    expect(container.querySelector('.p2p-escrow-note')).toBeNull();
+    expect(container.querySelectorAll('.p2p-safety-hub')).toHaveLength(1);
+    expect(container.querySelector('.p2pm-feed-status')).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole('tab', { name: new RegExp(en.p2p.tab.otc, 'i') })));
+    expect(container.querySelector('.p2p-checklist-card')).toBeNull();
+    expect(container.querySelectorAll('.p2p-safety-hub')).toHaveLength(1);
+    expect(screen.getByText(en.p2p.otcNotice)).toBeTruthy();
+    const toggle = container.querySelector('.p2p-safety-trigger');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => fireEvent.click(toggle));
+    expect(screen.getByText(en.p2p.step.s2)).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole('tab', { name: new RegExp(en.p2p.tab.market, 'i') })));
+    expect(container.querySelector('.p2p-safety-trigger').getAttribute('aria-expanded')).toBe('false');
+  });
+});
+
 describe('the new copy exists where it is rendered', () => {
   /* A key present in en but missing from fa falls back to English MID-SENTENCE,
      which reads as a rendering fault rather than a translation gap. */
@@ -322,4 +342,11 @@ describe('the new copy exists where it is rendered', () => {
        section was completed rather than extended. */
     expect([...enTap].filter((k) => !arTap.has(k))).toEqual([]);
   });
+});
+
+it('resolves Peer Studio and bridge safety copy in the rendered root namespaces', () => {
+  for (const dictionary of [en, fa]) {
+    for (const key of ['safetyKicker', 'marketBoundary', 'loading', 'unavailable', 'cached', 'offers']) expect(dictionary.p2p.studio[key]).toBeTruthy();
+    for (const key of ['title', 'caption', 'footnote']) expect(dictionary.bridge.safetyCenter[key]).toBeTruthy();
+  }
 });
