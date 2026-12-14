@@ -1,11 +1,16 @@
-# Copy to .github/workflows/openmodel-check.yml if workflow publication is restricted.
-# Manual checks only. GitHub Secrets are NOT automatically installed on Freestyle.
+# Installation copy of .github/workflows/openmodel-check.yml
+# Push check runs only when this workflow file changes on the active work branch.
+# No cron or PR trigger. Secrets never leave the job environment.
+# This does NOT configure Freestyle runtime secrets.
 name: OpenModel connection check
 on:
+  push:
+    branches: ['arena/26c53091-fbtcryp']
+    paths: ['.github/workflows/openmodel-check.yml']
   workflow_dispatch:
     inputs:
       inference:
-        description: 'Test inference (auto: up to 3 free-model attempts; explicit id may be billed)'
+        description: 'Test up to 3 currently zero-priced Responses models'
         type: boolean
         required: true
         default: false
@@ -23,11 +28,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Check authorization (and inference only if explicitly selected)
+      - name: Check authorization and free-only auto inference
         env:
           OPENMODEL_API_KEY: ${{ secrets.OPENMODEL_API_KEY }}
-          OPENMODEL_MODEL: ${{ vars.OPENMODEL_MODEL }}
-          RUN_INFERENCE: ${{ inputs.inference }}
+          OPENMODEL_MODEL: auto
+          OPENMODEL_MODEL_ATTEMPTS: '3'
+          RUN_INFERENCE: ${{ github.event_name == 'push' || inputs.inference }}
         shell: bash
         run: |
           set -euo pipefail
