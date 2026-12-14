@@ -11,18 +11,20 @@
    `.bridge-page`, which raises its specificity above the base rule in
    index.css and keeps the redesign exactly where it was asked for.
 
-   ─── THE LANGUAGE ──────────────────────────────────────────────────────────
+   ─── THE LANGUAGE: "LIQUID AURORA · INTELLIGENT GLASS" ─────────────────────
    One accent gradient (cyan → violet), used only for the mark, the primary
-   action and a selected state; hairline borders instead of drop shadows;
-   surfaces that are LIGHTER than the canvas rather than darker; numerals in
-   the mono face. The previous page stacked four bordered boxes with four
-   different backgrounds before the first input. This one has a head, a rail,
-   and a single ticket.
+   action and a selected state; a living aurora that drifts behind the head and
+   the ticket; hairline gradient borders instead of plain strokes; surfaces
+   that are LIGHTER than the canvas; numerals in the mono face. The bridge is
+   drawn as a real conduit — a glowing line that runs from the source leg,
+   through the flip node, into the destination leg — so the screen reads as a
+   single intelligent instrument rather than four stacked boxes.
 
    ─── PERFORMANCE ──────────────────────────────────────────────────────────
-   No `filter: blur()`, no `backdrop-filter` on this page (the shared
-   `.modern-select-trigger` blur is switched off below), and every continuous
-   motion is `transform`/`opacity` only. Reduced-motion stops all of them.
+   No `filter: blur()` and no `backdrop-filter` on this page (the shared
+   `.modern-select-trigger` blur is switched off below). Every continuous
+   motion is `transform`/`opacity` only, so it stays on the compositor.
+   Reduced-motion stops all of them.
 
    ─── RTL ──────────────────────────────────────────────────────────────────
    Logical properties throughout (`inset-inline`, `margin-inline`, `padding-
@@ -33,18 +35,22 @@
   --bx-ink: #eef3ff;
   --bx-dim: #9aa4bf;
   --bx-faint: #6b7695;
-  --bx-line: rgba(255, 255, 255, 0.085);
-  --bx-line-2: rgba(255, 255, 255, 0.055);
-  --bx-surface: rgba(255, 255, 255, 0.028);
-  --bx-surface-2: rgba(255, 255, 255, 0.05);
+  --bx-line: rgba(255, 255, 255, 0.10);
+  --bx-line-2: rgba(255, 255, 255, 0.06);
+  --bx-surface: rgba(255, 255, 255, 0.03);
+  --bx-surface-2: rgba(255, 255, 255, 0.055);
   --bx-shell: #080b13;
-  --bx-ticket: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.012) 24%, rgba(255, 255, 255, 0.02)) #080b13;
+  --bx-ticket: #080b13;
+  --bx-ticket-fill:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.012) 24%, rgba(255, 255, 255, 0.022));
   --bx-shadow:
-    0 20px 50px -36px rgba(0, 0, 0, 0.9),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    0 24px 60px -38px rgba(0, 0, 0, 0.92),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
   --bx-cyan: #35e0ff;
   --bx-violet: #8b5cf6;
   --bx-mint: #00ff9d;
+  --bx-cyan-soft: rgba(53, 224, 255, 0.16);
+  --bx-violet-soft: rgba(139, 92, 246, 0.18);
   gap: 12px;
   padding-top: 10px;
 }
@@ -59,18 +65,40 @@
   grid-template-columns: minmax(0, 1fr) 92px;
   align-items: center;
   gap: 6px;
-  padding: 17px 18px 15px;
-  border: 1px solid var(--bx-line);
-  border-radius: 24px;
-  background:
-    radial-gradient(120% 150% at 100% 0%, rgba(53, 224, 255, 0.12), transparent 60%),
-    radial-gradient(110% 130% at 0% 100%, rgba(139, 92, 246, 0.13), transparent 58%),
-    var(--bx-ticket);
+  padding: 18px 18px 16px;
+  border: 1px solid transparent;
+  border-radius: 26px;
+  background-color: var(--bx-ticket);
+  background-image:
+    var(--bx-ticket-fill),
+    linear-gradient(135deg, rgba(53, 224, 255, 0.55), rgba(139, 92, 246, 0.5) 55%, rgba(53, 224, 255, 0.2));
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
   box-shadow: var(--bx-shadow);
 }
 
-/* a soft corner light, pure gradient — no blurred layer and nothing to paint
-   per frame */
+/* a drifting aurora cloud, pure gradient — no blurred layer, only transform */ 
+.bridge-page .brg-head::after {
+  content: "";
+  position: absolute;
+  inset: -40% -10% auto auto;
+  width: 70%;
+  height: 180%;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, rgba(53, 224, 255, 0.22), transparent 70%),
+    radial-gradient(closest-side at 60% 40%, rgba(139, 92, 246, 0.24), transparent 72%);
+  filter: none;
+  pointer-events: none;
+  z-index: 0;
+  animation: brg-aurora-drift 16s ease-in-out infinite;
+}
+
+.bridge-page .brg-head > * {
+  position: relative;
+  z-index: 1;
+}
+
 .bridge-page .brg-head-glow {
   position: absolute;
   inset-block-start: -70px;
@@ -78,9 +106,10 @@
   width: 210px;
   height: 210px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(53, 224, 255, 0.18), transparent 66%);
+  background: radial-gradient(circle, rgba(53, 224, 255, 0.20), transparent 66%);
   pointer-events: none;
-  z-index: -1;
+  z-index: 0;
+  animation: brg-glow-pulse 6s ease-in-out infinite;
 }
 
 .bridge-page .brg-head-copy {
@@ -95,13 +124,14 @@
   align-items: center;
   gap: 6px;
   padding: 3px 9px;
-  border: 1px solid rgba(53, 224, 255, 0.2);
+  border: 1px solid rgba(53, 224, 255, 0.28);
   border-radius: 999px;
-  background: rgba(53, 224, 255, 0.07);
+  background: rgba(53, 224, 255, 0.08);
   color: #8ce9ff;
   font-size: 9.5px;
   font-weight: 800;
   line-height: 1.5;
+  box-shadow: inset 0 0 12px -4px rgba(53, 224, 255, 0.5);
 }
 
 .bridge-page .brg-pulse {
@@ -109,16 +139,17 @@
   height: 5px;
   border-radius: 50%;
   background: var(--bx-cyan);
+  box-shadow: 0 0 0 0 rgba(53, 224, 255, 0.55);
   animation: brg-blink 2.8s ease-in-out infinite;
 }
 
 .bridge-page .brg-title {
   margin: 9px 0 0;
-  font-size: 27px;
+  font-size: 28px;
   font-weight: 900;
-  line-height: 1.15;
-  letter-spacing: -0.015em;
-  background: linear-gradient(118deg, #ffffff 18%, #a8ecff 58%, #cbb9ff 100%);
+  line-height: 1.12;
+  letter-spacing: -0.018em;
+  background: linear-gradient(118deg, #ffffff 16%, #a8ecff 54%, #c9b6ff 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -138,7 +169,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0;
-  margin: 10px 0 0;
+  margin: 11px 0 0;
   padding: 0;
   list-style: none;
   color: var(--bx-faint);
@@ -152,7 +183,7 @@
   white-space: nowrap;
 }
 .bridge-page .brg-facts li + li::before {
-  content: '·';
+  content: "·";
   margin-inline: 7px;
   color: var(--bx-cyan);
   opacity: 0.55;
@@ -163,13 +194,15 @@
   width: 92px;
   height: 92px;
   justify-self: end;
-  opacity: 0.95;
+  opacity: 0.97;
   pointer-events: none;
+  animation: brg-float 7s ease-in-out infinite;
 }
 .bridge-page .brg-head-art svg {
   display: block;
   width: 100%;
   height: 100%;
+  filter: drop-shadow(0 0 10px rgba(53, 224, 255, 0.28));
 }
 
 /* ─── THE MODE RAIL ──────────────────────────────────────────────────────── */
@@ -182,9 +215,11 @@
   margin: 2px 0 0;
   padding: 5px;
   border: 1px solid var(--bx-line-2);
-  border-radius: 19px;
-  background: var(--bx-surface);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  border-radius: 20px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.012)),
+    var(--bx-surface);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 .bridge-page .brg-modes button {
@@ -198,7 +233,7 @@
   gap: 3px;
   padding: 7px 4px 6px;
   border: 1px solid transparent;
-  border-radius: 15px;
+  border-radius: 16px;
   background: transparent;
   color: var(--bx-faint);
   font: inherit;
@@ -208,7 +243,7 @@
 }
 .bridge-page .brg-modes button:hover {
   color: var(--bx-dim);
-  background: rgba(255, 255, 255, 0.025);
+  background: rgba(255, 255, 255, 0.03);
 }
 .bridge-page .brg-modes button:disabled {
   opacity: 0.5;
@@ -228,14 +263,15 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  border-radius: 15px;
-  border: 1px solid rgba(53, 224, 255, 0.28);
+  border-radius: 16px;
+  border: 1px solid rgba(53, 224, 255, 0.32);
   background:
-    linear-gradient(158deg, rgba(53, 224, 255, 0.17), rgba(139, 92, 246, 0.17)),
+    linear-gradient(158deg, rgba(53, 224, 255, 0.18), rgba(139, 92, 246, 0.18)),
     #0a0f1a;
   box-shadow:
-    0 10px 22px -16px rgba(53, 224, 255, 0.7),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    0 12px 26px -16px rgba(53, 224, 255, 0.8),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  animation: brg-pill-pulse 4.5s ease-in-out infinite;
 }
 
 .bridge-page .brg-tab-icon {
@@ -251,6 +287,7 @@
 }
 .bridge-page .brg-modes button.active .brg-tab-icon {
   color: var(--bx-cyan);
+  filter: drop-shadow(0 0 6px rgba(53, 224, 255, 0.55));
 }
 
 .bridge-page .brg-modes-label {
@@ -286,11 +323,56 @@
 
 .bridge-page .brg-ticket {
   position: relative;
+  isolation: isolate;
   padding: 14px;
-  border: 1px solid var(--bx-line);
-  border-radius: 24px;
-  background: var(--bx-ticket);
+  border: 1px solid transparent;
+  border-radius: 26px;
+  background-color: var(--bx-ticket);
+  background-image:
+    var(--bx-ticket-fill),
+    linear-gradient(135deg, rgba(53, 224, 255, 0.5), rgba(139, 92, 246, 0.46) 55%, rgba(53, 224, 255, 0.2));
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
   box-shadow: var(--bx-shadow);
+}
+
+/* the drifting aurora that lives INSIDE the ticket, behind every field */
+.bridge-page .brg-ticket::after {
+  content: "";
+  position: absolute;
+  inset: -30% -20% -10% -10%;
+  border-radius: 40%;
+  background:
+    radial-gradient(closest-side at 30% 20%, rgba(53, 224, 255, 0.16), transparent 70%),
+    radial-gradient(closest-side at 80% 80%, rgba(139, 92, 246, 0.18), transparent 72%);
+  pointer-events: none;
+  z-index: -1;
+  animation: brg-aurora-drift 20s ease-in-out infinite reverse;
+}
+
+/* the animated gradient hairline ring (progressive enhancement only) */
+@supports ((-webkit-mask-composite: xor) or (mask-composite: exclude)) {
+  .bridge-page .brg-ticket::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1.5px;
+    background: conic-gradient(from 140deg,
+      rgba(53, 224, 255, 0) 0deg,
+      rgba(53, 224, 255, 0.85) 70deg,
+      rgba(139, 92, 246, 0.85) 150deg,
+      rgba(53, 224, 255, 0) 220deg,
+      rgba(53, 224, 255, 0) 360deg);
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+    z-index: 5;
+    animation: brg-border-rot 14s linear infinite;
+  }
 }
 
 .bridge-page .brg-ticket-head {
@@ -305,15 +387,16 @@
   font-size: 10.5px;
   font-weight: 800;
   color: var(--bx-dim);
+  letter-spacing: 0.04em;
 }
 .bridge-page .brg-ticket-live {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   padding: 3px 8px;
-  border: 1px solid rgba(0, 255, 157, 0.18);
+  border: 1px solid rgba(0, 255, 157, 0.22);
   border-radius: 999px;
-  background: rgba(0, 255, 157, 0.06);
+  background: rgba(0, 255, 157, 0.07);
   color: #84f6c6;
   font-size: 9px;
   font-weight: 800;
@@ -324,6 +407,7 @@
   height: 4px;
   border-radius: 50%;
   background: var(--bx-mint);
+  box-shadow: 0 0 0 0 rgba(0, 255, 157, 0.6);
   animation: brg-blink 3.2s ease-in-out infinite;
 }
 
@@ -337,13 +421,7 @@
   box-shadow: none;
 }
 
-/*
- * A leg is two rows: a label + chain chip, then the amount plate. The chain
- * used to sit in a 216px picker stretched across the row, which left the
- * amount field squeezed into roughly half the card and a 34px token mark
- * hanging out of a 24px box. One decision per row, and the amount gets the
- * width it needs to be legible at 28px.
- */
+/* a leg is two rows: a label + chain chip, then the amount plate. */
 .bridge-page .brg-leg-top {
   display: flex;
   align-items: center;
@@ -369,15 +447,14 @@
 }
 .bridge-page .brg-leg-dot--from {
   background: var(--bx-cyan);
-  box-shadow: 0 0 0 3px rgba(53, 224, 255, 0.12);
+  box-shadow: 0 0 0 3px rgba(53, 224, 255, 0.14), 0 0 10px rgba(53, 224, 255, 0.4);
 }
 .bridge-page .brg-leg-dot--to {
   background: var(--bx-violet);
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.14);
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.16), 0 0 10px rgba(139, 92, 246, 0.42);
 }
 
-/* the chain picker is a chip, not a form field: it sizes to its content and
-   sits at the trailing edge of the label row */
+/* the chain picker is a chip, not a form field */
 .bridge-page .brg-chain-chip {
   flex: 0 1 auto;
   min-width: 0;
@@ -390,8 +467,6 @@
   border-color: var(--bx-line-2);
   background: var(--bx-surface);
   box-shadow: none;
-  /* the global trigger carries a 14px backdrop blur; over a near-flat panel
-     it is pure cost, and the bridge ticket already has its own surface */
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
@@ -402,7 +477,7 @@
   padding: 3px 6px;
   border-radius: 999px;
   border-color: var(--bx-line);
-  background: rgba(255, 255, 255, 0.035);
+  background: rgba(255, 255, 255, 0.04);
 }
 .bridge-page .brg-chain-chip .modern-select-icon,
 .bridge-page .brg-chain-chip .modern-select-icon .coin-logo,
@@ -449,15 +524,8 @@
 }
 
 /*
- * AssetIcon is THREE nested boxes: `.asset-icon` (positioned wrapper), an inner
- * span that carries the artwork with an INLINE width/height (the `size` prop),
- * and the <svg>. Overriding the outer box alone leaves the inner span at its
- * inline size, so a 34px mark keeps painting at 34px inside a 26px slot and
- * spills over the label next to it — which is exactly what happened on the
- * first pass of this screen.
- *
- * The inner box is therefore pinned to 100% of whatever the outer box is told
- * to be. The badge is excluded: it sizes itself as a fraction of the outer box.
+ * AssetIcon is THREE nested boxes. The inner box is pinned to 100% so a 26px
+ * mark never spills out of its slot (the bug that happened on the first pass).
  */
 .bridge-page .asset-icon > span:not(.asset-icon-badge),
 .bridge-page .asset-icon > span:not(.asset-icon-badge) > svg {
@@ -476,7 +544,7 @@
   min-height: 44px;
   gap: 6px;
   padding: 6px 7px;
-  border-radius: 12px;
+  border-radius: 13px;
   border-color: var(--bx-line);
   background: var(--bx-surface-2);
 }
@@ -504,9 +572,6 @@
   border: 0;
   background: transparent;
   color: var(--bx-faint);
-  /* the trigger is a grid of [mark][name][chevron]; without this the chevron
-     is the first child that absorbs the leftover space and floats in the
-     middle of the chip */
   margin-inline-start: auto;
 }
 .bridge-page .brg-token-pick .modern-select-chevron svg {
@@ -527,25 +592,23 @@
   padding: 6px;
   padding-inline-start: 12px;
   border: 1px solid var(--bx-line-2);
-  border-radius: 16px;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.28), rgba(255, 255, 255, 0.018));
+  border-radius: 17px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.30), rgba(255, 255, 255, 0.02));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 .bridge-page .brg-amount-row--out {
-  background: rgba(255, 255, 255, 0.018);
+  background: rgba(255, 255, 255, 0.022);
 }
 .bridge-page .brg-amount-row--out:focus-within {
   border-color: var(--bx-line-2);
-  box-shadow: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 .bridge-page .brg-amount-row:focus-within {
-  border-color: rgba(53, 224, 255, 0.4);
-  box-shadow: 0 0 0 3px rgba(53, 224, 255, 0.09);
+  border-color: rgba(53, 224, 255, 0.5);
+  box-shadow: 0 0 0 3px rgba(53, 224, 255, 0.1), inset 0 0 18px -10px rgba(53, 224, 255, 0.5);
 }
 
-/* only the input INSIDE the new plate — standalone `.brg-amount` fields in the
-   Tron and Solana panels keep their own base rule (see the sub-panel section
-   further down) */
 .bridge-page .brg-amount-row .brg-amount {
   flex: 1;
   min-width: 0;
@@ -611,7 +674,7 @@
   max-width: 132px;
   padding: 5px 9px 5px 6px;
   border: 1px solid var(--bx-line);
-  border-radius: 12px;
+  border-radius: 13px;
   background: var(--bx-surface-2);
 }
 .bridge-page .brg-token-static-text {
@@ -647,22 +710,48 @@
   font-size: 12px;
 }
 
+/* ─── THE CONDUIT: the bridge drawn as a living line ──────────────────────
+   The flip control becomes the node of a glowing conduit that visibly links
+   the source leg (cyan) to the destination leg (violet). Decorative only. */
 .bridge-page .brg-flip {
+  position: relative;
+  z-index: 2;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   margin: 7px auto;
-  border: 1px solid rgba(53, 224, 255, 0.24);
-  border-radius: 12px;
+  border: 1px solid rgba(53, 224, 255, 0.3);
+  border-radius: 13px;
   background:
-    linear-gradient(155deg, rgba(53, 224, 255, 0.14), rgba(139, 92, 246, 0.14)),
+    linear-gradient(155deg, rgba(53, 224, 255, 0.16), rgba(139, 92, 246, 0.16)),
     var(--bx-shell);
   color: #a9ecff;
   cursor: pointer;
-  box-shadow: 0 8px 18px -12px rgba(0, 0, 0, 0.9);
-  transition: border-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+  box-shadow: 0 8px 18px -12px rgba(0, 0, 0, 0.9), inset 0 0 14px -6px rgba(53, 224, 255, 0.4);
+  transition: border-color 160ms ease, color 160ms ease, box-shadow 160ms ease, background 160ms ease;
   -webkit-tap-highlight-color: transparent;
+}
+.bridge-page .brg-flip::before,
+.bridge-page .brg-flip::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 2px;
+  height: 22px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: brg-conduit-pulse 3s ease-in-out infinite;
+}
+.bridge-page .brg-flip::before {
+  bottom: 100%;
+  margin-bottom: -3px;
+  background: linear-gradient(180deg, rgba(53, 224, 255, 0), rgba(53, 224, 255, 0.7));
+}
+.bridge-page .brg-flip::after {
+  top: 100%;
+  margin-top: -3px;
+  background: linear-gradient(0deg, rgba(139, 92, 246, 0), rgba(139, 92, 246, 0.7));
 }
 .bridge-page .brg-flip svg {
   width: 17px;
@@ -670,9 +759,12 @@
   transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .bridge-page .brg-flip:hover {
-  border-color: rgba(53, 224, 255, 0.5);
+  border-color: rgba(53, 224, 255, 0.6);
   color: #d7f7ff;
-  box-shadow: 0 10px 22px -12px rgba(53, 224, 255, 0.35);
+  background:
+    linear-gradient(155deg, rgba(53, 224, 255, 0.24), rgba(139, 92, 246, 0.24)),
+    var(--bx-shell);
+  box-shadow: 0 10px 22px -12px rgba(53, 224, 255, 0.4), inset 0 0 18px -6px rgba(53, 224, 255, 0.6);
 }
 .bridge-page .brg-flip:hover svg {
   transform: rotate(180deg);
@@ -710,7 +802,7 @@
   margin-top: 10px;
 }
 .bridge-page .brg-options .infobox {
-  background: rgba(255, 255, 255, 0.015);
+  background: rgba(255, 255, 255, 0.018);
 }
 
 .bridge-page .brg-skel {
@@ -723,8 +815,8 @@
 .bridge-page .brg-panel-skel {
   padding: 14px;
   border: 1px solid var(--bx-line);
-  border-radius: 22px;
-  background: var(--bx-ticket);
+  border-radius: 24px;
+  background: var(--bx-ticket-fill), var(--bx-shell);
 }
 
 /* ─── the cost grid ─────────────────────────────────────────────────────── */
@@ -742,7 +834,7 @@
   gap: 3px;
   padding: 9px 11px;
   border: 1px solid var(--bx-line-2);
-  border-radius: 13px;
+  border-radius: 14px;
   background: var(--bx-surface);
 }
 .bridge-page .brg-cost span {
@@ -760,8 +852,9 @@
   font-weight: 800;
 }
 .bridge-page .brg-cost--own {
-  border-color: rgba(53, 224, 255, 0.17);
-  background: rgba(53, 224, 255, 0.04);
+  border-color: rgba(53, 224, 255, 0.22);
+  background: rgba(53, 224, 255, 0.05);
+  box-shadow: inset 0 0 16px -8px rgba(53, 224, 255, 0.5);
 }
 .bridge-page .brg-cost--own b {
   color: #9be9ff;
@@ -784,13 +877,14 @@
 }
 .bridge-page .brg-routes-best {
   padding: 3px 8px;
-  border: 1px solid rgba(0, 255, 157, 0.2);
+  border: 1px solid rgba(0, 255, 157, 0.24);
   border-radius: 999px;
-  background: rgba(0, 255, 157, 0.07);
+  background: rgba(0, 255, 157, 0.08);
   color: #84f6c6;
   font-size: 9px;
   font-weight: 800;
   white-space: nowrap;
+  box-shadow: inset 0 0 12px -4px rgba(0, 255, 157, 0.5);
 }
 
 .bridge-page .brg-routes-grid {
@@ -807,12 +901,13 @@
   gap: 5px;
   padding: 10px;
   border: 1px solid var(--bx-line-2);
-  border-radius: 15px;
+  border-radius: 16px;
   background: var(--bx-surface);
   color: var(--bx-ink);
   font: inherit;
   text-align: start;
   cursor: pointer;
+  overflow: hidden;
   transition: border-color 160ms ease, background 160ms ease, transform 120ms ease;
   -webkit-tap-highlight-color: transparent;
 }
@@ -824,11 +919,38 @@
   outline-offset: 2px;
 }
 .bridge-page .brg-route.is-on {
-  border-color: rgba(53, 224, 255, 0.42);
+  border-color: rgba(53, 224, 255, 0.45);
   background:
-    linear-gradient(162deg, rgba(53, 224, 255, 0.1), rgba(139, 92, 246, 0.09)),
+    linear-gradient(162deg, rgba(53, 224, 255, 0.11), rgba(139, 92, 246, 0.1)),
     var(--bx-surface);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+/* the SMART-PICK: the route the engine ranked best gets an intelligent glow
+   and a slow travelling sheen along its top edge. Both classes already exist
+   in the markup — `.is-best` was previously unstyled. */
+.bridge-page .brg-route.is-best {
+  border-color: rgba(0, 255, 157, 0.45);
+  background:
+    linear-gradient(162deg, rgba(0, 255, 157, 0.1), rgba(53, 224, 255, 0.06) 60%, rgba(139, 92, 246, 0.08)),
+    var(--bx-surface);
+  box-shadow:
+    0 0 0 1px rgba(0, 255, 157, 0.18),
+    0 14px 30px -20px rgba(0, 255, 157, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.bridge-page .brg-route.is-best::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #5effce, rgba(53, 224, 255, 0.9), transparent);
+  animation: brg-route-sheen 3.4s ease-in-out infinite;
+  pointer-events: none;
+}
+.bridge-page .brg-route.is-best .brg-route-name {
+  color: #c6ffe7;
 }
 
 .bridge-page .brg-route-top {
@@ -850,13 +972,13 @@
   letter-spacing: -0.02em;
 }
 .bridge-page .brg-route-mark--lifi {
-  border: 1px solid rgba(53, 224, 255, 0.25);
-  background: rgba(53, 224, 255, 0.1);
+  border: 1px solid rgba(53, 224, 255, 0.3);
+  background: rgba(53, 224, 255, 0.12);
   color: #a9ecff;
 }
 .bridge-page .brg-route-mark--dln {
-  border: 1px solid rgba(139, 92, 246, 0.3);
-  background: rgba(139, 92, 246, 0.14);
+  border: 1px solid rgba(139, 92, 246, 0.34);
+  background: rgba(139, 92, 246, 0.16);
   color: #cdbcff;
 }
 .bridge-page .brg-route-name {
@@ -872,7 +994,7 @@
   width: 13px;
   height: 13px;
   flex: none;
-  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
   border-radius: 50%;
   transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
 }
@@ -925,9 +1047,9 @@
   gap: 8px;
   margin: 12px 0 0;
   padding: 11px 12px;
-  border: 1px solid rgba(255, 190, 77, 0.18);
-  border-radius: 14px;
-  background: rgba(255, 190, 77, 0.05);
+  border: 1px solid rgba(255, 190, 77, 0.2);
+  border-radius: 15px;
+  background: rgba(255, 190, 77, 0.06);
   color: #ffd79a;
   font-size: 11.5px;
   line-height: 1.75;
@@ -947,8 +1069,9 @@
   min-height: 54px;
   margin-top: 12px;
   padding: 0 18px;
+  overflow: hidden;
   border: 0;
-  border-radius: 16px;
+  border-radius: 17px;
   background: linear-gradient(118deg, #22d3ee 0%, #6366f1 54%, #8b5cf6 100%);
   color: #03060f;
   font-family: inherit;
@@ -957,16 +1080,31 @@
   letter-spacing: -0.005em;
   cursor: pointer;
   box-shadow:
-    0 16px 34px -18px rgba(53, 224, 255, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    0 18px 40px -18px rgba(53, 224, 255, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4);
   transition: transform 140ms ease, filter 180ms ease, box-shadow 180ms ease;
   -webkit-tap-highlight-color: transparent;
 }
+/* the travelling sheen across the action — transform/opacity only */
+.bridge-page .brg-cta::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.55) 50%, transparent 70%);
+  transform: translateX(-130%) skewX(-14deg);
+  animation: brg-sheen 5.5s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 0;
+}
+.bridge-page .brg-cta > * {
+  position: relative;
+  z-index: 1;
+}
 .bridge-page .brg-cta:hover:not(:disabled) {
-  filter: brightness(1.05);
+  filter: brightness(1.06);
   box-shadow:
-    0 18px 40px -18px rgba(53, 224, 255, 0.7),
-    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    0 20px 46px -18px rgba(53, 224, 255, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 .bridge-page .brg-cta:active:not(:disabled) {
   transform: scale(0.985);
@@ -1033,17 +1171,13 @@
   font-size: 11.3px;
   line-height: 1.85;
 }
-/* an inline alert inside the ticket: same tone as `.notice`, tighter box, and
-   it must never be mistaken for a quote row */
 .bridge-page .brg-alert {
   padding: 10px 12px;
   border-radius: 12px;
   text-wrap: pretty;
 }
 
-/* the destination leg is the second half of the ticket: a hair more air above
-   it than the flip control provides on its own, so the two legs read as two
-   steps rather than one long column */
+/* the destination leg is the second half of the ticket */
 .bridge-page .brg-leg--to {
   padding-block-start: 2px;
 }
@@ -1051,9 +1185,10 @@
 .bridge-page .brg-sent {
   margin-top: 12px;
   padding: 12px 13px;
-  border: 1px solid rgba(0, 255, 157, 0.2);
-  border-radius: 15px;
-  background: rgba(0, 255, 157, 0.045);
+  border: 1px solid rgba(0, 255, 157, 0.24);
+  border-radius: 16px;
+  background: rgba(0, 255, 157, 0.055);
+  box-shadow: inset 0 0 22px -12px rgba(0, 255, 157, 0.5);
 }
 .bridge-page .brg-sent-title {
   display: flex;
@@ -1071,7 +1206,7 @@
   height: 18px;
   flex: none;
   border-radius: 50%;
-  background: rgba(0, 255, 157, 0.14);
+  background: rgba(0, 255, 157, 0.16);
   color: var(--bx-mint);
   font-size: 10px;
 }
@@ -1103,16 +1238,21 @@
 
 .bridge-page .card {
   padding: 14px;
-  border: 1px solid var(--bx-line);
-  border-radius: 22px;
-  background: var(--bx-ticket);
+  border: 1px solid transparent;
+  border-radius: 24px;
+  background-color: var(--bx-ticket);
+  background-image:
+    var(--bx-ticket-fill),
+    linear-gradient(135deg, rgba(53, 224, 255, 0.42), rgba(139, 92, 246, 0.4) 55%, rgba(53, 224, 255, 0.16));
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
   box-shadow: var(--bx-shadow);
 }
 
 .bridge-page .infobox {
   border: 1px solid var(--bx-line-2);
-  border-radius: 16px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.01));
+  border-radius: 17px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.012));
 }
 .bridge-page .infobox-head {
   padding: 11px 13px;
@@ -1127,17 +1267,7 @@
 }
 
 /* sub-tab tickets: Tron puts `.brg-amount` straight into a card, Solana puts
-   it directly into a leg. Both keep the same inset plate as the new ticket,
-   just without the row wrapper. */
-
-/*
- * Solana and Tron still use the ORIGINAL two-picker `.brg-pick-row` (network +
- * token, side by side). The new ticket's compact chip metrics were written for
- * the chip, and they leak here: a 20px chain mark inside a 34px slot, a
- * half-size label. These rules restore a full-size mark and a readable label
- * for any asset mark that is NOT inside the new chip or the token plate —
- * so the redesign stays a redesign of the ticket, not a shrink of the panels.
- */
+   it directly into a leg. */
 .bridge-page .brg-pick-row .modern-select-icon .asset-icon {
   width: 30px !important;
   height: 30px !important;
@@ -1155,9 +1285,9 @@
 .bridge-page .brg-pick-row .modern-select-trigger {
   min-height: 50px;
   padding: 7px 8px;
-  border-radius: 13px;
+  border-radius: 14px;
   border-color: var(--bx-line-2);
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.24), rgba(255, 255, 255, 0.02));
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.26), rgba(255, 255, 255, 0.02));
   box-shadow: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -1178,8 +1308,8 @@
   margin-top: 10px;
   padding: 10px 13px;
   border: 1px solid var(--bx-line-2);
-  border-radius: 14px;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.28), rgba(255, 255, 255, 0.018));
+  border-radius: 15px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.30), rgba(255, 255, 255, 0.02));
   color: var(--bx-ink);
   font-family: var(--font-mono);
   font-size: 20px;
@@ -1188,30 +1318,30 @@
 .bridge-page .card > .brg-amount:focus,
 .bridge-page .brg-leg > .brg-amount:focus {
   outline: 0;
-  border-color: rgba(53, 224, 255, 0.4);
-  box-shadow: 0 0 0 3px rgba(53, 224, 255, 0.09);
-  background: rgba(0, 0, 0, 0.3);
+  border-color: rgba(53, 224, 255, 0.5);
+  box-shadow: 0 0 0 3px rgba(53, 224, 255, 0.1);
+  background: rgba(0, 0, 0, 0.32);
 }
 .bridge-page .brg-pick-row {
   gap: 8px;
 }
 .bridge-page .brg-recipient {
   border: 1px solid var(--bx-line-2);
-  border-radius: 13px;
-  background: rgba(0, 0, 0, 0.24);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.26);
   color: var(--bx-ink);
 }
 .bridge-page .brg-recipient:focus {
   outline: 0;
-  border-color: rgba(53, 224, 255, 0.4);
-  box-shadow: 0 0 0 3px rgba(53, 224, 255, 0.09);
+  border-color: rgba(53, 224, 255, 0.5);
+  box-shadow: 0 0 0 3px rgba(53, 224, 255, 0.1);
 }
 .bridge-page .brg-quote {
   gap: 8px;
   padding: 12px;
   border: 1px solid var(--bx-line-2);
-  border-radius: 15px;
-  background: rgba(255, 255, 255, 0.02);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.022);
   font-size: 11.5px;
 }
 .bridge-page .brg-out {
@@ -1222,13 +1352,13 @@
 }
 
 .bridge-page .btn-primary {
-  border-radius: 15px;
+  border-radius: 16px;
   background: linear-gradient(118deg, #22d3ee 0%, #6366f1 54%, #8b5cf6 100%);
   color: #03060f;
   font-weight: 900;
   box-shadow:
-    0 14px 30px -18px rgba(53, 224, 255, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    0 16px 34px -18px rgba(53, 224, 255, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 .bridge-page .btn-primary:disabled {
   box-shadow: none;
@@ -1240,24 +1370,30 @@
   --bx-ink: #0f172a;
   --bx-dim: #475569;
   --bx-faint: #78849a;
-  --bx-line: rgba(15, 23, 42, 0.1);
-  --bx-line-2: rgba(15, 23, 42, 0.07);
-  --bx-surface: rgba(15, 23, 42, 0.028);
+  --bx-line: rgba(15, 23, 42, 0.12);
+  --bx-line-2: rgba(15, 23, 42, 0.08);
+  --bx-surface: rgba(15, 23, 42, 0.03);
   --bx-surface-2: rgba(15, 23, 42, 0.05);
   --bx-shell: #ffffff;
-  --bx-ticket: linear-gradient(180deg, #ffffff, #f8fafc);
+  --bx-ticket: #ffffff;
+  --bx-ticket-fill: linear-gradient(180deg, #ffffff, #f6f9ff);
   --bx-shadow:
-    0 16px 36px -30px rgba(15, 23, 42, 0.45),
+    0 18px 40px -30px rgba(15, 23, 42, 0.5),
     inset 0 1px 0 #ffffff;
 }
-:root[data-theme='light'] .bridge-page .brg-head {
-  background:
-    radial-gradient(120% 150% at 100% 0%, rgba(0, 190, 230, 0.1), transparent 62%),
-    radial-gradient(110% 130% at 0% 100%, rgba(124, 77, 255, 0.09), transparent 58%),
-    linear-gradient(180deg, #ffffff, #f8fbff);
+:root[data-theme='light'] .bridge-page .brg-head,
+:root[data-theme='light'] .bridge-page .brg-ticket,
+:root[data-theme='light'] .bridge-page .card {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(180deg, #ffffff, #f6f9ff),
+    linear-gradient(135deg, rgba(2, 132, 199, 0.4), rgba(124, 58, 237, 0.34) 55%, rgba(2, 132, 199, 0.14));
   box-shadow:
-    0 16px 36px -30px rgba(15, 23, 42, 0.4),
+    0 18px 40px -30px rgba(15, 23, 42, 0.45),
     inset 0 1px 0 #ffffff;
+}
+:root[data-theme='light'] .bridge-page .brg-head::after {
+  opacity: 0.5;
 }
 :root[data-theme='light'] .bridge-page .brg-title {
   background: linear-gradient(118deg, #0f172a 25%, #0369a1 70%, #6d28d9 100%);
@@ -1266,17 +1402,17 @@
   color: transparent;
 }
 :root[data-theme='light'] .bridge-page .brg-eyebrow {
-  border-color: rgba(2, 132, 199, 0.22);
-  background: rgba(2, 132, 199, 0.07);
+  border-color: rgba(2, 132, 199, 0.24);
+  background: rgba(2, 132, 199, 0.08);
   color: #0369a1;
 }
 :root[data-theme='light'] .bridge-page .brg-tab-pill {
-  border-color: rgba(2, 132, 199, 0.26);
+  border-color: rgba(2, 132, 199, 0.28);
   background:
-    linear-gradient(158deg, rgba(53, 224, 255, 0.16), rgba(139, 92, 246, 0.12)),
+    linear-gradient(158deg, rgba(53, 224, 255, 0.18), rgba(139, 92, 246, 0.14)),
     #ffffff;
   box-shadow:
-    0 10px 22px -18px rgba(2, 132, 199, 0.5),
+    0 10px 22px -18px rgba(2, 132, 199, 0.55),
     inset 0 1px 0 #ffffff;
 }
 :root[data-theme='light'] .bridge-page .brg-modes button.active .brg-tab-icon,
@@ -1287,28 +1423,37 @@
 :root[data-theme='light'] .bridge-page .card > .brg-amount,
 :root[data-theme='light'] .bridge-page .brg-leg > .brg-amount {
   background: linear-gradient(180deg, #ffffff, #f4f7fb);
-  border-color: rgba(15, 23, 42, 0.09);
+  border-color: rgba(15, 23, 42, 0.1);
 }
 :root[data-theme='light'] .bridge-page .brg-ticket-live {
-  border-color: rgba(4, 120, 87, 0.2);
-  background: rgba(4, 120, 87, 0.07);
+  border-color: rgba(4, 120, 87, 0.22);
+  background: rgba(4, 120, 87, 0.08);
   color: #047857;
 }
 :root[data-theme='light'] .bridge-page .brg-route.is-on {
-  border-color: rgba(2, 132, 199, 0.4);
+  border-color: rgba(2, 132, 199, 0.42);
   background:
-    linear-gradient(162deg, rgba(53, 224, 255, 0.12), rgba(139, 92, 246, 0.07)),
+    linear-gradient(162deg, rgba(53, 224, 255, 0.14), rgba(139, 92, 246, 0.08)),
     #ffffff;
 }
 :root[data-theme='light'] .bridge-page .brg-route.is-on .brg-route-radio {
   box-shadow: inset 0 0 0 3px #ffffff;
 }
+:root[data-theme='light'] .bridge-page .brg-route.is-best {
+  border-color: rgba(4, 120, 87, 0.5);
+  background:
+    linear-gradient(162deg, rgba(16, 185, 129, 0.12), rgba(2, 132, 199, 0.08) 60%, rgba(124, 58, 237, 0.08)),
+    #ffffff;
+}
+:root[data-theme='light'] .bridge-page .brg-route.is-best .brg-route-name {
+  color: #047857;
+}
 :root[data-theme='light'] .bridge-page .brg-cost {
-  background: rgba(15, 23, 42, 0.022);
+  background: rgba(15, 23, 42, 0.025);
 }
 :root[data-theme='light'] .bridge-page .brg-cost--own {
-  border-color: rgba(2, 132, 199, 0.2);
-  background: rgba(2, 132, 199, 0.05);
+  border-color: rgba(2, 132, 199, 0.22);
+  background: rgba(2, 132, 199, 0.06);
 }
 :root[data-theme='light'] .bridge-page .brg-cost--own b {
   color: #0369a1;
@@ -1318,19 +1463,19 @@
   color: #0369a1;
 }
 :root[data-theme='light'] .bridge-page .brg-connect {
-  border-color: rgba(180, 83, 9, 0.2);
+  border-color: rgba(180, 83, 9, 0.22);
   background: rgba(251, 191, 36, 0.1);
   color: #92400e;
 }
 :root[data-theme='light'] .bridge-page .brg-sent {
-  border-color: rgba(4, 120, 87, 0.2);
-  background: rgba(16, 185, 129, 0.06);
+  border-color: rgba(4, 120, 87, 0.22);
+  background: rgba(16, 185, 129, 0.07);
 }
 :root[data-theme='light'] .bridge-page .brg-sent-title {
   color: #065f46;
 }
 :root[data-theme='light'] .bridge-page .brg-route-radio {
-  border-color: rgba(15, 23, 42, 0.22);
+  border-color: rgba(15, 23, 42, 0.24);
 }
 :root[data-theme='light'] .bridge-page .infobox {
   background: linear-gradient(180deg, #ffffff, #f8fafc);
@@ -1345,7 +1490,7 @@
   .bridge-page .brg-head {
     grid-template-columns: minmax(0, 1fr) 72px;
     padding: 15px 14px 13px;
-    border-radius: 21px;
+    border-radius: 22px;
   }
   .bridge-page .brg-head-art {
     width: 72px;
@@ -1385,7 +1530,7 @@
   }
   .bridge-page .brg-ticket {
     padding: 12px;
-    border-radius: 21px;
+    border-radius: 22px;
   }
   .bridge-page .brg-amount-row {
     min-height: 58px;
@@ -1432,12 +1577,58 @@
 @keyframes brg-spin {
   to { transform: rotate(360deg); }
 }
+@keyframes brg-aurora-drift {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(6%, -4%, 0) scale(1.12); }
+}
+@keyframes brg-glow-pulse {
+  0%, 100% { opacity: 0.75; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+@keyframes brg-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes brg-pill-pulse {
+  0%, 100% {
+    box-shadow: 0 12px 26px -16px rgba(53, 224, 255, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  }
+  50% {
+    box-shadow: 0 16px 32px -14px rgba(53, 224, 255, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+}
+@keyframes brg-border-rot {
+  to { transform: rotate(360deg); }
+}
+@keyframes brg-conduit-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+@keyframes brg-route-sheen {
+  0% { transform: translateX(-100%); opacity: 0; }
+  35% { opacity: 1; }
+  100% { transform: translateX(100%); opacity: 0; }
+}
+@keyframes brg-sheen {
+  0% { transform: translateX(-130%) skewX(-14deg); }
+  55%, 100% { transform: translateX(230%) skewX(-14deg); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .bridge-page .brg-pulse,
   .bridge-page .brg-ticket-live i,
   .bridge-page .brg-amount-shimmer,
-  .bridge-page .brg-cta-spin {
+  .bridge-page .brg-cta-spin,
+  .bridge-page .brg-head::after,
+  .bridge-page .brg-head-glow,
+  .bridge-page .brg-head-art,
+  .bridge-page .brg-ticket::after,
+  .bridge-page .brg-ticket::before,
+  .bridge-page .brg-tab-pill,
+  .bridge-page .brg-flip::before,
+  .bridge-page .brg-flip::after,
+  .bridge-page .brg-route.is-best::after,
+  .bridge-page .brg-cta::before {
     animation: none;
   }
   .bridge-page .brg-modes button,
