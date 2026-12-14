@@ -16,6 +16,7 @@ import BtcHubSheet from '../components/BtcHubSheet';
 import WalletCommandSheet from '../components/wallet/WalletCommandSheet';
 import WalletOptimizeSheet from '../components/wallet/WalletOptimizeSheet';
 import WalletActionRow from '../components/WalletActionRow';
+import WalletTransferActivity from '../components/wallet/WalletTransferActivity';
 import WalletIntelTiles from '../components/WalletIntelTiles';
 import ActiveOrdersCard from '../components/ActiveOrdersCard';
 import TokenDetailSheet from '../components/TokenDetailSheet';
@@ -1153,6 +1154,8 @@ export default function Wallet() {
           )}
         </div>
       )}
+
+      {tab === 'real' && wallet.address && <WalletTransferActivity owner={wallet.address} getReadProvider={wallet.getReadProvider} />}
 
       {/* ----------------- Solana wallet -----------------
           Connection through Phantom / Solflare / Backpack belongs on the

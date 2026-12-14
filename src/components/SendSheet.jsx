@@ -27,6 +27,7 @@ import { checkPolicy, recordSpend } from '../lib/smartWallet';
 import { screenRecipient, assertRecipientCleared } from '../lib/intent-ai';
 import { readSendHistory } from '../lib/sendHistory';
 import { rememberConfirmedSend } from '../lib/confirmedSend.js';
+import { recordPendingTransfer, readWalletTransfers, refreshWalletTransfer, TRANSFER_EVENT } from '../lib/transferJournal.js';
 
 const loadEthers = () => import('ethers');
 
@@ -73,6 +74,11 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
   const [error, setError] = useState(null);
   const [hash, setHash] = useState(null);
   const [submittedChain, setSubmittedChain] = useState(null);
+  const [submittedOwner, setSubmittedOwner] = useState(null);
+  const [receiptStatus, setReceiptStatus] = useState('pending');
+  const [checkingReceipt, setCheckingReceipt] = useState(false);
+  const [journalSaved, setJournalSaved] = useState(false);
+  const [receiptUnavailable, setReceiptUnavailable] = useState(false);
   const sendingRef = useRef(false);
   const reviewRef = useRef(null);
   const currentRef = useRef(null);
@@ -134,6 +140,9 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
     if (!open || sendingRef.current) return;
     reviewRef.current = null;
     setSubmittedChain(null);
+    setSubmittedOwner(null);
+    setReceiptStatus('pending');
+    setReceiptUnavailable(false);
     setTo('');
     setAmount('');
     setTokenSym(null);
@@ -407,6 +416,10 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
       // Check once more after the asynchronous signer reads, before any send.
       if (!currentRef.current.open || currentRef.current.key !== attemptKey) throw new Error('CONTEXT_CHANGED');
       const tx = await sendToken({ signer, token, to: to.trim(), amount });
+      const saved = recordPendingTransfer({ owner, chainId: network.id, hash: tx.hash, to: to.trim(), amount, symbol: token.symbol, decimals: token.decimals });
+      setJournalSaved(Boolean(saved));
+      setSubmittedOwner(owner);
+      setReceiptStatus('pending');
       setSubmittedChain(network);
       setHash(tx.hash);
       setStage('done');
@@ -427,6 +440,26 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
     } finally {
       sendingRef.current = false;
     }
+  };
+
+  useEffect(() => {
+    const syncReceipt = () => {
+      const row = readWalletTransfers(submittedOwner).find(item => item.hash === String(hash).toLowerCase() && item.chainId === submittedChain?.id);
+      if (row) setReceiptStatus(row.status);
+    };
+    syncReceipt();
+    window.addEventListener(TRANSFER_EVENT, syncReceipt);
+    return () => window.removeEventListener(TRANSFER_EVENT, syncReceipt);
+  }, [hash, submittedOwner, submittedChain]);
+
+  const checkReceipt = async () => {
+    const row = readWalletTransfers(submittedOwner).find(item => item.hash === String(hash).toLowerCase() && item.chainId === submittedChain?.id);
+    if (!row || checkingReceipt) return;
+    setCheckingReceipt(true);
+    try {
+      const result = await refreshWalletTransfer(row, wallet.getReadProvider);
+      setReceiptUnavailable(Boolean(result.error));
+    } finally { setCheckingReceipt(false); }
   };
 
   /** Break the address into 4-character groups so it can be read aloud. */
@@ -450,9 +483,13 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
       <Sheet open={open} onClose={() => { if (!sendingRef.current) onClose?.(); }} title={t('send.title')}>
         {stage === 'done' ? (
           <div className="xfer-done">
-            <div className="xfer-done-ico" aria-hidden="true"><IconCheck width={30} height={30} /></div>
-            <div className="xfer-done-title">{t('send.sent')}</div>
-            <p className="muted" style={{ fontSize: 12.5, lineHeight: 1.8, marginTop: 6 }}>{t('send.sentBody')}</p>
+            <div className="xfer-done-ico" aria-hidden="true">{receiptStatus === 'confirmed' ? <IconCheck width={30} height={30} /> : <IconWallet width={30} height={30} />}</div>
+            <div className="xfer-done-title" role="status">{receiptStatus === 'pending' ? t('send.sent') : t(`send.transferStatus.${receiptStatus}`)}</div>
+            <p className="muted" style={{ fontSize: 12.5, lineHeight: 1.8, marginTop: 6 }}>{receiptStatus === 'pending' ? t('send.sentBody') : t('send.receiptDetails')}</p>
+            {hash && <code dir="ltr" style={{ display: 'block', overflowWrap: 'anywhere', fontSize: 11, marginBlock: 12 }}>{hash}</code>}
+            {receiptUnavailable && <p role="status" className="notice">{t('send.receiptUnavailable')}</p>}
+            {!journalSaved && <p role="status" className="notice">{t('send.journalUnavailable')}</p>}
+            {receiptStatus === 'pending' && journalSaved && <button type="button" className="btn btn-ghost btn-sm" disabled={checkingReceipt} onClick={checkReceipt}>{t('send.checkStatus')}</button>}
             {hash && submittedChain?.explorer && (
               <button
                 className="recv-btn recv-btn-share"

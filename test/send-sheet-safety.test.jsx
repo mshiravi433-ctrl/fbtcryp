@@ -136,6 +136,26 @@ describe('send sheet safety (no real transactions)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry balance' }));
     await waitFor(() => expect(screen.getByText(/Balance:/).textContent).toContain('1.000000000000000001'));
   });
+  it('records a real hash and updates the submitted screen when the matching receipt mines', async () => {
+    const hash = '0x' + 'a'.repeat(64);
+    let settle;
+    state.send.mockResolvedValue({ hash, wait: () => new Promise(resolve => { settle = resolve; }) });
+    mount(); await fill(); fireEvent.click(screen.getByRole('button', { name: /Review transfer/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm and send' }));
+    await waitFor(() => expect(screen.getByText('Transfer submitted')).toBeTruthy());
+    expect(screen.getByText(hash)).toBeTruthy();
+    await act(async () => { settle({ hash, status: 1, blockNumber: 9 }); });
+    await waitFor(() => expect(screen.getByText('Mined successfully')).toBeTruthy());
+    expect(state.send).toHaveBeenCalledTimes(1);
+  });
+  it('shows a reverted receipt without returning to an enabled Send button', async () => {
+    const hash = '0x' + 'a'.repeat(64);
+    state.send.mockResolvedValue({ hash, wait: async () => ({ hash, status: 0, blockNumber: 9 }) });
+    mount(); await fill(); fireEvent.click(screen.getByRole('button', { name: /Review transfer/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm and send' }));
+    await waitFor(() => expect(screen.getByText('Reverted')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Confirm and send' })).toBe(null);
+  });
   it('resolves ENS with the actual async provider', async () => {
     mount(); fireEvent.change(screen.getByPlaceholderText('0x…'), { target: { value: 'alice.eth' } });
     await waitFor(() => expect(screen.getByPlaceholderText('0x…').value).toBe(B));
