@@ -119,7 +119,7 @@ export function createPerformanceLearning({
   let seq = 0;
   let policySeq = 1;
   let frozen = false;
-  let persistLoaded = false;
+  let persistLoaded = false, loadPromise = null;
 
   const predictions = new Map(); // predictionId -> record
   const modelStats = new Map();  // modelKey -> stats
@@ -197,20 +197,21 @@ export function createPerformanceLearning({
 
   async function ensureLoaded() {
     if (!persist?.load || persistLoaded) return;
-    persistLoaded = true;
-    try {
-      const snap = await persist.load();
-      if (snap?.schema === PERFORMANCE_LEARNING_SCHEMA) {
-        importStateSync(snap);
-      }
-    } catch { /* non-fatal */ }
+    if (!loadPromise) loadPromise = (async () => {
+      try {
+        const snap = await persist.load();
+        if (snap?.schema === PERFORMANCE_LEARNING_SCHEMA) importStateSync(snap);
+        persistLoaded = true;
+      } catch (e) { if (persist.strict) throw e; persistLoaded = true; }
+    })().catch(e => { loadPromise = null; throw e; });
+    return loadPromise;
   }
 
   async function flushPersist() {
     if (!persist?.save) return;
     try {
       await persist.save(exportStateSync());
-    } catch { /* non-fatal */ }
+    } catch (e) { if (persist.strict) throw e; }
   }
 
   function exportStateSync() {
@@ -253,6 +254,7 @@ export function createPerformanceLearning({
 
   return {
     schema: PERFORMANCE_LEARNING_SCHEMA,
+    async ready() { await ensureLoaded(); return { ok: true }; },
     get frozen() { return frozen; },
 
     /* ── 1. Record Prediction for Future Outcome Verification ─────────── */

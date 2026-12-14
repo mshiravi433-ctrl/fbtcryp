@@ -8187,6 +8187,12 @@ const ensureBrainRouter = () => {
 /* Mission Control is additive. The serverless entry is a control plane only;
  * a durable Node worker (server/index.js or missionControl/worker.js) executes.
  * No legacy route is replaced, and no signer is introduced. */
+// Independent brain API. Intent OS is a consumer of the same application service.
+app.use('/api/fbt-brain', lazyMount('fbt-brain', async () => {
+  const { createFbtBrainRouter } = await import('./fbtBrainRouter.js');
+  return createFbtBrainRouter();
+}));
+
 app.use('/api/v1/missions', lazyMount('mission-control', async () => {
   if (process.env.MISSION_CONTROL_UPSTREAM_URL) {
     const { createMissionProxyRouter } = await import('./missionControl/router.js');

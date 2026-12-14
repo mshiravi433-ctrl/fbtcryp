@@ -307,7 +307,7 @@ await t('the chat path tries the orchestrator first, keeps the ladder second, an
   assert.ok(importIdx > 0, 'the orchestrator is imported by the chat route');
   assert.ok(src.includes("logInternal('orchestrator-error'"), 'a failure is logged and swallowed, never thrown at the user');
   const block = src.slice(src.indexOf('if (orchestratorEnabled())'), src.indexOf('if (!orchestration?.answer)'));
-  assert.ok(block.includes('await getOrchestrator().run('), 'the orchestrator runs first');
+  assert.ok(block.includes('await getFbtBrain().answer('), 'the orchestrator runs first');
   /*
    * ─── `indexOf` FOUND THE WRONG CALL SITE ────────────────────────────────
    *

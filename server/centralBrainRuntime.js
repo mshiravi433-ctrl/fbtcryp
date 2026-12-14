@@ -28,6 +28,7 @@ import {
   intelligenceModelLadder
 } from './aiGateway.js';
 import { storeGet, storeSet } from './store.js';
+import { brainSnapshotPersistence } from './brainSnapshotRuntime.js';
 import { readCortex, marketStateFromFrame } from './aiCortexBridge.js';
 import { readQuantumResearch } from './researchSensorRuntime.js';
 import { reweightedCouncilReport, weightsFromScoreboard } from './councilRuntime.js';
@@ -127,12 +128,12 @@ export function getSmartMemory() {
   if (!sharedSmartMemory) {
     sharedSmartMemory = createSmartMemory({
       vector: getOperationalVectorStore(),
-      persist: {
+      persist: brainSnapshotPersistence('memory', {
         load: () => storeGet(SMART_MEM_KV_KEY, null),
         save: async (snap) => {
           try { await storeSet(SMART_MEM_KV_KEY, snap); } catch { /* best-effort when Blob paused */ }
         }
-      }
+      })
     });
   }
   return sharedSmartMemory;
@@ -142,12 +143,12 @@ export function getPerformanceLearning() {
   if (!sharedPerformanceLearning) {
     sharedPerformanceLearning = createPerformanceLearning({
       smartMemory: getSmartMemory(),
-      persist: {
+      persist: brainSnapshotPersistence('learning', {
         load: () => storeGet(PERF_LEARN_KV_KEY, null),
         save: async (snap) => {
           try { await storeSet(PERF_LEARN_KV_KEY, snap); } catch { /* best-effort */ }
         }
-      }
+      })
     });
   }
   return sharedPerformanceLearning;

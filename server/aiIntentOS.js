@@ -200,9 +200,10 @@ import { fetchNews } from './news.js';
    reply inside its deadline, the Upgrade-13 escalation ladder below still runs
    exactly as before. */
 import { orchestratorEnabled, ORCHESTRATOR_SCHEMA } from './aiOrchestrator.js';
-/* The process-level orchestrator singleton lives with its routes (that is
-   where `_setOrchestrator` lets a probe or an operator swap it). */
-import { getOrchestrator } from './aiOrchestratorRoutes.js';
+/* Intent OS consumes the independent FBT Brain application service; the
+   shared graph belongs to the brain layer, not this HTTP router. */
+import { getFbtBrain } from './fbtBrain.js';
+import { brainPersistenceStatus } from './brainSnapshotRuntime.js';
 import { getNeuromorphicSwarm } from './aiNeuromorphic.js';
 import { cortexBridgeStatus } from './aiCortexBridge.js';
 import { opikStatus, resetOpikStats } from './opikTrace.js';
@@ -557,9 +558,9 @@ async function buildAIContext(req, body = {}, opts = {}) {
     ctxDeadline(solanaAssetsContext()).then((v) => v || null),
     ctxDeadline(readGoals(userId)).then((v) => v || { ok: true, dataStatus: 'unavailable', goals: [] }),
     ctxDeadline(newsContext(), 4000).then((v) => v || { dataStatus: 'unavailable', at: null, items: [] }),
-    opts.longTermQuery ? longTermMemoryContext() : Promise.resolve(null),
+    opts.longTermQuery && !userId.startsWith('ip:') ? longTermMemoryContext() : Promise.resolve(null),
     ctxDeadline(
-      getSmartMemory().contextualRecall({
+      userId.startsWith('ip:') ? Promise.resolve(null) : getSmartMemory().contextualRecall({
         owner: userId,
         query: typeof opts.longTermQuery === 'string' ? opts.longTermQuery.trim().slice(0, 300) : '',
         limitPerKind: 3
@@ -567,7 +568,7 @@ async function buildAIContext(req, body = {}, opts = {}) {
       400
     ).catch(() => null),
     ctxDeadline(
-      getSmartMemory().recallConversations({ owner: userId, query: '', limit: 4 }),
+      userId.startsWith('ip:') ? Promise.resolve({ rows: [] }) : getSmartMemory().recallConversations({ owner: userId, query: '', limit: 4 }),
       400
     ).catch(() => ({ rows: [] }))
   ]);
@@ -3329,7 +3330,8 @@ router.post('/chat', async (req, res) => {
            budget is arithmetic nobody checked — the function dies at 60 s
            before the answer is written. */
         const roomForLadder = Math.max(2500, turnCeiling - ladderFloorMs - elapsedMs);
-        orchestration = await getOrchestrator().run({
+        orchestration = await getFbtBrain().answer({
+          recallMemory: false, recordMemory: false, // Intent OS already gathers/remembers the full final turn.
           message,
           context,
           entities: u4?.entities || {},
@@ -3843,16 +3845,17 @@ router.post('/chat', async (req, res) => {
     locale: locale || 'fa'
   }).catch(() => {});
 
-  /* Smart Long-Term Semantic Memory — asynchronously index conversation turn &
-     extract explicit user goals/preferences without adding chat latency. */
-  getSmartMemory().rememberConversation({
+  /* Acknowledged conversation memory: do not return success before the durable
+     write completes. Anonymous IP-scoped callers never share private history. */
+  const brainMemoryWrite = !ownerFor(req).startsWith('ip:') ? await getSmartMemory().rememberConversation({
     owner: ownerFor(req),
     userMessage: message,
     assistantReply: reply.text,
     intentType: reply.intent?.type || 'GENERAL',
     assets: u4?.entities?.tokens || (u4?.entities?.token ? [u4.entities.token] : []),
     lang: locale || 'fa'
-  }).catch(() => {});
+  }).catch(() => ({ ok: false, error: 'MEMORY_WRITE_FAILED' })) : { ok: false, error: 'PRIVATE_IDENTITY_REQUIRED' };
+  reply.memoryWrite = { ok: brainMemoryWrite.ok === true, error: brainMemoryWrite.error || null, persistence: brainPersistenceStatus() };
 
   /* AI Upgrade 5 — Customer Question Intelligence (§28): anonymized,
      fire-and-forget. The secret guard inside recordQuestion rejects anything

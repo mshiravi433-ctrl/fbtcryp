@@ -161,7 +161,7 @@ export function createSmartMemory({
 } = {}) {
   const store = vector || createVectorStore();
   let seq = 0;
-  let initialized = false;
+  let initialized = false, initPromise = null;
   let persistLoaded = false;
 
   // Fast structured caches synced with vector store for O(1) profile reads
@@ -191,7 +191,7 @@ export function createSmartMemory({
     return p;
   }
 
-  async function ensureInitialized() {
+  async function initialize() {
     if (!initialized) {
       await Promise.all([
         store.createCollection(SMART_COLLECTIONS.user, {}),
@@ -201,7 +201,6 @@ export function createSmartMemory({
       initialized = true;
     }
     if (persist && !persistLoaded) {
-      persistLoaded = true;
       try {
         const snap = await persist.load?.();
         if (snap?.vectorState) await store.importState(snap.vectorState);
@@ -212,8 +211,14 @@ export function createSmartMemory({
             for (const pref of data.preferences || []) p.preferences.set(pref.key, pref);
           }
         }
-      } catch { /* persistence load failure never crashes turn */ }
+        persistLoaded = true;
+      } catch (e) { if (persist.strict) throw e; persistLoaded = true; }
     }
+  }
+
+  async function ensureInitialized() {
+    if (!initPromise) initPromise = initialize().catch(e => { initPromise = null; throw e; });
+    return initPromise;
   }
 
   async function flushPersist() {
@@ -232,7 +237,7 @@ export function createSmartMemory({
         vectorState: store.exportState(),
         profiles
       });
-    } catch { /* non-fatal */ }
+    } catch (e) { if (persist.strict) throw e; }
   }
 
   async function enforceCap(collectionName, filter, maxKeep) {
@@ -309,6 +314,7 @@ export function createSmartMemory({
             repeatCount: Number(hit.payload?.repeatCount || 1) + 1
           }
         }]);
+        await flushPersist();
         return { ok: true, id: hit.id, deduped: true };
       }
 
@@ -415,7 +421,7 @@ export function createSmartMemory({
 
       const embedStr = `User financial goal هدف مالی کاربر: ${cleanTitle} ${record.targetUsd ? `$${record.targetUsd}` : ''} ${record.horizonMonths ? `${record.horizonMonths} months ماه` : ''}`.trim();
       await store.upsert(SMART_COLLECTIONS.user, [{
-        id,
+        id: `owned:${JSON.stringify([owner, 'goal', id])}`,
         text: embedStr,
         payload: {
           ...record,
@@ -580,7 +586,7 @@ export function createSmartMemory({
         at: ts
       };
 
-      await store.upsert(SMART_COLLECTIONS.user, [{ id, text: embedStr, payload }]);
+      await store.upsert(SMART_COLLECTIONS.user, [{ id: `owned:${JSON.stringify([owner, 'decision', id])}`, text: embedStr, payload }]);
       metrics.decisionsStored += 1;
       await flushPersist();
       return { ok: true, id, decision: payload };

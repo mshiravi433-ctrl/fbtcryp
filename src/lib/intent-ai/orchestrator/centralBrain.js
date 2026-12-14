@@ -1479,6 +1479,7 @@ export function createCentralBrain({
       }
       const userProfile = await memory.getUserProfile(owner);
       const classification = classifyRequest(message, { userProfile });
+      await learning.ready?.();
       const guidance = learning.buildDecisionGuidance({
         owner,
         asset: classification.entities.assets[0] || null,
@@ -1573,6 +1574,7 @@ export function createCentralBrain({
 
       // ── STAGE 2: بازیابی به‌موقع حافظه معنایی و سوابق یادگیری (Memory & Learning Recall) ──
       t0 = now();
+      await learning.ready?.();
       const guidance = learning.buildDecisionGuidance({
         owner,
         asset: classification.entities.assets[0] || null,

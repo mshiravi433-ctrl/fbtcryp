@@ -255,6 +255,12 @@ export function createMissionStore({ path = ':memory:', now = () => Date.now() }
       const p = q("SELECT * FROM predictions WHERE id=? AND status='pending'").get(prediction.id);
       if (!p) return false;
       if (!verification.ok) throw new MissionError('OUTCOME_NOT_VERIFIED');
+      const raw = JSON.parse(evidence.rawJson || '{}');
+      if (p.due_at > now() || !Number.isFinite(actualPrice) || actualPrice <= 0
+        || raw.instrument !== p.instrument || Number(raw.priceUsd) !== actualPrice
+        || evidence.receivedAt < p.due_at || evidence.id === p.baseline_evidence) {
+        throw new MissionError('OUTCOME_SCOPE_OR_TIME_MISMATCH');
+      }
       insertEvidence({ ...evidence, missionId: p.mission_id, taskId: null, owner: p.owner, status: 'verified', verification });
       const actualDirection = actualPrice > p.baseline ? 'up' : actualPrice < p.baseline ? 'down' : 'flat';
       const correct = actualDirection === p.direction ? 1 : 0;
