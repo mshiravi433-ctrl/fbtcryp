@@ -1006,7 +1006,11 @@ export function understandIntent(message, context = {}) {
     scores.set(correction.newIntent, (scores.get(correction.newIntent) || 0) + 15);
   }
   const executionNegated = hasNegatedExecution(text);
+  // Product-identity questions belong to the server's grounded product brain,
+  // not a local LEARN navigation that falsely finishes the conversation.
+  const productDefinition = /(?:^|[^a-z0-9])fbt(?:$|[^a-z0-9])|اف\s*بی\s*تی/i.test(foldedQuestion);
   const definitionOnly = questionFrame === 'EXPLANATION' && questionType === QUESTION_TYPES.INFORMATION
+    && !productDefinition
     && !/(?:\bprice\b|قیمت|my\s+balance|موجودی)/i.test(foldedQuestion);
   if (definitionOnly) scores.set('LEARN', 30);
   if (executionNegated) scores.set('GENERAL', 100);
