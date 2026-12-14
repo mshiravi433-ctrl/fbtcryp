@@ -43,7 +43,10 @@ import { IconExternal, IconRoute, IconShield, IconSwap, IconWallet } from '../co
 import InfoBox from '../components/InfoBox';
 import SegIndicator from '../components/SegIndicator';
 import FarmPromoBanner from '../components/FarmPromoBanner';
+import BridgeSafetyCenter from '../components/BridgeSafetyCenter';
+import { useStill } from '../components/AnimatedIcon';
 import '../styles/bridge-modern.css';
+import '../styles/bridge-studio.css';
 import ModernSelect from '../components/ModernSelect';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useAppStore } from '../store/useAppStore';
@@ -129,6 +132,7 @@ function PanelSkeleton() {
 
 export default function Bridge() {
   const { t } = useTranslation();
+  const still = useStill();
   const { haptic } = useTelegram();
   const wallet = useWallet();
 
@@ -804,7 +808,7 @@ export default function Bridge() {
     : null;
 
   return (
-    <PageTransition className="page bridge-page">
+    <PageTransition className={`page bridge-page bridge-studio${still ? ' is-still' : ''}`}>
       {/*
         ─── THE HEAD ────────────────────────────────────────────────────────
         The old screen opened with an h1, a line of muted prose, a four-cell
@@ -831,26 +835,20 @@ export default function Bridge() {
           </ul>
         </div>
         <span className="brg-head-art" aria-hidden="true">
-          <svg viewBox="0 0 112 112" fill="none" focusable="false">
+          <svg viewBox="0 0 160 132" fill="none" focusable="false">
             <defs>
-              <linearGradient id="brgHeadA" x1="16" y1="14" x2="96" y2="98" gradientUnits="userSpaceOnUse">
-                <stop stopColor="#35e0ff" />
-                <stop offset="1" stopColor="#8b5cf6" />
+              <linearGradient id="brgHeadA" x1="12" y1="100" x2="146" y2="22" gradientUnits="userSpaceOnUse">
+                <stop stopColor="#67e8f9" /><stop offset="1" stopColor="#a78bfa" />
               </linearGradient>
             </defs>
-            <circle cx="56" cy="56" r="50" stroke="url(#brgHeadA)" strokeOpacity="0.12" />
-            <circle cx="56" cy="56" r="37" stroke="url(#brgHeadA)" strokeOpacity="0.26" strokeDasharray="2 7" strokeLinecap="round" />
-            <path d="M29 69c8-24 46-24 54 0" stroke="url(#brgHeadA)" strokeOpacity="0.5" strokeWidth="1.4" strokeLinecap="round" strokeDasharray="1 5" />
-            <circle cx="29" cy="69" r="7" fill="#0a0f1c" stroke="url(#brgHeadA)" strokeWidth="1.4" />
-            <circle cx="29" cy="69" r="2.4" fill="#35e0ff" />
-            <circle cx="83" cy="69" r="7" fill="#0a0f1c" stroke="url(#brgHeadA)" strokeWidth="1.4" />
-            <circle cx="83" cy="69" r="2.4" fill="#8b5cf6" />
-            <g stroke="#9be9ff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" strokeOpacity="0.8">
-              <path d="M49 47h14" />
-              <path d="m60 43.5 3.5 3.5-3.5 3.5" />
-              <path d="M63 61H49" />
-              <path d="m52 57.5-3.5 3.5 3.5 3.5" />
-            </g>
+            <ellipse cx="80" cy="104" rx="68" ry="21" stroke="url(#brgHeadA)" strokeOpacity=".16" />
+            <path d="m12 83 68 30 68-30-68-30z" fill="url(#brgHeadA)" fillOpacity=".04" stroke="url(#brgHeadA)" strokeOpacity=".22" />
+            <path d="M31 80V48m98 32V48M31 60c20-45 78-45 98 0M31 69c20-45 78-45 98 0" stroke="url(#brgHeadA)" strokeWidth="1.6" />
+            <path d="m30 79 50 22 50-22M52 44v43m19-54v63m19-63v63m19-52v43" stroke="url(#brgHeadA)" strokeOpacity=".4" />
+            <g className="brg-orbit-node"><circle cx="31" cy="48" r="12" fill="var(--bx-shell)" stroke="#67e8f9" /><path d="m27 48 4-6 4 6-4 6z" stroke="#67e8f9" /></g>
+            <g className="brg-orbit-node brg-orbit-node--end"><circle cx="129" cy="48" r="12" fill="var(--bx-shell)" stroke="#a78bfa" /><path d="m125 45 8 0m-8 3h8m-8 3h8" stroke="#a78bfa" strokeWidth="1.7" /></g>
+            <circle className="brg-transit-dot" cx="80" cy="27" r="3" fill="#d8faff" />
+            <path d="m73 71 7-4 7 4-7 4z" fill="url(#brgHeadA)" />
           </svg>
         </span>
       </motion.header>
@@ -1454,45 +1452,12 @@ export default function Bridge() {
         />
       )}
 
-      {/*
-        ─── WHAT A BRIDGE IS, AND WHAT IT COSTS WHEN IT GOES WRONG ─────────
-        Both used to be permanently-open cards stacked above the form. They are
-        now two folded boxes BELOW it: someone arriving here already intends to
-        bridge, and the risk that matters is the one they meet after tapping
-        send. The disclosure stays tone="danger": "we cannot recover your
-        transfer" is the one sentence here that must never look decorative.
-      */}
-      <InfoBox title={t('bridge.whatTitle')} tone="info" id="bridge-what" icon={<IconSwap width={17} height={17} />}>
-        <p>{t('bridge.whatBody')}</p>
-      </InfoBox>
-
-      <InfoBox title={t('bridge.riskTitle')} tone="warn" id="bridge-risk" icon={<IconShield width={17} height={17} />}>
-        <p>{t('bridge.riskBody')}</p>
-      </InfoBox>
-
         </>
       )}
 
-      {/*
-        ─── THE CUSTODY DISCLOSURE, AS A BOX THAT OPENS ──────────────────────
-        It used to be a permanently-open red paragraph under every tab. The
-        wording is now the trustTitle/trustBody pair — same facts, sentences
-        that read like product copy instead of legal rubble — and it lives in
-        an InfoBox so the page opens calm and the disclosure is one tap away
-        (the same treatment every non-blocking explanation on this screen got).
-      */}
       <BridgeSigningReview review={signingReview} onDecision={finishSigningReview} />
-      <InfoBox title={t('bridge.trustTitle')} tone="danger" id="bridge-trust">
-        <p>{t('bridge.trustBody')}</p>
-      </InfoBox>
-
-      {/*
-        ─── THE AD SLOT, AT THE FOOT ─────────────────────────────────────────
-        Last element on the page and the only thing here that sells: the trust
-        disclosure above it is the last thing a cautious user reads, and a
-        promotion printed above a warning reads as an attempt to bury it.
-      */}
-      <FarmPromoBanner />
+      <BridgeSafetyCenter />
+      <FarmPromoBanner className="brg-farm-editorial" />
     </PageTransition>
   );
 }
