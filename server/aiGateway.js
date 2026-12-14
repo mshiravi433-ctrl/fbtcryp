@@ -109,6 +109,7 @@ import {
 } from './aiProviderFleet.js';
 import { spendQuota } from './aiQuotaBudget.js';
 import { callOpenModelResponses } from './openmodelResponses.js';
+import { openModelAutoEnabled, prepareOpenModelModels, openModelCandidates, coolDownOpenModel } from './openmodelModels.js';
 /* The deployment's own durable store. Imported for the same reason
    `aiAnswerCache` imports it: a memory that lives only in this process dies with
    the instance, and on a serverless platform that is every few minutes. */
@@ -337,10 +338,10 @@ export const PROVIDER_CONFIGS = Object.freeze({
     envKey: 'OPENMODEL_API_KEY',
     modelEnv: 'OPENMODEL_MODEL',
     baseModel: '',
-    defaultModel: '', // Operator must select a current Responses-compatible model.
-    fallbackModels: [], // Never silently upgrade to a more expensive model.
+    defaultModel: '', // Operator selects auto (verified free) or an explicit model.
+    fallbackModels: [], // Auto rotation uses only live, verified zero-price Responses ids.
     type: 'openai-responses',
-    specialty: 'Optional multi-model Responses fallback (explicit model and fleet opt-in)',
+    specialty: 'Optional Responses fallback (verified-free auto rotation or explicit model)',
     costTier: 'medium',
     latencyTier: 'fast'
   },
@@ -1375,6 +1376,12 @@ export function classifyAiError(err, providerId = null) {
      colon that lists its reasons (measured — «ZDR violation» was the answer and
      it lived past the cut). This string is diagnostic text, never a key. */
   const out = (kind, retryNextModel, fix) => ({ kind, retryNextModel, status, message: raw.slice(0, 420), fix });
+  if (providerId === 'openmodel' && /^OPENMODEL_(NO_VERIFIED_FREE_MODEL|CATALOG_UNAVAILABLE)$/.test(raw)) {
+    return out('NO_FREE_MODEL', false, 'No verified free Responses model is available; check the catalog or use another provider.');
+  }
+  if (providerId === 'openmodel' && err?.modelQuota === true && (status === 429 || status === 403)) {
+    return out('MODEL_QUOTA', true, 'This model is temporarily limited; try the next verified-free model.');
+  }
 
   // Billing first: Anthropic reports an empty credit balance as HTTP 400, and
   // DeepSeek/AIMLAPI as 402/403 — status alone would misclassify all three.
@@ -1639,11 +1646,7 @@ function failedModelsFor(budget, providerId) {
  */
 export function getModelCandidates(providerId, requestedModel = null, { mode = null } = {}) {
   const cfg = PROVIDER_CONFIGS[providerId];
-  // Only the explicitly selected model: no unpriced cross-model failover.
-  if (providerId === 'openmodel') {
-    const selected = normalizeSecretValue(requestedModel || process.env.OPENMODEL_MODEL);
-    return selected ? [selected] : [];
-  }
+  if (providerId === 'openmodel') return openModelCandidates(requestedModel);
   if (!cfg || cfg.type === 'internal-engine') return [cfg?.defaultModel || 'fbt-rules-v3'];
   const retired = new Set(cfg.retiredModels || []);
   const envModel = cfg.modelEnv ? normalizeSecretValue(process.env[cfg.modelEnv]) : '';
@@ -1755,6 +1758,9 @@ export function getModelCandidates(providerId, requestedModel = null, { mode = n
 export function describeModelPin(providerId, cfg = PROVIDER_CONFIGS[providerId]) {
   const envVar = cfg?.modelEnv || null;
   const pinned = envVar ? normalizeSecretValue(process.env[envVar]) : '';
+  if (providerId === 'openmodel' && openModelAutoEnabled()) {
+    return { state: 'auto', envVar, value: 'auto', leads: false, shadowed: false, retired: false, fix: null };
+  }
   if (!envVar || !pinned) return { state: 'unset', envVar, value: null, leads: false, shadowed: false, retired: false };
   /*
    * ─── THE FOURTH STATE: A PIN TO A MODEL THAT NO LONGER EXISTS ─────────────
@@ -2447,7 +2453,17 @@ export async function executeProviderChat(providerId, {
       throw err;
     }
 
-    const allCandidates = getModelCandidates(providerId, model, { mode });
+    if (providerId === 'openmodel' && openModelAutoEnabled()) {
+      signal?.throwIfAborted();
+      await prepareOpenModelModels();
+      signal?.throwIfAborted();
+    }
+    const allCandidates = providerId === 'openmodel'
+      ? openModelCandidates(model, { advance: true })
+      : getModelCandidates(providerId, model, { mode });
+    if (providerId === 'openmodel' && !allCandidates.length) {
+      throw new Error('OPENMODEL_NO_VERIFIED_FREE_MODEL');
+    }
     /*
      * ─── THE BUDGET CUT ────────────────────────────────────────────────────
      * Candidates this turn has already PROVED dead are dropped before the
@@ -2500,6 +2516,9 @@ export async function executeProviderChat(providerId, {
            it. The provider already returns it in the same response body, so
            the only cost is a few bytes — and without it the dashboard's token
            counter would be structurally blind. */
+        if (providerId === 'openmodel' && openModelAutoEnabled() && !openModelCandidates(candidate).length) {
+          throw new Error('OPENMODEL_NO_VERIFIED_FREE_MODEL');
+        }
         const response = await runProviderModel(providerId, cfg, apiKey, candidate, { system, user, temperature, maxTokens, json, mode, timeout, withUsage: true, signal });
         const text = typeof response === 'string' ? response : response.text;
         const usage = typeof response === 'string' ? null : response.usage;
@@ -2562,6 +2581,9 @@ export async function executeProviderChat(providerId, {
         };
       } catch (err) {
         const cls = classifyAiError(err, providerId);
+        if (providerId === 'openmodel' && openModelAutoEnabled() && (err?.modelQuota || cls.kind === 'MODEL_UNAVAILABLE')) {
+          coolDownOpenModel(candidate, err?.retryAfterSeconds || 60);
+        }
         attempts.push({ model: candidate, reasonCode: cls.kind, status: cls.status || null, error: cls.message.slice(0, 200) });
         /* Mark the id dead for the rest of THIS turn. */
         if (turnBudget) alreadyFailed.add(candidate);

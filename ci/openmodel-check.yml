@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       inference:
-        description: 'Also send one short inference request (may be billed)'
+        description: 'Test inference (auto: up to 3 free-model attempts; explicit id may be billed)'
         type: boolean
         required: true
         default: false

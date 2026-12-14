@@ -1,4 +1,4 @@
-/** Server-only OpenModel Responses transport. No SDK, automatic retries or model discovery. */
+/** Server-only OpenModel Responses transport. No SDK or retries inside this transport; gateway owns model rotation. */
 export const OPENMODEL_RESPONSES_URL = 'https://api.openmodel.ai/v1/responses';
 
 function bounded(value, fallback, ceiling) {
@@ -32,6 +32,17 @@ export async function callOpenModelResponses({
     if (!res.ok) {
       const error = new Error(`OpenModel HTTP ${res.status}`);
       error.status = res.status;
+      // Inspect only machine-readable model scope; never log arbitrary error text.
+      if (res.status === 429 || res.status === 403) {
+        let detail;
+        try { detail = (await res.json())?.error; } catch { /* unknown scope: stop */ }
+        const code = detail?.code;
+        const modelCode = ['model_quota_exceeded', 'model_rate_limit_exceeded', 'model_token_limit_exceeded'].includes(code);
+        const scopedCode = detail?.scope === 'model' && ['quota_exceeded', 'rate_limit_exceeded', 'token_limit_exceeded'].includes(code);
+        error.modelQuota = detail?.scope !== 'account' && (modelCode || scopedCode);
+        const delay = Number(res.headers.get('retry-after'));
+        error.retryAfterSeconds = Number.isFinite(delay) && delay > 0 ? Math.min(delay, 600) : 60;
+      }
       throw error;
     }
     let raw;
