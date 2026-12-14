@@ -421,7 +421,10 @@ export async function chat(opts) {
     temperature: opts.temperature ?? 0.3,
     maxTokens: opts.maxTokens ?? 700,
     json: opts.json ?? true,
-    preferredProvider: opts.preferredProvider || null
+    preferredProvider: opts.preferredProvider || null,
+    intelligence: opts.intelligence ?? null,
+    signal: opts.signal ?? null,
+    budget: opts.budget ?? null
   });
   /*
    * The whole gateway result travels, not just the text. Callers that render

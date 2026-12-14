@@ -1,3 +1,4 @@
+import { gatewayRequestLifetime } from './aiRequestLifetime.js';
 /**
  * Shared Express application.
  *
@@ -5815,7 +5816,7 @@ app.post('/api/ai/brief', async (req, res) => {
  *
  * The engine is fail-closed: an unavailable upstream yields null fields and a
  * visible `dataStatus`, never an invented number. AI calls only happen on the
- * `/why` route, are cached per asset per day, and receive a sanitized evidence
+ * `/why` route, use a short evidence-keyed cache, and receive a sanitized evidence
  * bundle (nothing that could identify a wallet or carry a secret).
  */
 
@@ -5834,11 +5835,14 @@ app.post('/api/signals/why', async (req, res) => {
   if (!symbol) return res.status(400).json({ error: 'BAD_REQUEST', detail: 'symbol is required' });
   const assetName = name || symbol;
   const normLang = ['en', 'fa', 'ar'].includes(String(lang || '').slice(0, 2)) ? String(lang).slice(0, 2) : 'en';
+  const lifetime = gatewayRequestLifetime(req, res);
+  res.set('cache-control', 'no-store');
   try {
     const value = await explainSignal({
       symbol: String(symbol).slice(0, 20),
       name: String(assetName).slice(0, 60),
       lang: normLang,
+      signal: lifetime.signal,
       evidence: evidence && typeof evidence === 'object' ? evidence : {},
       classification: String(classification || 'WATCH').slice(0, 24),
       confidence: Number.isFinite(Number(confidence)) ? Number(confidence) : null,
@@ -5847,6 +5851,7 @@ app.post('/api/signals/why', async (req, res) => {
     });
     return res.json(value);
   } catch (err) {
+    if (lifetime.signal.aborted) return;
     try {
       const fallback = localExplanation({
         symbol: String(symbol).slice(0, 20),
@@ -5861,7 +5866,7 @@ app.post('/api/signals/why', async (req, res) => {
     } catch {
       return res.status(502).json({ error: 'SIGNAL_WHY_UNAVAILABLE', detail: String(err.message).slice(0, 160) });
     }
-  }
+  } finally { lifetime.cleanup(); }
 });
 
 app.get('/api/signals/solana/radar', async (req, res) => {

@@ -464,7 +464,9 @@ test('public Gateway chat and consensus resolve depth from the question', () => 
   /* The route forwards the gateway's own `system`/`user` prompt alongside the
      resolved tier; what this test guards is that the TIER comes from
      `resolved.mode` and not from the request body. */
-  assert.match(chat, /routedChat\(\{ \.\.\.body, system, user, intelligence: resolved\.mode, signal: lifetime\.signal \}\)/);
+  assert.match(chat, /routedChat\(\{\s*\.\.\.body, system, user, intelligence: resolved\.mode, signal: lifetime\.signal,/);
+  assert.match(chat, /cacheScope: cacheOwner\.startsWith\('ip:'\) \? null/);
+  assert.match(chat, /cacheTtlMs: 15000, budget: null/);
   assert.match(chat, /autoModeMetadata\(resolved\)/);
   const consensus = route.slice(route.indexOf("router.post('/gateway/consensus'"), route.indexOf("router.post('/gateway/confidence'"));
   assert.match(consensus, /gatewayAutoDecision\(body/);

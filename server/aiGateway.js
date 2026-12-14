@@ -108,6 +108,8 @@ import {
   DEFAULT_PROVIDER_FLEET
 } from './aiProviderFleet.js';
 import { spendQuota } from './aiQuotaBudget.js';
+import { createHash } from 'node:crypto';
+import { centralAiRuntime } from './aiCentralRuntime.js';
 import { callOpenModelResponses } from './openmodelResponses.js';
 import { openModelAutoEnabled, prepareOpenModelModels, openModelCandidates, coolDownOpenModel } from './openmodelModels.js';
 /* The deployment's own durable store. Imported for the same reason
@@ -1926,6 +1928,7 @@ export function getFleetSummary() {
   const healthy = configured.filter((p) => p.verdict === 'HEALTHY');
   const failing = configured.filter((p) => String(p.verdict).startsWith('ERROR'));
   return {
+    centralRuntime: centralAiRuntime.status(),
     total: providers.length,
     configured: configured.length,
     healthy: healthy.length,
@@ -2410,6 +2413,11 @@ export async function executeProviderChat(providerId, {
 } = {}) {
   const cfg = PROVIDER_CONFIGS[providerId];
   if (!cfg) throw new Error(`UNKNOWN_PROVIDER:${providerId}`);
+  if (String(system).length + String(user).length > 64000) {
+    throw Object.assign(new Error('AI_INPUT_TOO_LARGE'), { reasonCode: 'AI_INPUT_TOO_LARGE' });
+  }
+  if (signal?.aborted) throw Object.assign(new Error('ABORTED'), { reasonCode: 'ABORTED' });
+  maxTokens = Number.isFinite(Number(maxTokens)) && Number(maxTokens) > 0 ? Math.min(8192, Math.max(1, Math.floor(Number(maxTokens)))) : 800;
   if (providerId === 'openmodel') {
     if (!isProviderInFleet(providerId)) throw new Error('NOT_IN_FLEET:openmodel');
     if (!normalizeSecretValue(model || process.env.OPENMODEL_MODEL)) throw new Error('OPENMODEL_MODEL_REQUIRED');
@@ -2504,14 +2512,6 @@ export async function executeProviderChat(providerId, {
          * what it already has, and the caller can say so. A turn that
          * refused to answer would be worse than a shallower answer.
          */
-        if (!spendProviderCall(turnBudget)) {
-          const out = new Error(`PROVIDER_CALL_CAP_SPENT:${providerId}`);
-          out.reasonCode = 'QUOTA';
-          out.provider = providerId;
-          out.attempts = attempts.slice();
-          out.fix = 'This turn has spent its provider-call cap; the answer is built from what it already read.';
-          throw out;
-        }
         /* Usage is requested on EVERY call, not only when a caller asked for
            it. The provider already returns it in the same response body, so
            the only cost is a few bytes — and without it the dashboard's token
@@ -2519,7 +2519,20 @@ export async function executeProviderChat(providerId, {
         if (providerId === 'openmodel' && openModelAutoEnabled() && !openModelCandidates(candidate).length) {
           throw new Error('OPENMODEL_NO_VERIFIED_FREE_MODEL');
         }
-        const response = await runProviderModel(providerId, cfg, apiKey, candidate, { system, user, temperature, maxTokens, json, mode, timeout, withUsage: true, signal });
+        const response = await centralAiRuntime.run(providerId, async (upstreamSignal) => {
+          if (!spendProviderCall(turnBudget)) {
+            const out = new Error(`PROVIDER_CALL_CAP_SPENT:${providerId}`);
+            out.reasonCode = 'QUOTA';
+            out.localBudget = true;
+            out.provider = providerId;
+            out.attempts = attempts.slice();
+            out.fix = 'This turn has spent its provider-call cap; the answer is built from what it already read.';
+            throw out;
+          }
+          return runProviderModel(providerId, cfg, apiKey, candidate, {
+            system, user, temperature, maxTokens, json, mode, timeout, withUsage: true, signal: upstreamSignal
+          });
+        }, { signal, timeout });
         const text = typeof response === 'string' ? response : response.text;
         const usage = typeof response === 'string' ? null : response.usage;
         const durationMs = Date.now() - startedAt;
@@ -2580,6 +2593,8 @@ export async function executeProviderChat(providerId, {
           intelligence: { mode, source: resolved.source }
         };
       } catch (err) {
+        // Local pressure/cancellation is not evidence that a provider is broken.
+        if (err?.localBudget || ['AI_BUSY', 'AI_DEADLINE', 'ABORTED'].includes(err?.reasonCode) || signal?.aborted) throw err;
         const cls = classifyAiError(err, providerId);
         if (providerId === 'openmodel' && openModelAutoEnabled() && (err?.modelQuota || cls.kind === 'MODEL_UNAVAILABLE')) {
           coolDownOpenModel(candidate, err?.retryAfterSeconds || 60);
@@ -2800,7 +2815,56 @@ export function getPreferredProvidersForTask(taskType = 'general', { configuredO
 /**
  * Execute chat with automatic failover across preferred providers.
  */
-export async function routedChat({
+export function centralAiRoutingIdentity(mode = null) {
+  const fleet = getActiveProviderIds().filter(id => id !== 'internal').map(id => [
+    id, getModelCandidates(id, null, { mode }),
+    createHash('sha256').update(getProviderKey(id) || '').digest('hex')
+  ]);
+  return createHash('sha256').update(JSON.stringify([fleet, process.env.AI_PRIMARY_PROVIDER || '', mode])).digest('hex');
+}
+
+export async function centralAiRequest(options = {}) {
+  const { cacheScope = null, cacheTtlMs = 0, signal = null, budget = null, ...input } = options;
+  if (String(input.system || '').length + String(input.user || '').length > 64000) {
+    throw Object.assign(new Error('AI_INPUT_TOO_LARGE'), { reasonCode: 'AI_INPUT_TOO_LARGE' });
+  }
+  const mode = resolveIntelligenceMode(input.intelligence).mode;
+  const material = { version: 1, input, mode, routing: centralAiRoutingIdentity(mode) };
+  // A shared mutable turn ledger must never be replayed or merged with another turn.
+  return centralAiRuntime.shared({
+    scope: budget ? null : cacheScope, material, ttlMs: cacheTtlMs, signal,
+    cacheable: out => {
+      if (out?.engine !== 'external-model' || out.degraded || !out.text?.trim()) return false;
+      if (!input.json) return true;
+      try { JSON.parse(out.text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/, '')); return true; }
+      catch { return false; }
+    },
+    onReuse: (out, from) => ({ ...out, centralExecution: { source: from, scope: 'process' } })
+  }, async sharedSignal => {
+    const ctrl = new AbortController();
+    const abort = () => ctrl.abort();
+    if (sharedSignal?.aborted) ctrl.abort(); else sharedSignal?.addEventListener('abort', abort, { once: true });
+    const timer = setTimeout(abort, Math.min(intelligenceDeadlineMs(mode).deadlineMs, centralAiRuntime.status().limits.deadlineMs));
+    try {
+      const out = await routeCentralChat({ ...input, signal: ctrl.signal, budget: budget || beginAiTurnBudget() });
+      return { ...out, centralExecution: { source: 'fresh', scope: 'process' } };
+    } catch (error) {
+      if (!ctrl.signal.aborted || sharedSignal?.aborted || input.allowInternalFallback === false) throw error;
+      const local = await executeProviderChat('internal', { system: input.system || '', user: input.user || '', json: input.json || false });
+      return {
+        ...local, taskType: input.taskType || 'general', degraded: true, degradedReason: 'AI_DEADLINE',
+        intelligence: { mode }, failoverTrail: [{ reasonCode: 'AI_DEADLINE' }],
+        centralExecution: { source: 'fresh', scope: 'process' },
+        notice: { fa: 'مهلت پاسخ مدل تمام شد؛ این پاسخ محلی است، نه تحلیل تازهٔ مدل.', en: 'Model deadline reached; this is a local rules-based answer, not fresh model analysis.' }
+      };
+    } finally { clearTimeout(timer); sharedSignal?.removeEventListener('abort', abort); }
+  });
+}
+
+/** Compatibility entry: chat, research, reports and existing brains share one coordinator. */
+export const routedChat = centralAiRequest;
+
+async function routeCentralChat({
   taskType = 'general',
   system = '',
   user = '',
@@ -2819,7 +2883,8 @@ export async function routedChat({
      THIS request only. The benchmark lab uses it to exercise the real failover
      loop with a seat genuinely removed, instead of pretending a healthy
      provider was down. */
-  excludeProviders = []
+  excludeProviders = [],
+  budget = null
 } = {}) {
   /*
    * `AI_PRIMARY_PROVIDER` is the operator lever: one environment variable pins
@@ -2856,6 +2921,12 @@ export async function routedChat({
   const errors = [];
 
   for (const providerId of candidates) {
+    const load = centralAiRuntime.status();
+    if (candidates.length > 1 && load.active < load.limits.concurrent
+      && (load.activeByProvider[providerId] || 0) >= load.limits.perProvider) {
+      errors.push({ provider: providerId, reasonCode: 'AI_PROVIDER_BUSY', attempts: [] });
+      continue; // A free seat elsewhere beats waiting on a saturated provider.
+    }
     try {
       const res = await executeProviderChat(providerId, {
         system,
@@ -2866,7 +2937,8 @@ export async function routedChat({
         intelligence: mode,
         json,
         withUsage,
-        signal
+        signal,
+        budget
       });
       return {
         ...res,
@@ -2883,7 +2955,10 @@ export async function routedChat({
         failoverTrail: errors
       };
     } catch (err) {
-      console.warn(`[ai-gateway] Provider ${providerId} failed (${err?.reasonCode || 'UNKNOWN'}):`, String(err.message || err).slice(0, 180));
+      if (signal?.aborted || err?.reasonCode === 'ABORTED') throw err;
+      if (!err?.localBudget && !['AI_BUSY', 'AI_DEADLINE'].includes(err?.reasonCode)) {
+        console.warn(`[ai-gateway] Provider ${providerId} failed (${err?.reasonCode || 'UNKNOWN'}):`, String(err.message || err).slice(0, 180));
+      }
       errors.push({
         provider: providerId,
         reasonCode: err?.reasonCode || 'UNKNOWN',
@@ -2891,6 +2966,7 @@ export async function routedChat({
         fix: err?.fix || null,
         attempts: err?.attempts || []
       });
+      if (err?.localBudget || ['AI_BUSY', 'AI_DEADLINE'].includes(err?.reasonCode)) break;
     }
   }
 
@@ -2924,8 +3000,12 @@ export async function routedChat({
      */
     degradedReason: errors.length ? errors[0].reasonCode : 'NO_EXTERNAL_PROVIDER',
     notice: {
-      fa: 'پاسخ از موتور قاعده‌محور داخلی است، نه از یک مدل زنده. هیچ‌کدام از ارائه‌دهندگان کلید‌دار پاسخ ندادند.',
-      en: 'This answer came from the internal rule engine, not a live model. No keyed provider answered.'
+      fa: errors.some(e => /AI_(?:PROVIDER_)?BUSY|AI_DEADLINE/.test(e.reasonCode))
+        ? 'ظرفیت مشترک هوش مصنوعی در این لحظه پر است؛ پاسخ قاعده‌محور محلی است، نه تحلیل تازهٔ مدل.'
+        : 'پاسخ از موتور قاعده‌محور داخلی است، نه از یک مدل زنده. هیچ‌کدام از ارائه‌دهندگان کلید‌دار پاسخ ندادند.',
+      en: errors.some(e => /AI_(?:PROVIDER_)?BUSY|AI_DEADLINE/.test(e.reasonCode))
+        ? 'Shared AI capacity is busy; this is a local rules-based answer, not fresh model analysis.'
+        : 'This answer came from the internal rule engine, not a live model. No keyed provider answered.'
     }
   };
 }
@@ -2943,16 +3023,20 @@ export async function parallelMultiProviderChat({
   user = '',
   temperature = 0.3,
   maxTokens = 800,
-  json = true
+  json = true,
+  signal = null,
+  intelligence = null,
+  budget = null
 } = {}) {
   /* Health-aware here too: a debate that spends its three seats on providers
      we already know are parked is not a debate, it is a delay. */
   let activeProviders = orderByHealth(providers.filter(isProviderConfigured));
   if (!activeProviders.length) activeProviders = ['internal'];
 
+  const sharedBudget = budget || beginAiTurnBudget();
   const promises = activeProviders.map(async (pId) => {
     try {
-      return await executeProviderChat(pId, { system, user, temperature, maxTokens, json });
+      return await executeProviderChat(pId, { system, user, temperature, maxTokens, json, signal, intelligence, budget: sharedBudget });
     } catch (err) {
       return {
         ok: false,

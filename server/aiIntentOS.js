@@ -1674,7 +1674,12 @@ router.post('/gateway/chat', async (req, res) => {
     const user = evidenceExcerpt
       ? `${userPrompt}\n\nVERIFIED EVIDENCE FOR THIS TURN:\n${evidenceExcerpt}`.slice(0, 12000)
       : userPrompt;
-    const result = await routedChat({ ...body, system, user, intelligence: resolved.mode, signal: lifetime.signal });
+    const cacheOwner = ownerFor(req);
+    const result = await routedChat({
+      ...body, system, user, intelligence: resolved.mode, signal: lifetime.signal,
+      cacheScope: cacheOwner.startsWith('ip:') ? null : `gateway:${cacheOwner}`,
+      cacheTtlMs: 15000, budget: null
+    });
     const providerAnswered = Boolean(
       String(result?.provider || '').toLowerCase() !== 'internal'
       && String(result?.text || '').trim()
