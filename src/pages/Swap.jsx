@@ -1,3 +1,4 @@
+import SwapDirectionButton from '../components/SwapDirectionButton';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, memo } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
@@ -53,7 +54,7 @@ import { fmtQty } from '../lib/format';
 import '../styles/lab-modern.css';
 import '../styles/swap-fix.css';
 import { NATIVE_GAS_FLOOR, formatUnitsExact } from '../lib/swap';
-import { AnimatedSearch, AnimatedSettings, AnimatedSwap, useStill } from '../components/AnimatedIcon';
+import { AnimatedSearch, AnimatedSettings, useStill } from '../components/AnimatedIcon';
 import { PAYOUT_DIRECTORY } from '../lib/payout';
 import { useHideBalances } from '../hooks/useHideBalances';
 import { useSettingsStore } from '../store/useSettingsStore';
@@ -1823,17 +1824,8 @@ export default function Swap() {
           />
         </div>
 
-        <div style={{ display: 'grid', placeItems: 'center', margin: '12px 0' }}>
-          <button
-            className="icon-btn swap-flip"
-            onClick={flip}
-            style={{ borderColor: 'var(--rgb-1)', color: 'var(--rgb-1)', background: 'rgba(0,229,255,0.08)' }}
-            aria-label={t('swap.flip')}
-          >
-            <span style={{ display: 'inline-block', transform: `rotate(${flipCount * 180}deg)`, transition: still ? 'none' : 'transform 0.35s cubic-bezier(0.22,1,0.36,1)' }}>
-              <AnimatedSwap key={flipCount} active still={still} width={19} height={19} />
-            </span>
-          </button>
+        <div className="swap-direction-row">
+          <SwapDirectionButton onClick={flip} turns={flipCount} label={t('swap.flip')} />
         </div>
 
         <div className="row-between" style={{ marginBottom: 6 }}>

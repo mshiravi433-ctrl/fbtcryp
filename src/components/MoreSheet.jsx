@@ -2,7 +2,7 @@ import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { lockBodyScroll } from '../lib/scrollLock';
 import { useTelegram } from '../context/TelegramContext';
 import { AI_TRADE_ENABLED, SPECULATION_ENABLED, SPOT_TRADE_ENABLED } from '../lib/features';
@@ -541,7 +541,6 @@ const ALL = 'all';
 
 export default function MoreSheet({ open, onClose }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const { pathname } = useLocation();
   const dragControls = useDragControls();
   const { haptic } = useTelegram();
@@ -665,27 +664,11 @@ export default function MoreSheet({ open, onClose }) {
     dragControls.start(event);
   };
 
-  const go = (to) => {
+  const closeForNavigation = (event, to) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     haptic?.('light');
     setPressed(to);
-    /*
-     * Let the tap feedback land, then CLOSE FIRST and navigate one frame
-     * later. The old order (navigate → onClose in the same tick) swapped the
-     * route underneath a drawer whose exit animation had not started, so the
-     * drawer, the page transition and the scroll-lock release all fought in
-     * the same frame — visible as the menu's stutter on slower phones.
-     * Closing first means exactly one panel and one backdrop exist at every
-     * instant, and the outgoing page never morphs beneath the drawer.
-     *
-     * 90ms → 70ms (2026-10-31): the press wash (`.more-tile[data-pressed]`)
-     * is a 0.2s transition, so it is already visible well before this fires;
-     * the extra 20ms bought nothing and was pure latency on every navigation
-     * out of the sheet. The ORDER is the part that must not change.
-     */
-    setTimeout(() => {
-      onClose?.();
-      requestAnimationFrame(() => navigate(to));
-    }, 55);
+    onClose?.();
   };
 
   // Portalled for the same reason as Sheet: a transformed ancestor becomes the
@@ -894,14 +877,14 @@ export default function MoreSheet({ open, onClose }) {
                       {group.items.map((item, index) => {
                         const current = isCurrent(item.to);
                         return (
-                          <button
+                          <Link
                             key={item.to + item.key}
-                            type="button"
+                            to={item.to}
                             className="more-tile"
                             data-pressed={pressed === item.to ? 'true' : 'false'}
                             data-current={current ? 'true' : 'false'}
                             aria-current={current ? 'page' : undefined}
-                            onClick={() => go(item.to)}
+                            onClick={event => closeForNavigation(event, item.to)}
                             style={{ '--more-accent': item.hue, '--more-i': index }}
                           >
                             <span className="more-tile-icon" aria-hidden="true"><item.Icon width={19} height={19} /></span>
@@ -913,7 +896,7 @@ export default function MoreSheet({ open, onClose }) {
                                 <IconChevronRight width={15} height={15} />
                               </span>
                             )}
-                          </button>
+                          </Link>
                         );
                       })}
                     </div>

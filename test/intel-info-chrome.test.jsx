@@ -126,12 +126,12 @@ describe('the More menu', () => {
 });
 
 describe('Farm — sticky tabs and the quieted green field', () => {
-  it('pins the channel rail under the header', () => {
+  it('keeps channel tabs in normal document flow', () => {
     const css = readFileSync('src/styles/farm-greenhouse.css', 'utf8');
     const block = /\.farm-page \.farm-tabs\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
-    expect(block).toMatch(/position:\s*sticky/);
-    expect(block).toMatch(/top:\s*calc\(env\(safe-area-inset-top/);
-    expect(block).toMatch(/z-index:\s*20/);
+    expect(block).toMatch(/position:\s*relative/);
+    expect(block).toMatch(/top:\s*auto/);
+    expect(block).toMatch(/z-index:\s*auto/);
   });
 
   it('draws the page contour lines at a whisper, not a glare', () => {

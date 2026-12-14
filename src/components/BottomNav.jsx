@@ -40,105 +40,18 @@ const ITEMS = [
   { to: '/wallet', key: 'nav.wallet', Icon: AnimatedWallet }
 ];
 
-/**
- * The centre action is the product's control plane: an outcome is compiled
- * through policy and solver checks, then handed to Swap or Orders for the
- * user's signature. Automatic Orders remains reachable from inside Intent OS;
- * promoting the operating system instead of one order type is what keeps the
- * navigation aligned with the broader execution layer.
- */
 const CENTRE = { to: '/intent', key: 'nav.intentOS' };
 
-/**
- * The droplet.
- *
- * ─── WHY THE SHAPE IS A BORDER-RADIUS AND NOT AN SVG ────────────────────────
- * A teardrop is three round corners and one sharp-ish one, which
- * `border-radius: 50% 50% 50% 12px` expresses exactly. Doing it in CSS means
- * it inherits the gradient, the glow and the press animation for free, and
- * costs zero bytes of SVG. An `<svg>` path would need its own fill, its own
- * filter for the glow, and would not round the tap target.
- *
- * ─── WHY IT DOES NOT LOOP ───────────────────────────────────────────────────
- * The bar already has a 12s float. A second permanent animation on the most
- * saturated element on screen is what makes an interface feel busy rather
- * than alive — and it competes with the live prices, which are the thing that
- * should be pulling the eye. It animates on PRESS only.
- */
-function CentreAction({ active, still, label, onClick }) {
+/** Quiet glass surface shared by Swap, Signals and the AI route. */
+export function CentreAction({ active, onClick, label, still }) {
   return (
-    <motion.button
-      className={`nav-centre ${active ? 'active' : ''}`}
-      onClick={onClick}
-      aria-label={label}
-      /*
-       * ─── THE "IT JUMPS WHEN TAPPED" BUG ────────────────────────────────
-       * This used to be `whileTap={{ scale: 0.88 }}` on the button itself.
-       *
-       * The centre droplet is now centred with `margin-inline: auto` on a
-       * horizontally-stretched bar (which is RTL-safe) so Framer owning
-       * the button's `transform` for a press would no longer un-centre it;
-       * but the button STILL must not carry scale itself — Framer would
-       * still compete with the nav-float animation's translateY and cause
-       * a jitter. Scaling the CHILD keeps every compositing layer happy
-       * and is unchanged.
-       */
-      whileTap={still ? undefined : 'pressed'}
-      initial={false}
-      animate="rest"
-    >
-      <motion.span
-        className="nav-centre-drop"
-        aria-hidden="true"
-        variants={{ rest: { scale: 1 }, pressed: { scale: 0.9 } }}
-        transition={{ type: 'spring', stiffness: 520, damping: 26 }}
-      />
-      <span className="nav-centre-glyph" aria-hidden="true">
-        {/*
-          A centre node connected to three outcomes: the smallest readable
-          expression of Intent → policy → multiple execution paths. It points
-          at Intent OS rather than implying that the control is only a swap or
-          only a scheduled order.
-
-          STROKED, not filled. On a small flat circle a light outline reads as
-          more delicate than a filled glyph, which was the original request.
-          `round` caps keep it soft rather than technical.
-
-          ─── SIZE: 17 -> 21 ────────────────────────────────────────────────
-          Reported: «ایکون وسط دایره خیلی کم بزرگترش کن» — the glyph in the
-          centre circle is too small, make it a little bigger.
-
-          The circle grew from 42px to 56px when it was resized to fill the
-          notch, and the glyph was never grown with it. At 17px it occupied
-          30% of the circle; the other four bar icons sit at 22px inside no
-          circle at all, so the raised button — the most important target in
-          the bar — had the SMALLEST mark on screen.
-
-          21px is exactly the size the four flat bar icons already use, so the
-          centre mark now reads as the same weight as its neighbours instead
-          of noticeably lighter. That is the real argument for this number
-          rather than any ratio: consistency across the bar is visible, and a
-          one-off size is what made it look wrong.
-
-          Deliberately not larger. At 21px the glyph is 37.5% of the 56px
-          circle; past roughly 40% the arrows crowd the ring and the button
-          stops reading as a droplet.
-        */}
-        <svg
-          width="21"
-          height="21"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <circle cx="12" cy="12" r="2.4" />
-          <circle cx="5" cy="6" r="1.6" />
-          <circle cx="19" cy="6" r="1.6" />
-          <circle cx="12" cy="20" r="1.6" />
-          <path d="M10.2 10.4 6.3 7.1m7.5 3.3 3.9-3.3M12 14.4v4" />
+    <motion.button type="button" className={`nav-centre${active ? ' active' : ''}`}
+      onClick={onClick} aria-label={label} title={label}
+      initial={false} whileTap={still ? undefined : { scale: 0.94 }}>
+      <span className="nav-centre-drop" aria-hidden="true">
+        <svg className="nav-centre-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3Z" />
+          <path d="m19 3 .7 1.8L21.5 5.5l-1.8.7L19 8l-.7-1.8-1.8-.7 1.8-.7L19 3Z" />
         </svg>
       </span>
     </motion.button>
