@@ -1,0 +1,34 @@
+/* Installed-app entry: generous editorial type, local dimensional artwork,
+   clear safe-area-aware actions. Canvas remains optional decoration only. */
+.launch-edition { position: relative; z-index: 1; text-align: center; font: 9px/1.4 ui-monospace, monospace; letter-spacing: .2em; color: var(--text-3); direction: ltr; }
+.launch-emblem { position: relative; isolation: isolate; display: grid; place-items: center; width: 176px; height: 176px; margin: 32px auto 8px; }
+.launch-emblem-plane { position: absolute; width: 112px; height: 112px; border-radius: 30px; border: 1px solid #b4a0f34d; background: linear-gradient(135deg, #b09ae41a, #61e5d608); box-shadow: inset 0 1px #ffffff18; }
+.launch-emblem-plane.back { transform: rotate(-24deg) translate(-10px, 6px); }
+.launch-emblem-plane.mid { transform: rotate(17deg) translate(8px, -4px); }
+.launch-emblem-core { position: relative; width: 112px; height: 112px; border: 1px solid #c9b8fd66; border-radius: 30px; display: grid; place-items: center; transform: rotate(-4deg); background: linear-gradient(145deg, #343149ed, #171a2cf5); box-shadow: inset 0 2px 1px #ffffff20, 0 22px 45px -20px #0009; }
+.launch-emblem-node { position: absolute; width: 12px; height: 12px; border-radius: 4px; background: linear-gradient(135deg, #b4fff0, #648eaa); box-shadow: 0 4px 14px -4px #7cf4df88; }
+.launch-emblem-node.a { top: 18px; right: 8px; transform: rotate(15deg); }
+.launch-emblem-node.b { bottom: 16px; left: 8px; transform: rotate(-20deg); background: linear-gradient(135deg, #dac6ff, #8674bc); width: 9px; height: 9px; border-radius: 3px; }
+.launch-emblem--small { width: 112px; height: 112px; margin: 12px auto 0; }
+.launch-emblem--small .launch-emblem-plane, .launch-emblem--small .launch-emblem-core { width: 80px; height: 80px; border-radius: 23px; }
+.launch-emblem--small svg { width: 52px; height: 52px; }
+.splash .splash-center { width: 100%; padding-top: max(28px, env(safe-area-inset-top)); }
+.splash .splash-name { color: var(--text-1); background: none; font-size: clamp(34px, 9vw, 52px); letter-spacing: -.06em; line-height: 1.12; margin-top: 20px; }
+.splash .splash-tag { max-width: 29ch; font-size: 13px; line-height: 1.8; margin-top: 14px; }
+.launch-capabilities { position: relative; z-index: 2; display: flex; justify-content: center; gap: 9px; margin: 28px auto 0; width: min(100%, 350px); }
+.launch-capabilities > span { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 11px 7px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--bg-panel) 80%, transparent); color: var(--text-2); font-size: 10px; }
+.launch-capabilities svg { flex-shrink: 0; color: #a99bce; }
+.splash .splash-foot { max-width: 350px; padding-top: 24px; }
+.splash .splash-btn { display: flex; align-items: center; justify-content: space-between; height: 56px; border-radius: 18px; padding-inline: 22px; background: linear-gradient(120deg, #c8b8f0, #a8ded8); color: #171727; box-shadow: inset 0 1px #ffffff55, 0 14px 32px -24px #ac97d9; border: 0; }
+[dir='rtl'] .splash-btn > svg { transform: rotate(180deg); }
+.welcome-stage { background: radial-gradient(ellipse at 90% 5%, #9c7ed91a, transparent 50%), color-mix(in srgb, var(--bg-void) 88%, transparent); }
+.welcome-stage .welcome-head { width: min(100%, 520px); margin-inline: auto; padding: max(30px, env(safe-area-inset-top)) 22px 10px; }
+.welcome-stage .welcome-head h1 { font-size: 28px !important; letter-spacing: -.04em; margin-top: 16px !important; }
+.welcome-stage .welcome-scroll { width: min(100%, 520px); margin-inline: auto; padding-inline: 22px; }
+.welcome-stage .welcome-foot { width: min(100%, 520px); margin-inline: auto; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg-void) 94%, transparent); }
+.welcome-stage .onb-btn, .onb-stage .onb-btn { border-radius: 17px; min-height: 52px; }
+.welcome-stage .welcome-name { padding: 16px; border: 1px solid var(--line); border-radius: 20px; background: var(--bg-panel); }
+.onb-stage { background: color-mix(in srgb, var(--bg-void) 88%, transparent); }
+:root[data-theme='light'] .launch-emblem-core { background: linear-gradient(145deg, #44415f, #242438); }
+@media (max-height: 700px) { .launch-emblem { margin-top: 18px; width: 134px; height: 134px; } .launch-emblem--small { width: 94px; height: 94px; margin-top: 4px; } .splash .splash-name { margin-top: 12px; } .launch-capabilities { margin-top: 18px; } .welcome-stage .welcome-head { padding-top: max(14px, env(safe-area-inset-top)); } }
+@media (prefers-reduced-motion: reduce) { .launch-emblem *, .splash-center *, .welcome-head * { animation: none !important; transition: none !important; } }

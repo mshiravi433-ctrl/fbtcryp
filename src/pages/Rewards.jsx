@@ -10,6 +10,7 @@ import RewardsEarnPanel from '../components/rewards/RewardsEarnPanel';
 import RewardsRewardsPanel from '../components/rewards/RewardsRewardsPanel';
 import { REWARD_SECTION_IDS, DEFAULT_REWARD_SECTION } from '../components/rewards/sections';
 import '../styles/rewards.css';
+import '../styles/rewards-studio.css';
 
 /**
  * POINTS & REWARDS — the hub (Earn / Rewards).
@@ -75,7 +76,7 @@ export default function Rewards() {
   const current = TABS.find((tab) => tab.id === active) || TABS[0];
 
   return (
-    <PageTransition className="page rwd">
+    <PageTransition className="page rwd rwd-studio">
       <div className="rwd-aurora" aria-hidden="true" />
       <div className="rwd-grid-bg" aria-hidden="true" />
 
@@ -84,6 +85,7 @@ export default function Rewards() {
           <IconChevronLeft width={18} height={18} />
         </button>
         <div className="rwd-header-title">
+          <span className="rwd-edition" aria-hidden="true">FBT / LOYALTY STUDIO</span>
           <h1>{t('rewards.title')}</h1>
           <span className="rwd-header-sub">{t('rewards.v2.headerSub')}</span>
         </div>

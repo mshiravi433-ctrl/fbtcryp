@@ -1627,25 +1627,27 @@ select option {
 /* Fixed outside the masked bar; RTL-safe centering and a quiet AI surface. */
 .nav-centre {
   position: fixed; left: 0; right: 0; margin-inline: auto;
-  bottom: calc(55px + env(safe-area-inset-bottom)); width: 46px; height: 46px;
+  bottom: calc(50px + env(safe-area-inset-bottom)); width: 56px; height: 56px;
   border: none; background: none; padding: 0; cursor: pointer;
   display: grid; place-items: center; z-index: 41;
   -webkit-tap-highlight-color: transparent;
 }
 .nav-centre-drop {
   position: absolute; inset: 0; display: grid; place-items: center;
-  border-radius: 17px; color: #d0c4ee;
+  border-radius: 50%; color: #d0c4ee;
   background: linear-gradient(145deg, #ffffff0b, transparent 65%), #191922;
   border: 1px solid #c7b4e843;
   box-shadow: inset 0 1px #ffffff12, 0 5px 16px -10px #000c;
 }
-.nav-centre-glyph { position: relative; color: inherit; }
+.nav-centre-glyph { position: relative; display: grid; place-items: center; color: #d0c4ee; }
+:root[data-theme="light"] .nav-centre-glyph { color: #72569c; }
 .nav-centre.active .nav-centre-drop { border-color: #c7b4e876; background: linear-gradient(145deg, #b49adc14, transparent), #1d1b29; }
 .nav-centre:focus-visible { outline: 2px solid #bfa1ee; outline-offset: 4px; }
 :root[data-theme='light'] .nav-centre-drop { color: #72569c; background: linear-gradient(145deg, #ad94ce0c, transparent), #fcfaff; border-color: #9375b43f; box-shadow: inset 0 1px #fff, 0 4px 14px -10px #49335670; }
 @media (max-width: 360px) {
   .bottom-nav { --notch-r: 27px; }
   .nav-notch-gap { width: 40px; }
+  .nav-centre { width: 48px; height: 48px; bottom: calc(54px + env(safe-area-inset-bottom)); }
 }
 @media (max-height: 480px) and (orientation: landscape) {
   .bottom-nav { --notch-r: 25px; }

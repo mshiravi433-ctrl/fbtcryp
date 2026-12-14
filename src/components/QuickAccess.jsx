@@ -1,3 +1,4 @@
+import FluidVoiceOrb from './FluidVoiceOrb';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
@@ -83,7 +84,13 @@ export default function QuickAccess({ centered = false, footer = false }) {
   const toggleRef = useRef(null);
   const group = groups.find((items) => items.some((item) => matches(item, pathname)));
 
-  useEffect(() => { setOpen(false); }, [pathname]);
+  const previousPath = useRef(pathname);
+  useEffect(() => {
+    if (previousPath.current !== pathname) {
+      previousPath.current = pathname;
+      setOpen(false);
+    }
+  }, [pathname]);
   useEffect(() => {
     if (open && (centered || footer)) rootRef.current?.querySelector('nav a')?.focus({ preventScroll: true });
   }, [open, centered, footer]);
@@ -126,9 +133,11 @@ export default function QuickAccess({ centered = false, footer = false }) {
         </nav>
       </div>
       <button ref={toggleRef} type="button" className="quick-access__toggle" aria-label={t(open ? 'quickAccess.close' : 'quickAccess.open')} aria-expanded={open} aria-controls={railId} onClick={() => setOpen((value) => !value)}>
+        {footer || centered ? <FluidVoiceOrb size={44} active={open} variant={footer ? 'purple' : 'rgb'} /> : (
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <rect x="4" y="4" width="6" height="6" rx="2" /><rect x="14" y="4" width="6" height="6" rx="2" /><rect x="4" y="14" width="6" height="6" rx="2" /><path d="M17 14v6m-3-3h6" />
         </svg>
+        )}
       </button>
     </aside>, document.body
   );

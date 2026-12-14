@@ -2057,7 +2057,8 @@ export default function run() {
 
     // The mark is an F for FBT. It used to draw a B.
     t('the splash mark is not the old B glyph', !/M9 9h5\.2a2\.4/.test(code));
-    t('the splash draws an F stem and arms', /M9\.6 7\.2v9\.6/.test(code));
+    t('the splash draws an F stem and arms via the shared emblem', /<LaunchEmblem/.test(code)
+      && /M24 44V21h20M24 32h15/.test(read('src/components/LaunchEmblem.jsx')));
 
     // Social buttons must go somewhere real.
     t('the splash offers social links', /SOCIALS|SOCIAL_CHANNELS/.test(code));
@@ -5459,27 +5460,15 @@ export default function run() {
       .every((code) => hasKey(JSON.parse(read('src/i18n/locales/en.json')), `perp.positions.err.${code}`)));
   }
 
-  /* ---- 52d. THE WEB FRONT DOOR GOES TO THE SEO PAGE -------------------- */
-  /*
-   * «صفحهٔ خوش‌آمد فقط در اپ اندروید و در حالت اپ وب بماند؛ کاربر مرورگر باید
-   *  برود به /decentralized-crypto-exchange.»
-   *
-   * The full rule is unit-tested in test/web-entry.test.js. What is asserted
-   * HERE is that the gate is actually wired into boot — a pure module nobody
-   * calls is the failure this whole audit exists to catch.
-   */
+  /* ---- 52d. Browser Market + half-screen education; installed app welcome. */
   {
     const appRoot = read('src/App.jsx');
-    t('the app asks lib/webEntry what to do before it paints', /seoEntryHandoff/.test(appRoot));
-    t('...as a lazy initialiser, so it runs once and before the router',
-      /useState\(seoEntryHandoff\)/.test(appRoot));
-    t('...and renders nothing when the browser is already leaving', /if \(seoHandoff\) return null;/.test(appRoot));
-    t('the landing page it targets is the canonical SEO slug',
-      /SEO_LANDING_URL = 'https:\/\/fbtswap\.ir\/decentralized-crypto-exchange'/.test(read('src/lib/webEntry.js')));
-    /* The APK must be immune: a native shell that redirects itself to the
-       website is the worst possible outcome of this feature. */
-    t('a native shell is never redirected', /if \(native\) return null;/.test(read('src/lib/webEntry.js')));
-    t('the landing page really exists in the built site', existsSync('scripts/landing-v2/index.mjs'));
+    t('boot chooses the welcome flow from platform, not a URL query', /useState\(\(\) => usesAppWelcome/.test(appRoot));
+    t('native and installed web apps keep the welcome flow', /isNativePlatform/.test(appRoot) && /standalone: isStandalone\(\)/.test(appRoot));
+    t('normal browsers bypass splash and onboarding', /useState\(appWelcome && !onboarded\)/.test(appRoot));
+    t('the browser safety guide overlays rather than replaces Market', /showBrowserGuide && <Suspense[^>]*><BrowserGuideSheet/.test(appRoot));
+    t('web boot does not redirect away to the SEO page', !/useState\(seoEntryHandoff\)/.test(appRoot));
+    t('the SEO landing library remains available at its own URLs', existsSync('scripts/landing-v2/index.mjs'));
   }
 
   /* ---- 53. the new order types are reachable and fully translated ------ */

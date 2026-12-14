@@ -100,7 +100,7 @@ function Step({ section, id, index, danger }) {
   );
 }
 
-export default function Guide({ onDone }) {
+export default function Guide({ onDone, presentation = 'fullscreen' }) {
   const { t, i18n } = useTranslation();
   const { haptic } = useTelegram();
   const markGuideRead = useSettingsStore((s) => s.markGuideRead);
@@ -162,7 +162,7 @@ export default function Guide({ onDone }) {
 
   return (
     <motion.div
-      className="guide-stage"
+      className={`guide-stage${presentation === 'sheet' ? ' guide-stage--sheet' : ''}`}
       animate={leaving ? { opacity: 0, scale: 1.03, filter: 'blur(8px)' } : { opacity: 1, scale: 1, filter: 'blur(0px)' }}
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
     >
