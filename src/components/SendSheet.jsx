@@ -7,13 +7,15 @@ import '../styles/wallet-command.css';
 import { useWallet } from '../context/WalletContext';
 import { formatUnitsExact, getTokenBalance, NATIVE_GAS_FLOOR, sendToken } from '../lib/swap';
 import { EVM_CHAINS, TOKENS } from '../lib/chains';
+import { parseSendAmount, sendPortion, sendReviewKey } from '../lib/sendAmount.js';
+import { withTimeout } from '../lib/wc/timing.js';
 import {
   looksLikeDomain,
   structurallyValidAddress,
   checksumState,
   recipientRisk,
   estimateSendFeeNative,
-  hasEnoughGas,
+  sendGasLimit,
   verifySendContext,
   labelRequestType,
   setWalletRiskFormatters
@@ -23,7 +25,8 @@ import { IconSend } from './WalletArt';
 import TokenIcon from '../lib/tokenIcon';
 import { checkPolicy, recordSpend } from '../lib/smartWallet';
 import { screenRecipient, assertRecipientCleared } from '../lib/intent-ai';
-import { readSendHistory, recordSend } from '../lib/sendHistory';
+import { readSendHistory } from '../lib/sendHistory';
+import { rememberConfirmedSend } from '../lib/confirmedSend.js';
 
 const loadEthers = () => import('ethers');
 
@@ -64,9 +67,18 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
   const [amount, setAmount] = useState('');
   const [scanOpen, setScanOpen] = useState(false);
   const [balance, setBalance] = useState(null);
+  const [balanceStatus, setBalanceStatus] = useState('idle');
+  const [balanceAttempt, setBalanceAttempt] = useState(0);
   const [stage, setStage] = useState('form'); // form → confirm → sending → done
   const [error, setError] = useState(null);
   const [hash, setHash] = useState(null);
+  const [submittedChain, setSubmittedChain] = useState(null);
+  const sendingRef = useRef(false);
+  const reviewRef = useRef(null);
+  const currentRef = useRef(null);
+  const gasSeq = useRef(0);
+  const initialTokenChain = useRef(wallet.chainId);
+  useEffect(() => { if (open) initialTokenChain.current = wallet.chainId; }, [open, initialToken]);
 
   /* Smart-send verification state (ENS + on-chain recipient risk + gas). */
   const [ens, setEns] = useState(null); // resolving | resolved | failed
@@ -112,12 +124,16 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
    */
   const [tokenSym, setTokenSym] = useState(null);
   const token =
-    chainTokens.find((tk) => tk.symbol === tokenSym) ?? initialToken ?? chainTokens[0] ?? null;
+    chainTokens.find((tk) => tk.symbol === tokenSym)
+    ?? (initialToken && Number(initialToken.chainId ?? initialTokenChain.current) === Number(wallet.chainId) ? initialToken : null)
+    ?? chainTokens[0] ?? null;
 
   // Reset every time the sheet opens: a stale address from a previous send is
   // the kind of thing that quietly sends money to the wrong person.
   useEffect(() => {
-    if (!open) return;
+    if (!open || sendingRef.current) return;
+    reviewRef.current = null;
+    setSubmittedChain(null);
     setTo('');
     setAmount('');
     setTokenSym(null);
@@ -137,7 +153,7 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
    */
   useEffect(() => {
     const raw = to.trim();
-    if (!looksLikeDomain(raw)) {
+    if (!open || !chain || !looksLikeDomain(raw)) {
       setEns(null);
       return undefined;
     }
@@ -146,7 +162,7 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
     setEns({ type: 'resolving' });
     const timer = setTimeout(async () => {
       try {
-        const provider = wallet.getReadProvider();
+        const provider = await wallet.getReadProvider(wallet.chainId);
         const { isAddress } = await loadEthers();
         const resolved = await provider.resolveName(raw);
         if (!alive || seq !== ensSeq.current) return;
@@ -162,7 +178,7 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
     }, 450);
     return () => { alive = false; clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [to]);
+  }, [to, open, wallet.chainId, wallet.getReadProvider]);
 
   /*
    * ON-CHAIN RECIPIENT RISK — nonce and code are real facts from the RPC:
@@ -171,7 +187,7 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
    */
   useEffect(() => {
     const raw = to.trim();
-    if (!structurallyValidAddress(raw)) {
+    if (!open || !chain || !structurallyValidAddress(raw)) {
       setRisk(null);
       return undefined;
     }
@@ -180,7 +196,7 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
     setRisk({ loading: true, flags: [], checksummed: null });
     const timer = setTimeout(async () => {
       try {
-        const provider = wallet.getReadProvider();
+        const provider = await wallet.getReadProvider(wallet.chainId);
         const { getAddress } = await loadEthers();
         const [txCount, code] = await Promise.all([
           provider.getTransactionCount(raw).catch(() => null),
@@ -192,16 +208,16 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
           code: code == null ? undefined : code,
           checksummed: checksumState(raw, getAddress) === 'checksummed'
         });
-        setRisk({ loading: false, flags, checksummed: checksumState(raw, getAddress) });
+        setRisk({ loading: false, flags, checksummed: checksumState(raw, getAddress), unknown: txCount == null || code == null });
       } catch {
         if (alive && seq === riskSeq.current) {
-          setRisk({ loading: false, flags: [], checksummed: null });
+          setRisk({ loading: false, flags: [], checksummed: null, unknown: true });
         }
       }
     }, 400);
     return () => { alive = false; clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [to]);
+  }, [to, open, wallet.chainId, wallet.getReadProvider]);
 
   /*
    * GAS INTELLIGENCE — estimate the transfer fee in native coin from the
@@ -209,9 +225,10 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
    * "Get Gas" is only offered when a swap route to native exists.
    */
   const checkGas = useCallback(async () => {
-    if (!open || !token || !wallet.address) return;
+    if (!open || !chain || !token || !wallet.address) return;
+    const seq = ++gasSeq.current;
     try {
-      const provider = wallet.getReadProvider();
+      const provider = await wallet.getReadProvider(wallet.chainId);
       const { formatEther } = await loadEthers();
       setWalletRiskFormatters({ formatEther });
       const [balWei, feeData] = await Promise.all([
@@ -220,36 +237,46 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
       ]);
       const nativeBalance = balWei == null ? null : Number(formatEther(balWei));
       const feeNative = estimateSendFeeNative({ fee: feeData, token });
+      if (seq !== gasSeq.current) return;
+      const priceWei = feeData?.maxFeePerGas ?? feeData?.gasPrice;
+      const feeWei = priceWei == null ? null : BigInt(priceWei) * sendGasLimit(token);
+      const transferWei = token.native ? parseSendAmount(amount, token.decimals) : 0n;
       setGas({
         nativeBalance,
         feeNative,
-        enough: hasEnoughGas({ nativeBalance, feeNative })
+        enough: balWei == null || feeWei == null || transferWei == null ? null
+          : BigInt(balWei) >= transferWei + (feeWei * 125n + 99n) / 100n
       });
     } catch {
-      setGas(null);
+      if (seq === gasSeq.current) setGas(null);
     }
-  }, [open, token, wallet]);
+  }, [open, token, amount, wallet.address, wallet.chainId, wallet.getReadProvider]);
 
   useEffect(() => {
-    if (stage === 'confirm') checkGas();
+    if (stage === 'confirm') void checkGas();
+    return () => { gasSeq.current += 1; };
   }, [stage, checkGas]);
 
   useEffect(() => {
-    if (!open || !token || !wallet.address) return;
+    setBalance(null);
+    setBalanceStatus('idle');
+    if (!open || !chain || !token || !wallet.address) return;
+    setBalanceStatus('loading');
     let alive = true;
     (async () => {
       try {
-        const provider = wallet.getReadProvider();
-        const raw = await getTokenBalance(provider, token, wallet.address);
-        if (alive) setBalance(raw);
+        const provider = await wallet.getReadProvider(wallet.chainId);
+        const { raw } = await getTokenBalance(provider, token, wallet.address);
+        if (typeof raw !== 'bigint') throw new Error('BALANCE_UNAVAILABLE');
+        if (alive) { setBalance(raw); setBalanceStatus('ready'); }
       } catch {
-        if (alive) setBalance(null);
+        if (alive) { setBalance(null); setBalanceStatus('error'); }
       }
     })();
     return () => {
       alive = false;
     };
-  }, [open, token, wallet]);
+  }, [open, token, wallet.address, wallet.chainId, wallet.getReadProvider, balanceAttempt]);
 
   const balanceText = useMemo(
     () => (balance == null || !token ? null : formatUnitsExact(balance, token.decimals)),
@@ -261,45 +288,19 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
    * unmineable. The floor is per-chain because $1 of BNB and $1 of ETH buy
    * very different amounts of gas.
    */
-  const setMax = () => {
-    if (!balanceText || !token) return;
-    if (!token.native) return setAmount(balanceText);
-    const reserve = NATIVE_GAS_FLOOR[wallet.chainId] ?? 0.002;
-    const spendable = Number(balanceText) - reserve;
-    setAmount(spendable > 0 ? String(spendable) : '0');
-  };
-
-  /**
-   * Send a PERCENTAGE of the balance.
-   *
-   * Requested: «درصد مقدار ۲۵ درصد و ۵۰ درصد ۷۵ درصد و ۱۰۰ درصد را انتخاب کند
-   * و یا هر مقداری که میخاد».
-   *
-   * 100% is routed through `setMax()` rather than multiplying by 1, because
-   * for a NATIVE coin the whole balance is not spendable — the gas has to
-   * come out of the same balance, and a transfer of literally everything is
-   * unmineable. That reserve logic already exists in one place and must not
-   * be duplicated here where it would drift.
-   *
-   * The lower percentages need no reserve: 75% of a balance always leaves
-   * more than the gas floor behind.
-   */
-  const setPercent = (pct) => {
-    if (!balanceText || !token) return;
-    if (pct >= 100) return setMax();
-    const v = (Number(balanceText) * pct) / 100;
-    if (!Number.isFinite(v) || v <= 0) return;
-    /*
-     * Trim to the token's own precision. Sending more decimal places than the
-     * token has causes the transfer to be rejected when the value is parsed
-     * back into base units, and USDT has 6 while ETH has 18.
-     */
-    setAmount(String(Number(v.toFixed(Math.min(token.decimals ?? 18, 8)))));
+  const setPercent = (percent) => {
+    if (balance == null || !token) return;
+    const reserve = token.native
+      ? parseSendAmount(String(NATIVE_GAS_FLOOR[wallet.chainId] ?? 0.002), token.decimals) ?? 0n
+      : 0n;
+    const next = sendPortion({ balance, decimals: token.decimals, percent, reserve });
+    if (next != null) setAmount(next);
   };
 
   const addressLooksValid = /^0x[a-fA-F0-9]{40}$/.test(to.trim());
-  const amountValid = Number(amount) > 0;
-  const overBalance = balanceText != null && Number(amount) > Number(balanceText);
+  const amountWei = parseSendAmount(amount, token?.decimals);
+  const amountValid = amountWei != null && amountWei > 0n;
+  const overBalance = amountWei != null && balance != null && amountWei > balance;
   /*
    * The shield reads the wallet's own history: an address that has been paid
    * before is a counterparty, anything else is a stranger. A lookalike of a
@@ -318,7 +319,7 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
 
   // A new address must be confirmed on its own before the amount even matters.
   const recipientCleared = shield ? assertRecipientCleared(shield).ok : false;
-  const canReview = addressLooksValid && amountValid && !overBalance && recipientCleared;
+  const canReview = Boolean(chain && wallet.chainOk && wallet.address) && addressLooksValid && amountValid && balance != null && !overBalance && recipientCleared;
 
   /*
    * TRANSACTION FIREWALL — the verification shown before signing.
@@ -330,7 +331,7 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
    */
   const firewall = useMemo(() => {
     const ctx = verifySendContext({
-      tokenChainId: wallet.chainId,
+      tokenChainId: initialToken && token === initialToken ? initialToken.chainId ?? initialTokenChain.current : wallet.chainId,
       walletChainId: wallet.chainId,
       supported: wallet.chainOk
     });
@@ -342,6 +343,19 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
     };
   }, [amount, token, chain, wallet.chainId, wallet.chainOk]);
 
+  const contextKey = sendReviewKey({ address: wallet.address, chainId: wallet.chainId, token, to, amount });
+  currentRef.current = { key: contextKey, wallet, open };
+
+  // A review is not transferable to another account, network or asset.
+  useEffect(() => {
+    setAddressOk(false);
+    setAmount('');
+    setGas(null);
+    gasSeq.current += 1;
+    reviewRef.current = null;
+    setStage(value => value === 'confirm' ? 'form' : value);
+  }, [wallet.address, wallet.chainId, token?.address, token?.native, token?.decimals]);
+
   const spendUsdGuess = () => {
     if (token && ['USDT', 'USDC', 'DAI', 'FDUSD'].includes(token.symbol)) {
       const n = Number(amount);
@@ -351,6 +365,16 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
   };
 
   const doSend = async () => {
+    if (sendingRef.current) return;
+    if (!canReview || !firewall.chainOk || gas?.enough === false || reviewRef.current !== contextKey) {
+      setError('CONTEXT_CHANGED');
+      setStage('form');
+      return;
+    }
+    sendingRef.current = true;
+    const attemptKey = contextKey;
+    const owner = wallet.address;
+    const network = chain;
     setStage('sending');
     setError(null);
     try {
@@ -371,23 +395,37 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
         setStage('confirm');
         return;
       }
-      const signer = wallet.getSigner();
+      const signer = await wallet.ensureSigner?.() ?? wallet.getSigner?.();
       if (!signer) throw new Error('NO_SIGNER');
+      if (!currentRef.current.open || currentRef.current.key !== attemptKey) throw new Error('CONTEXT_CHANGED');
+      const signerAddress = await withTimeout(signer.getAddress(), 12_000, 'WALLET_READ_TIMEOUT');
+      if (signerAddress.toLowerCase() !== String(owner).toLowerCase()) throw new Error('CONTEXT_CHANGED');
+      if (signer.provider?.getNetwork) {
+        const actualNetwork = await withTimeout(signer.provider.getNetwork(), 12_000, 'WALLET_READ_TIMEOUT');
+        if (Number(actualNetwork?.chainId) !== Number(network.id)) throw new Error('CONTEXT_CHANGED');
+      }
+      // Check once more after the asynchronous signer reads, before any send.
+      if (!currentRef.current.open || currentRef.current.key !== attemptKey) throw new Error('CONTEXT_CHANGED');
       const tx = await sendToken({ signer, token, to: to.trim(), amount });
+      setSubmittedChain(network);
       setHash(tx.hash);
       setStage('done');
-      // Now this address is a counterparty, so the next send to it is not a
-      // first-time send.
-      recordSend({ owner: wallet.address, address: to.trim(), valueUsd: usd, chainId: wallet.chainId });
-      if (usd != null) recordSpend(usd);
-      wallet.refreshBalance?.();
+      // A hash means submitted, not settled. Only a successful receipt may
+      // teach the recipient shield that this is an established counterparty.
+      void rememberConfirmedSend(tx, { owner, address: to.trim(), valueUsd: usd, chainId: network.id });
+      try { if (usd != null) recordSpend(usd); } catch { /* submitted already */ }
+      try { void Promise.resolve(wallet.refreshBalance?.()).catch(() => {}); } catch { /* submitted already */ }
     } catch (e) {
       const msg = String(e?.message || '');
-      if (msg.includes('INVALID_ADDRESS')) setError('INVALID_ADDRESS');
-      else if (/user rejected|denied/i.test(msg)) setError('REJECTED');
+      if (msg === 'NO_SIGNER' || msg === 'CONTEXT_CHANGED') setError(msg);
+      else if (msg.includes('BAD_AMOUNT')) setError('BAD_AMOUNT');
+      else if (msg.includes('INVALID_ADDRESS')) setError('INVALID_ADDRESS');
+      else if (e?.code === 4001 || e?.code === 'ACTION_REJECTED' || /user rejected|denied/i.test(msg)) setError('REJECTED');
       else if (/insufficient/i.test(msg)) setError('INSUFFICIENT');
       else setError('FAILED');
-      setStage('confirm');
+      setStage(msg === 'CONTEXT_CHANGED' ? 'form' : 'confirm');
+    } finally {
+      sendingRef.current = false;
     }
   };
 
@@ -401,7 +439,7 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
    */
   if (!token || !chain) {
     return (
-      <Sheet open={open} onClose={onClose} title={t('send.title')}>
+      <Sheet open={open} onClose={() => { if (!sendingRef.current) onClose?.(); }} title={t('send.title')}>
         <p className="notice">{t('send.err.WRONG_NETWORK')}</p>
       </Sheet>
     );
@@ -409,17 +447,17 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
 
   return (
     <>
-      <Sheet open={open} onClose={onClose} title={t('send.title')}>
+      <Sheet open={open} onClose={() => { if (!sendingRef.current) onClose?.(); }} title={t('send.title')}>
         {stage === 'done' ? (
           <div className="xfer-done">
             <div className="xfer-done-ico" aria-hidden="true"><IconCheck width={30} height={30} /></div>
             <div className="xfer-done-title">{t('send.sent')}</div>
             <p className="muted" style={{ fontSize: 12.5, lineHeight: 1.8, marginTop: 6 }}>{t('send.sentBody')}</p>
-            {hash && chain?.explorer && (
+            {hash && submittedChain?.explorer && (
               <button
                 className="recv-btn recv-btn-share"
                 style={{ marginTop: 14 }}
-                onClick={() => window.open(`${chain.explorer}/tx/${hash}`, '_blank', 'noopener,noreferrer')}
+                onClick={() => window.open(`${submittedChain.explorer}/tx/${hash}`, '_blank', 'noopener,noreferrer')}
               >
                 <IconExternal width={15} height={15} /> {t('send.viewTx')}
               </button>
@@ -428,7 +466,7 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
               {t('common.close')}
             </button>
           </div>
-        ) : stage === 'confirm' ? (
+        ) : stage === 'confirm' || stage === 'sending' ? (
           <div className="xfer-form">
             <p className="section-label" style={{ marginBottom: 10 }}>{t('send.confirmTitle')}</p>
 
@@ -520,13 +558,13 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
             )}
 
             <div className="row" style={{ gap: 8, marginTop: 12 }}>
-              <button className="btn btn-ghost" style={{ flex: 1, minHeight: 48, borderRadius: 14 }} onClick={() => setStage('form')}>
+              <button className="btn btn-ghost" style={{ flex: 1, minHeight: 48, borderRadius: 14 }} disabled={stage === 'sending'} onClick={() => setStage('form')}>
                 {t('common.back')}
               </button>
               <button
                 className="xfer-submit xfer-submit-danger"
                 style={{ flex: 1, marginTop: 0, minHeight: 48 }}
-                disabled={stage === 'sending' || !firewall.chainOk}
+                disabled={stage === 'sending' || !firewall.chainOk || !canReview || gas?.enough === false}
                 onClick={doSend}
               >
                 {stage === 'sending' ? t('send.sending') : t('send.confirm')}
@@ -548,6 +586,7 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
               <span className="xfer-input-icon" aria-hidden="true"><IconWallet width={16} height={16} /></span>
               <input
                 type="text"
+                aria-label={t('send.toAddress')}
                 value={to}
                 onChange={(e) => { setTo(e.target.value); setAddressOk(false); }}
                 placeholder="0x…"
@@ -583,9 +622,11 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
                 )}
               </div>
             )}
-            {risk && !risk.loading && risk.flags.length === 0 && addressLooksValid && (
+            {risk && !risk.loading && !risk.unknown && risk.flags.length === 0 && addressLooksValid && (
               <p className="faint" style={{ fontSize: 11, marginTop: 6 }}>✓ {t('send.risk.clean')}</p>
             )}
+
+            {risk?.unknown && <p role="status" className="notice">{t('send.risk.unavailable')}</p>}
 
             {/*
               PHASE 82 — poisoning shield. Hard stops render as blocking
@@ -663,14 +704,21 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
               <span className="xfer-label">{t('send.amount')}</span>
               {balanceText && (
                 <span className="xfer-balance">
-                  {t('send.balance')}: <b>{Number(balanceText).toFixed(6)} {token.symbol}</b>
+                  {t('send.balance')}: <b>{balanceText} {token.symbol}</b>
                 </span>
               )}
             </div>
 
+            {balanceStatus === 'loading' && <p role="status" className="faint">{t('send.balanceLoading')}</p>}
+            {balanceStatus === 'error' && <div role="alert" className="notice notice-danger">
+              {t('send.balanceUnavailable')}
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBalanceAttempt(value => value + 1)}>{t('send.retryBalance')}</button>
+            </div>}
+
             <div className="xfer-input xfer-amount-input">
               <input
-                type="number"
+                type="text"
+                aria-label={t('send.amount')}
                 inputMode="decimal"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
@@ -701,6 +749,8 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
                 ))}
               </div>
             )}
+            {error === 'CONTEXT_CHANGED' && <p role="alert" className="notice notice-danger">{t('send.err.CONTEXT_CHANGED')}</p>}
+            {amount && !amountValid && <p role="alert" className="notice notice-danger">{t('send.err.BAD_AMOUNT')}</p>}
             {overBalance && (
               <p className="notice notice-danger" style={{ marginTop: 8 }}>{t('send.err.INSUFFICIENT')}</p>
             )}
@@ -712,7 +762,7 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
             <button
               className="xfer-submit"
               disabled={!canReview}
-              onClick={() => setStage('confirm')}
+              onClick={() => { if (canReview) { reviewRef.current = contextKey; setError(null); setStage('confirm'); } }}
             >
               <IconSend width={17} height={17} /> {t('send.review')}
             </button>

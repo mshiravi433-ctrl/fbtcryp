@@ -44,12 +44,12 @@ export function readSendHistory(owner = null) {
     .map((row) => ({
       address: norm(row?.address),
       owner: norm(row?.owner),
-      direction: row?.direction === 'in' ? 'in' : 'out',
+      direction: row?.direction === 'out' ? 'out' : 'in',
       valueUsd: Number.isFinite(Number(row?.valueUsd)) ? Number(row.valueUsd) : null,
       at: Number.isFinite(Number(row?.at)) ? Number(row.at) : null,
       chainId: Number.isFinite(Number(row?.chainId)) ? Number(row.chainId) : null
     }))
-    .filter((row) => row.address && (me === null || row.owner === null || row.owner === me));
+    .filter((row) => row.address && (owner == null || (me !== null && row.owner === me)));
 }
 
 /** Record a transfer that actually happened. */

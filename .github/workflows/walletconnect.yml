@@ -5,6 +5,13 @@ on:
     paths:
       - 'src/lib/wc/**'
       - 'src/lib/walletBalance.js'
+      - 'src/lib/sendAmount.js'
+      - 'src/lib/sendHistory.js'
+      - 'src/lib/confirmedSend.js'
+      - 'src/lib/swap.js'
+      - 'src/components/SendSheet.jsx'
+      - 'test/send-*'
+      - 'test/confirmed-send.test.js'
       - 'src/context/WalletContext.jsx'
       - 'src/pages/Swap.jsx'
       - 'src/components/WalletConnectSheet.jsx'
@@ -17,6 +24,13 @@ on:
     paths:
       - 'src/lib/wc/**'
       - 'src/lib/walletBalance.js'
+      - 'src/lib/sendAmount.js'
+      - 'src/lib/sendHistory.js'
+      - 'src/lib/confirmedSend.js'
+      - 'src/lib/swap.js'
+      - 'src/components/SendSheet.jsx'
+      - 'test/send-*'
+      - 'test/confirmed-send.test.js'
       - 'src/context/WalletContext.jsx'
       - 'src/pages/Swap.jsx'
       - 'src/components/WalletConnectSheet.jsx'
@@ -49,4 +63,5 @@ jobs:
       - run: node test/wc-request-handoff-probe.mjs
       - run: node --test test/walletconnect-restore-regression.test.mjs test/walletconnect-indexeddb.test.mjs test/dydx-wallet-return.test.mjs
       - run: node test/intent-ai/swap-quote-review-probe.mjs
+      - run: npm run test:wallet-send
       - run: npx vitest run test/intent-swap-quote-review.test.jsx test/swap-dock.test.jsx test/walletconnect-account-network.test.jsx test/wallet-session-lease.test.jsx test/walletconnect-reload-indexeddb.test.jsx test/walletconnect-sdk-storage.test.jsx test/network-select.test.jsx test/wallet-health-panel.test.jsx --maxWorkers=2 --no-file-parallelism
