@@ -1,0 +1,38 @@
+# Copy to .github/workflows/openmodel-check.yml if workflow publication is restricted.
+# Manual checks only. GitHub Secrets are NOT automatically installed on Freestyle.
+name: OpenModel connection check
+on:
+  workflow_dispatch:
+    inputs:
+      inference:
+        description: 'Also send one short inference request (may be billed)'
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: openmodel-check
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check authorization (and inference only if explicitly selected)
+        env:
+          OPENMODEL_API_KEY: ${{ secrets.OPENMODEL_API_KEY }}
+          OPENMODEL_MODEL: ${{ vars.OPENMODEL_MODEL }}
+          RUN_INFERENCE: ${{ inputs.inference }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$RUN_INFERENCE" = "true" ]; then
+            node scripts/check-openmodel.mjs --inference
+          else
+            node scripts/check-openmodel.mjs
+          fi

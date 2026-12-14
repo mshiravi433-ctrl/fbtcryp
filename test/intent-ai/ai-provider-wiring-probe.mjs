@@ -566,10 +566,11 @@ async function runAll() {
     assert.equal(report.degraded, false);
     assert.notEqual(report.provider, 'internal');
     /* Every REGISTERED external provider is reported, not three. The registry
-       now has thirteen: the nine keyed ones in this fixture plus OpenAI, xAI,
-       and the two Kilo seats (`kilo` + `kilofree`), which are registered and
+       now has fourteen: the nine keyed ones in this fixture plus OpenAI, xAI,
+       the two Kilo seats (`kilo` + `kilofree`) and optional OpenModel, registered and
        reported honestly rather than vanishing. */
-    assert.equal(report.providers.length, 13);
+    assert.equal(report.providers.length, 14);
+    assert.ok(report.providers.some((p) => p.id === 'openmodel' && p.keyPresent === false));
     assert.ok(report.providers.some((p) => p.id === 'openai' && p.keyPresent === false));
     assert.ok(report.providers.some((p) => p.id === 'xai' && p.keyPresent === false));
     assert.ok(report.providers.some((p) => p.id === 'kilo' && p.keyPresent === false));

@@ -108,6 +108,7 @@ import {
   DEFAULT_PROVIDER_FLEET
 } from './aiProviderFleet.js';
 import { spendQuota } from './aiQuotaBudget.js';
+import { callOpenModelResponses } from './openmodelResponses.js';
 /* The deployment's own durable store. Imported for the same reason
    `aiAnswerCache` imports it: a memory that lives only in this process dies with
    the instance, and on a serverless platform that is every few minutes. */
@@ -328,6 +329,19 @@ export const PROVIDER_CONFIGS = Object.freeze({
     type: 'openai-compatible',
     specialty: 'Zero-Cost Free Gateway — 1M-Context Nemotron & Auto-Free Router (Keyless or Keyed, 200 req/hr)',
     costTier: 'free',
+    latencyTier: 'fast'
+  },
+  openmodel: {
+    name: 'OpenModel',
+    url: 'https://api.openmodel.ai/v1/responses',
+    envKey: 'OPENMODEL_API_KEY',
+    modelEnv: 'OPENMODEL_MODEL',
+    baseModel: '',
+    defaultModel: '', // Operator must select a current Responses-compatible model.
+    fallbackModels: [], // Never silently upgrade to a more expensive model.
+    type: 'openai-responses',
+    specialty: 'Optional multi-model Responses fallback (explicit model and fleet opt-in)',
+    costTier: 'medium',
     latencyTier: 'fast'
   },
   openai: {
@@ -750,6 +764,7 @@ export function isProviderConfigured(providerId) {
   const cfg = PROVIDER_CONFIGS[providerId];
   if (!cfg) return false;
   if (!isProviderInFleet(providerId)) return false;
+  if (providerId === 'openmodel' && !normalizeSecretValue(process.env.OPENMODEL_MODEL)) return false;
   const key = getProviderKey(providerId);
   if (!key || key.trim().length === 0) return false;
   // Workers AI also needs the account id to build the run endpoint
@@ -1624,6 +1639,11 @@ function failedModelsFor(budget, providerId) {
  */
 export function getModelCandidates(providerId, requestedModel = null, { mode = null } = {}) {
   const cfg = PROVIDER_CONFIGS[providerId];
+  // Only the explicitly selected model: no unpriced cross-model failover.
+  if (providerId === 'openmodel') {
+    const selected = normalizeSecretValue(requestedModel || process.env.OPENMODEL_MODEL);
+    return selected ? [selected] : [];
+  }
   if (!cfg || cfg.type === 'internal-engine') return [cfg?.defaultModel || 'fbt-rules-v3'];
   const retired = new Set(cfg.retiredModels || []);
   const envModel = cfg.modelEnv ? normalizeSecretValue(process.env[cfg.modelEnv]) : '';
@@ -1827,11 +1847,12 @@ export function getAvailableProviders() {
       excludedBy: fleetExclusion,
       keyPresent,
       anonymousFree,
+      missingModel: id === 'openmodel' && !normalizeSecretValue(process.env.OPENMODEL_MODEL),
       status: configured
         ? 'ACTIVE'
         : (id === 'internal'
             ? 'ACTIVE'
-            : (fleetExclusion === 'NOT_IN_FLEET' ? 'OUT_OF_FLEET' : 'NEEDS_KEY')),
+            : (fleetExclusion === 'NOT_IN_FLEET' ? 'OUT_OF_FLEET' : (id === 'openmodel' && keyPresent ? 'NEEDS_MODEL' : 'NEEDS_KEY'))),
       envVar: id === 'internal' ? null : (cfg.altEnvKey ? `${cfg.envKey} (or ${cfg.altEnvKey})` : cfg.envKey),
       acceptedEnvVars: id === 'internal' ? [] : envNamesFor(cfg),
       keySourceEnv: keyInfo.sourceEnv || (anonymousFree ? 'anonymous-free' : null),
@@ -2294,6 +2315,14 @@ async function runProviderModel(providerId, cfg, apiKey, model, { system, user, 
   if (providerId === 'internal') {
     return callInternalEngine({ system, user, json });
   }
+  if (cfg.type === 'openai-responses') {
+    assertNoSecretsInPayload({ system, user });
+    const response = await callOpenModelResponses({
+      apiKey, model, system: sanitizePrompt(system), user: sanitizePrompt(user),
+      maxTokens, json, timeout, signal
+    });
+    return withUsage ? { text: response.text, usage: normalizeUsage(response.usage) } : response.text;
+  }
   if (cfg.type === 'gemini-native') {
     const thinkingConfig = intelligenceGeminiThinking(mode, model);
     return callGemini({ apiKey, model, system, user, temperature, maxTokens, json, thinkingConfig, timeout, withUsage, signal });
@@ -2375,6 +2404,10 @@ export async function executeProviderChat(providerId, {
 } = {}) {
   const cfg = PROVIDER_CONFIGS[providerId];
   if (!cfg) throw new Error(`UNKNOWN_PROVIDER:${providerId}`);
+  if (providerId === 'openmodel') {
+    if (!isProviderInFleet(providerId)) throw new Error('NOT_IN_FLEET:openmodel');
+    if (!normalizeSecretValue(model || process.env.OPENMODEL_MODEL)) throw new Error('OPENMODEL_MODEL_REQUIRED');
+  }
 
   /*
    * A provider this turn has already PROVED dead is not asked again.
@@ -2730,6 +2763,8 @@ export function getPreferredProvidersForTask(taskType = 'general', { configuredO
     candidateOrder = [...registered, ...rest];
   }
 
+  // Add AFTER max-mode ordering so rules never precede this optional backup.
+  candidateOrder.splice(candidateOrder.indexOf('internal'), 0, 'openmodel');
   if (!configuredOnly) {
     return candidateOrder;
   }
@@ -2956,6 +2991,14 @@ export async function gatewaySelfTest() {
           fix: 'Add it to FBT_AI_PROVIDERS (or set FBT_AI_PROVIDERS=all) and redeploy.',
           envVar: p.envVar,
           keyPresent: Boolean(p.keyPresent)
+        };
+      }
+      if (p.missingModel && p.keyPresent) {
+        return {
+          id: p.id, name: p.name, status: 'UNCONFIGURED', reasonCode: 'NEEDS_MODEL',
+          reason: 'No Responses-compatible model selected',
+          fix: 'Set OPENMODEL_MODEL to a current Responses-compatible model, then restart.',
+          envVar: 'OPENMODEL_MODEL', keyPresent: true
         };
       }
       return {
