@@ -127,7 +127,7 @@ const FarmPromoBanner = memo(function FarmPromoBanner({ className = '' }) {
         </div>
       </div>
 
-      <button type="button" className="farm-promo-cta" onClick={go}>
+      <button type="button" className="farm-promo-cta" aria-label={t('bridge.farmPromo.cta')} onClick={go}>
         <span className="farm-promo-cta-text">{t('bridge.farmPromo.cta')}</span>
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           {/* points with the reading direction, like every arrow in the app */}

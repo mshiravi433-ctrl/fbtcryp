@@ -635,6 +635,11 @@
         "note": "We choose which lending markets the money enters. That is a real responsibility and a real risk."
       },
       "bridge": {
+    "safetyCenter": {
+      "title": "BEFORE YOU BRIDGE",
+      "caption": "How it works · risks · self-custody",
+      "footnote": "Check the network and recipient before signing."
+    },
         "title": "Bridge between chains",
         "body": "Move your own assets onto the chain you need, and pay the bridge fee on the way.",
         "tag": "Not a yield — a route",
