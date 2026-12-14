@@ -24,9 +24,13 @@ it('keeps both panels, routes and the new appearance scoped to Market', () => {
   expect(css).toContain('prefers-reduced-motion: reduce');
   expect(css).not.toMatch(/backdrop-filter:\s*blur|@keyframes|url\(/);
 });
-it('provides a 26px gutter for the 24px edge hit target and reserves the open rail width', () => {
+it('uses no closed gutter and reserves width only for the expanded pulse rail', () => {
   const css = readFileSync('src/styles/decision-orb.css', 'utf8');
-  expect(css).toContain('padding-inline-start: 26px');
+  const closed = css.match(/\.market-decision-content\s*\{([^}]+)\}/)?.[1];
+  const expanded = css.match(/\.market-decision-content\.is-open\s*\{([^}]+)\}/)?.[1];
+  expect(closed).toContain('padding-inline-start: 0;');
+  expect(closed).not.toContain('26px');
+  expect(expanded).toContain('padding-inline-start: 106px;');
   expect(css).toContain('padding-inline-start: 106px');
   expect(css).toContain('width: 24px; min-width: 24px; height: 44px');
   expect(css).toContain('width: 14px');
