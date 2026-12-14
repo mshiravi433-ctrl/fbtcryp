@@ -119,3 +119,36 @@
 @media (max-width: 360px) { .mb-hero-stage, .mb-portal-stage { padding-inline: 16px; } .mx-market .mb-banner :is(h2, h3) { font-size: 22px; } .mb-portal-top .mb-folio { display: none; } }
 @media (prefers-reduced-motion: reduce) { .mx-market .mb-banner *, .mx-market .mb-banner *::before, .mx-market .mb-banner *::after { animation: none !important; transition: none !important; } }
 :root[data-lite='true'] .mb-banner *, :root[data-reduce-motion='true'] .mb-banner *, :root[data-native='true'] .mb-banner *, :root[data-motion='lite'] .mb-banner *, :root[data-motion='reduce'] .mb-banner *, :root[data-perf='lite'] .mb-banner * { animation: none !important; transition: none !important; }
+
+/* Compact destination portals. Keep the useful actions, not a second hero. */
+.mx-market.market-workspace .mb-banner.mb-compact-portal { border-radius: 20px !important; padding: 0 !important; min-height: 0; }
+.mx-market.market-workspace .mb-banner.mb-compact-portal .mb-portal-top { padding: 14px 0 0; margin-inline: 20px; border-bottom: 0; }
+.mx-market.market-workspace .mb-banner.mb-compact-portal .mb-portal-top .mb-folio { font-size: 7px; }
+.mx-market.market-workspace .mb-banner.mb-compact-portal .mb-portal-stage { grid-template-columns: minmax(0, 1fr) 140px; gap: 20px; padding: 12px 20px 18px; }
+.mx-market.market-workspace .mb-banner.mb-compact-portal .mb-portal-copy { min-width: 0; }
+.mx-market.market-workspace .mb-banner.mb-compact-portal .mb-kicker { display: none; }
+.mx-market.market-workspace .mb-banner.mb-compact-portal :is(h2, h3) { font-size: 22px; line-height: 1.6; max-width: none; letter-spacing: -.025em; }
+.mx-market.market-workspace .mb-banner.mb-compact-portal p { font-size: 11px; line-height: 1.8; margin-block: 6px 12px; max-width: 75ch; }
+.mx-market.market-workspace .mb-banner.mb-compact-portal .mb-art { grid-row: auto; height: 130px; width: 140px; aspect-ratio: auto; margin: 0; align-self: center; }
+.mx-market.market-workspace .mb-banner.mb-compact-portal .mb-chains { gap: 5px; margin-block: 0 12px; }
+.mx-market.market-workspace .mb-banner.mb-compact-portal .mb-chain { padding: 3px 6px; font-size: 7px; }
+.mx-market.market-workspace .mb-banner.mb-compact-portal :is(.mb-primary, .mb-secondary) { min-height: 40px; border-radius: 11px; font-size: 10px; padding: 8px 12px; }
+.mx-market.market-workspace .mb-banner.mb-compact-portal .mb-world-topics { gap: 8px; margin-bottom: 10px; }
+.mx-market.market-workspace .mb-banner.mb-compact-portal .mb-world-topics > span { font-size: 8px; padding: 2px 0; }
+.mx-market.market-workspace .mb-banner.mb-compact-portal .mb-atlas-footer { padding: 10px 20px; }
+@media (max-width: 600px) {
+ .mx-market.market-workspace .mb-banner.mb-compact-portal .mb-portal-top { margin-inline: 16px; padding-top: 13px; }
+ .mx-market.market-workspace .mb-banner.mb-compact-portal .mb-portal-top .mb-folio { display: none; }
+ .mx-market.market-workspace .mb-banner.mb-compact-portal .mb-portal-stage { grid-template-columns: minmax(0, 1fr) 62px; gap: 8px; padding: 8px 16px 16px; }
+ .mx-market.market-workspace .mb-banner.mb-compact-portal :is(h2, h3) { font-size: 18px; line-height: 1.65; }
+ .mx-market.market-workspace .mb-banner.mb-compact-portal p { font-size: 10px; line-height: 1.85; margin-block: 6px 10px; }
+ .mx-market.market-workspace .mb-banner.mb-compact-portal .mb-art { height: 80px; width: 70px; align-self: start; margin-inline: -4px; }
+ .mx-market.market-workspace .mb-banner.mb-compact-portal .mb-portal-actions { gap: 6px; }
+ .mx-market.market-workspace .mb-banner.mb-compact-portal .mb-portal-actions :is(.mb-primary, .mb-secondary) { flex: 1 1 auto; font-size: 9px; min-height: 40px; padding: 7px 8px; }
+ .mx-market.market-workspace .mb-banner.mb-compact-portal .mb-atlas-footer { padding: 9px 16px; }
+}
+@media (max-width: 360px) {
+ .mx-market.market-workspace .mb-banner.mb-compact-portal .mb-portal-stage { grid-template-columns: minmax(0, 1fr) 46px; padding-inline: 13px; gap: 5px; }
+ .mx-market.market-workspace .mb-banner.mb-compact-portal .mb-art { width: 54px; height: 64px; }
+ .mx-market.market-workspace .mb-banner.mb-compact-portal :is(h2, h3) { font-size: 16px; }
+}

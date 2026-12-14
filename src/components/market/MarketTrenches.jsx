@@ -63,9 +63,9 @@ function MarketTrenches() {
   const locale = lang === 'fa' || lang === 'ar' ? lang : 'en';
   const copy = LAUNCH_COPY[locale];
   const c = bannerCopy(locale);
-  return <section ref={ref} className="mx-trenches mb-banner mb-launch mb-launch-forge" data-testid="market-trenches" data-motion={moving ? 'running' : 'still'} aria-label={copy.badge}>
+  return <section ref={ref} className="mx-trenches mb-banner mb-launch mb-launch-forge mb-compact-portal" data-testid="market-trenches" data-motion={moving ? 'running' : 'still'} aria-label={copy.badge}>
     <div className="mb-portal-top"><span className="mb-eyebrow"><i />{c.launch}</span><span className="mb-folio mono" dir="ltr">FBT / LAUNCH STUDIO</span></div>
-    <div className="forge-marquee" aria-hidden="true"><span>CREATE</span><i /><span>LAUNCH</span><i /><span>DISCOVER</span><span className="forge-marquee-index">01 / ∞</span></div>
+
     <div className="mb-portal-stage">
       <div className="mb-portal-copy"><span className="mb-kicker" dir="ltr">THE NEXT WAVE STARTS WITH YOU</span><h3>{copy.title}</h3><p>{copy.sub}</p>
         <div className="mb-chains" aria-label={copy.badge}>{LAUNCH_NETWORKS.map(network => <span key={network.id} title={network.label} className="mb-chain"><i style={{ background: network.accent }} /><span dir="ltr">{network.short}</span></span>)}</div>
@@ -74,7 +74,7 @@ function MarketTrenches() {
       </div>
       <LaunchStudioArtwork />
     </div>
-    <div className="mb-portal-bottom">{[copy.featNoCode, copy.featBurn, copy.featInstant].map((label, i) => <span key={label}><b className="mono" aria-hidden="true">0{i + 1}</b>{label}</span>)}</div>
+
   </section>;
 }
 export default memo(MarketTrenches);

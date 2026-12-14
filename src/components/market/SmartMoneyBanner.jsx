@@ -10,9 +10,9 @@ function SmartMoneyBanner() {
   const titleId = useId();
   const { ref, moving } = useBannerMotion();
   const c = bannerCopy(i18n?.language || i18n?.resolvedLanguage);
-  return <section ref={ref} className="mx-smart-banner mb-banner mb-world" aria-labelledby={titleId}
+  return <section ref={ref} className="mx-smart-banner mb-banner mb-world mb-compact-portal" aria-labelledby={titleId}
     data-testid="market-smart-money-banner" data-motion={moving ? 'running' : 'still'}>
-    <div className="mb-portal-top"><span className="mb-eyebrow"><i />{c.world}</span><span className="mb-folio mono" dir="ltr">FBT / WORLD ATLAS</span></div>
+    <div className="mb-portal-top"><span className="mb-eyebrow"><i />{c.world}</span></div>
     <div className="mb-portal-stage">
       <div className="mb-portal-copy"><span className="mb-kicker" dir="ltr">A CONNECTED PERSPECTIVE</span>
         <h2 id={titleId}>{t('marketGlobalAd.title')}</h2><p>{t('marketGlobalAd.desc')}</p>
@@ -21,7 +21,7 @@ function SmartMoneyBanner() {
       </div>
       <MarketBannerArtwork kind="global" />
     </div>
-    <div className="mb-atlas-footer"><span className="mb-atlas-dots" aria-hidden="true"><i /><i /><i /><i /><i /></span><span>{t('marketGlobalAd.note')}</span><span className="mb-folio mono" dir="ltr">NYC / LDN / TYO</span></div>
+    <div className="mb-atlas-footer"><span className="mb-atlas-dots" aria-hidden="true"><i /><i /><i /><i /><i /></span><span>{t('marketGlobalAd.note')}</span></div>
   </section>;
 }
 export default memo(SmartMoneyBanner);

@@ -29,6 +29,7 @@
   position: fixed;
   inset-inline-start: 0;
   top: 50%;
+  height: 0;
   z-index: 72;
   /* Re-graded onto the 2026-10-31 market sheet (see market-intelligence.css):
      one slate ink scale and one hairline, so the edge instrument reads as part
@@ -160,7 +161,7 @@
 :root[data-theme='light'] .dor-toggle:focus-visible { outline-color: #0d7f97; }
 
 @media (max-height: 560px) {
-  .dor { top: 46%; }
+  .dor { top: 50%; }
   .dor-caption { display: none; }
   .dor-metric { margin-bottom: 7px; }
   .dor.is-open .dor-toggle { top: -140px; }
@@ -181,6 +182,6 @@
 .dor .dor-toggle svg { width: 10px; height: 10px; margin-inline-end: 9px; }
 .dor .dor-toggle:hover { color: #9ae5dd; }
 .dor.is-open .dor-toggle { inset-inline-start: 76px; top: -22px; }
-.dor .dor-rail { max-height: min(76dvh, 580px); overflow-y: auto; overscroll-behavior: contain; border-start-end-radius: 20px; border-end-end-radius: 20px; }
+.dor .dor-rail { position: absolute; inset-inline-start: 0; top: 0; transform: translateY(-50%); max-height: min(76dvh, 580px); overflow-y: auto; overscroll-behavior: contain; border-start-end-radius: 20px; border-end-end-radius: 20px; }
 :root[data-theme='light'] .dor .dor-toggle { background: transparent; box-shadow: none; color: #405c77; }
 :root[data-theme='light'] .dor .dor-toggle::before { background: #edf3fa; border-color: #31537630; }

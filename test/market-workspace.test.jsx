@@ -33,3 +33,27 @@ it('provides a 26px gutter for the 24px edge hit target and reserves the open ra
   const component = readFileSync('src/components/DecisionOrb.jsx', 'utf8');
   expect(component).not.toContain("setPhase('gone')");
 });
+it('lets the Market shell fill the viewport and shares one background with its header', () => {
+  const css = readFileSync('src/styles/market-workspace.css', 'utf8');
+  expect(css).not.toContain('max-width: 1240px');
+  expect(css).toContain('.app-shell.app-shell--market-home::before');
+  expect(css).toContain('position: fixed; inset: 0; z-index: -1');
+  expect(css).toContain('.app-shell.app-shell--market-home > .top-bar:not(.is-scrolled)');
+  expect(css).toContain('max-width: none !important');
+});
+it('anchors the rail independently so the collapse handle stays at the viewport midpoint', () => {
+  const css = readFileSync('src/styles/decision-orb.css', 'utf8');
+  expect(css).toContain('height: 0;');
+  expect(css).toContain('position: absolute; inset-inline-start: 0; top: 0; transform: translateY(-50%)');
+});
+it('shrinks both destination banners without discarding animation and reduced-motion guards', () => {
+  const css = readFileSync('src/styles/market-banners-studio.css', 'utf8');
+  const launch = readFileSync('src/components/market/MarketTrenches.jsx', 'utf8');
+  const world = readFileSync('src/components/market/SmartMoneyBanner.jsx', 'utf8');
+  for (const src of [launch, world]) expect(src).toContain('mb-compact-portal');
+  expect(launch).not.toContain('className="forge-marquee"');
+  expect(launch).not.toContain('className="mb-portal-bottom"');
+  expect(css).toContain('height: 80px; width: 70px');
+  expect(css).toContain('prefers-reduced-motion: reduce');
+  expect(world).toContain('useBannerMotion');
+});

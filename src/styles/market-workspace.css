@@ -4,7 +4,7 @@
  --mx-cyan: #86d9cd; --mx-violet: #a7a9ec; --mx-gold: #d9bc83;
  --mx-panel: var(--mw-panel); --mx-panel-2: #152031; --mx-well: var(--mw-well); --mx-text: var(--mw-ink); --mx-muted: var(--mw-muted); --mx-line: var(--mw-line);
  --ms-gap: 22px; --ms-gap-wide: 22px; --ms-gap-tight: 12px;
- gap: 22px; max-width: 1240px; padding-block-start: 14px;
+ gap: 22px; width: 100%; max-width: none; padding-block-start: 14px;
 }
 .mw-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 4px 2px 6px; }
 .mw-heading-main { display: flex; align-items: center; gap: 12px; }
@@ -107,3 +107,18 @@
 .mx-market.market-workspace .mx-deck-live { border: 1px solid var(--mw-line); box-shadow: none; background: transparent; color: var(--mw-muted); }
 .mx-market.market-workspace .mx-global-figure { font-size: clamp(34px, 4vw, 48px); letter-spacing: -.055em; }
 .mx-market.market-workspace .mx-trio-box { background: var(--mw-well) !important; border: 1px solid var(--mw-line) !important; border-radius: 15px !important; box-shadow: none !important; }
+
+/* A single viewport room includes the header; no route-sized background seam. */
+.app-shell.app-shell--market-home,
+.app-shell.app-shell--market-home > .top-bar { width: 100%; max-width: none !important; margin-inline: 0; }
+.app-shell.app-shell--market-home { isolation: isolate; background: transparent; }
+.app-shell.app-shell--market-home::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse at 8% 0%, #3d837b13, transparent 48%), #090f19; }
+:root[data-theme='light'] .app-shell.app-shell--market-home::before { background: radial-gradient(ellipse at 8% 0%, #8dcfbe13, transparent 48%), #f3f6fb; }
+.app-shell.app-shell--market-home > .top-bar:not(.is-scrolled) { background: transparent !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; border-bottom: 0 !important; box-shadow: none !important; }
+.mx-market.market-workspace { background: transparent !important; margin-inline: 0; }
+.mx-market.market-workspace::before, .mx-market.market-workspace::after { content: none !important; }
+.mx-market.market-workspace :is(.mx-table-wrap, .mx-coin-row) { width: 100%; max-width: none !important; }
+/* Wide does not mean giant text: the information uses the new horizontal room. */
+@media (min-width: 900px) { .mx-market.market-workspace { padding-inline: 24px; } }
+/* Keep the main gallery balanced even on an ultrawide display. */
+@media (min-width: 900px) { .market-workspace .mb-hero .mb-art { height: 260px; max-height: 260px; aspect-ratio: auto; } }
