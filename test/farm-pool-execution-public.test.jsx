@@ -59,6 +59,10 @@ vi.mock('framer-motion', () => {
   } }), AnimatePresence: ({ children }) => children, useReducedMotion: () => true };
 });
 
+vi.mock('../src/components/Farm/AaveExpansionPanels', () => ({
+  AaveEthereumUsdcPanel: () => <div data-testid="panel-aave-ethereum" />,
+  AaveOptimismUsdcPanel: () => <div data-testid="panel-aave-optimism" />
+}));
 import Farm from '../src/pages/Farm';
 import {
   AAVE_BASE_SUPPLY_OPEN_TO_PUBLIC, AAVE_ARB_SUPPLY_OPEN_TO_PUBLIC,
@@ -97,6 +101,29 @@ const openDetails = async (container, symbol) => {
 };
 
 describe('Farm execution surface — public-open build', () => {
+  it.each([
+    ['aave-ethereum', 'aave-v3', 'Ethereum', 'USDC', 'panel-aave-ethereum'],
+    ['aave-optimism', 'aave-v3', 'Optimism', 'USDC', 'panel-aave-optimism'],
+    ['aave-base', 'aave-v3', 'Base', 'USDC', 'panel-aave-base'],
+    ['aave-arbitrum', 'aave-v3', 'Arbitrum', 'USDC', 'panel-aave-arb'],
+    ['compound-base', 'compound-v3', 'Base', 'USDC', 'panel-compound'],
+    ['morpho-base', 'morpho-blue', 'Base', 'USDC', 'panel-morpho'],
+    ['lido', 'lido', 'Ethereum', 'STETH', 'panel-lido'],
+  ])('opens the actual %s deposit/exit panel from a collapsed pool card without a swap', async (venue, project, chain, symbol, panel) => {
+    const row = {...aaveRow, project, chain, symbol,
+      ...(venue === 'morpho-base' ? {pool:'7d33d57d-36dc-414b-9538-22a223250468'} : {})};
+    fetch.mockImplementation(async url=>json(String(url).includes('/history') ? history() : feed([row])));
+    mount();
+    const cta = await screen.findByTestId(`farm-deposit-${id}`);
+    expect(document.querySelector('.farm-pool-body')).toBeNull();
+    fireEvent.click(cta);
+    const dialog = await screen.findByTestId('farm-execution-dialog');
+    await waitFor(()=>expect(dialog.querySelector(`[data-testid="${panel}"]`)).toBeTruthy());
+    expect(dialog.querySelector('.farm-execution-content').dataset.venue).toBe(venue);
+    expect(document.querySelector('[data-testid="farm-position-hub"]')).toBeNull();
+    expect(screen.queryByTestId('farm-analysis-sheet')).toBeNull();
+  });
+
   it('is the shipped configuration: every adapter is open to any visitor', () => {
     expect(AAVE_BASE_SUPPLY_OPEN_TO_PUBLIC).toBe(true);
     expect(AAVE_ARB_SUPPLY_OPEN_TO_PUBLIC).toBe(true);
@@ -142,6 +169,7 @@ describe('Farm execution surface — public-open build', () => {
     const { container } = mount();
     const card = await openDetails(container, 'USDC-WETH');
     expect(card.querySelector('[data-testid^="farm-exec-badge-"]')).toBeNull();
+    expect(card.querySelector('[data-testid^="farm-deposit-"]')).toBeNull();
     /* No execution notice on an adapter-less pool — the old "read-only until
        a verified adapter is wired" sentence was deleted (read as an
        unfinished app); the analysis simply stands on its own. */

@@ -2,6 +2,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { fmtCompact, fmtPct } from '../../lib/format.js';
+import MarketBannerArtwork, { BannerArrow } from './MarketBannerArtwork';
+import { bannerCopy, useBannerMotion } from './useBannerMotion';
 
 const AUTO_ADVANCE_MS = 5600;
 
@@ -232,468 +234,76 @@ function SuiteGlyph({ id }) {
   }
 }
 
-/**
- * Bespoke multi-layered animated SVG art per slide — real motion (synaptic packet
- * flow, sonar radar sweep & ripple, rising yield pillars, vault laser scan, and
- * macro orbital telemetry) instead of simple ring rotation.
- */
-function HeroBespokeArt({ id, accent, accent2 }) {
-  return (
-    <svg
-      className={`mx-cb-art-svg mx-cb-art-svg--${id}`}
-      viewBox="0 0 240 160"
-      fill="none"
-      aria-hidden="true"
-    >
-      <defs>
-        <radialGradient id={`cb-glow-${id}`} cx="50%" cy="50%" r="55%">
-          <stop offset="0%" stopColor={accent} stopOpacity="0.46" />
-          <stop offset="58%" stopColor={accent2} stopOpacity="0.16" />
-          <stop offset="100%" stopColor={accent2} stopOpacity="0" />
-        </radialGradient>
-        <linearGradient id={`cb-stroke-${id}`} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor={accent} />
-          <stop offset="100%" stopColor={accent2} />
-        </linearGradient>
-        <linearGradient id={`cb-beam-${id}`} x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor={accent} stopOpacity="0" />
-          <stop offset="50%" stopColor={accent2} stopOpacity="0.7" />
-          <stop offset="100%" stopColor={accent} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-
-      <circle cx="136" cy="80" r="68" fill={`url(#cb-glow-${id})`} className="mx-art-aura" />
-
-      {id === 'ai' && (
-        <g>
-          {/* Neural synaptic pathways with animated data packets */}
-          <path
-            d="M56 44 C92 44, 102 80, 136 80 C170 80, 180 42, 214 42"
-            stroke={accent}
-            strokeOpacity="0.28"
-            strokeWidth="1.6"
-          />
-          <path
-            d="M56 44 C92 44, 102 80, 136 80 C170 80, 180 42, 214 42"
-            stroke={accent2}
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeDasharray="18 140"
-            className="mx-art-packet-flow"
-          />
-          <path
-            d="M58 118 C94 118, 104 80, 136 80 C168 80, 178 116, 214 116"
-            stroke={accent2}
-            strokeOpacity="0.28"
-            strokeWidth="1.6"
-          />
-          <path
-            d="M214 116 C178 116, 168 80, 136 80 C104 80, 94 118, 58 118"
-            stroke={accent}
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeDasharray="18 140"
-            className="mx-art-packet-flow mx-art-packet-flow--d2"
-          />
-
-          {/* Peripheral synaptic nodes */}
-          <circle cx="56" cy="44" r="4.5" fill={accent} className="mx-art-node-blink" />
-          <circle cx="214" cy="42" r="4.5" fill={accent2} className="mx-art-node-blink mx-art-node-blink--d2" />
-          <circle cx="58" cy="118" r="4.5" fill={accent2} className="mx-art-node-blink mx-art-node-blink--d3" />
-          <circle cx="214" cy="116" r="4.5" fill={accent} className="mx-art-node-blink" />
-
-          {/* Central AI Octagon Prism & Voice Wave Equalizer */}
-          <g className="mx-art-prism-breathe">
-            <polygon
-              points="136,34 176,56 176,104 136,126 96,104 96,56"
-              fill={accent}
-              fillOpacity="0.14"
-              stroke={`url(#cb-stroke-${id})`}
-              strokeWidth="2"
-            />
-            <polygon
-              points="136,46 164,62 164,98 136,114 108,98 108,62"
-              fill={accent2}
-              fillOpacity="0.1"
-              stroke={accent2}
-              strokeOpacity="0.45"
-              strokeWidth="1.3"
-            />
-          </g>
-
-          {/* Animated Intent Voice/Signal Equalizer Bars */}
-          <rect x="117" y="68" width="4" height="24" rx="2" fill="#ffffff" className="mx-art-eq-bar mx-art-eq-bar--1" />
-          <rect x="125" y="60" width="4" height="40" rx="2" fill={accent2} className="mx-art-eq-bar mx-art-eq-bar--2" />
-          <rect x="134" y="54" width="4" height="52" rx="2" fill="#ffffff" className="mx-art-eq-bar mx-art-eq-bar--3" />
-          <rect x="143" y="62" width="4" height="36" rx="2" fill={accent} className="mx-art-eq-bar mx-art-eq-bar--4" />
-          <rect x="151" y="70" width="4" height="20" rx="2" fill="#ffffff" className="mx-art-eq-bar mx-art-eq-bar--5" />
-        </g>
-      )}
-
-      {id === 'whales' && (
-        <g>
-          {/* Sonar Radar Grid */}
-          <circle cx="136" cy="80" r="56" stroke={accent} strokeOpacity="0.24" strokeWidth="1.4" />
-          <circle cx="136" cy="80" r="38" stroke={accent} strokeOpacity="0.32" strokeWidth="1.3" strokeDasharray="4 4" />
-          <circle cx="136" cy="80" r="20" stroke={accent2} strokeOpacity="0.4" strokeWidth="1.3" />
-          <line x1="74" y1="80" x2="198" y2="80" stroke={accent} strokeOpacity="0.2" strokeWidth="1" />
-          <line x1="136" y1="18" x2="136" y2="142" stroke={accent} strokeOpacity="0.2" strokeWidth="1" />
-
-          {/* Expanding Sonar Ping Waves */}
-          <circle cx="136" cy="80" r="18" stroke={accent2} strokeWidth="2" className="mx-art-sonar-ping" />
-          <circle cx="136" cy="80" r="18" stroke={accent} strokeWidth="1.6" className="mx-art-sonar-ping mx-art-sonar-ping--d2" />
-
-          {/* Sweeping Radar Sector */}
-          <g className="mx-art-radar-sweep">
-            <path
-              d="M136 80 L182 46 A56 56 0 0 1 192 80 Z"
-              fill={accent}
-              fillOpacity="0.28"
-            />
-            <line x1="136" y1="80" x2="182" y2="46" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" />
-          </g>
-
-          {/* Pulsing Whale Target Blips */}
-          <g className="mx-art-target-blip">
-            <circle cx="168" cy="52" r="9" fill={accent2} fillOpacity="0.25" />
-            <circle cx="168" cy="52" r="4.5" fill="#ffffff" stroke={accent2} strokeWidth="2" />
-          </g>
-          <g className="mx-art-target-blip mx-art-target-blip--d2">
-            <circle cx="102" cy="62" r="7" fill={accent} fillOpacity="0.22" />
-            <circle cx="102" cy="62" r="3.5" fill={accent} />
-          </g>
-          <g className="mx-art-target-blip mx-art-target-blip--d3">
-            <circle cx="154" cy="108" r="8" fill={accent2} fillOpacity="0.22" />
-            <circle cx="154" cy="108" r="4" fill={accent2} />
-          </g>
-          <circle cx="136" cy="80" r="5" fill="#ffffff" />
-        </g>
-      )}
-
-      {id === 'farm' && (
-        <g>
-          {/* Base grid platform */}
-          <line x1="68" y1="126" x2="206" y2="126" stroke={accent} strokeOpacity="0.38" strokeWidth="2" strokeLinecap="round" />
-
-          {/* Animated Rising Yield Bars */}
-          <rect x="82" y="92" width="16" height="34" rx="5" fill={accent} fillOpacity="0.25" stroke={accent} strokeWidth="1.5" className="mx-art-yield-bar mx-art-yield-bar--1" />
-          <rect x="108" y="76" width="16" height="50" rx="5" fill={accent2} fillOpacity="0.28" stroke={accent2} strokeWidth="1.5" className="mx-art-yield-bar mx-art-yield-bar--2" />
-          <rect x="134" y="58" width="16" height="68" rx="5" fill={accent} fillOpacity="0.34" stroke={accent} strokeWidth="1.6" className="mx-art-yield-bar mx-art-yield-bar--3" />
-          <rect x="160" y="38" width="18" height="88" rx="5" fill={accent} fillOpacity="0.48" stroke="#ffffff" strokeWidth="1.8" className="mx-art-yield-bar mx-art-yield-bar--4" />
-
-          {/* Compound Growth Curve & Flowing Yield Stream */}
-          <path
-            d="M72 112 C102 104, 124 82, 146 62 C164 46, 180 34, 198 24"
-            stroke={`url(#cb-stroke-${id})`}
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-          <path
-            d="M72 112 C102 104, 124 82, 146 62 C164 46, 180 34, 198 24"
-            stroke="#ffffff"
-            strokeWidth="3.2"
-            strokeLinecap="round"
-            strokeDasharray="16 140"
-            className="mx-art-packet-flow"
-          />
-
-          {/* Floating Yield Crystal Nodes */}
-          <g className="mx-art-crystal-rise">
-            <circle cx="198" cy="24" r="9" fill={accent} fillOpacity="0.3" />
-            <circle cx="198" cy="24" r="4.8" fill="#ffffff" stroke={accent} strokeWidth="2" />
-          </g>
-          <circle cx="142" cy="64" r="4" fill="#ffffff" className="mx-art-node-blink" />
-          <circle cx="116" cy="84" r="3.5" fill={accent2} className="mx-art-node-blink mx-art-node-blink--d2" />
-        </g>
-      )}
-
-      {id === 'loan' && (
-        <g>
-          {/* Outer Collateral Health Gauge Arc */}
-          <path
-            d="M82 106 A60 60 0 1 1 190 106"
-            stroke={accent}
-            strokeOpacity="0.22"
-            strokeWidth="4"
-            strokeLinecap="round"
-          />
-          <path
-            d="M82 106 A60 60 0 1 1 190 106"
-            stroke={`url(#cb-stroke-${id})`}
-            strokeWidth="4"
-            strokeLinecap="round"
-            strokeDasharray="135 200"
-            className="mx-art-gauge-pulse"
-          />
-
-          {/* Armored Isometric Vault Shield */}
-          <g className="mx-art-prism-breathe">
-            <path
-              d="M136 32 L98 48 V78 C98 105 114 122 136 131 C158 122 174 105 174 78 V48 L136 32 Z"
-              fill={accent}
-              fillOpacity="0.16"
-              stroke={`url(#cb-stroke-${id})`}
-              strokeWidth="2.2"
-            />
-            <path
-              d="M136 42 L108 54 V77 C108 98 120 111 136 119 C152 111 164 98 164 77 V54 L136 42 Z"
-              fill={accent2}
-              fillOpacity="0.1"
-              stroke={accent2}
-              strokeOpacity="0.4"
-              strokeWidth="1.2"
-            />
-            {/* Verified Check & Keyhole Core */}
-            <path
-              d="M123 80 L133 90 L151 69"
-              stroke="#ffffff"
-              strokeWidth="3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </g>
-
-          {/* Animated Vertical Security Scan Beam */}
-          <line
-            x1="92"
-            y1="52"
-            x2="180"
-            y2="52"
-            stroke={`url(#cb-beam-${id})`}
-            strokeWidth="3"
-            strokeLinecap="round"
-            className="mx-art-scanline"
-          />
-
-          <circle cx="82" cy="106" r="4" fill={accent} className="mx-art-node-blink" />
-          <circle cx="190" cy="106" r="4.5" fill="#ffffff" stroke={accent} strokeWidth="2" className="mx-art-node-blink mx-art-node-blink--d2" />
-        </g>
-      )}
-
-      {id === 'global' && (
-        <g>
-          {/* Tilted Macro Orbital Ring */}
-          <ellipse
-            cx="136"
-            cy="80"
-            rx="68"
-            ry="22"
-            transform="rotate(-18 136 80)"
-            stroke={accent2}
-            strokeOpacity="0.36"
-            strokeWidth="1.5"
-            strokeDasharray="6 4"
-          />
-          {/* Traveling Macro Liquidity Pulse on Orbit */}
-          <ellipse
-            cx="136"
-            cy="80"
-            rx="68"
-            ry="22"
-            transform="rotate(-18 136 80)"
-            stroke="#ffffff"
-            strokeWidth="2.6"
-            strokeLinecap="round"
-            strokeDasharray="18 190"
-            className="mx-art-packet-flow"
-          />
-
-          {/* 3D Wireframe Globe */}
-          <g className="mx-art-prism-breathe">
-            <circle cx="136" cy="80" r="44" fill={accent} fillOpacity="0.12" stroke={`url(#cb-stroke-${id})`} strokeWidth="2" />
-            <ellipse cx="136" cy="80" rx="22" ry="44" stroke={accent} strokeOpacity="0.55" strokeWidth="1.4" />
-            <ellipse cx="136" cy="80" rx="44" ry="16" stroke={accent2} strokeOpacity="0.55" strokeWidth="1.4" />
-            <line x1="136" y1="36" x2="136" y2="124" stroke={accent} strokeOpacity="0.4" strokeWidth="1.2" />
-            <line x1="92" y1="80" x2="180" y2="80" stroke={accent} strokeOpacity="0.4" strokeWidth="1.2" />
-          </g>
-
-          {/* Live World Desk Beacons */}
-          <g className="mx-art-target-blip">
-            <circle cx="120" cy="64" r="7" fill={accent} fillOpacity="0.28" />
-            <circle cx="120" cy="64" r="3.5" fill="#ffffff" />
-          </g>
-          <g className="mx-art-target-blip mx-art-target-blip--d2">
-            <circle cx="156" cy="72" r="7" fill={accent2} fillOpacity="0.28" />
-            <circle cx="156" cy="72" r="3.5" fill="#ffffff" />
-          </g>
-          <g className="mx-art-target-blip mx-art-target-blip--d3">
-            <circle cx="142" cy="98" r="6.5" fill="#19ec9f" fillOpacity="0.28" />
-            <circle cx="142" cy="98" r="3.2" fill="#19ec9f" />
-          </g>
-        </g>
-      )}
-    </svg>
-  );
-}
-
+/** Five destination gallery with user-controlled, visibility-aware rotation. */
 function MarketStackedHero({ coins = [], global = null }) {
   const navigate = useNavigate();
   const { i18n } = useTranslation();
+  const { ref, moving } = useBannerMotion();
   const [activeIdx, setActiveIdx] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   const dragStartX = useRef(null);
-
-  const lang = String(i18n?.resolvedLanguage || i18n?.language || 'fa').split('-')[0];
+  const lang = String(i18n?.language || i18n?.resolvedLanguage || 'fa').split('-')[0];
   const locale = lang === 'fa' || lang === 'ar' ? lang : 'en';
-
+  const c = bannerCopy(locale);
+  const rotating = moving && !paused && !hovered && !focused;
   const telemetry = useMemo(() => {
-    const mcap = global?.mcap > 0 ? `$${fmtCompact(global.mcap)}` : '$3.28T';
-    const vol = global?.volume > 0 ? `$${fmtCompact(global.volume)}` : '$142B';
-    const btcDom = global?.btcDominance > 0 ? `${Number(global.btcDominance).toFixed(1)}%` : '56.4%';
-    const activeCoins = Array.isArray(coins) && coins.length > 0 ? coins : [];
-    const avgMove = activeCoins.length
-      ? activeCoins.reduce((acc, c) => acc + (Number(c?.change24h) || 0), 0) / activeCoins.length
-      : (Number(global?.mcapChange) || 1.84);
-    const moveText = fmtPct(avgMove, 2);
-    const marketsCount = global?.markets > 0 ? `${global.markets}` : '1,180+';
-
-    return {
-      ai: { label: locale === 'fa' ? 'نوسان ۲۴ساعته' : locale === 'ar' ? 'تغير ٢٤س' : '24h Pulse', value: moveText },
-      whales: { label: locale === 'fa' ? 'حجم کل ۲۴س' : locale === 'ar' ? 'حجم ٢٤س' : '24h Volume', value: vol },
-      farm: { label: locale === 'fa' ? 'بازارهای فعال' : locale === 'ar' ? 'الأسواق النشطة' : 'Active Venues', value: marketsCount },
-      loan: { label: locale === 'fa' ? 'سلطه وثیقه BTC' : locale === 'ar' ? 'هيمنة BTC' : 'BTC Collateral', value: btcDom },
-      global: { label: locale === 'fa' ? 'ارزش کل بازار' : locale === 'ar' ? 'القيمة السوقية' : 'Global Cap', value: mcap }
-    };
+    const finite = v => v != null && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v));
+    const number = v => finite(v) ? Number(v) : null;
+    const cap = number(global?.mcap), volume = number(global?.volume), dominance = number(global?.btcDominance), markets = number(global?.markets);
+    const changes = (Array.isArray(coins) ? coins : []).map(coin => number(coin?.change24h)).filter(v => v != null);
+    const mean = changes.length ? changes.reduce((a, b) => a + b, 0) / changes.length : null;
+    const labels = locale === 'fa'
+      ? ['میانگین فهرست · ۲۴س', 'حجم بازار · ۲۴س', 'بازارهای ردیابی‌شده', 'سلطهٔ بیت‌کوین', 'ارزش کل بازار کریپتو']
+      : locale === 'ar' ? ['متوسط القائمة · ٢٤س', 'حجم السوق · ٢٤س', 'الأسواق المتتبعة', 'هيمنة بيتكوين', 'قيمة سوق الكريبتو']
+      : ['List average · 24h', 'Market volume · 24h', 'Markets tracked', 'Bitcoin dominance', 'Crypto market cap'];
+    const values = [mean == null ? '—' : fmtPct(mean, 2), volume == null || volume < 0 ? '—' : fmtCompact(volume), markets == null || markets < 0 ? '—' : String(Math.round(markets)), dominance == null || dominance < 0 || dominance > 100 ? '—' : `${dominance.toFixed(1)}%`, cap == null || cap < 0 ? '—' : fmtCompact(cap)];
+    return Object.fromEntries(SUITES.map((item, i) => [item.id, { label: labels[i], value: values[i] }]));
   }, [coins, global, locale]);
-
   useEffect(() => {
-    if (paused) return undefined;
-    const timer = setInterval(() => {
-      setActiveIdx((prev) => (prev + 1) % SUITES.length);
-    }, AUTO_ADVANCE_MS);
-    return () => clearInterval(timer);
-  }, [paused]);
-
-  const activeSuite = SUITES[activeIdx] || SUITES[0];
+    if (!rotating) return;
+    const timer = setTimeout(() => setActiveIdx(prev => (prev + 1) % SUITES.length), AUTO_ADVANCE_MS);
+    return () => clearTimeout(timer);
+  }, [rotating, activeIdx]);
+  const activeSuite = SUITES[activeIdx];
   const activeCopy = activeSuite.copy[locale] || activeSuite.copy.en;
   const activeStat = telemetry[activeSuite.id];
-
-  const handleOpen = useCallback((to) => {
-    navigate(to);
-  }, [navigate]);
-
-  const onPointerDown = (e) => {
-    dragStartX.current = e.clientX;
-    setPaused(true);
-  };
-
-  const onPointerUp = (e) => {
+  const select = useCallback(idx => setActiveIdx((idx + SUITES.length) % SUITES.length), []);
+  const onPointerUp = e => {
     if (dragStartX.current != null) {
       const dx = e.clientX - dragStartX.current;
-      if (Math.abs(dx) > 42) {
-        const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
-        const dir = (dx < 0 ? 1 : -1) * (rtl ? -1 : 1);
-        setActiveIdx((prev) => (prev + dir + SUITES.length) % SUITES.length);
-      }
+      if (Math.abs(dx) > 42) select(activeIdx + (dx < 0 ? 1 : -1) * (['fa', 'ar'].includes(locale) ? -1 : 1));
     }
     dragStartX.current = null;
-    setPaused(false);
   };
-
-  return (
-    <section
-      className="mx-stack-hero mx-command-hero mx-cb-showcase"
-      aria-label={activeCopy.badge}
-      style={{
-        '--hero-acc': activeSuite.accent,
-        '--hero-acc-2': activeSuite.accent2,
-        '--hero-glow': activeSuite.glow
-      }}
-    >
-      <div
-        className="mx-cb-hero-card"
-        onMouseEnter={() => setPaused(true)}
-        onMouseLeave={() => setPaused(false)}
-        onPointerDown={onPointerDown}
-        onPointerUp={onPointerUp}
-      >
-        <span className="mx-cb-hero-sheen" aria-hidden="true" />
-        <span className="mx-cb-hero-aurora" aria-hidden="true" />
-
-        {/* 5 Filling Progress Mini-Boxes — each with its own modern slide icon */}
-        <div className="mx-cb-progress" role="group" aria-label="FBT Suites">
-          {SUITES.map((s, idx) => {
-            const sCopy = s.copy[locale] || s.copy.en;
-            const isSelected = idx === activeIdx;
-            const isDone = idx < activeIdx;
-            return (
-              <button
-                key={s.id}
-                type="button"
-                aria-pressed={isSelected}
-                aria-label={sCopy.shortTitle}
-                title={sCopy.shortTitle}
-                className={`mx-cb-progress-seg${isSelected ? ' is-active' : isDone ? ' is-done' : ''}`}
-                style={{
-                  '--seg-acc': s.accent,
-                  '--seg-acc-2': s.accent2
-                }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setActiveIdx(idx);
-                }}
-              >
-                <span
-                  className="mx-cb-progress-fill"
-                  style={{ animationPlayState: paused ? 'paused' : 'running' }}
-                  aria-hidden="true"
-                />
-                <span className="mx-cb-progress-content">
-                  <span className="mx-cb-progress-ico" aria-hidden="true">
-                    <SuiteGlyph id={s.id} />
-                  </span>
-                  <span className="mx-cb-progress-label">{sCopy.shortTitle}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="mx-cb-hero-stage" key={activeSuite.id}>
-          <div className="mx-cb-hero-copy">
-            <div className="mx-cb-badge-row">
-              <span className="mx-cb-live-pill">
-                <i className="mx-cb-live-dot" aria-hidden="true" />
-                <span>{activeCopy.badge}</span>
-              </span>
-              <span className="mx-cb-kicker mono" dir="ltr">{activeCopy.kicker}</span>
-            </div>
-
-            <h2 className="mx-cb-title">{activeCopy.title}</h2>
-            <p className="mx-cb-sub">{activeCopy.sub}</p>
-
-            <div className="mx-cb-actions-row">
-              <button
-                type="button"
-                className="mx-cb-cta"
-                onClick={() => handleOpen(activeSuite.to)}
-              >
-                <span>{activeCopy.cta}</span>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M7 17 17 7M7 7h10v10" />
-                </svg>
-              </button>
-
-              {activeStat && (
-                <div className="mx-cb-stat-pill">
-                  <span className="mx-cb-stat-label">{activeStat.label}</span>
-                  <strong className="mx-cb-stat-val mono" dir="ltr">{activeStat.value}</strong>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="mx-cb-hero-art" aria-hidden="true">
-            <HeroBespokeArt
-              id={activeSuite.id}
-              accent={activeSuite.accent}
-              accent2={activeSuite.accent2}
-            />
-          </div>
-        </div>
+  return <section ref={ref} className="mx-stack-hero mb-banner mb-hero"
+    data-testid="market-banner-hero" data-motion={moving ? 'running' : 'still'} data-rotating={rotating ? 'true' : 'false'}
+    aria-label={c.chapter}
+    style={{ '--mb-accent': activeSuite.accent, '--mb-second': activeSuite.accent2, '--hero-acc': activeSuite.accent, '--hero-acc-2': activeSuite.accent2 }}
+    onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
+    onFocusCapture={() => setFocused(true)} onBlurCapture={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}>
+    <div className="mb-hero-topline"><span className="mb-eyebrow"><i />{c.explore}</span><span className="mb-folio mono" dir="ltr">FBT / {String(activeIdx + 1).padStart(2, '0')}—05</span>
+      <button className="mb-rotation" type="button" aria-label={paused ? c.resume : c.pause} aria-pressed={paused} onClick={() => setPaused(value => !value)}>
+        <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">{paused ? <path d="M7 4l8 6-8 6z" /> : <path d="M7 4v12M13 4v12" />}</svg>
+      </button>
+    </div>
+    <div className="mb-hero-stage" onPointerDown={e => { dragStartX.current = e.clientX; }} onPointerUp={onPointerUp} onPointerCancel={() => { dragStartX.current = null; }}>
+      <div className="mb-hero-copy" key={activeSuite.id}>
+        <span className="mb-kicker" dir="ltr">{activeCopy.kicker}</span>
+        <h2>{activeCopy.title}</h2><p>{activeCopy.sub}</p>
+        <div className="mb-hero-actions"><button className="mb-primary" type="button" onClick={() => navigate(activeSuite.to)}><span>{activeCopy.cta}</span><span className="mb-arrow" aria-hidden="true"><BannerArrow /></span></button></div>
+        <div className="mb-telemetry"><span>{activeStat.label}</span><strong className="mono" dir="ltr">{activeStat.value}</strong></div>
       </div>
-    </section>
-  );
+      <MarketBannerArtwork kind={activeSuite.id} />
+    </div>
+    <div className="mb-suite-nav" role="group" aria-label={c.sections}>
+      {SUITES.map((suite, idx) => <button key={suite.id} type="button" className={`mb-suite${idx === activeIdx ? ' is-selected' : ''}`} aria-pressed={idx === activeIdx}
+        onClick={() => select(idx)} aria-label={suite.copy[locale].shortTitle} style={{ '--suite-accent': suite.accent }}>
+        <span className="mb-suite-number mono" aria-hidden="true">0{idx + 1}</span><span className="mb-suite-icon" aria-hidden="true"><SuiteGlyph id={suite.id} /></span>
+        <span>{suite.copy[locale].shortTitle}</span><span className="mb-suite-progress" key={`${idx}-${idx === activeIdx}-${rotating}`} style={{ animationPlayState: rotating ? 'running' : 'paused' }} aria-hidden="true" />
+      </button>)}
+    </div>
+  </section>;
 }
-
 export default memo(MarketStackedHero);

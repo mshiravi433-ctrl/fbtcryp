@@ -108,6 +108,8 @@ export const PROVIDER_ALIASES = Object.freeze({
   'cloudflare-workers-ai': 'workersai',
   'cloudflare_workers_ai': 'workersai',
   cf: 'workersai',
+  openmodel: 'openmodel',
+  'open-model': 'openmodel',
   openai: 'openai',
   'open-ai': 'openai',
   anthropic: 'anthropic',

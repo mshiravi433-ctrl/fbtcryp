@@ -1,0 +1,102 @@
+name: FBT Brain phase gates
+
+on:
+  pull_request:
+    paths:
+      - 'server/fbtBrain*.js'
+      - 'server/brainPersistence.js'
+      - 'server/personalMemory.js'
+      - 'server/centralBrainRuntime.js'
+      - 'server/aiOrchestrator.js'
+      - 'server/aiOrchestratorRoutes.js'
+      - 'server/brainSnapshotRuntime.js'
+      - 'server/missionControl/**'
+      - 'src/lib/intent-ai/**'
+      - 'src/components/MissionControl.jsx'
+      - 'src/components/PersonalMemoryControls.jsx'
+      - 'src/lib/personalMemoryClient.js'
+      - 'test/mission-control-ui.test.jsx'
+      - 'test/personal-memory-controls.test.jsx'
+      - 'scripts/check-fbt-brain.mjs'
+      - 'scripts/configure-ai-intent.mjs'
+      - 'scripts/check-ai-intent.mjs'
+      - 'server/aiIntentConfiguration.js'
+      - 'server/aiFreeModelPolicy.js'
+      - 'server/intentAi*.js'
+      - 'server/store.js'
+      - 'server/aiIntentOS.js'
+      - 'src/components/LegacyIntentMemoryControls.jsx'
+      - 'src/lib/aiIntentClient.js'
+      - 'scripts/accept-ai-intent.mjs'
+      - 'scripts/lib/aiBackupProbe.mjs'
+      - 'server/aiIntentReadiness.js'
+      - 'server/aiGateway.js'
+      - 'server/app.js'
+      - 'scripts/run-fbt-cognitive-benchmark.mjs'
+      - 'scripts/run-fbt-predictive-benchmark.mjs'
+      - 'scripts/run-fbt-financial-rehearsal.mjs'
+      - 'scripts/lib/predictiveReplay.mjs'
+      - 'test/fbt-*.test.mjs'
+      - 'test/fixtures/fbt-*'
+      - 'test/mission-control/**'
+      - 'test/intent-ai/**'
+      - '.github/workflows/fbt-brain-phase-gates.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      AI_PLUGIN_ATTACH: 'false'
+      AI_ORCH_VECTOR: local
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Operational, identity and autonomous acceptance (controlled sources)
+        run: >-
+          node --test
+          test/fbt-brain-operational.test.mjs
+          test/fbt-brain-deployment-check.test.mjs
+          test/fbt-worker-configuration.test.mjs
+          test/fbt-ai-intent-configuration.test.mjs
+          test/fbt-ai-intent-completion.test.mjs
+          test/fbt-brain-acceptance.test.mjs
+          test/fbt-brain-hardening.test.mjs
+          test/mission-control/*.test.mjs
+      - name: Cognitive regression and grader integrity
+        run: node --test test/fbt-cognitive-phase2.test.mjs test/intent-ai/understanding-correctness-regression.test.mjs
+      - name: Versioned cognitive gate (no live model calls)
+        run: node scripts/run-fbt-cognitive-benchmark.mjs
+      - name: Predictive ledger and point-in-time replay
+        run: node --test test/fbt-predictive-phase3.test.mjs test/fbt-predictive-replay.test.mjs
+      - name: Paper-only financial scope, consent and concurrency gates
+        run: node --test test/fbt-financial-phase4.test.mjs test/fbt-financial-api.test.mjs
+      - name: Synthetic financial rehearsal (no RPC or signer)
+        run: node scripts/run-fbt-financial-rehearsal.mjs
+      - name: Governed memory, registered research and production wallet boundary
+        run: node --test test/fbt-personal-phase5.test.mjs test/fbt-personal-api.test.mjs test/fbt-research-phase6.test.mjs test/fbt-financial-production-boundary.test.mjs test/intent-ai/phase16-adapter-activation-probe.mjs
+      - name: Mission Control reporting UI
+        run: npx vitest run test/mission-control-ui.test.jsx test/personal-memory-controls.test.jsx test/legacy-intent-memory-controls.test.jsx --maxWorkers=2 --no-file-parallelism
+      - name: Existing bounded wallet flow and stateless reasoning graph
+        run: |
+          npx vitest run test/financial-bounded-execution.test.js --maxWorkers=2 --no-file-parallelism
+          node test/intent-ai/orchestrator-panel-probe.mjs
+      - name: Synthetic predictive evaluation gate (not a market-skill benchmark)
+        run: node scripts/run-fbt-predictive-benchmark.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fbt-brain-offline-reports
+          path: |
+            .scratch/brain-phases/cognitive-report.json
+            .scratch/predictive-phase3/replay-report.json
+            .scratch/financial-phase4/rehearsal-report.json
+          if-no-files-found: ignore

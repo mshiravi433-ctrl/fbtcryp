@@ -48,7 +48,15 @@ export function createRuntime({ store, adapters, policy, learning, concurrency =
       // Recheck after the read: an emergency stop during a read must not commit.
       const after = policy.authorize({ mission: store.mission(m.id), task: t, agent });
       if (!after.ok) throw Object.assign(new Error(after.code), { code: after.code, retryable: false });
-      const predictions = t.agent_id === 'final_judge' ? (result.output.opportunities || []).filter((o) => o.prediction && o.metrics?.priceUsd > 0).map((o) => ({ instrument: o.instrument, ...o.prediction, horizonMs: m.input.horizonHours * 3600000 })) : [];
+      const candidates = t.agent_id === 'final_judge' ? (result.output.opportunities || []).filter(o => o.prediction && o.metrics?.priceUsd > 0) : [];
+      const selected = new Map(), conflicting = new Set();
+      for (const o of candidates) {
+        const previous = selected.get(o.instrument);
+        if (previous && JSON.stringify(previous.prediction) !== JSON.stringify(o.prediction)) conflicting.add(o.instrument);
+        else if (!previous) selected.set(o.instrument, o);
+      }
+      for (const instrument of conflicting) store.event(m.owner, 'prediction.abstained', { instrument, code: 'CONFLICTING_FORECAST_CANDIDATES' }, m.id);
+      const predictions = [...selected.values()].filter(o => !conflicting.has(o.instrument)).map(o => ({ instrument: o.instrument, ...o.prediction, featureEvidenceIds: evidenceRows.map(e => e.id), horizonMs: m.input.horizonHours * 3600000 }));
       store.completeTask({ id: t.id, workerId, token: t.lease_token, output: result.output, evidence: result.evidence, verification, observations: result.observations || [], predictions });
       store.setState(`agent-failures:${t.agent_id}`, 0);
       bus.emit('change', { owner: m.owner, missionId: m.id });
@@ -125,7 +133,18 @@ export function createRuntime({ store, adapters, policy, learning, concurrency =
   return {
     workerId, bus, tick, abortOwner, abortMission, abortAgent,
     start() { if (timer || stopped) return; store.recover(); timer = setInterval(() => void tick(), tickMs); timer.unref?.(); void tick(); },
-    async stop() { stopped = true; clearInterval(timer); timer = null; abortOwner(); while (active.size) await new Promise((r) => setTimeout(r, 10)); },
-    status() { const heartbeat = store.getState('worker-heartbeat'); return { workerId, running: !stopped && !!heartbeat && now() - heartbeat.at < 10000, durable: store.durable, active: [...active.values()].map(({ owner, ...a }) => a), concurrency, lastError, heartbeat, queue: store.db.prepare("SELECT status,count(*) count FROM tasks GROUP BY status").all() }; }
+    async stop() { stopped = true; clearInterval(timer); timer = null; abortOwner(); while (active.size || ticking) await new Promise((r) => setTimeout(r, 10)); },
+    status(owner = null) {
+      const heartbeat = store.getState('worker-heartbeat');
+      const visible = [...active.values()].filter(a => owner == null || a.owner === owner);
+      const age = heartbeat ? now() - heartbeat.at : Infinity;
+      const running = !stopped && !lastError && heartbeat?.workerId === workerId && age >= 0 && age < 10000;
+      const queue = owner == null
+        ? store.db.prepare('SELECT status,count(*) count FROM tasks GROUP BY status').all()
+        : store.db.prepare('SELECT t.status,count(*) count FROM tasks t JOIN missions m ON m.id=t.mission_id WHERE m.owner=? GROUP BY t.status').all(owner);
+      return { workerId, running, schedulerActive: !stopped && timer !== null, durable: store.durable,
+        active: visible.map(({ owner: _owner, controller: _controller, ...a }) => a), concurrency, lastError,
+        heartbeat: heartbeat && owner != null ? { ...heartbeat, active: visible.length } : heartbeat, queue };
+    }
   };
 }

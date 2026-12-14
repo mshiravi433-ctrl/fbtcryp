@@ -271,6 +271,17 @@ await t('describe() publishes the real pipeline and the laws it enforces', async
   assert.ok(health.tools.every((x) => x.sideEffects === 'read'));
 });
 
+await t('explicit memory opt-out prevents RAG writes and scopes broker recall to knowledge only', async () => {
+  const seen = [];
+  const { deps, calls } = makeHarness({ ragOverrides: { recall: async input => { seen.push(input); return { ok: true, passages: [] }; } } });
+  const o = createOrchestrator({ deps, deadlineMs: 6000 });
+  const out = await o.run({ message: 'قیمت BTC الان چنده؟', intentType: 'MARKET_ANALYSIS', owner: 'dev:privacy-probe', recallMemory: false, recordMemory: false, recordTurnMemory: false });
+  assert.ok(out.ok, 'stateless evidence-backed answering still works');
+  assert.equal(calls.remembered.length, 0);
+  await calls.gather[0].deps.rag.recall({ query: 'bitcoin', owner: 'dev:privacy-probe' });
+  assert.equal(seen.at(-1).owner, null); assert.deepEqual(seen.at(-1).kinds, ['knowledge']);
+});
+
 let passed = 0;
 console.log('\n=== FBT AI ORCHESTRATOR — panel probe ===\n');
 for (const [name, ok, detail] of results) {

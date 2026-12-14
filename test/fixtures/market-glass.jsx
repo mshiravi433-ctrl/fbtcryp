@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import i18n, { setLanguage } from '../../src/i18n/index.js';
 import Market from '../../src/pages/Market.jsx';
 import RgbBackground from '../../src/components/RgbBackground.jsx';
+import Header from '../../src/components/Header.jsx';
 import '../../src/index.css';
 
 // The real Market and data hooks. Only the browser runner intercepts API calls;
@@ -20,5 +21,5 @@ function RouteProbe() {
   return <output hidden data-testid="route-probe">{route.pathname}{route.search}</output>;
 }
 createRoot(document.getElementById('root')).render(
-  <MemoryRouter initialEntries={[params.get('tab') === 'tokens' ? '/?tab=tokens' : '/']}><RgbBackground /><div className="app-shell"><RouteProbe /><div className="app-tab-swipe-zone"><Market /></div></div></MemoryRouter>
+  <MemoryRouter initialEntries={[params.get('tab') === 'tokens' ? '/?tab=tokens' : '/']}><RgbBackground /><div className="app-shell app-shell--market-home"><Header /><RouteProbe /><div className="app-tab-swipe-zone"><Market /></div></div></MemoryRouter>
 );

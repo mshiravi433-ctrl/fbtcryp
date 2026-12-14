@@ -13,6 +13,7 @@ import {
   IconArrowRight,
 } from '../Icons.jsx';
 import TokenIcon from '../../lib/tokenIcon.jsx';
+import { launchSwapUrl } from '../../lib/launchSwapRoute.js';
 
 const NETWORKS = [
   { id: 'all', label: 'All Networks', labelFa: 'همه شبکه‌ها', query: 'pump OR moonshot OR virtual OR clanker', dot: '#38bdf8' },
@@ -129,7 +130,7 @@ export default function LaunchExplorer() {
         if (!p || !p.baseToken?.address || !p.baseToken?.symbol) continue;
         if (selectedNet.chainId && p.chainId !== selectedNet.chainId) continue;
         if (!CHAIN_BADGE[p.chainId]) continue;
-        const key = `${p.chainId}:${p.baseToken.address.toLowerCase()}`;
+        const key = `${p.chainId}:${p.chainId === 'solana' ? p.baseToken.address : p.baseToken.address.toLowerCase()}`;
         if (seen.has(key)) continue;
         seen.add(key);
         const liq = Number(p.liquidity?.usd || 0);
@@ -180,14 +181,8 @@ export default function LaunchExplorer() {
   }, [pairs, sortBy, stage]);
 
   const handleTradeToken = (pair) => {
-    const addr = pair?.baseToken?.address || '';
-    const sym = pair?.baseToken?.symbol || '';
-    const chain = pair?.chainId || '';
-    if (chain === 'solana') {
-      navigate(`/solana?mint=${encodeURIComponent(addr)}&symbol=${encodeURIComponent(sym)}`);
-    } else {
-      navigate(`/swap?buy=${encodeURIComponent(addr)}&symbol=${encodeURIComponent(sym)}&chain=${encodeURIComponent(chain)}`);
-    }
+    const route = launchSwapUrl(pair);
+    if (route) navigate(route);
   };
 
   const activeNetObj = NETWORKS.find((n) => n.id === network) || NETWORKS[0];
@@ -493,6 +488,8 @@ export default function LaunchExplorer() {
                   <button
                     type="button"
                     className="lex-swap-btn"
+                    disabled={!launchSwapUrl(pair)}
+                    title={!launchSwapUrl(pair) ? (isFa ? 'شبکه یا آدرس توکن پشتیبانی نمی‌شود' : 'Unsupported network or token address') : undefined}
                     onClick={() => handleTradeToken(pair)}
                   >
                     <IconTrendingUp width={14} height={14} aria-hidden />

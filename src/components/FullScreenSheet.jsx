@@ -77,6 +77,9 @@ export default function FullScreenSheet({
     closeRef.current?.focus({ preventScroll: true });
     const onTab = (event) => {
       if (event.key !== 'Tab' || !panel) return;
+      // A nested transaction Sheet owns focus while it is the top dialog.
+      const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      if (dialogs[dialogs.length - 1] !== panel) return;
       const controls = Array.from(panel.querySelectorAll('button, a[href], input, select, textarea, [tabindex]'))
         .filter((el) => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length);
       if (!controls.length) return;

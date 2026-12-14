@@ -16,17 +16,22 @@ import { createSmartMemory } from '../src/lib/intent-ai/orchestrator/smartMemory
 import { createPerformanceLearning } from '../src/lib/intent-ai/orchestrator/performanceLearning.js';
 import { createAdaptiveCouncil } from '../src/lib/intent-ai/orchestrator/adaptiveCouncil.js';
 import { createCentralBrain, MODEL_FLEET_CATALOGUE } from '../src/lib/intent-ai/orchestrator/centralBrain.js';
+import { SPECIALIST_SYSTEM, parseSpecialistOutput } from '../src/lib/intent-ai/orchestrator/specialistProtocol.js';
 import { synthesizeInternalAnswer } from './aiInternalReasoner.js';
 import { executeToolRequests } from './aiToolBroker.js';
 import {
   executeProviderChat,
+  beginAiTurnBudget,
   getActiveProviderIds,
   isProviderHealthy,
   resolveIntelligenceMode,
   intelligenceModelLadder
 } from './aiGateway.js';
 import { storeGet, storeSet } from './store.js';
+import { governPersonalMemory } from './personalMemory.js';
+import { brainMemoryGovernance, brainSnapshotPersistence } from './brainSnapshotRuntime.js';
 import { readCortex, marketStateFromFrame } from './aiCortexBridge.js';
+import { readQuantumResearch } from './researchSensorRuntime.js';
 import { reweightedCouncilReport, weightsFromScoreboard } from './councilRuntime.js';
 
 const SMART_MEM_KV_KEY = 'ai:smart-memory:v1';
@@ -122,15 +127,15 @@ export function getOperationalVectorStore() {
 
 export function getSmartMemory() {
   if (!sharedSmartMemory) {
-    sharedSmartMemory = createSmartMemory({
+    sharedSmartMemory = governPersonalMemory(createSmartMemory({
       vector: getOperationalVectorStore(),
-      persist: {
+      persist: brainSnapshotPersistence('memory', {
         load: () => storeGet(SMART_MEM_KV_KEY, null),
         save: async (snap) => {
           try { await storeSet(SMART_MEM_KV_KEY, snap); } catch { /* best-effort when Blob paused */ }
         }
-      }
-    });
+      })
+    }), { governance: brainMemoryGovernance() });
   }
   return sharedSmartMemory;
 }
@@ -139,12 +144,12 @@ export function getPerformanceLearning() {
   if (!sharedPerformanceLearning) {
     sharedPerformanceLearning = createPerformanceLearning({
       smartMemory: getSmartMemory(),
-      persist: {
+      persist: brainSnapshotPersistence('learning', {
         load: () => storeGet(PERF_LEARN_KV_KEY, null),
         save: async (snap) => {
           try { await storeSet(PERF_LEARN_KV_KEY, snap); } catch { /* best-effort */ }
         }
-      }
+      })
     });
   }
   return sharedPerformanceLearning;
@@ -221,6 +226,18 @@ export function getCouncilWeights(owner = null) {
   }
 }
 
+/** The strict production adapter; injectable dependencies keep quality tests offline. */
+export function createCentralSpecialistInvoker({ execute = executeProviderChat, providers = getActiveProviderIds } = {}) {
+  return async ({ provider, model, prompt, timeoutMs = 4500, signal = null, budget = null }) => {
+    if (!providers().includes(provider)) throw new Error(`PROVIDER_NOT_CONFIGURED:${provider}`);
+    const out = await execute(provider, {
+      system: SPECIALIST_SYSTEM, user: prompt, model, temperature: 0.2,
+      maxTokens: 700, json: true, timeout: timeoutMs, signal, budget
+    });
+    return { ...parseSpecialistOutput(out.text, prompt), model: out.model };
+  };
+}
+
 export function getCentralBrain() {
   if (!sharedCentralBrain) {
     const activeExternal = () => {
@@ -235,6 +252,7 @@ export function getCentralBrain() {
 
     sharedCentralBrain = createCentralBrain({
       intelligenceMode,
+      executionContextFactory: () => ({ budget: beginAiTurnBudget() }),
       /* Functions, not snapshots: the fleet and provider health change while
          the singleton lives. */
       modelLadders: () => buildSeatLadders({ mode: resolveIntelligenceMode(null).mode, providers: reachable() }),
@@ -275,8 +293,9 @@ export function getCentralBrain() {
        * central brain had NO neuromorphic input at all — the cortex was a
        * spectator to the whole pipeline.
        */
-      cortexReader: async ({ message } = {}) => {
+      cortexReader: async ({ assets = [] } = {}) => {
         try {
+          const quantum = await readQuantumResearch({ assets });
           const frame = await buildBrainMarketFrame();
           if (!frame) return null;
           const state = marketStateFromFrame(frame);
@@ -288,7 +307,8 @@ export function getCentralBrain() {
             directional: read.directional || null,
             regime: read.regime || null,
             discrimination: read.discrimination ?? null,
-            reason: read.reason || null
+            reason: read.reason || null,
+            quantum
           };
         } catch {
           /* A cortex that fails must never take the brain down with it. */
@@ -314,27 +334,11 @@ export function getCentralBrain() {
           facetId: row.facetId || facetId,
           status: row.status,
           summary: row.summary,
+          provenance: row.provenance || null,
           ms: row.durationMs
         };
       },
-      providerInvoker: async ({ provider, model, prompt, timeoutMs = 4500 }) => {
-        const configured = getActiveProviderIds();
-        if (!configured.includes(provider)) {
-          throw new Error(`PROVIDER_NOT_CONFIGURED:${provider}`);
-        }
-        const out = await executeProviderChat(provider, {
-          system: 'شما یکی از متخصصان مغز مرکزی غیرامانی FBT هستید. صرفاً بر اساس شواهد ارائه‌شده تحلیل کوتاه، دقیق و بدون جعل عدد ارائه دهید.',
-          user: prompt,
-          model,
-          temperature: 0.25,
-          maxTokens: 450,
-          timeout: timeoutMs
-        });
-        return {
-          text: out.text,
-          model: out.model
-        };
-      }
+      providerInvoker: createCentralSpecialistInvoker()
     });
   }
   return sharedCentralBrain;

@@ -1,3 +1,4 @@
+import { hasNegatedExecution } from '../executionLanguage.js';
 import { SPECULATIVE_VOCABULARY_PRESENT } from '../speculativeLexicon.js';
 /**
  * FBT INTENT OS — Intent Understanding
@@ -831,7 +832,9 @@ export function understandIntent(message, context = {}) {
   const previousUserText = Array.isArray(context.conversation)
     ? [...context.conversation].reverse().find((row) => ['user', 'human'].includes(String(row?.role || '').toLowerCase()))?.content
     : null;
-  const priorAsset = aliasToken(context.selectedAsset || extractEntities(previousUserText || '', {}).token || '') || context.selectedAsset || null;
+  const previousEntities = extractEntities(previousUserText || '', {});
+  const previousSingleAsset = previousEntities.tokens?.length === 1 ? previousEntities.token : null;
+  const priorAsset = aliasToken(context.selectedAsset || previousSingleAsset || '') || context.selectedAsset || null;
   if (!entities.token && priorAsset && contextualPronoun) {
     entities.token = String(priorAsset).toUpperCase();
     entities.tokens = [entities.token];
@@ -853,7 +856,7 @@ export function understandIntent(message, context = {}) {
   const whyMacroQuestion = /(?:چرا|علت|دلیل|چطور|چگونه|اثر|تأثیر|تاثیر|why|how|does|impact).{0,50}(?:تورم|نرخ\s*بهره|فدرال|نقدینگی|دارایی[‌\s]*های\s*کمیاب|کمیاب|رکود|سیاست\s*پولی|inflation|interest\s*rate|fed\b|monetary|scarce\s*assets?|real\s*yield)/i.test(foldedQuestion);
   const whyMarketQuestion = /(?:why|reason|explain\s+why|چه\s*دلیلی|چرا|علت|دلیل).{0,40}(?:drop|fall|down|rise|pump|move|افت|ریزش|کاهش|سقوط|رشد|بالا\s*رفت)|(?:drop|fall|down|rise|pump|move|افت|ریزش|کاهش|سقوط|رشد).{0,40}(?:why|reason|چرا|علت|دلیل)/i.test(foldedQuestion);
   const walletSafetyQuestion = /(?:wallet|کیف\s*پول|دارایی).{0,40}(?:safe|secure|security|امن|امنیت|در\s*امان)|(?:safe|secure|امن|امنیت).{0,40}(?:wallet|کیف\s*پول|دارایی)/i.test(foldedQuestion);
-  const explanationQuestion = /(?:what\s+does|what\s+is(?:\s+(?:meant\s+by|a\b|an\b|the\b))?|explain|define|meaning\s+of|یعنی\s*چی|معنی\s*(?:چی|چیه)|(?:چیست|چیه).{0,30}(?:کارمزد|گس|استیک|وام|ریسک|سود|ضرر)|توضیح\s*بده|مفهوم\s*)/i.test(foldedQuestion);
+  const explanationQuestion = /(?:what\s+does|what\s+is(?:\s+(?:meant\s+by|a\b|an\b|the\b))?|explain|define|meaning\s+of|(?:چیست|چیه)\s*$|یعنی\s*چی|معنی\s*(?:چی|چیه)|(?:چیست|چیه).{0,30}(?:کارمزد|گس|استیک|وام|ریسک|سود|ضرر)|توضیح\s*بده|مفهوم\s*)/i.test(foldedQuestion);
   const troubleshootingQuestion = /(?:not\s+working|doesn.t\s+work|failed|stuck|can.t\s+connect|why\s+can.t|خطا\s*می?ده|کار\s*نمی?کنه|وصل\s*نمی?شه|گیر\s*کرده|ناموفق)/i.test(foldedQuestion);
   const hasDownMove = /(?:fall|drop|decline|crash|lose|افت|ریزش|کاهش|سقوط|ضرر)/i.test(foldedQuestion);
   const hasUpMove = /(?:rise|grow|gain|increase|pump|رشد|افزایش|بالا\s*رفتن|سود)/i.test(foldedQuestion);
@@ -997,15 +1000,23 @@ export function understandIntent(message, context = {}) {
     matched.push({ type: 'ANALYZE_TOKEN', score: 5, tokenQuestion: entities.token });
   }
 
-  // Sort by score, breaking ties deterministically so the same sentence never
-  // classifies two different ways between runs.
-  const sorted = [...scores.entries()].sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]));
-  const top = sorted[0];
-
-  // If user corrected to SELL / BUY / SWAP, apply correction
+  // Corrections must participate in ranking, including an otherwise low-score
+  // turn. Applying this after sorting used to fall through to GENERAL.
   if (correction && correction.newIntent) {
     scores.set(correction.newIntent, (scores.get(correction.newIntent) || 0) + 15);
   }
+  const executionNegated = hasNegatedExecution(text);
+  // Product-identity questions belong to the server's grounded product brain,
+  // not a local LEARN navigation that falsely finishes the conversation.
+  const productDefinition = /(?:^|[^a-z0-9])fbt(?:$|[^a-z0-9])|اف\s*بی\s*تی/i.test(foldedQuestion);
+  const definitionOnly = questionFrame === 'EXPLANATION' && questionType === QUESTION_TYPES.INFORMATION
+    && !productDefinition
+    && !/(?:\bprice\b|قیمت|my\s+balance|موجودی)/i.test(foldedQuestion);
+  if (definitionOnly) scores.set('LEARN', 30);
+  if (executionNegated) scores.set('GENERAL', 100);
+  // Stable tie-breaking keeps the benchmark and runtime reproducible.
+  const sorted = [...scores.entries()].sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]));
+  const top = sorted[0];
 
   // If no clear intent, try to infer from context
   if (!top || top[1] < 3) {
@@ -1097,7 +1108,8 @@ export function understandIntent(message, context = {}) {
 
   const confidence = Math.min(0.98, top[1] / (top[1] + (sorted[1]?.[1] || 0) + 1) + 0.3);
   const secondary = sorted.slice(1, 3).map(([k]) => k);
-  let selectedType = (correction && correction.newIntent) ? correction.newIntent : top[0];
+  let selectedType = executionNegated ? 'GENERAL' : definitionOnly ? 'LEARN' : (correction && correction.newIntent) ? correction.newIntent : top[0];
+  if (executionNegated) entities.executionNegated = true;
   if ((['BUY', 'SELL', 'SWAP'].includes(selectedType) || (selectedType === 'GENERAL' && (entities.tokens?.length || discoveryRecommendation || panicSellDistress))) && (decisionQuestion || panicSellDistress)) {
     // Advice-seeking or emotional panic sell is a read/containment, not a trade request.
     selectedType = panicSellDistress
@@ -1169,15 +1181,15 @@ export function understandIntent(message, context = {}) {
     priceTriggerOperator: entities.priceTriggerOperator || null,
     constraints: entities.constraints || [],
     urgency: entities.urgency || 'normal',
-    executionRequested: ['BUY', 'SELL', 'SWAP', 'SEND', 'BRIDGE'].includes(selectedType)
+    executionRequested: !executionNegated && !definitionOnly && (['BUY', 'SELL', 'SWAP', 'SEND', 'BRIDGE'].includes(selectedType)
       || lendingActionRequested
-      || /(برام.*بخر|اجرا کن|do it)/i.test(text),
+      || /(برام.*بخر|اجرا کن|do it)/i.test(text)),
     missingInformation: clarification.missingFields,
     clarificationPriority: clarification.priorityList,
     minimalQuestion: clarification.minimalQuestion,
     assumptions: [],
-    requiresConfirmation: ['BUY', 'SELL', 'SWAP', 'SEND', 'BRIDGE', 'REBALANCE'].includes(selectedType)
-      || lendingActionRequested,
+    requiresConfirmation: !executionNegated && !definitionOnly && (['BUY', 'SELL', 'SWAP', 'SEND', 'BRIDGE', 'REBALANCE'].includes(selectedType)
+      || lendingActionRequested),
     isCorrection: Boolean(correction?.isCorrection),
     isConflict: Boolean(conflict.conflict),
     conflictDetails: conflict.conflict ? { messageFa: conflict.messageFa, messageEn: conflict.messageEn } : null,
@@ -1206,11 +1218,8 @@ function extractEntities(text, context = {}) {
   const deep = extractEntitiesUpgrade4(text, context);
   const raw = String(text || '');
 
-  const amountMatch = raw.match(/(\d+(?:,\d+)*(?:\.\d+)?)\s*(USDC|USDT|ETH|BTC|SOL|USD|\$|دلار|تتر)/i);
-  if (amountMatch && !deep.amount) {
-    deep.amount = amountMatch[1].replace(/,/g, '');
-    deep.amountSymbol = aliasToken(amountMatch[2]) || amountMatch[2];
-  }
+  // Exact quantities and their units are owned by Upgrade 4. A permissive
+  // raw fallback here used to undo its rejection of 1/2, -100 and 1,5.
 
   /*
    * The multiplier in «سودم دو برابر شود» / "double my profit" / "3x". Persian
@@ -1244,41 +1253,8 @@ function extractEntities(text, context = {}) {
     }
   }
 
-  const dollarMatch = raw.match(/(?:\$|usd\b|dollars?|دلار)\s*(\d+(?:,\d+)*(?:\.\d+)?)|(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:dollars?|دلار|usd\b)/i);
-  if (dollarMatch && !deep.amountUsd) {
-    deep.amountUsd = (dollarMatch[1] || dollarMatch[2]).replace(/,/g, '');
-    if (!deep.amount) deep.amount = deep.amountUsd;
-  }
-
-  // Upgrade 4 already resolves the complete natural-language asset lexicon.
-  // A second substring pass here used to re-add ETH/SOL/BNB when those same
-  // words named a chain (for example, "bridge USDC from Ethereum …").
-  const tokens = [...(deep.tokens || [])];
-  const tokenRegex = /\b(ETH|BTC|SOL|USDC|USDT|BNB|ARB|MATIC|AVAX|OP|DAI)\b/gi;
-  for (const m of raw.matchAll(tokenRegex)) {
-    const sym = m[1].toUpperCase();
-    if (!tokens.includes(sym)) tokens.push(sym);
-  }
-  const uniq = [...new Set(tokens)];
-  if (uniq.length) {
-    deep.tokens = uniq;
-    if (uniq.length >= 2) {
-      deep.fromToken = deep.fromToken || uniq[0];
-      deep.toToken = deep.toToken || uniq[1];
-      deep.token = deep.token || uniq[0];
-    } else {
-      deep.token = deep.token || uniq[0];
-    }
-  }
-
-  const toPrep = /(?:به|به سمت|تبدیل به)\s*([A-Za-z]{2,10}|تتر|اتریوم|سولانا|بیت.?کوین)/i.exec(raw);
-  if (toPrep) {
-    const dest = aliasToken(toPrep[1]) || String(toPrep[1]).toUpperCase();
-    if (dest) {
-      deep.toToken = dest;
-      if (deep.token && deep.token !== dest) deep.fromToken = deep.fromToken || deep.token;
-    }
-  }
+  // Assets and swap destinations are also single-source: do not re-add a
+  // network as a token or invent a ticker from an ordinary destination word.
 
   // Chain mentions (including their disambiguation from token aliases) are
   // owned by extractEntitiesUpgrade4. Do not scan raw substrings again here:

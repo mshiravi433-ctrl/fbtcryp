@@ -99,3 +99,13 @@ describe('quick access', () => {
     await setLanguage('fa');
   });
 });
+
+it('has jewel icon tiles without a cross button and remains closable from its launcher', () => {
+  mount('/perp', true);
+  openRail();
+  expect(document.querySelector('.quick-access__close')).toBeNull();
+  expect(document.querySelectorAll('.quick-access__icon svg').length).toBeGreaterThan(3);
+  expect(document.querySelector('.quick-access__item').style.getPropertyValue('--qa-hue')).toBeTruthy();
+  fireEvent.click(document.querySelector('.quick-access__toggle'));
+  expect(document.querySelector('.quick-access__toggle').getAttribute('aria-expanded')).toBe('false');
+});

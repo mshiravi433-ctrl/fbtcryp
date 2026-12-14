@@ -98,6 +98,7 @@ const PROBE_TARGETS = Object.freeze({
   gemini: { url: 'https://generativelanguage.googleapis.com/v1beta/models', auth: 'query', queryName: 'key' },
   deepseek: { url: 'https://api.deepseek.com/models', auth: 'bearer' },
   mistral: { url: 'https://api.mistral.ai/v1/models', auth: 'bearer' },
+  openmodel: { url: 'https://api.openmodel.ai/v1/models', auth: 'bearer' },
   openai: { url: 'https://api.openai.com/v1/models', auth: 'bearer' },
   xai: { url: 'https://api.x.ai/v1/models', auth: 'bearer' },
   anthropic: { url: 'https://api.anthropic.com/v1/models', auth: 'x-api-key' }

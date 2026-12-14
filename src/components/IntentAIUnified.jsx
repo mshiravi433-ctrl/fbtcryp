@@ -1,3 +1,4 @@
+import { answerGuided, createGuidedState, guidedEntry, guidedReplyValue, guidedContextText, withGuidedLabels } from '../lib/intent-ai/guidedFinance.js';
 import { AI_TRADE_ENABLED } from '../lib/features';
 import { chatWithTransientRetry } from '../lib/aiChatRetry.js';
 import { isConversationalOnly, isBareWhatsUp, BARE_WHATS_UP_REPLY } from '../lib/intent-ai/chat/conversationRoute.js';
@@ -46,7 +47,9 @@ import { isConversationalOnly, isBareWhatsUp, BARE_WHATS_UP_REPLY } from '../lib
  * - §40 Quality Metrics
  */
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+const GuidedFinanceCard = lazy(() => import('./GuidedFinanceCard.jsx'));
+const FinancialReviewCard = lazy(() => import('./FinancialReviewCard.jsx'));
 import { useTranslation } from 'react-i18next';
 /* Upgrade 13 — speech in, in every language the app ships. Pure helpers live in
    intent-ai/os/conversation/dictation.js so they are testable without a mic. */
@@ -712,6 +715,9 @@ export const ConversationRow = memo(function ConversationRow({
   onOpenRoute,
   onOsChip,
   onPortfolioPrompt,
+  onGuidedChange,
+  onGuidedCatalog,
+  guidedContext,
   onGoalExecute,
   onStrategyExecute,
   onStrategyMonitor,
@@ -727,6 +733,7 @@ export const ConversationRow = memo(function ConversationRow({
   onAutonomyStart,
   onAutonomyStop,
   onAutonomyTick,
+  onFinancialHalt,
   isLatest = false
 }) {
   const fa = locale.startsWith('fa');
@@ -771,9 +778,18 @@ export const ConversationRow = memo(function ConversationRow({
         */}
         {/* The OS card owns its complete transcript. `content` is retained
             for history/context, not displayed a second time outside the box. */}
-        {!(m.kind === 'os' && m.osEvent) ? (
+        {!(m.kind === 'os' && m.osEvent) && !m.guidedFinance ? (
           <div className="iaos-msg-text">{m.kind === 'hello' ? t('intentAIOS.hello') : m.content}</div>
         ) : null}
+        {m.financialReviewRequest && <Suspense fallback={<div role="status">…</div>}><FinancialReviewCard key={m.financialReview?.id || m.id} report={m.financialReview} busy={m.financialReviewBusy} error={m.financialReviewError} locale={locale} onOpenRoute={onOpenRoute} onRefresh={() => onPortfolioPrompt?.('portfolio review')} onHaltControls={onFinancialHalt} /></Suspense>}
+        {m.guidedFinance && <Suspense fallback={<div role="status">…</div>}><GuidedFinanceCard
+          state={m.guidedFinance} locale={locale} disabled={!isLatest}
+          onChange={(state) => onGuidedChange?.(m.id, state)}
+          onCatalog={(catalog) => onGuidedCatalog?.(m.id, catalog)}
+          onOpenRoute={onOpenRoute} onPrompt={onPortfolioPrompt}
+          wallet={guidedContext?.wallet} portfolio={guidedContext?.portfolio}
+          cortexTick={guidedContext?.cortexTick} solanaAddress={guidedContext?.solanaAddress}
+        /></Suspense>}
         {m.ui?.type === 'CONNECT_WALLET' ? (
           <button
             type="button"
@@ -1178,6 +1194,14 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       ui: { type: 'TEXT' }
     }];
   });
+  const guidedCatalogRef = useRef(null);
+  const receiveGuidedCatalog = useCallback((messageId,catalog) => { if (messagesRef.current?.at(-1)?.id === messageId) guidedCatalogRef.current = { messageId,catalog }; }, []);
+  const changeGuidedFinance = useCallback((messageId, state) => {
+    if (!state || state.version !== 1) return;
+    state = withGuidedLabels(state, guidedCatalogRef.current?.messageId === messageId ? guidedCatalogRef.current.catalog : null);
+    setMessages((previous) => previous.at(-1)?.id !== messageId ? previous
+      : previous.map((row) => row.id === messageId ? { ...row, guidedFinance: state, content: guidedContextText(state) } : row));
+  }, []);
   /* A live handle on the thread for handlers that must read it without
      re-subscribing (the hand-off outcome needs the strategy plan). */
   const messagesRef = useRef(messages);
@@ -1272,6 +1296,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
   const [solanaRead, setSolanaRead] = useState({ status: 'unavailable', loading: false, failed: false, partial: false, fetchedAt: null, rows: 0 });
   const solana = useMemo(() => ({ available: solanaWalletAvailable(), address: solanaAddress() }), [solanaTick]);
   const solanaAddressLive = solana.address || solanaAddress();
+  const guidedContext = useMemo(() => ({ wallet, portfolio: multi, cortexTick: neuromorphic.paused ? null : neuromorphic.tickWithMarketPulse, solanaAddress:solanaAddressLive }), [wallet, multi, neuromorphic.paused, neuromorphic.tickWithMarketPulse, solanaAddressLive]);
   // `address` also represents an attached-but-locked local wallet. It remains
   // readable, but walletCanSign separately prevents any signature attempt.
   const evmConnected = Boolean(wallet?.address);
@@ -1969,6 +1994,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
         key: r.key || null,
         symbol: r.symbol,
         name: r.name || null,
+        coingeckoId: r.coingeckoId || null,
         chain: r.chainId ?? null,
         chainId: r.chainId ?? null,
         address: r.address || null,
@@ -1985,6 +2011,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       key: r.key || r.mint || null,
       symbol: r.symbol,
       name: r.name || null,
+      coingeckoId: r.coingeckoId || null,
       chain: 501,
       chainId: 501,
       address: r.mint || r.address || null,
@@ -2003,6 +2030,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       key: r.key,
       symbol: r.symbol,
       name: r.name,
+      coingeckoId: r.coingeckoId || null,
       address: r.address,
       chain: r.chain,
       chainId: r.chainId,
@@ -2391,6 +2419,57 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
   const sendMessage = useCallback(async (rawText, opts = {}) => {
     const message = String(rawText || '').trim();
     if (!message || busyRef.current) return null;
+
+    // Comprehensive requests precede menu, goal and single-domain intercepts.
+    // Lazy import keeps the analytics out of the first-paint bundle.
+    const { isFinancialReviewRequest } = await import('../lib/intent-ai/financialReview.js');
+    if (busyRef.current) return null;
+    if (!opts.surfaceAction && isFinancialReviewRequest(message, { followup: Boolean(messagesRef.current?.at(-1)?.financialReviewRequest) })) {
+      busyRef.current = true;
+      const id = makeId(), season = seasonIdRef.current;
+      try { cancelForm({ conversationId }); } catch {}
+      setMultiSlot(null); setMultiSlotParseError(null); setInput(''); setSuggestions([]); setAiTab('chat');
+      setMessages(prev => [...prev, ...(opts.skipUserBubble ? [] : [{ id: makeId(), role: 'user', content: message, kind: 'text' }]), { id, role: 'ai', kind: 'financial-review', content: locale.startsWith('fa') ? 'گزارش یکپارچه از داده‌های موجود؛ بدون اجرای معامله.' : 'Unified review of available evidence; no trade execution.', financialReviewRequest: true, financialReviewBusy: true }]);
+      setThinkingState('connecting');
+      try {
+        const { runFinancialReview, financialAutonomySnapshot } = await import('../lib/intent-ai/financialReviewRuntime.js');
+        const report = await runFinancialReview({ context: aiContext, locale, cortexTick: guidedContext.cortexTick, runtimeState: { autonomy: financialAutonomySnapshot(autonomyEngineRef.current), getReadProvider: wallet?.getReadProvider, walletPermissions: (await import('../lib/intent-ai/financialWalletPermissions.js')).walletPermissionEvidence(wallet) }, request: message, previous: [...(messagesRef.current || [])].reverse().find(m => m.financialReview)?.financialReview || null });
+        if (seasonIdRef.current === season) setMessages(prev => prev.map(m => m.id === id ? { ...m, financialReview: report, financialReviewBusy: false } : m));
+      } catch {
+        if (seasonIdRef.current === season) setMessages(prev => prev.map(m => m.id === id ? { ...m, financialReviewBusy: false, financialReviewError: 'UNIFIED_REVIEW_UNAVAILABLE' } : m));
+      } finally { busyRef.current = false; setThinkingState('idle'); }
+      return { handled: true, financialReview: true };
+    }
+
+    // Bare service requests open a bounded, read-only in-chat flow. Detailed
+    // instructions continue through the existing agent; this never executes.
+    const guided = !opts.skipGuidedFinance && guidedEntry(message);
+    if (guided) {
+      try { cancelForm({ conversationId }); } catch { /* no form open */ }
+      setMultiSlot(null); setMultiSlotParseError(null);
+      const state = createGuidedState(guided.category, guided.action);
+      const user = { id: makeId(), role: 'user', content: message, kind: 'text', ui: { type: 'TEXT' } };
+      const answer = { id: makeId(), role: 'ai', content: guidedContextText(state), kind: 'guided-finance', ui: { type: 'TEXT' }, guidedFinance: state };
+      setMessages((prev) => [...prev, ...(opts.skipUserBubble ? [] : [user]), answer]);
+      setInput(''); setSuggestions([]); setAiTab('chat');
+      return { handled: true, guidedFinance: true };
+    }
+
+
+    const guidedMessage = messagesRef.current?.at(-1);
+    const guidedState = guidedMessage?.guidedFinance;
+    const cachedCatalog = guidedCatalogRef.current;
+    if (!opts.skipGuidedFinance && guidedState?.phase === 'form' && cachedCatalog?.messageId === guidedMessage.id) {
+      const value = guidedReplyValue(guidedState, message, cachedCatalog.catalog);
+      const next = value == null ? null : answerGuided(guidedState, value, cachedCatalog.catalog);
+      if (next) {
+        const user = { id: makeId(), role: 'user', content: message, kind: 'text', ui: { type: 'TEXT' } };
+        const answer = { id: makeId(), role: 'ai', content: guidedContextText(next), kind: 'guided-finance', ui: { type: 'TEXT' }, guidedFinance: withGuidedLabels(next,cachedCatalog.catalog) };
+        setMessages((previous) => [...previous, user, answer]);
+        setInput(''); setSuggestions([]); setAiTab('chat');
+        return { handled: true, guidedFinance: true };
+      }
+    }
 
     // اگر فرم چندمرحله‌ای فعال است، هر پیام عادی باید به آن پاسخ حساب شود
     // (مگر اینکه skipUserBubble باشد که از submit داخلی می‌آید)
@@ -3779,7 +3858,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       scrollMgrRef.current.onNewMessage();
     }
     return true;
-  }, [aiContext, conversationId, t, locale, rememberPending, intentOS, currentPage, messages, wallet, walletConnected, walletCanSign, liveModuleServices, solanaAddressLive, navigate, pendingExecution, portfolioContextForOs8, automations, monitors, multiSlotSubmit, multiSlot?.slot]);
+  }, [aiContext, guidedContext, conversationId, t, locale, rememberPending, intentOS, currentPage, messages, wallet, walletConnected, walletCanSign, liveModuleServices, solanaAddressLive, navigate, pendingExecution, portfolioContextForOs8, automations, monitors, multiSlotSubmit, multiSlot?.slot]);
 
   sendRef.current = sendMessage;
 
@@ -3894,21 +3973,10 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
   useEffect(() => {
     const engine = createAutonomyEngine({
       mode: AUTONOMY_MODES.PAPER,
-      execute: async (action) => runExecutionPlan({
-        actions: [action],
-        hooks: buildBrowserHooks(wallet),
-        wallet: {
-          connected: walletConnected,
-          canSign: walletCanSign,
-          address: wallet?.address || null,
-          evmAddresses: aiContext.wallet?.evmAddresses,
-          solanaAddress: solanaAddressLive || null,
-          solanaAddresses: aiContext.wallet?.solanaAddresses || [],
-          solana: { connected: solanaConnected, address: solanaAddressLive || null },
-          chainId: wallet?.address ? (wallet?.chainId || defaultChainId) : (solanaConnected ? 501 : defaultChainId)
-        },
-        drivers: autonomyDriversRef.current
-      }),
+      // Strategy risk limits and AI output are not a signed transaction mandate.
+      // Until strategy orders have the same audited, one-use scope as the
+      // financial operations panel, LIVE must not bypass that authority gate.
+      execute: async () => ({ success: false, error: { code: 'BOUNDED_STRATEGY_MANDATE_REQUIRED' } }),
       store: {
         save: (state) => { try { localStorage.setItem('fbt.autonomy.state', JSON.stringify(state)); } catch { /* private mode */ } },
         load: () => { try { return JSON.parse(localStorage.getItem('fbt.autonomy.state') || 'null'); } catch { return null; } }
@@ -3916,7 +3984,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
     });
     let restored = null;
     try { restored = JSON.parse(localStorage.getItem('fbt.autonomy.state') || 'null'); } catch { restored = null; }
-    if (restored && typeof restored === 'object') engine.restore(restored);
+    if (restored && typeof restored === 'object') { engine.restore(restored); if (engine.status().mode === AUTONOMY_MODES.LIVE) engine.stop(); }
     autonomyEngineRef.current = engine;
     setAutonomyEngine(engine);
   }, [wallet, walletConnected, walletCanSign, defaultChainId]);
@@ -3924,13 +3992,15 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
   const rerenderAutonomy = useCallback(() => forceAutonomyRender((v) => v + 1), []);
 
   const setAutonomyMode = useCallback((mode) => {
+    if (mode === AUTONOMY_MODES.LIVE) return; // no bounded strategy mandate
     autonomyEngineRef.current?.setMode(mode);
     rerenderAutonomy();
   }, [rerenderAutonomy]);
 
-  const startAutonomy = useCallback(() => { autonomyEngineRef.current?.start(); rerenderAutonomy(); }, [rerenderAutonomy]);
+  const startAutonomy = useCallback(() => { if (autonomyEngineRef.current?.status().mode === AUTONOMY_MODES.LIVE) return; autonomyEngineRef.current?.start(); rerenderAutonomy(); }, [rerenderAutonomy]);
   const stopAutonomy = useCallback(() => { autonomyEngineRef.current?.stop(); rerenderAutonomy(); }, [rerenderAutonomy]);
   controlStopRef.current = () => {
+    try { localStorage.setItem('fbt.financial-actions.halted.v1', '1'); } catch { /* bounded executor fails closed on storage errors */ }
     const engine = autonomyEngineRef.current;
     if (!engine) return { ok: false, code: 'LOCAL_ENGINE_UNAVAILABLE' };
     const result = engine.haltControls();
@@ -5831,7 +5901,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       handleStartNewChat();
       return;
     }
-    if (thinkingState !== 'idle' || multiSlot?.slot) return;
+    if (thinkingState !== 'idle' || (multiSlot?.slot && !guidedEntry(input))) return;
     if (input.trim()) void sendMessage(input);
   }, [input, sendMessage, isSessionFull, handleStartNewChat, thinkingState, multiSlot?.slot]);
 
@@ -7932,6 +8002,9 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
                 onOpenRoute={openBubbleRoute}
                 onOsChip={sendSuggested}
                 onPortfolioPrompt={sendSuggested}
+                onGuidedChange={changeGuidedFinance}
+                onGuidedCatalog={receiveGuidedCatalog}
+                guidedContext={guidedContext}
                 onGoalExecute={executeGoalOption}
                 onStrategyExecute={runStrategyStage}
                 onStrategyMonitor={monitorStrategy}
@@ -7947,6 +8020,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
                 onAutonomyStart={startAutonomy}
                 onAutonomyStop={stopAutonomy}
                 onAutonomyTick={tickAutonomy}
+                onFinancialHalt={() => controlStopRef.current?.()}
               />
             ))}
 

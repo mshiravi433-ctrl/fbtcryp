@@ -562,6 +562,7 @@ export function normalizeCoin(c = {}) {
     name: c.name,
     image: c.image,
     price: c.current_price ?? 0,
+    lastUpdated: c.last_updated ?? c.lastUpdated ?? null,
     change1h: c.price_change_percentage_1h_in_currency ?? null,
     change24h: c.price_change_percentage_24h_in_currency ?? c.price_change_percentage_24h ?? null,
     change7d: c.price_change_percentage_7d_in_currency ?? null,
@@ -614,7 +615,10 @@ export function getCoin(id, vs = 'usd') {
   if (!id) return Promise.resolve(null);
   return resilient(coinKey(id, vs), {
     ttl: 30000,
-    backend: () => fetchJson(`${apiBase()}/coin/${encodeURIComponent(id)}`),
+    backend: async () => {
+      const { data, stale } = await fetchJson(`${apiBase()}/coin/${encodeURIComponent(id)}`, { withMeta: true });
+      return data && typeof data === 'object' ? { ...data, dataProvenance: stale ? 'stale' : data.dataProvenance || 'live' } : data;
+    },
     direct: async () => {
       let coinGeckoError;
       try {
@@ -949,12 +953,17 @@ export async function postTokenForecast(candles, { predLen, timeout = 35000, sig
 export function getChart(id, days = 1, vs = 'usd') {
   return resilient(`chart:${id}:${days}`, {
     ttl: 60000,
-    backend: () => fetchJson(`${apiBase()}/chart/${id}?days=${days}&vs=${vs}`),
+    backend: async () => {
+      const { data, stale } = await fetchJson(`${apiBase()}/chart/${id}?days=${days}&vs=${vs}`, { withMeta: true });
+      return Array.isArray(data) ? data.map((row) => Array.isArray(row)
+        ? { t: row[0], p: row[1], dataProvenance: stale ? 'stale' : 'live' }
+        : { ...row, dataProvenance: stale ? 'stale' : row?.dataProvenance || 'live' }) : data;
+    },
     direct: async () => {
       const raw = await fetchJson(`${PUBLIC_CG}/coins/${id}/market_chart?vs_currency=${vs}&days=${days}`);
       return (raw.prices || []).map(([t, p]) => ({ t, p }));
     },
-    fallback: () => offlineChart(id, days)
+    fallback: () => offlineChart(id, days).map((row) => ({ ...row, offline: true }))
   });
 }
 

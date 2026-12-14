@@ -24,6 +24,8 @@ import express from 'express';
    as `VERCEL=1` activates them on Vercel, without affecting bare CLI unit tests. */
 if (!process.env.FBT_SERVER_BOOTED) process.env.FBT_SERVER_BOOTED = '1';
 
+import { brainPersistence } from './brainNodeBootstrap.js';
+import { intentAiPersistence } from './intentAiNodeBootstrap.js';
 import app from './app.js';
 import { normalizeBotToken } from './telegramAuth.js';
 import { getFleetSummary } from './aiGateway.js';
@@ -121,8 +123,12 @@ let shuttingDown = false;
 async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
-  httpServer.close();
-  if (missionControl.enabled) { await missionControl.runtime.stop(); missionControl.store.close(); }
+  const drained = new Promise(resolve => httpServer.close(resolve));
+  if (missionControl.enabled) await missionControl.runtime.stop();
+  await drained;
+  if (missionControl.enabled) missionControl.store.close();
+  intentAiPersistence?.close();
+  brainPersistence.close();
 }
 process.once('SIGTERM', () => { void shutdown(); });
 process.once('SIGINT', () => { void shutdown(); });

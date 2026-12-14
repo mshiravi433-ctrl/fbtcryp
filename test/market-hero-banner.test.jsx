@@ -254,9 +254,9 @@ describe('MarketHeroBanner — dedicated banner above the Market tabs', () => {
     expect(within(screen.getByTestId('market-hero-leader')).getByText('در حال همگام‌سازی')).toBeTruthy();
   });
 
-  it('is mounted in Market.jsx strictly above MarketTabStrip and obeys every CSS speed & locale invariant', () => {
+  it('keeps the active stacked hero above MarketTabStrip and preserves legacy CSS speed & locale invariants', () => {
     const marketSrc = readFileSync(resolve(ROOT, 'src/pages/Market.jsx'), 'utf8');
-    const heroPos = marketSrc.indexOf('<MarketHeroBanner');
+    const heroPos = marketSrc.indexOf('<MarketStackedHero');
     const stripPos = marketSrc.indexOf('<MarketTabStrip');
     expect(heroPos).toBeGreaterThan(-1);
     expect(stripPos).toBeGreaterThan(heroPos);

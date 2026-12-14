@@ -288,6 +288,11 @@ export function quantumCortexRead(patch) {
     };
   }
 
+  if (provFlag(patch)) {
+    return { schema: QUANTUM_CORTEX_SCHEMA, usable: false, directional: null,
+      regime: null, discrimination: null, probability: null,
+      reason: 'approximate classical features are descriptive only; no quantum state was measured' };
+  }
   const r = patch.readout;
   const p = r.pUpTrained ?? r.pUp;
   const edge = Math.abs(p - 0.5);

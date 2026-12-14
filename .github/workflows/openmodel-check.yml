@@ -1,0 +1,44 @@
+# Push check runs only when this workflow file changes on the active work branch.
+# Reports sanitized status annotations for diagnostics without reading logs.
+# No cron or PR trigger. Secrets never leave the job environment.
+# This does NOT configure Freestyle runtime secrets.
+name: OpenModel connection check
+on:
+  push:
+    branches: ['arena/26c53091-fbtcryp']
+    paths: ['.github/workflows/openmodel-check.yml']
+  workflow_dispatch:
+    inputs:
+      inference:
+        description: 'Test up to 3 currently zero-priced Responses models'
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: openmodel-check
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check authorization and free-only auto inference
+        env:
+          OPENMODEL_API_KEY: ${{ secrets.OPENMODEL_API_KEY }}
+          OPENMODEL_MODEL: auto
+          OPENMODEL_MODEL_ATTEMPTS: '3'
+          RUN_INFERENCE: ${{ github.event_name == 'push' || inputs.inference }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$RUN_INFERENCE" = "true" ]; then
+            node scripts/check-openmodel.mjs --inference
+          else
+            node scripts/check-openmodel.mjs
+          fi

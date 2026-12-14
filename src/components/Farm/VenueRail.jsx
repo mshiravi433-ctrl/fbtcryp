@@ -52,6 +52,8 @@ import { fmtCompact } from '../../lib/format';
  * no address — a table of labels, kept next to the rail that renders it.
  */
 const VENUE_META = Object.freeze({
+  'aave-ethereum': { chainId:'1', chainKey:'1', symbol:'USDC', protocol:'aave-v3', titleKey:'farm.aaveExpansion.ethereum' },
+  'aave-optimism': { chainId:'10', chainKey:'10', symbol:'USDC', protocol:'aave-v3', titleKey:'farm.aaveExpansion.optimism' },
   'aave-base': { chainId: '8453', chainKey: '8453', symbol: 'USDC', protocol: 'aave-v3', titleKey: 'farm.aave.panelTitle' },
   'compound-base': { chainId: '8453', chainKey: '8453', symbol: 'USDC', protocol: 'compound-v3', titleKey: 'farm.compound.panelTitle' },
   'aave-arbitrum': { chainId: '42161', chainKey: '42161', symbol: 'USDC', protocol: 'aave-v3', titleKey: 'farm.aaveArb.panelTitle' },
@@ -81,6 +83,18 @@ const finiteRateValue = (value) => value == null || value === '' || typeof value
 const finiteApy = (pool) => finiteRateValue(pool?.apy);
 const finiteApr = (pool) => finiteRateValue(pool?.apr);
 const finiteRate = (pool) => finiteApy(pool) ?? finiteApr(pool);
+
+/** Display-only approximation. Source rates and chart geometry remain unrounded. */
+export function formatVenueRate(value) {
+  const rate = finiteRateValue(value);
+  if (rate == null) return '—';
+  if (rate === 0) return '0%';
+  if (rate > 0 && rate < 0.1) return '<0.1%';
+  if (rate < 0 && rate > -0.1) return '>-0.1%';
+  return `≈${new Intl.NumberFormat('en-US', { maximumFractionDigits: 1,
+    notation: Math.abs(rate) >= 1e15 ? 'scientific' : Math.abs(rate) >= 1000 ? 'compact' : 'standard' }).format(rate)}%`;
+}
+
 const rateFieldFor = (pool) => finiteApy(pool) != null ? 'apy' : finiteApr(pool) != null ? 'apr' : 'apy';
 const rateForField = (pool, field) => finiteRateValue(pool?.[field]);
 const rateLabel = (pool, t) => t(finiteApy(pool) != null || finiteApr(pool) == null ? 'farm.estimatedApy' : 'farm.apr');
@@ -149,7 +163,7 @@ function VenueBreadthChart({ rows, hereId, t, chain, rateField = 'apy' }) {
       <div className="farm-venue-bars" role="img" aria-label={t('farm.venue.breadthAria', { chain: chainLabel(chain, t) })}>
         {bars.map((bar) => (
           <span key={bar.id} className={`farm-venue-bar is-${bar.role}${bar.here ? ' is-here' : ''}`}>
-            <span className="farm-venue-bar-value mono" dir="ltr">{bar.rate}%</span>
+            <span className="farm-venue-bar-value mono" dir="ltr">{formatVenueRate(bar.rate)}</span>
             <span className="farm-venue-bar-fill" style={{ height: `${bar.height}%` }} />
             <span className="farm-venue-bar-label" dir="ltr">{bar.symbol}</span>
           </span>
@@ -241,12 +255,12 @@ function VenueChart({ venue, pool, chainRows, t }) {
           <div className="farm-venue-chart-highlow">
             <div className="farm-venue-chart-hl is-high">
               <span className="farm-venue-range-role">{t('farm.venue.highInWindow', { days })}</span>
-              <span className="farm-venue-range-value mono" dir="ltr">{range.high.y.toFixed(2)}%</span>
+              <span className="farm-venue-range-value mono" dir="ltr">{formatVenueRate(range.high.y)}</span>
               <span className="farm-venue-range-sym">{new Date(range.high.x).toLocaleDateString()}</span>
             </div>
             <div className="farm-venue-chart-hl is-low">
               <span className="farm-venue-range-role">{t('farm.venue.lowInWindow', { days })}</span>
-              <span className="farm-venue-range-value mono" dir="ltr">{range.low.y.toFixed(2)}%</span>
+              <span className="farm-venue-range-value mono" dir="ltr">{formatVenueRate(range.low.y)}</span>
               <span className="farm-venue-range-sym">{new Date(range.low.x).toLocaleDateString()}</span>
             </div>
           </div>
@@ -255,7 +269,7 @@ function VenueChart({ venue, pool, chainRows, t }) {
             points={range.points}
             height={132}
             up={range.last.y >= range.first.y}
-            formatValue={(v) => `${Number(v).toFixed(2)}%`}
+            formatValue={formatVenueRate}
             testId={`farm-venue-history-${venue.id}`}
           />
           <p className="faint farm-venue-note">{t('farm.venue.historyNote', { pool: pool.symbol })}</p>
@@ -285,14 +299,14 @@ function VenueDetail({ venue, pool, chainRows, chainHigh, chainLow, t, onGoToPos
   const unusual = pool ? rateIsUnusual(pool) : null;
   const hasComparison = finiteApy(pool) != null && finiteRateValue(pool?.apyMean30d) != null && finiteRateValue(pool?.apyMean30d) > 0;
   const route = pool ? investRoute(pool) : null;
-  const title = t(venue.titleKey, { defaultValue: projectDisplayName(venue.project) });
+  const title = t(venue.titleKey, { defaultValue: venue.id.startsWith('aave-') ? `Aave v3 · ${venue.chain} · USDC` : projectDisplayName(venue.project) });
 
   const cell = (role, row, key) => {
     const value = role === 'here' ? finiteRate(row) : rateForField(row, venue.rateField);
     return (
       <div className={`farm-venue-range-cell is-${role}`}>
         <span className="farm-venue-range-role">{t(key)}</span>
-        <span className="farm-venue-range-value mono" dir="ltr">{value == null ? '—' : `${value}%`}</span>
+        <span className="farm-venue-range-value mono" dir="ltr">{formatVenueRate(value)}</span>
         <span className="farm-venue-range-sym" dir="ltr">{row?.symbol ?? '—'}</span>
       </div>
     );
@@ -312,7 +326,7 @@ function VenueDetail({ venue, pool, chainRows, chainHigh, chainLow, t, onGoToPos
           <p className="farm-venue-detail-sub">{projectDisplayName(venue.project)} · {chainLabel(venue.chain, t)} · <span dir="ltr">{pool?.symbol ?? venue.symbol}</span></p>
         </div>
         <div className="farm-venue-pills">
-          <span className={`pill ${apy == null ? 'pill-down' : 'pill-neutral'} mono`} dir="ltr">{apy == null ? t('farm.venue.noRate') : `${apy}%`}</span>
+          <span className={`pill ${apy == null ? 'pill-down' : 'pill-neutral'} mono`} dir="ltr">{apy == null ? t('farm.venue.noRate') : formatVenueRate(apy)}</span>
           <span className="pill pill-neutral">{t('farm.venue.chipAnalysis')}</span>
           {pool && (
             <button
@@ -357,7 +371,7 @@ function VenueDetail({ venue, pool, chainRows, chainHigh, chainLow, t, onGoToPos
         <div className="farm-venue-analysis-row">
           <span className="farm-venue-analysis-key">{t('farm.rateVs30d')}</span>
           <span className="farm-venue-analysis-val mono" dir="ltr">
-            {finiteApy(pool) == null || finiteRateValue(pool?.apyMean30d) == null ? '—' : `${finiteApy(pool)}% / ${finiteRateValue(pool.apyMean30d)}%`}
+            {finiteApy(pool) == null || finiteRateValue(pool?.apyMean30d) == null ? '—' : `${formatVenueRate(finiteApy(pool))} / ${formatVenueRate(pool.apyMean30d)}`}
           </span>
         </div>
         <div className="farm-venue-analysis-row">
@@ -454,7 +468,7 @@ export default function VenueRail({ pools = [], watchlistIds = new Set(), onTogg
               className={`farm-venue-card${isOpen ? ' is-open' : ''}`}
               aria-expanded={isOpen}
               onClick={() => setOpenId(isOpen ? null : venue.id)}
-              title={`${t(venue.titleKey, { defaultValue: projectDisplayName(venue.project) })} · ${chainLabel(venue.chain, t)}`}
+              title={`${t(venue.titleKey, { defaultValue: venue.id.startsWith('aave-') ? `Aave v3 · ${venue.chain} · USDC` : projectDisplayName(venue.project) })} · ${chainLabel(venue.chain, t)}`}
               data-testid={`farm-venue-card-${venue.id}`}
             >
               <span className="farm-venue-card-top">
@@ -465,7 +479,7 @@ export default function VenueRail({ pools = [], watchlistIds = new Set(), onTogg
                 </span>
               </span>
               <span className="farm-venue-card-name">{projectDisplayName(venue.project)}</span>
-              <span className="farm-venue-card-apy mono" dir="ltr">{apy == null ? '—' : `${apy}%`}</span>
+              <span className="farm-venue-card-apy mono" dir="ltr">{formatVenueRate(apy)}</span>
               <span className="farm-venue-card-apy-label">{rateLabel(venue.pool, t)}</span>
               {position == null
                 ? <span className="farm-venue-card-range is-empty" aria-hidden="true" />

@@ -7,10 +7,11 @@
  * clarification priority ranking, confidence breakdown, and structured UserIntent.
  */
 
-import { aliasChainId, aliasToken } from './moduleRouter.js';
+import { aliasChainId, aliasToken, TOKEN_ALIASES, CHAIN_ALIASES } from './moduleRouter.js';
 import { getSessionOperationalSlots } from './intentSession.js';
-import { findAllTerms } from './regexCache.js';
+import { findAllTerms, cachedRegExp } from './regexCache.js';
 import { wordPattern } from '../multilingualBoundary.js';
+import { normalizeFinancialNumberText, FINANCIAL_NUMBER_SOURCE } from '../financialNumberText.js';
 
 export const INTENT_ENGINE_VERSION = '4.0.0';
 export const USER_INTENT_SCHEMA = 'fbt.user-intent.v4';
@@ -119,13 +120,15 @@ const TYPO_REPLACEMENTS = [
 ];
 
 export function normalizeUpgrade4(raw) {
-  let str = String(raw ?? '')
+  let str = normalizeFinancialNumberText(raw ?? '')
     .replace(/[يكةۀأإآؤىئ]/g, (c) => AR_TO_FA[c] || c)
     .replace(/[۰-۹٠-٩०-९০-৯]/g, (d) => DIGIT_MAP[d] || d)
     .replace(/[\u200c\u200f\u200e\u064b-\u0652\u0670]/g, ' ')
-    .replace(/(\d+)[.,/](\d+)/g, '$1__DECIMAL__$2')
+    .replace(/(?<=\d)[.,/](?=\d)/g, c => ({ '.': '__DECIMAL__', ',': '__COMMA__', '/': '__FRACTION__' })[c])
     .replace(/[?!.,;:؛،؟)("'`\/\\]/g, ' ')
     .replace(/__DECIMAL__/g, '.')
+    .replace(/__COMMA__/g, ',')
+    .replace(/__FRACTION__/g, '/')
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
@@ -155,6 +158,8 @@ export const SLANG_ASSET_MAP = Object.freeze({
   'تتر': 'USDT',
   'tether': 'USDT',
   'usdt': 'USDT',
+  'usdc': 'USDC',
+  'dai': 'DAI',
   'دلار': 'USD',
   'usd': 'USD',
   'سول': 'SOL',
@@ -223,11 +228,11 @@ const EXACT_AMOUNT_WORDS = Object.freeze({
   ده: '10'
 });
 
-const CHAIN_WORDS = Object.freeze([
+const CHAIN_WORDS = Object.freeze([...new Set([
   'ethereum', 'arbitrum', 'آربیتروم', 'اربیتروم', 'اریتروم', 'base', 'بیس',
   'optimism', 'آپتیمیزم', 'bsc', 'bnb', 'بایننس', 'polygon', 'پالیگان',
-  'avalanche', 'آوالانچ', 'solana', 'سولانا', 'اتریوم'
-]);
+  'avalanche', 'آوالانچ', 'solana', 'سولانا', 'اتریوم', ...Object.keys(CHAIN_ALIASES)
+])]);
 
 function exactAmount(value) {
   const text = String(value ?? '').trim().toLowerCase();
@@ -377,17 +382,17 @@ export function detectConflict(text) {
 export function detectUserCorrection(text, session = null) {
   const norm = normalizeUpgrade4(text);
   // User correction: "نه، منظورم فروش بود", "نه ETH", "نه ۵۰۰ دلار", "اشتباه شد بخر"
-  const isCorrection = /^(نه|نخیر|اشتباه شد|no\b|nope\b|not that|instead|منظورم)/i.test(norm);
+  const isCorrection = cachedRegExp(`^${wordPattern('نه|نخیر|اشتباه شد|no|nope|not that|instead|منظورم', 'iu').source}`, 'iu').test(norm);
   if (!isCorrection) return null;
 
   let newIntent = null;
-  if (/\b(فروش|بفروش|sell)\b/i.test(norm)) newIntent = 'SELL';
-  else if (/\b(خرید|بخر|buy)\b/i.test(norm)) newIntent = 'BUY';
-  else if (/\b(سواپ|تبدیل|swap)\b/i.test(norm)) newIntent = 'SWAP';
+  if (wordPattern('فروش|بفروش|sell', 'iu').test(norm)) newIntent = 'SELL';
+  else if (wordPattern('خرید|بخر|buy', 'iu').test(norm)) newIntent = 'BUY';
+  else if (wordPattern('سواپ|تبدیل|swap', 'iu').test(norm)) newIntent = 'SWAP';
 
   let newAsset = null;
   for (const [key, sym] of Object.entries(SLANG_ASSET_MAP)) {
-    if (new RegExp(`\\b${key}\\b`, 'i').test(norm)) {
+    if (wordPattern(key, 'iu').test(norm)) {
       newAsset = sym;
       break;
     }
@@ -418,7 +423,7 @@ export function resolveReferences(text, historyOrContext = {}, extraContext = {}
   }
 
   const norm = normalizeUpgrade4(text);
-  const hasPronoun = /(?:^|\s)(?:این|اون|همین|این ارز|ارز قبلی|همون|این یکی|این رو|اون رو|آن|بقیه\s*اش|بقیه‌اش|بقیه|مابقی)(?:[\s\u200c]|$)/i.test(norm)
+  const hasPronoun = /(?:^|\s)(?:اینو|اونو|همونو|این|اون|همین|این ارز|ارز قبلی|همون|این یکی|این رو|اون رو|آن|بقیه\s*اش|بقیه‌اش|بقیه|مابقی)(?:[\s\u200c]|$)/i.test(norm)
     || /\b(this|it|that|the same|the rest|all of it|rest|same)\b/i.test(norm)
     || /(?:بقیه|مابقی|همه‌اش)/.test(text);
 
@@ -445,20 +450,16 @@ export function resolveReferences(text, historyOrContext = {}, extraContext = {}
   // 3. Check conversation history
   if (!resolvedAsset && Array.isArray(conversation) && conversation.length) {
     for (let i = conversation.length - 1; i >= 0; i--) {
-      const msg = conversation[i]?.content || '';
-      for (const [key, sym] of Object.entries(SLANG_ASSET_MAP)) {
-        if (new RegExp(`(?:^|\\s)${key}(?:\\s|$)`, 'i').test(msg)) {
-          resolvedAsset = sym;
-          resolvedFrom = 'conversation_history';
-          break;
-        }
-      }
-      if (resolvedAsset) break;
-      const m = msg.match(/\b(BTC|ETH|USDT|USDC|SOL|MATIC|BNB|AVAX|ARB|OP)\b/i);
-      if (m) {
-        resolvedAsset = m[1].toUpperCase();
-        resolvedFrom = 'conversation_history';
-        break;
+      const turn = conversation[i];
+      // A model suggestion is not a user selection. Legacy role-less turns
+      // remain readable, but tool/system/assistant text cannot pick an asset.
+      if (turn?.role && !['user', 'human'].includes(turn.role)) continue;
+      const msg = normalizeUpgrade4(turn?.content || '');
+      const candidates = [...new Set(findAllTerms(msg, Object.keys(SLANG_ASSET_MAP))
+        .map(({ term }) => SLANG_ASSET_MAP[term]))];
+      if (candidates.length > 1) break; // "BTC or ETH?" needs clarification.
+      if (candidates.length === 1) {
+        resolvedAsset = candidates[0]; resolvedFrom = 'conversation_history'; break;
       }
     }
   }
@@ -467,7 +468,7 @@ export function resolveReferences(text, historyOrContext = {}, extraContext = {}
     inferredEntities.token = resolvedAsset;
     resolved = resolved
       .replace(/\b(it|that|this)\b/gi, resolvedAsset)
-      .replace(/(?:آن|این|اون|همون)(?:[\s\u200c]|$)/g, `${resolvedAsset} `)
+      .replace(wordPattern('آن|این|اون|همون|اینو|اونو|همونو', 'gu'), resolvedAsset)
       .replace(/\b(the rest|all of it)\b/gi, `remaining ${resolvedAsset}`)
       .replace(/(?:بقیه[\s\u200c]*اش|همه‌[\s\u200c]*اش|مابقیش|بقیه)/g, `باقیمانده ${resolvedAsset}`);
   }
@@ -563,11 +564,14 @@ export function extractEntitiesUpgrade4(rawText, context = {}) {
   }
 
   // Explicit swap destination phrasing: "بیت رو تبدیل کن به تتر", "تبدیل به USDT"
-  const toMatch = /(?:به|به سمت|تبدیل به|swap to|convert to|into)\s*([A-Za-z]{2,10}|تتر|اتریوم|سولانا|بیت.?کوین|usdt|eth|btc|sol)/i.exec(norm);
+  const toMatch = cachedRegExp(`${wordPattern('به سمت|تبدیل به|به|swap to|convert to|into', 'iu').source}\\s*([A-Za-z]{2,20}|تتر|اتریوم|سولانا|بیت\\s*کوین)(?![\\p{L}\\p{N}])`, 'iu').exec(norm);
   if (toMatch) {
     const destWord = toMatch[1].trim();
-    const destSym = SLANG_ASSET_MAP[destWord] || aliasToken(destWord) || destWord.toUpperCase();
-    if (destSym) {
+    const candidate = SLANG_ASSET_MAP[destWord] || TOKEN_ALIASES[destWord] || aliasToken(destWord);
+    const knownSymbols = new Set([...Object.values(SLANG_ASSET_MAP), ...Object.values(TOKEN_ALIASES), 'USDC', 'DAI']);
+    const destSym = knownSymbols.has(candidate) ? candidate : null;
+    const destIndex = toMatch.index + toMatch[0].lastIndexOf(destWord);
+    if (destSym && !isChainContext(norm, destWord, destIndex, bridgeLike)) {
       entities.toToken = destSym;
       if (entities.token && entities.token !== destSym) {
         entities.fromToken = entities.token;
@@ -578,7 +582,8 @@ export function extractEntitiesUpgrade4(rawText, context = {}) {
   // 3. Amount Extraction (Exact, Iranian Units, Percentages, Relative)
   // Check Iranian Currency patterns first
   for (const row of IRANIAN_CURRENCY_PATTERNS) {
-    const m = norm.match(row.pattern);
+    const guarded = cachedRegExp(row.pattern.source.replace('\\d+(?:\\.\\d+)?', FINANCIAL_NUMBER_SOURCE), 'iu');
+    const m = norm.match(guarded);
     if (m) {
       const val = row.value != null ? row.value : Number(m[1]) * row.multiplier;
       entities.amount = String(val);
@@ -591,8 +596,8 @@ export function extractEntitiesUpgrade4(rawText, context = {}) {
   // Exact amount with a currency or token unit ($500, 500 دلار, 0.5 ETH,
   // «دو اتریوم»). Upgrade 4's normalizer has already folded Persian/Arabic
   // digits and preserved decimal points before this expression runs.
-  const amountMatch = norm.match(/(\d+(?:,\d+)*(?:\.\d+)?|نیم|یه|یک|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده)\s*(USDC|USDT|USD\b|\$|ETH\b|BTC\b|SOL\b|BNB\b|ARB\b|MATIC\b|AVAX\b|OP\b|DAI\b|ethereum|arbitrum|bitcoin|tether|solana|دلار|تتر|اتریوم|اتر|بیت\s*کوین|بیتکوین|سولانا|بایننس)/i);
-  if (amountMatch && !entities.amount) {
+  const amountMatch = norm.match(cachedRegExp(`(${FINANCIAL_NUMBER_SOURCE}|${wordPattern('نیم|یه|یک|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده', 'u').source})\\s*(USDC|USDT|USD\\b|\\$|ETH\\b|BTC\\b|SOL\\b|BNB\\b|ARB\\b|MATIC\\b|AVAX\\b|OP\\b|DAI\\b|ethereum|arbitrum|bitcoin|tether|solana|دلار|تتر|اتریوم|اتر|بیت\\s*کوین|بیتکوین|سولانا|بایننس)`, 'iu'));
+  if (amountMatch && !entities.amount && !(amountMatch[1] === 'نه' && amountMatch.index === 0)) {
     const parsedAmount = exactAmount(amountMatch[1]);
     if (parsedAmount != null) {
       entities.amount = String(parsedAmount);
@@ -604,36 +609,39 @@ export function extractEntitiesUpgrade4(rawText, context = {}) {
 
   // `USD` needs a word boundary: without it, `100 USDC` was misread as
   // `100 USD`, changing the unit of a token amount and the bridge prefill.
-  const dollarMatch = norm.match(/(?:\$|usd\b|dollars?|دلار)\s*(\d+(?:,\d+)*(?:\.\d+)?)|(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:dollars?|دلار|usd\b)/i);
+  const dollarMatch = norm.match(cachedRegExp(`(?:\\$|usd\\b|dollars?|دلار)\\s*(${FINANCIAL_NUMBER_SOURCE})|(${FINANCIAL_NUMBER_SOURCE})\\s*(?:dollars?|دلار|usd\\b)`, 'iu'));
   if (dollarMatch && !entities.amountUsd) {
-    entities.amountUsd = (dollarMatch[1] || dollarMatch[2]).replace(/,/g, '');
-    if (!entities.amount) entities.amount = entities.amountUsd;
-    entities.amountUnit = 'USD';
+    entities.amountUsd = dollarMatch[1] || dollarMatch[2];
+    if (!entities.amount) {
+      entities.amount = entities.amountUsd;
+      entities.amountUnit = 'USD';
+    }
+    // A valuation is a separate quantity: 0.5 ETH worth $1000 is not 0.5 USD.
   }
 
   // Bare number when context is already buying/selling (e.g. "1000")
   if (!entities.amount) {
-    const bareNumberMatch = norm.match(/^(\d+(?:,\d+)*(?:\.\d+)?)$/);
+    const bareNumberMatch = norm.match(/^(\d+(?:\.\d+)?)$/);
     if (bareNumberMatch) {
       entities.amount = bareNumberMatch[1].replace(/,/g, '');
     }
   }
 
   // Relative amounts & percentages ("نصفشو", "همشو", "50%", "20 درصد")
-  if (/نصف|نصفش|نصفشو|نصف پولم|half|50%/i.test(norm)) {
+  if (/نصف|نصفش|نصفشو|نصف پولم|half/i.test(norm)) {
     entities.amountPct = 50;
     entities.isRelative = true;
-  } else if (/همشو|همش|همه پولم|کل پولم|تمامش|100%|everything|all of it/i.test(norm)) {
+  } else if (/همشو|همش|همه پولم|کل پولم|تمامش|everything|all of it/i.test(norm)) {
     entities.amountPct = 100;
     entities.isRelative = true;
-  } else if (/یک سوم|یک‌سوم|a third|33%/i.test(norm)) {
+  } else if (/یک سوم|یک‌سوم|a third/i.test(norm)) {
     entities.amountPct = 33;
     entities.isRelative = true;
-  } else if (/یک چهارم|یک‌چهارم|quarter|25%/i.test(norm)) {
+  } else if (/یک چهارم|یک‌چهارم|quarter/i.test(norm)) {
     entities.amountPct = 25;
     entities.isRelative = true;
   } else {
-    const pctMatch = norm.match(/(\d+(?:\.\d+)?)\s*(?:درصد|%|percent)/i);
+    const pctMatch = norm.match(cachedRegExp(`(${FINANCIAL_NUMBER_SOURCE})\\s*(?:درصد|%|percent\\b)`, 'iu'));
     if (pctMatch) {
       const p = parseFloat(pctMatch[1]);
       if (p > 0 && p <= 100) entities.amountPct = p;
@@ -1009,11 +1017,11 @@ export function parseSlangAndUnits(text) {
   let relativePercentage = null;
 
   // Slang fractions
-  if (/(?:half|نصف|نیمه)\s*(?:of\s*(?:my\s*)?(?:money|portfolio|balance|holdings)|پولم|داراییم|موجودیم)/i.test(norm) || /50\s*%/i.test(norm)) {
+  if (/(?:half|نصف|نیمه)\s*(?:of\s*(?:my\s*)?(?:money|portfolio|balance|holdings)|پولم|داراییم|موجودیم)/i.test(norm) || cachedRegExp(`(${FINANCIAL_NUMBER_SOURCE})\\s*%`, 'iu').exec(norm)?.[1] === '50') {
     relativePercentage = 50;
-  } else if (/(?:all|همه|کل)\s*(?:of\s*(?:my\s*)?(?:money|portfolio|balance|holdings)|داراییم|پولم|موجودیم|همه‌چیز)/i.test(norm) || /100\s*%/i.test(norm)) {
+  } else if (/(?:all|همه|کل)\s*(?:of\s*(?:my\s*)?(?:money|portfolio|balance|holdings)|داراییم|پولم|موجودیم|همه‌چیز)/i.test(norm) || cachedRegExp(`(${FINANCIAL_NUMBER_SOURCE})\\s*%`, 'iu').exec(norm)?.[1] === '100') {
     relativePercentage = 100;
-  } else if (/quarter|یک چهارم|ربع/i.test(norm) || /25\s*%/i.test(norm)) {
+  } else if (/quarter|یک چهارم|ربع/i.test(norm) || cachedRegExp(`(${FINANCIAL_NUMBER_SOURCE})\\s*%`, 'iu').exec(norm)?.[1] === '25') {
     relativePercentage = 25;
   }
 
@@ -1024,17 +1032,17 @@ export function parseSlangAndUnits(text) {
   }
 
   // English multipliers: 100k, 2.5m, 50 bucks
-  const kMatch = norm.match(/(\d+(?:\.\d+)?)\s*k\b/i);
+  const kMatch = norm.match(cachedRegExp(`(${FINANCIAL_NUMBER_SOURCE})\\s*k\\b`, 'iu'));
   if (kMatch) {
     parsedAmount = parseFloat(kMatch[1]) * 1000;
   }
 
-  const mMatch = norm.match(/(\d+(?:\.\d+)?)\s*m\b/i);
+  const mMatch = norm.match(cachedRegExp(`(${FINANCIAL_NUMBER_SOURCE})\\s*m\\b`, 'iu'));
   if (mMatch) {
     parsedAmount = parseFloat(mMatch[1]) * 1000000;
   }
 
-  const bucksMatch = norm.match(/(\d+(?:\.\d+)?)\s*(?:bucks|dollar|dollars|\$)/i);
+  const bucksMatch = norm.match(cachedRegExp(`(${FINANCIAL_NUMBER_SOURCE})\\s*(?:bucks|dollars?\\b|\\$)`, 'iu'));
   if (bucksMatch && parsedAmount === null) {
     parsedAmount = parseFloat(bucksMatch[1]);
   }

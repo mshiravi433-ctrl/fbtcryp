@@ -58,6 +58,8 @@ test('A2 · «بیتکوین؟» is reported as not understood', async () => {
 test('A3 · «FBT چیه؟» is reported as not understood', async () => {
   const r = await run('FBT چیه؟');
   assert.equal(r.understood, false);
+  assert.equal(r.human?.code, 'UNSURE');
+  assert.doesNotMatch(String(r.human?.message || ''), /باز کردم/);
 });
 
 /* ── B. the turns the local OS must keep ──────────────────────────────────── */

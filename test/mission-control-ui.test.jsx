@@ -52,3 +52,41 @@ describe('Mission Control dashboard', () => {
     expect(body.goal).toBe('بررسی جریان نهنگ BTC'); expect(body.idempotencyKey).toBe('12345678-1234-4234-8234-123456789abc'); expect(body.permissions.maxModelUsd).toBe(0.02);
   });
 });
+
+describe('Forecast evaluation transparency', () => {
+  it('shows missing scores as absent, negative skill and expired coverage without claiming financial authority', async () => {
+    ok();
+    missionApi.learning.mockResolvedValue({ metrics: [], predictive: {
+      registered: 3, evaluated: 1, pending: 1, expired: 1, legacyExcluded: 2,
+      metrics: { brier: 0.64, neutralBrier: 0.25, brierSkillVsNeutral: -1.56, priorBrier: null }, recent: []
+    } });
+    mount();
+    await waitFor(() => expect(screen.getByText('brierSkillVsNeutral: -1.560')).toBeTruthy());
+    expect(screen.getByText('priorBrier: —')).toBeTruthy();
+    expect(screen.getByText('منقضی بدون نتیجه: 1')).toBeTruthy();
+    expect(screen.getByText(/اختیار مالی ندارد/)).toBeTruthy();
+  });
+});
+
+describe('Financial paper rehearsal honesty', () => {
+  it('does not present absent paper adapters as live simulation or transaction authority', async () => {
+    ok({ status: { financialSandbox: { configured: false, mode: 'paper-only', financialAuthority: false } } }); mount();
+    await waitFor(() => expect(screen.getByText('آداپتر تمرین متصل نیست')).toBeTruthy());
+    expect(screen.getByText(/شبیه‌سازی زندهٔ زنجیره، مجوز کیف پول یا ارسال تراکنش نیست/)).toBeTruthy();
+    expect(screen.getByText(/سقف اختیار مالی مغز: صفر/)).toBeTruthy();
+  });
+});
+
+describe('Registered offline experiment submission', () => {
+  it('submits only a fixed protocol and a zero model budget', async () => {
+    ok({ missions: [] }); missionApi.create.mockResolvedValue({ mission: { ...mission, id: 'experiment-new' } }); mount();
+    fireEvent.click(await screen.findByText('مأموریت جدید'));
+    fireEvent.change(screen.getByLabelText('نوع'), { target: { value: 'research_experiment' } });
+    fireEvent.change(screen.getByPlaceholderText(/جریان نهنگ/), { target: { value: 'اجرای آزمایش ثبت‌شدهٔ آفلاین' } });
+    fireEvent.click(screen.getByText('ثبت و ارسال به کارگر'));
+    await waitFor(() => expect(missionApi.create).toHaveBeenCalled());
+    const body = missionApi.create.mock.calls[0][0];
+    expect(body.input.protocolId).toBe('cognitive-regression-v1'); expect(body.permissions.maxModelUsd).toBe(0);
+    expect(body.input.code).toBeUndefined(); expect(body.input.url).toBeUndefined();
+  });
+});

@@ -346,10 +346,10 @@ export async function fetchTokenRisk({ chainId, address } = {}) {
       `${API_BASE}/token-risk?chainId=${encodeURIComponent(chain)}&address=${encodeURIComponent(addr)}`,
       { headers: { accept: 'application/json' } }
     );
-    if (!res.ok) throw new Error('UPSTREAM');
+    if (!res.ok || res.headers.get('x-data-stale') === '1') throw new Error('UPSTREAM');
     const body = await res.json();
     const report = body?.report ?? normalizeGoplus(body?.raw ?? body);
-    const value = scoreTokenRisk(report);
+    const value = { ...scoreTokenRisk(report), observedAt: Number.isFinite(body?.observedAt) ? body.observedAt : null };
     cache.set(key, { at: Date.now(), value });
     return value;
   } catch {

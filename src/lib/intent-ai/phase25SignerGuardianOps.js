@@ -44,19 +44,21 @@ export function evaluateSignerGuardianPlane(input = {}) {
   const signer = operateProductionSigner({ signer: input.signer, envelope: input.envelope, authorized: input.authorized });
   const fees = authorizationFeesPresent(input.fees || {});
   const blockers = [wallet.code, signer.code, fees.ok ? null : fees.code].filter(Boolean);
-  /* Honest verdict: live when wallet+guardian, signer binding and fee
-     disclosure all pass. signed stays false — a plane check never signs. */
+  /* A pure policy evaluator never exercises a signer or an independent
+     guardian. Passing supplied flags is configuration evidence, not live proof. */
   const codes = [...new Set(blockers)];
   const pass = codes.length === 0 && wallet.ok === true && signer.ok === true && fees.ok === true;
   return {
     phase: 25,
     schema: PHASE25_SCHEMA,
     implementation: 'implemented',
-    operational: pass,
-    live: pass,
-    ready: pass,
+    policyChecksPass: pass,
+    configured: pass,
+    operational: false,
+    live: false,
+    ready: false,
     signed: false,
-    blockers: codes,
+    blockers: pass ? ['PRODUCTION_SIGNER_NOT_EXERCISED'] : codes,
     wallet,
     signer,
     fees

@@ -13,10 +13,7 @@
    whole instrument: side, rail curvature, border, chevron and the space the
    page reserves for it. Nothing is duplicated per direction.
 
-   ─── WHY THE WRAPPER ANIMATES ONLY transform + opacity ─────────────────────
-   It disappears in three situations (20 s budget, tap outside, Escape) and
-   every one of them must cost zero frames: a compositor-only transition on a
-   76px element cannot drop a scroll frame even on a low-end Android WebView.
+   Dismissal folds only the rail; the edge handle remains available.
    ========================================================================== */
 
 /* The page reserves room for the open rail on the SAME side as the rail. */
@@ -26,12 +23,13 @@
   transition: padding-inline-start .38s cubic-bezier(.22, 1, .36, 1);
 }
 
-.market-decision-content.is-open { padding-inline-start: 84px; }
+.market-decision-content.is-open { padding-inline-start: 106px; }
 
 .dor {
   position: fixed;
   inset-inline-start: 0;
   top: 50%;
+  height: 0;
   z-index: 72;
   /* Re-graded onto the 2026-10-31 market sheet (see market-intelligence.css):
      one slate ink scale and one hairline, so the edge instrument reads as part
@@ -52,13 +50,6 @@
 }
 
 .dor[dir='rtl'] { --dor-exit: 22px; }
-
-/* Leaving = faded, nudged toward the edge, and click-through until unmount. */
-.dor.is-leaving {
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-50%) translateX(var(--dor-exit)) scale(.92);
-}
 
 /* ── the circle ─────────────────────────────────────────────────────────── */
 .dor-toggle {
@@ -170,7 +161,7 @@
 :root[data-theme='light'] .dor-toggle:focus-visible { outline-color: #0d7f97; }
 
 @media (max-height: 560px) {
-  .dor { top: 46%; }
+  .dor { top: 50%; }
   .dor-caption { display: none; }
   .dor-metric { margin-bottom: 7px; }
   .dor.is-open .dor-toggle { top: -140px; }
@@ -182,3 +173,15 @@
   .dor-toggle,
   .dor-toggle svg { transition: none; }
 }
+
+/* No permanent gutter: the folded handle floats at the edge. Only the open
+   rail reserves content space; closing it restores the complete page width. */
+.dor .dor-toggle { inset-inline-start: 0; top: -22px; width: 24px; min-width: 24px; height: 44px; min-height: 44px; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: #a4b7ce; }
+.dor .dor-toggle::before { content: ''; position: absolute; inset-block: 6px; inset-inline-start: 0; width: 14px; border: 1px solid #8ba3d239; border-inline-start: 0; border-radius: 0 7px 7px 0; background: #142032; z-index: -1; }
+.dor[dir='rtl'] .dor-toggle::before { border-radius: 7px 0 0 7px; }
+.dor .dor-toggle svg { width: 10px; height: 10px; margin-inline-end: 9px; }
+.dor .dor-toggle:hover { color: #9ae5dd; }
+.dor.is-open .dor-toggle { inset-inline-start: 76px; top: -22px; }
+.dor .dor-rail { position: absolute; inset-inline-start: 0; top: 0; transform: translateY(-50%); max-height: min(76dvh, 580px); overflow-y: auto; overscroll-behavior: contain; border-start-end-radius: 20px; border-end-end-radius: 20px; }
+:root[data-theme='light'] .dor .dor-toggle { background: transparent; box-shadow: none; color: #405c77; }
+:root[data-theme='light'] .dor .dor-toggle::before { background: #edf3fa; border-color: #31537630; }

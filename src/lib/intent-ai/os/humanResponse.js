@@ -936,6 +936,12 @@ function marketChatCard({ room = 'overview', lang = 'fa' } = {}) {
 export function buildHumanResponse({ intent, context = {}, results = {}, plan = null, locale = 'fa', handoffRoute = null } = {}) {
   const lang = langOf(locale);
   const type = intent?.type || 'GENERAL';
+  if (intent?.entities?.executionNegated) {
+    return { message: lang === 'fa'
+      ? 'درخواست شما شامل منع انجام عملیات است؛ از این پیام هیچ عملیات مالی‌ای آماده یا اجرا نمی‌کنم. اگر منظورتان لغو یک سفارش موجود است، همان سفارش را مشخص کنید.'
+      : 'Your message prohibits an operation, so I will not prepare or execute a financial action from it. To cancel an existing order, identify that order explicitly.',
+      ui: { type: 'TEXT' }, requiresConfirmation: false, executionAuthorized: false };
+  }
   const connected = isConnected(context, results);
   const hydrating = isHydrating(context, results);
 
@@ -1894,7 +1900,21 @@ export function buildHumanResponse({ intent, context = {}, results = {}, plan = 
     const deepAnalyticalTurn = intent?.questionFrame === 'WHY_ECONOMICS'
       || intent?.questionFrame === 'WHY_MARKET_MOVE'
       || ['DISCOVERY_RECOMMENDATION', 'RECOMMENDATION'].includes(intent?.entities?.analysisMode);
-    if (deepAnalyticalTurn) {
+    // A completed, asset-scoped read must not be thrown away in favour of a
+    // perpetual "analyzing" placeholder. We can report the observed move and
+    // relevant leads without claiming they establish its cause. General macro
+    // questions and recommendations still need the deeper server analysis.
+    const moveToken = results?.token;
+    const moveNews = results?.news;
+    const moveNewsRows = moveNews?.news || moveNews?.items;
+    const hasMoveEvidence = intent?.questionFrame === 'WHY_MARKET_MOVE'
+      && moveToken?.ok !== false && ['live', 'fresh'].includes(moveToken?.dataStatus)
+      && String(moveToken?.symbol || '').toUpperCase() === String(intent?.entities?.token || '').toUpperCase()
+      && hasNumber(moveToken?.priceUsd ?? moveToken?.price)
+      && Number(moveToken.priceUsd ?? moveToken.price) > 0
+      && moveNews?.ok !== false && ['live', 'fresh'].includes(moveNews?.dataStatus)
+      && Array.isArray(moveNewsRows) && moveNewsRows.some(row => row?.title || row?.headline);
+    if (deepAnalyticalTurn && !hasMoveEvidence) {
       return {
         deferToServer: true,
         message: lang === 'fa'

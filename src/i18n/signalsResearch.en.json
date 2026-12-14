@@ -1,0 +1,66 @@
+{
+  "costTitle": "Cost-adjusted paper scenario",
+  "costHint": "Fill every budget, including explicit zeros. These are user assumptions, not live quotes, execution promises or historical measured costs. Per-leg bps are applied to entry notional and the changed exit notional. Do not double-count costs already included in another budget. Slippage is an adverse-fill budget, not your swap tolerance. Stop gaps can lose more.",
+  "feeHint": "Platform budget starts at the configured {{bps}} bps per leg; actual route fees may differ. Verify them on the swap screen.",
+  "paperShort": "Explicitly model a paper short (a sell signal is not a short order)",
+  "costField": {
+    "notionalUsd": "Trade notional (USD)",
+    "platformBps": "Platform fee / leg (bps)",
+    "venueBps": "Venue fee / leg (bps)",
+    "slippageBps": "Adverse slippage / leg (bps)",
+    "spreadBps": "Spread budget / leg (bps)",
+    "impactBps": "Extra price impact / leg (bps)",
+    "entryGasUsd": "Entry network cost (USD)",
+    "exitGasUsd": "Exit network cost (USD)",
+    "carryUsd": "Total borrow / funding budget (USD)"
+  },
+  "costStatus": {
+    "noLevels": "No measurable directional target/stop.",
+    "directionOnly": "Direction only. A downward signal does not assume short execution.",
+    "unknownCosts": "Costs incomplete: net results are unknown, not zero-cost.",
+    "invalidCosts": "Invalid cost budget: per-leg costs must be below 100%.",
+    "scenario": "Paper budget only; positive modeled reward is not an entry recommendation.",
+    "costExceedsReward": "Modeled costs consume the entire target reward."
+  },
+  "grossRatio": "Gross reward / stop distance",
+  "targetCost": "Cost budget at target (USD)",
+  "netReward": "Paper net reward at target (USD)",
+  "netRisk": "Paper net loss at stop (USD)",
+  "netRatio": "Paper net reward / risk",
+  "breakEven": "Break-even hit rate, NOT a prediction",
+  "calibrationTitle": "Prospective out-of-sample validation",
+  "calibrationHint": "Only timestamp-verified, fresh-at-issue outcomes from the same asset, direction, horizon and model version qualify. Overlapping horizons are removed. Fixed 60/40 chronological holdout with boundary purging: at least 20 train, 20 supported test and 10 train observations per score band. Flat moves are excluded from binary rates. Probabilities concern directional correctness, not profitable trades. Wilson intervals and serial regime risk remain; never a guarantee.",
+  "calibrationStatus": {
+    "insufficient": "Insufficient independent evidence: no calibrated probability is shown.",
+    "evaluated": "Chronological holdout evaluated. Brier lower is better; the baseline may outperform this model."
+  },
+  "sampleCounts": "Independent {{independent}} · train {{train}} · supported holdout {{test}} · flat {{flat}} · purged {{purged}}",
+  "calibrated": "Validated train-band directional estimate",
+  "holdoutRate": "Holdout directional hit rate",
+  "interval": "95% Wilson interval (holdout)",
+  "brier": "Holdout Brier / baseline Brier",
+  "walk": "Walk-forward Brier / prior-only baseline",
+  "reliability": "Held-out reliability by evidence-score band",
+  "reliabilityField": {
+    "band": "Score band",
+    "predicted": "Train estimate (%)",
+    "observed": "Holdout rate (%)",
+    "samples": "Holdout n"
+  },
+  "pathTitle": "Recorded snapshot path audit",
+  "pathHint": "This audits an issued snapshot, not a hindsight entry or a full historical replay of unavailable smart-money feeds. Complete first-touch evaluation requires contiguous OHLC bars with CLOSE timestamps wholly after issuance. A bar touching target and stop is ambiguous. Sampled closes cannot prove intrabar order. Gross directional movement is not net trade profit; observed close drawdown is not account/intrabar drawdown.",
+  "pathSnapshot": "Recorded {{symbol}} snapshot: {{time}}; not the moving current card.",
+  "noSnapshot": "No matching USD snapshot for this asset, horizon, direction and model version.",
+  "pathStatus": {
+    "unavailable": "No qualifying path / levels.",
+    "partial": "Partial observations only: no complete trade outcome claimed.",
+    "ambiguous": "Ambiguous target/stop order: no winner chosen.",
+    "evaluated": "Complete OHLC paper path evaluated; fills remain hypothetical."
+  },
+  "pathSamples": "Observed bars {{n}} · observed close drawdown {{dd}}%",
+  "exit": {
+    "target": "Target observed first",
+    "stop": "Stop observed first",
+    "horizon": "Horizon close"
+  }
+}

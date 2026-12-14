@@ -22,6 +22,7 @@
  *   POST /api/brain/route                          route an intent to modules
  */
 import { Router } from 'express';
+import { createHash } from 'node:crypto';
 import { CI_SCHEMA } from '../../src/lib/central/schema.js';
 import {
   getCentralBrain,
@@ -273,33 +274,47 @@ export function createBrainRouter({ kernel, stateStore, events, log = () => {} }
     return { ok: true, schema: BRAIN_ROUTES_SCHEMA, brain: CI_SCHEMA, workflow: wf };
   }));
 
+  // Private central memory must not use the predictive router's public wallet/IP
+  // fallback identity. Share the same device namespace as Intent OS instead.
+  router.use((req, res, next) => {
+    if (!['/central-brain', '/adaptive-council', '/learning', '/smart-memory'].some(p => req.path.startsWith(p))) return next();
+    res.set('Cache-Control', 'no-store');
+    const device = String(req.get('x-fbt-device') || '').trim();
+    if (req.tgUser?.id) req.privateBrainOwner = `tg:${req.tgUser.id}`;
+    else if (/^[A-Za-z0-9_-]{32,64}$/.test(device)) {
+      const salt = process.env.FINANCIAL_GOALS_SALT || process.env.CRON_SECRET || 'fbt-ai-intent-os';
+      req.privateBrainOwner = `dev:${createHash('sha256').update(`${device}|${salt}`).digest('hex').slice(0, 32)}`;
+    } else return res.status(401).json({ ok: false, code: 'PRIVATE_BRAIN_IDENTITY_REQUIRED' });
+    next();
+  });
+
   /* ── Upgraded Central Brain v2, Adaptive Council, Smart Memory & Learning ── */
 
-  router.get('/central-brain/status', wrap(async (req) => getCentralBrain().status(ownerFor(req))));
+  router.get('/central-brain/status', wrap(async (req) => getCentralBrain().status(req.privateBrainOwner)));
 
   router.post('/central-brain/run', wrap(async (req) => {
     const message = String(req.body?.message || '').slice(0, 1200);
     if (!message.trim()) return res_status(400, { code: 'MESSAGE_REQUIRED' });
-    return getCentralBrain().run({ owner: ownerFor(req), message, sessionId: req.body?.sessionId || null });
+    return getCentralBrain().run({ owner: req.privateBrainOwner, message, sessionId: req.body?.sessionId || null });
   }));
 
   router.post('/adaptive-council/convene', wrap(async (req) => {
     const message = String(req.body?.message || req.body?.question || '').slice(0, 1200);
     if (!message.trim()) return res_status(400, { code: 'MESSAGE_REQUIRED' });
-    const out = await getCentralBrain().run({ owner: ownerFor(req), message });
+    const out = await getCentralBrain().run({ owner: req.privateBrainOwner, message });
     return out.council?.councilConvened
       ? { ok: true, ...out.council, decisionTrace: out.decisionTrace, executionAuthorized: false }
       : getAdaptiveCouncil().convene({
-        owner: ownerFor(req),
+        owner: req.privateBrainOwner,
         question: message,
         classification: out.classification,
         forceMembers: ['technical_analyst', 'risk_specialist', 'final_arbiter']
       });
   }));
 
-  router.get('/learning/summary', wrap(async (req) => getPerformanceLearning().summary({ owner: ownerFor(req) })));
+  router.get('/learning/summary', wrap(async (req) => getPerformanceLearning().summary({ owner: req.privateBrainOwner })));
 
-  router.get('/smart-memory/profile', wrap(async (req) => getSmartMemory().getUserProfile(ownerFor(req))));
+  router.get('/smart-memory/profile', wrap(async (req) => getSmartMemory().getUserProfile(req.privateBrainOwner)));
 
   function res_status(code, body) {
     return { ok: false, ...body, _status: code };

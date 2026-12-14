@@ -113,6 +113,7 @@ export function createStoryAmbientController() {
   let timers = [];
   let running = false;
   let currentMood = 'cinema';
+  const retiring = new Map();
 
   function getAudioContext() {
     if (typeof window === 'undefined') return null;
@@ -147,21 +148,17 @@ export function createStoryAmbientController() {
     return node;
   }
 
+  function releaseNodes(list) {
+    for (const node of list) {
+      try { node.stop?.(); } catch { /* already stopped */ }
+      try { node.disconnect(); } catch { /* already disconnected */ }
+    }
+  }
+
   function teardown() {
     for (const id of timers) clearInterval(id);
     timers = [];
-    for (const n of nodes) {
-      try {
-        n.stop?.();
-      } catch {
-        /* already stopped */
-      }
-      try {
-        n.disconnect();
-      } catch {
-        /* already disconnected */
-      }
-    }
+    releaseNodes(nodes);
     nodes = [];
   }
 
@@ -217,17 +214,20 @@ export function createStoryAmbientController() {
    * @param {string} mood one of MOODS; unknown values fall back to `cinema`.
    */
   function start(mood = currentMood) {
-    currentMood = MOODS[mood] ? mood : 'cinema';
+    const nextMood = MOODS[mood] ? mood : 'cinema';
     const ac = getAudioContext();
     if (!ac) {
       running = false;
       return false;
     }
-    const cfg = MOODS[currentMood];
+    const cfg = MOODS[nextMood];
     try {
       if (ac.state === 'suspended' && typeof ac.resume === 'function') {
         ac.resume().catch(() => {});
       }
+      // Repeated scene navigation must not rebuild oscillators or reset the score.
+      if (running && currentMood === nextMood) return true;
+      currentMood = nextMood;
       teardown();
 
       const now = ac.currentTime;
@@ -358,6 +358,8 @@ export function createStoryAmbientController() {
       return true;
     } catch {
       running = false;
+      teardown();
+      master = null;
       return false;
     }
   }
@@ -371,6 +373,9 @@ export function createStoryAmbientController() {
     const ac = ctx;
     const gainNode = master;
     master = null;
+    // Detach this session now. Its fade must never tear down a newly opened one.
+    const fadingNodes = nodes;
+    nodes = [];
     if (ac && gainNode && wasRunning) {
       try {
         const now = ac.currentTime;
@@ -382,19 +387,29 @@ export function createStoryAmbientController() {
       }
       // Disconnect after the fade has landed; tearing down immediately would
       // cut the tail and produce the click the fade exists to avoid.
-      setTimeout(() => teardown(), 380);
+      const id = setTimeout(() => {
+        releaseNodes(fadingNodes);
+        retiring.delete(id);
+      }, 380);
+      retiring.set(id, fadingNodes);
     } else {
-      teardown();
+      releaseNodes(fadingNodes);
     }
   }
 
   function setMood(mood) {
-    currentMood = MOODS[mood] ? mood : 'cinema';
-    if (running) start(currentMood);
+    const next = MOODS[mood] ? mood : 'cinema';
+    if (running) start(next);
+    else currentMood = next;
   }
 
   function destroy() {
     stop();
+    for (const [id, list] of retiring) {
+      clearTimeout(id);
+      releaseNodes(list);
+    }
+    retiring.clear();
     if (ctx && typeof ctx.close === 'function') {
       try {
         ctx.close().catch(() => {});

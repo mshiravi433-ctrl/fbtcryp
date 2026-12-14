@@ -1,3 +1,4 @@
+import { researchProtocol } from './researchProtocols.js';
 import { createHmac } from 'node:crypto';
 import { containsSensitiveKeyOrPhrase, redactSecrets } from '../../src/lib/intent-ai/orchestrator/redact.js';
 import { MissionError, hash } from './store.js';
@@ -9,15 +10,17 @@ export const AGENTS = Object.freeze({
   technical_analyst: { label: 'Technical Analyst', tools: ['world.technical'], scope: 'read:market' },
   news_analyst: { label: 'News Analyst', tools: ['world.news'], scope: 'read:news' },
   risk_manager: { label: 'Risk Manager', tools: ['analysis.risk'], scope: 'read:market' },
+  research_runner: { label: 'Offline Experiment Runner', tools: ['analysis.experiment'], scope: 'read:experiment' },
   research_agent: { label: 'Research Agent', tools: ['analysis.research'], scope: 'read:memory' },
   final_judge: { label: 'Final Judge', tools: ['analysis.judge'], scope: 'read:evidence' },
   execution_guard: { label: 'Execution Guard', tools: ['execution.handoff'], scope: 'request:approval' }
 });
-export const KINDS = Object.freeze(['smart_money_scan', 'market_analysis', 'research', 'trade_request', 'daily_report']);
+export const KINDS = Object.freeze(['smart_money_scan', 'market_analysis', 'research', 'trade_request', 'daily_report', 'research_experiment']);
 const cleanText = (v, max = 1200) => String(v ?? '').trim().slice(0, max);
 export function planMission({ goal, kind, input = {}, requestedAgents = [], learningPolicy = {} }) {
   const text = `${goal} ${JSON.stringify(input)}`.toLowerCase();
   let selected;
+  if (kind === 'research_experiment') return ['research_runner', 'final_judge'].map(id => ({ id, label: AGENTS[id].label, toolId: AGENTS[id].tools[0], dependsOn: id === 'final_judge' ? ['research_runner'] : [], required: true, timeoutMs: 30000, maxAttempts: 1 }));
   if (kind === 'trade_request') selected = ['market_analyst', 'technical_analyst', 'risk_manager'];
   else if (kind === 'smart_money_scan') selected = ['smart_money', 'market_analyst', 'risk_manager'];
   else if (kind === 'market_analysis') selected = ['market_analyst', 'technical_analyst', 'risk_manager'];
@@ -52,6 +55,8 @@ export function normalizeMission(body = {}, owner, learningPolicy = {}) {
   if (!/^[A-Z0-9]{2,12}$/.test(symbol)) throw new MissionError('INVALID_SYMBOL');
   const requestedAgents = Array.isArray(body.agents) ? body.agents.map(String).slice(0, 8) : [];
   if (requestedAgents.some((id) => !AGENTS[id] || id === 'execution_guard')) throw new MissionError('UNKNOWN_AGENT');
+  if (kind === 'research_experiment' && (requestedAgents.length || Object.keys(input).some(k => !['protocolId', 'locale'].includes(k)))) throw new MissionError('RESEARCH_SCOPE_FIXED');
+  const protocol = kind === 'research_experiment' ? researchProtocol(input.protocolId) : null;
   const requestedScopes = Array.isArray(body.permissions?.scopes) ? body.permissions.scopes.map(String) : null;
   const effectivePolicy = { ...learningPolicy, optionalResearch: input.optionalResearch === false ? false : learningPolicy.optionalResearch !== false };
   const plan = planMission({ goal, kind, input: { symbol }, requestedAgents, learningPolicy: effectivePolicy });
@@ -59,6 +64,7 @@ export function normalizeMission(body = {}, owner, learningPolicy = {}) {
   if (requestedScopes && scopes.some((s) => !requestedScopes.includes(s))) throw new MissionError('PLAN_SCOPE_NOT_GRANTED', 403);
   const maxModelUsd = Number(body.permissions?.maxModelUsd ?? 0);
   if (!Number.isFinite(maxModelUsd) || maxModelUsd < 0 || maxModelUsd > 10) throw new MissionError('INVALID_MODEL_BUDGET');
+  if (protocol && maxModelUsd !== 0) throw new MissionError('RESEARCH_PAID_MODEL_FORBIDDEN');
   const priority = Number(body.priority ?? 5);
   if (!Number.isInteger(priority) || priority < 1 || priority > 10) throw new MissionError('INVALID_PRIORITY');
   const rawStart = body.schedule?.startAt;
@@ -66,8 +72,10 @@ export function normalizeMission(body = {}, owner, learningPolicy = {}) {
   if (!Number.isFinite(startAt) || startAt > Date.now() + 366 * 86400000) throw new MissionError('INVALID_SCHEDULE');
   const intervalMs = body.schedule?.intervalMs == null ? null : Number(body.schedule.intervalMs);
   if (intervalMs !== null && (!Number.isFinite(intervalMs) || intervalMs < 60000 || intervalMs > 366 * 86400000)) throw new MissionError('INVALID_INTERVAL');
+  if (protocol && intervalMs) throw new MissionError('RESEARCH_RECURRING_FORBIDDEN');
   if (kind === 'trade_request' && intervalMs) throw new MissionError('RECURRING_EXECUTION_FORBIDDEN');
   const normalizedInput = { symbol, locale: (input.locale || body.locale) === 'en' ? 'en' : 'fa', horizonHours: Math.max(1, Math.min(168, Number(input.horizonHours) || 24)), optionalResearch: effectivePolicy.optionalResearch, modelEnabled: learningPolicy.modelEnabled !== false, modelProvider: learningPolicy.modelProvider || null, minOpportunityConfidence: Math.max(0, Math.min(1, Number(learningPolicy.minOpportunityConfidence ?? 0.6))) };
+  if (protocol) { normalizedInput.researchProtocol = protocol; normalizedInput.modelEnabled = false; }
   const fingerprint = hash({ goal, kind, input: normalizedInput, plan, priority, scopes, maxModelUsd, intervalMs, startAt: intervalMs || body.schedule?.startAt ? startAt : null });
   const key = cleanText(body.idempotencyKey, 100);
   if (!/^[A-Za-z0-9_-]{8,100}$/.test(key)) throw new MissionError('IDEMPOTENCY_KEY_REQUIRED');

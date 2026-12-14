@@ -63,8 +63,8 @@ export function removeSolanaHandoff(id) {
  * The functions above are the swap handoff: remember a pair, open the swap
  * screen later. The functions below are the automatic kind. The server builds
  * an UNSIGNED open-order transaction, this module asks the user's own wallet to
- * sign it, and the server submits the signed bytes. Funds stay in the user's
- * wallet until the keeper fills the order.
+ * sign it, and the server submits the signed bytes. The order transaction may
+ * escrow input funds until execution or cancellation; it is not a local watch.
  *
  * Amounts are exact: the human amount and the human rate are converted with the
  * token decimals in BigInt (src/lib/cowOrders.js), never through a float.
@@ -76,7 +76,7 @@ async function keeperFetch(path, init = {}) {
   const res = await fetch(`${apiBase()}${path}`, {
     ...init,
     headers: { accept: 'application/json', ...(init.body ? { 'content-type': 'application/json' } : {}) },
-    signal: AbortSignal.timeout(KEEPER_TIMEOUT_MS)
+    signal: init.signal || AbortSignal.timeout(KEEPER_TIMEOUT_MS)
   });
   let body = null;
   try { body = await res.json(); } catch { body = null; }
@@ -180,9 +180,9 @@ export async function cancelSolanaKeeperOrder({ wallet, orderKey }) {
 }
 
 /** The wallet's active keeper orders, as the network reports them. */
-export async function fetchOpenSolanaKeeperOrders(wallet) {
+export async function fetchOpenSolanaKeeperOrders(wallet, { signal } = {}) {
   if (!wallet) return { ok: true, orders: [] };
-  const r = await keeperFetch(`/solana/orders/open?wallet=${encodeURIComponent(wallet)}`);
+  const r = await keeperFetch(`/solana/orders/open?wallet=${encodeURIComponent(wallet)}`, { signal });
   if (!r.ok) return { ok: false, error: r.body?.error || 'UNAVAILABLE', orders: [] };
   return { ok: true, orders: Array.isArray(r.body?.orders) ? r.body.orders : [] };
 }

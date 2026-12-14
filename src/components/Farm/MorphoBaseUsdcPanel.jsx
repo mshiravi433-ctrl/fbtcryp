@@ -29,7 +29,9 @@ import {
 } from '../../lib/defi/guardedExecution';
 import { farmErrorLabel, farmErrorText } from '../../lib/defi/farmErrors';
 import { withRpcRetry } from '../../lib/defi/rpcRetry.js';
-import { loadSplitRouterInfo, routeSupplyPlan } from '../../lib/defi/splitRouter.js';
+import { loadSplitRouterInfo } from '../../lib/defi/splitRouter.js';
+import { prepareFarmDepositFees } from '../../lib/defi/farmDepositFees';
+import FarmDirectFeeNotice from './FarmDirectFeeNotice';
 
 const fmtUsdc = (wei) => (wei == null ? '—' : Number(fromUsdcWei(wei)).toFixed(2));
 const fmtUsd = (n) => (n == null ? '—' : `$${Number(n).toFixed(2)}`);
@@ -169,26 +171,14 @@ export default function MorphoBaseUsdcPanel({ pool, initialAmount = null }) {
             provider, owner, amountUsdc: amt,
             nativeBalance: wallet.nativeBalance == null ? null : await toWei(wallet.nativeBalance)
           });
-      /*
-       * SPLIT ROUTER — the fee-on-deposit seam. ONLY supply plans, NEVER
-       * withdrawals: an exit stays exactly as direct as it is today.
-       * routeSupplyPlan returns the SAME plan (same reference, fee-less,
-       * direct) unless a router is configured for this chain, its feeBps
-       * was read on-chain and the plan's steps match exactly what it can
-       * rewrite — every other case fails open to the direct deposit.
-       */
-      if (nextMode !== 'withdraw' && Array.isArray(built?.steps) && built.steps.length > 0) {
-        const rinfo = await loadSplitRouterInfo(provider, MORPHO_BLUE_BASE.chainId);
-        if (rinfo) {
-          const routerAllowanceWei = await walletAllowanceOf(provider, owner, rinfo.address);
-          built = routeSupplyPlan(built, {
-            chainId: MORPHO_BLUE_BASE.chainId,
-            protocolId: 'morpho-base',
-            feeBps: rinfo.feeBps,
-            routerAllowanceWei,
-            asset: MORPHO_BLUE_BASE.loanToken
-          });
-        }
+      // Fee configuration must be verified; no silent fee-less fallback.
+      // Withdrawals never use the deposit fee router.
+      if (nextMode !== 'withdraw') {
+        built = await prepareFarmDepositFees(built, {
+          provider, chainId: MORPHO_BLUE_BASE.chainId, protocolId: 'morpho-base',
+          asset: MORPHO_BLUE_BASE.loanToken,
+          readAllowance: (address) => walletAllowanceOf(provider, owner, address)
+        });
       }
       if (!alive.current) return;
       setPlan(built);
@@ -491,6 +481,7 @@ export default function MorphoBaseUsdcPanel({ pool, initialAmount = null }) {
           {/* THE FEE, disclosed before the signature — not in a receipt.
               Rendered only when this plan is actually routed; a direct
               deposit shows nothing, because it charges nothing. */}
+          <FarmDirectFeeNotice plan={mode === 'supply' ? plan : null} t={t} />
           {plan?.checks?.splitRouter && (
             <p className="notice" style={{ margin: '8px 0 0' }}>
               {t('farm.splitRouter.feeNotice', {

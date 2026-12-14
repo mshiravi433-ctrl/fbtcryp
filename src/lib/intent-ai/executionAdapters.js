@@ -27,17 +27,22 @@ export const EXECUTION_ATTEMPT_SCHEMA = 'fbt.execution-attempt.v1';
 export const ADAPTER_KINDS = Object.freeze(['wallet', 'broker', 'bridge']);
 
 const executions = new Map();
-const TX_RE = /^0x[0-9a-f]+$/i;
+const TX_RE = /^0x(?:[0-9a-f]{2})+$/i;
+const uint256 = value => {
+  if (typeof value === 'number' && (!Number.isSafeInteger(value) || value < 0)) return null;
+  if (!['number', 'string', 'bigint'].includes(typeof value) || !/^(?:0|[1-9][0-9]*)$/.test(String(value))) return null;
+  const n = BigInt(value); return n < 2n ** 256n ? n.toString() : null;
+};
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/i;
 const ID_RE = /^[a-z0-9][a-z0-9._:-]{1,95}$/i;
 
 function publicTransaction(tx = {}) {
   if (!tx || typeof tx !== 'object') return null;
   return {
-    chainId: Number.isInteger(Number(tx.chainId)) ? Number(tx.chainId) : null,
+    chainId: Number.isSafeInteger(Number(tx.chainId)) && Number(tx.chainId) > 0 ? Number(tx.chainId) : null,
     to: ADDRESS_RE.test(String(tx.to || '')) ? String(tx.to).toLowerCase() : null,
     data: TX_RE.test(String(tx.data || '')) ? String(tx.data).toLowerCase() : null,
-    value: finite(tx.value),
+    value: uint256(tx.value ?? 0),
     nonce: Number.isInteger(Number(tx.nonce)) ? Number(tx.nonce) : null
   };
 }
@@ -46,12 +51,12 @@ function publicTransaction(tx = {}) {
 export function verifyTransactionRequest({ transaction, expected = {}, chainId = null } = {}) {
   if (!transaction || typeof transaction !== 'object' || containsRawSecret(transaction)) return fail('TRANSACTION_INVALID');
   const tx = publicTransaction(transaction);
-  if (tx.chainId === null || tx.to === null || tx.data === null) return fail('TRANSACTION_FIELDS_REQUIRED');
+  if (tx.chainId === null || tx.to === null || tx.data === null || tx.value === null) return fail('TRANSACTION_FIELDS_REQUIRED');
   if (chainId !== null && tx.chainId !== Number(chainId)) return fail('CHAIN_MISMATCH');
   if (expected.chainId != null && tx.chainId !== Number(expected.chainId)) return fail('CHAIN_MISMATCH');
   if (expected.to && tx.to !== String(expected.to).toLowerCase()) return fail('RECIPIENT_MISMATCH');
   if (expected.data && tx.data !== String(expected.data).toLowerCase()) return fail('CALLDATA_MISMATCH');
-  if (expected.maxValue != null && (tx.value === null || tx.value > Number(expected.maxValue))) return fail('VALUE_LIMIT_EXCEEDED');
+  if (expected.maxValue != null && (uint256(expected.maxValue) === null || BigInt(tx.value) > BigInt(uint256(expected.maxValue)))) return fail('VALUE_LIMIT_EXCEEDED');
   return { ok: true, schema: EXECUTION_ADAPTER_SCHEMA, transaction: tx, recipientRechecked: true, calldataRechecked: true };
 }
 
@@ -134,6 +139,10 @@ export async function executeWithAdapter({
   environment = 'production',
   now = Date.now()
 } = {}) {
+  // The legacy generic adapter has only a process-local Map and no durable
+  // wallet-bound mandate. Production must use financialBoundedExecution's
+  // explicit wallet review/signature + persistent audit/locks path instead.
+  if (environment !== 'test') return unavailable('BOUNDED_WALLET_EXECUTOR_REQUIRED', 'Generic adapter execution is test-only; use the reviewed bounded wallet flow.', { noSign: true, signCalled: false });
   const key = adapterIdempotencyKey(idempotencyKey);
   if (!key) return fail('IDEMPOTENCY_KEY_REQUIRED', null, { noSign: true });
   if (executions.has(key)) return { ...executions.get(key), idempotent: true, signCalled: false };

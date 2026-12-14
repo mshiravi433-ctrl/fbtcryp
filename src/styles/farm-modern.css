@@ -1816,9 +1816,9 @@
 .farm-page.has-compare-selection { padding-block-end: 118px; }
 
 .farm-page .farm-tabs {
-  position: sticky;
-  top: calc(env(safe-area-inset-top, 0px) + 52px);
-  z-index: 24;
+  position: relative;
+  top: auto;
+  z-index: auto;
 }
 
 .farm-page .farm-pool-head-row { grid-template-columns: minmax(0, 1fr) auto auto; }

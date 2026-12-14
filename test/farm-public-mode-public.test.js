@@ -5,6 +5,9 @@ import {
   LIDO_STAKE_ENABLED,
   LIDO_STAKE_PUBLIC,
   aaveBaseSupplyAllowedFor,
+  aaveArbSupplyAllowedFor,
+  compoundBaseSupplyAllowedFor,
+  morphoBaseSupplyAllowedFor,
   lidoStakeAllowedFor,
   aaveBaseWithdrawAllowedFor,
   lidoWithdrawAllowedFor
@@ -41,5 +44,18 @@ describe('public-canary override — open to any wallet (public build)', () => {
   it('still keeps a withdraw gated by hasPosition, not by the public flag', () => {
     expect(aaveBaseWithdrawAllowedFor({ owner: OTHER, hasPosition: true })).toBe(true);
     expect(aaveBaseWithdrawAllowedFor({ owner: OTHER, hasPosition: false })).toBe(false);
+  });
+});
+
+describe('all five existing markets accept a non-owner wallet', () => {
+  it.each([
+    ['Aave Base', aaveBaseSupplyAllowedFor],
+    ['Aave Arbitrum', aaveArbSupplyAllowedFor],
+    ['Compound Base', compoundBaseSupplyAllowedFor],
+    ['Morpho Base', morphoBaseSupplyAllowedFor],
+    ['Lido', lidoStakeAllowedFor],
+  ])('%s permits the other wallet but not an absent wallet', (_name, allowed) => {
+    expect(allowed(OTHER)).toBe(true);
+    expect(allowed('')).toBe(false);
   });
 });

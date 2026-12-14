@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import PageTransition, { riseIn } from '../components/PageTransition';
 import InfoBox from '../components/InfoBox';
@@ -157,7 +157,11 @@ export default function Launch() {
 
   const [step, setStep] = useState(0);
   const [solanaMode, setSolanaMode] = useState(false);
-  const [boardTab, setBoardTab] = useState('create'); // create | discover
+  const [launchParams] = useSearchParams();
+  const [boardTab, setBoardTab] = useState(() => launchParams.get('tab') === 'discover' ? 'discover' : 'create');
+  useEffect(() => {
+    setBoardTab(launchParams.get('tab') === 'discover' ? 'discover' : 'create');
+  }, [launchParams]);
   const [lpAction, setLpAction] = useState('wallet'); // wallet | burn
   const [view, setView] = useState('wizard'); // wizard | running | result
   const [launch, setLaunch] = useState(null);

@@ -67,6 +67,11 @@ export function seoEntryRedirect({ href = '', native = false, onboarded = false 
     return null;
   }
 
+  // The SEO handoff belongs to the production website only. Development,
+  // staging and mirror hosts must not send first-time visitors to production
+  // (which may be paused while the preview is being used for repairs).
+  if (!['fbtswap.ir', 'www.fbtswap.ir'].includes(url.hostname)) return null;
+
   const search = url.search || '';
   if (FORCE_APP.test(search)) return null;
   /* The hash can also carry it, for a link written as `/#/swap?app=1`. */

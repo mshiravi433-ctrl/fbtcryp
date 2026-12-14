@@ -1,0 +1,4 @@
+# Optional IBM metadata client. Not part of the Node/browser application.
+# Update pins deliberately and run the offline contract tests before deployment.
+qiskit==2.6.3
+qiskit-ibm-runtime==0.52.1

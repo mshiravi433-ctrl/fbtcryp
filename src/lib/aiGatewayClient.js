@@ -23,9 +23,12 @@ const TIMEOUT_MS = 15000;
  */
 const modeWindow = (floor = 15000) => Math.max(floor, intelligenceTurnBudgetMs('max'));
 
-async function request(path, { method = 'GET', body = null, timeout = TIMEOUT_MS } = {}) {
+async function request(path, { method = 'GET', body = null, timeout = TIMEOUT_MS, signal } = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
+  const abort = () => ctrl.abort();
+  if (signal?.aborted) ctrl.abort();
+  else signal?.addEventListener('abort', abort, { once: true });
   try {
     const headers = { accept: 'application/json' };
     if (body) headers['content-type'] = 'application/json';
@@ -48,6 +51,7 @@ async function request(path, { method = 'GET', body = null, timeout = TIMEOUT_MS
     };
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
   }
 }
 
@@ -83,10 +87,11 @@ export async function fetchGatewaySelfTest() {
   return request('/v1/ai/gateway/selftest', { timeout: SELFTEST_TIMEOUT_MS });
 }
 
-export async function executeAiGatewayChat({ taskType = 'general', system, user, preferredProvider, model, temperature, maxTokens, json = true } = {}) {
+export async function executeAiGatewayChat({ taskType = 'general', system, user, preferredProvider, model, temperature, maxTokens, json = true, locale, signal } = {}) {
   return request('/v1/ai/gateway/chat', {
     method: 'POST',
-    body: { taskType, system, user, preferredProvider, model, temperature, maxTokens, json },
+    signal,
+    body: { taskType, system, user, preferredProvider, model, temperature, maxTokens, json, ...(locale ? { locale } : {}) },
     timeout: modeWindow()
   });
 }
@@ -115,4 +120,9 @@ export async function recordOutcome(outcomeData = {}) {
 
 export async function fetchLearningStats() {
   return request('/v1/ai/learning/stats');
+}
+
+/** Bounded factual report interpretation, no product-knowledge/rule shortcut. */
+export async function executeGroundedReport(packet, { signal } = {}) {
+  return request('/v1/ai/gateway/report', { method: 'POST', body: packet, signal, timeout: 45000 });
 }

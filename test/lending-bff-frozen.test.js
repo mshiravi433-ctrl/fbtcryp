@@ -187,7 +187,8 @@ describe('the server builds the same calldata the client would', () => {
     /* And the approval, which is the first transaction of a supply or a repay —
        read from the SERVER's interface, not the one this file builds for its fake
        chain: only the server's copy can be wrong in production. */
-    const { erc20Iface: serverErc20 } = await import('../server/lending.js');
+    const { erc20Iface: serverErc20Ready } = await import('../server/lending.js');
+    const serverErc20 = await serverErc20Ready();
     expect(serverErc20.getFunction('approve').selector).toBe('0x095ea7b3');
     /* The signatures buildActionTx encodes by string must resolve — an
        «unknown function» here is exactly the production defect. */

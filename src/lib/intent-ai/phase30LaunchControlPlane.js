@@ -21,12 +21,12 @@ export function evaluateLaunchControlPlane({
   now = Date.now()
 } = {}) {
   const readiness = aggregateOperationalReadiness({ evidence, now });
-  /* `freeze` is retained as an input for old callers, but Launch Freeze no
-     longer gates a verified release. Emergency exit remains a user-safety
-     control and therefore still prevents a new go-live decision. */
-  const freezeOn = emergencyExit === true;
+  // A caller's freeze is a safety control, not a legacy hint. Passing
+  // attestations must never override a requested pause.
+  const freezeOn = freeze === true || emergencyExit === true;
   const extra = [
-    ...(freezeOn ? ['EMERGENCY_EXIT_ACTIVE'] : []),
+    ...(emergencyExit === true ? ['EMERGENCY_EXIT_ACTIVE'] : []),
+    ...(freeze === true ? ['LAUNCH_FREEZE_ACTIVE'] : []),
     ...(Array.isArray(criticalBlockers) ? criticalBlockers : []),
     ...readiness.blockers
   ];
@@ -45,7 +45,7 @@ export function evaluateLaunchControlPlane({
     ready: allowed,
     launchAllowed: allowed,
     goLive: allowed,
-    freeze: false,
+    freeze: freezeOn,
     blockers: [...new Set(extra)],
     claims: { production: allowed, executionActivated: false, rawCredentialsAllowed: false, publicVerification: allowed },
     publicStatus,

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { forwardRef } from 'react';
 import { useRadioStore } from '../src/store/useRadioStore';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import fa from '../src/i18n/locales/fa.json';
 import en from '../src/i18n/locales/en.json';
@@ -478,4 +478,76 @@ describe('Glassmorphic Market Cap & Bitcoin Hero Cards + 1-Minute Stories + Apar
     const emoji = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
     expect(emoji.test(src)).toBe(false);
   });
+});
+
+
+describe('Story Studio continuous session', () => {
+  it('keeps one soundtrack through next, previous, progress chips, and keyboard navigation', async () => {
+    render(<MemoryRouter><Market /></MemoryRouter>);
+    fireEvent.click(screen.getByTestId('market-story-item-stocks'));
+    const popup = await screen.findByTestId('market-story-popup');
+    const chip = id => [...popup.querySelectorAll('.market-story-progress-seg')].find(button => button.getAttribute('aria-label') === tFor(LANG)(`stories.items.${id}.short`));
+    fireEvent.click(chip('swap'));
+    expect(popup.querySelector('[data-scene="swap"]')).toBeTruthy();
+    fireEvent.click(chip('defi'));
+    fireEvent.keyDown(window, { key: 'ArrowLeft' }); // RTL: next
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(audioSpy.start).toHaveBeenCalledTimes(1);
+    expect(audioSpy.stop).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('story-close-btn'));
+    expect(audioSpy.stop).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('market-story-item-orders'));
+    expect(audioSpy.start).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not restart the soundtrack when the story timer advances automatically', async () => {
+    vi.useFakeTimers();
+    try {
+      render(<MemoryRouter><Market /></MemoryRouter>);
+      fireEvent.click(screen.getByTestId('market-story-item-stocks'));
+      await act(async () => { vi.advanceTimersByTime(60_000); });
+      expect(screen.getByTestId('market-story-popup').querySelector('[data-scene="aparat"]')).toBeTruthy();
+      expect(audioSpy.start).toHaveBeenCalledTimes(1);
+      expect(audioSpy.stop).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it.each(['fa', 'en'])('renders a distinct studio scene for every available story in %s', async lang => {
+    LANG = lang;
+    render(<MemoryRouter><Market /></MemoryRouter>);
+    for (const item of MARKET_STORY_ITEMS.filter(row => lang === 'fa' || row.id !== 'aparat')) {
+      fireEvent.click(screen.getByTestId(`market-story-item-${item.id}`));
+      const popup = await screen.findByTestId('market-story-popup');
+      const scene = popup.querySelector(`[data-scene="${item.id}"]`);
+      expect(scene).toBeTruthy();
+      expect(scene.querySelector('.story-scene-core .market-story-glyph')).toBeTruthy();
+      expect(popup.querySelector('.market-story-body').contains(scene)).toBe(true);
+      expect(popup.querySelector('.market-story-edition').textContent).toMatch(/\d{2} \/ \d{2}/);
+    }
+    expect(audioSpy.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('ships explicit reduced-motion, native, light-theme and short-screen layouts', () => {
+    const css = readFileSync('src/styles/market-stories-studio.css', 'utf8');
+    expect(css).toContain("[data-still='true']");
+    expect(css).toContain("[data-native='true']");
+    expect(css).toContain('prefers-reduced-motion: reduce');
+    expect(css).toContain("[data-theme='light']");
+    expect(css).toContain('max-height: 600px');
+    expect(css).not.toMatch(/filter:\s*blur/);
+  });
+});
+
+
+it('never restarts the ambient score while a selected radio track is still loading', async () => {
+  render(<MemoryRouter><Market /></MemoryRouter>);
+  fireEvent.click(screen.getByTestId('market-story-item-radio'));
+  fireEvent.click(await screen.findByText('Cinematic journey'));
+  expect(useRadioStore.getState().playing).toBe(false); // player has not reported play yet
+  expect(audioSpy.playing).toBe(false);
+  const popup = screen.getByTestId('market-story-popup');
+  const swap = [...popup.querySelectorAll('.market-story-progress-seg')].find(button => button.getAttribute('aria-label') === tFor(LANG)('stories.items.swap.short'));
+  fireEvent.click(swap);
+  expect(audioSpy.start).toHaveBeenCalledTimes(1);
+  expect(audioSpy.playing).toBe(false);
 });

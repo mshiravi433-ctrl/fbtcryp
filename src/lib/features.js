@@ -223,6 +223,14 @@ const buildOrEnv = (key) => {
   return envFlag(key);
 };
 
+// The release profile now carries real canary addresses. Parse each market's
+// own list with one implementation rather than shipping five identical parsers
+// in the eager bundle; permission and withdrawal semantics stay unchanged.
+const farmAllowlistFrom = (key) => Object.freeze(
+  String(buildOrEnv(key) ?? '').split(',').map((s) => s.trim().toLowerCase())
+    .filter((s) => /^0x[a-f0-9]{40}$/.test(s))
+);
+
 /** True only when the build was explicitly told to expose in-app Aave supply. */
 export const AAVE_BASE_SUPPLY_ENABLED =
   typeof __AAVE_BASE_SUPPLY_ENABLED__ !== 'undefined'
@@ -248,12 +256,7 @@ export const AAVE_BASE_SUPPLY_PUBLIC =
  *
  *     VITE_AAVE_BASE_SUPPLY_ALLOWLIST=0xabc...,0xdef...
  */
-export const AAVE_BASE_SUPPLY_ALLOWLIST = Object.freeze(
-  String(buildOrEnv('VITE_AAVE_BASE_SUPPLY_ALLOWLIST') ?? '')
-    .split(',')
-    .map((s) => s.trim().toLowerCase())
-    .filter((s) => /^0x[a-f0-9]{40}$/.test(s))
-);
+export const AAVE_BASE_SUPPLY_ALLOWLIST = farmAllowlistFrom('VITE_AAVE_BASE_SUPPLY_ALLOWLIST');
 
 /**
  * Can THIS wallet open a NEW supply?
@@ -339,12 +342,7 @@ export const AAVE_ARB_SUPPLY_PUBLIC =
  *
  *     VITE_AAVE_ARB_SUPPLY_ALLOWLIST=0xabc...,0xdef...
  */
-export const AAVE_ARB_SUPPLY_ALLOWLIST = Object.freeze(
-  String(buildOrEnv('VITE_AAVE_ARB_SUPPLY_ALLOWLIST') ?? '')
-    .split(',')
-    .map((s) => s.trim().toLowerCase())
-    .filter((s) => /^0x[a-f0-9]{40}$/.test(s))
-);
+export const AAVE_ARB_SUPPLY_ALLOWLIST = farmAllowlistFrom('VITE_AAVE_ARB_SUPPLY_ALLOWLIST');
 
 /**
  * Can THIS wallet open a NEW supply on Aave Arbitrum?
@@ -429,12 +427,7 @@ export const COMPOUND_BASE_SUPPLY_PUBLIC =
  *
  *     VITE_COMPOUND_BASE_SUPPLY_ALLOWLIST=0xabc...,0xdef...
  */
-export const COMPOUND_BASE_SUPPLY_ALLOWLIST = Object.freeze(
-  String(buildOrEnv('VITE_COMPOUND_BASE_SUPPLY_ALLOWLIST') ?? '')
-    .split(',')
-    .map((s) => s.trim().toLowerCase())
-    .filter((s) => /^0x[a-f0-9]{40}$/.test(s))
-);
+export const COMPOUND_BASE_SUPPLY_ALLOWLIST = farmAllowlistFrom('VITE_COMPOUND_BASE_SUPPLY_ALLOWLIST');
 
 /**
  * Can THIS wallet open a NEW Compound supply?
@@ -489,10 +482,7 @@ export const MORPHO_BASE_SUPPLY_PUBLIC =
     ? __MORPHO_BASE_SUPPLY_PUBLIC__
     : envFlag('VITE_MORPHO_BASE_SUPPLY_PUBLIC') === 'true';
 
-export const MORPHO_BASE_SUPPLY_ALLOWLIST = Object.freeze(
-  String(buildOrEnv('VITE_MORPHO_BASE_SUPPLY_ALLOWLIST') ?? '')
-    .split(',').map((s) => s.trim().toLowerCase()).filter((s) => /^0x[a-f0-9]{40}$/.test(s))
-);
+export const MORPHO_BASE_SUPPLY_ALLOWLIST = farmAllowlistFrom('VITE_MORPHO_BASE_SUPPLY_ALLOWLIST');
 export function morphoBaseSupplyAllowedFor(owner) {
   if (!MORPHO_BASE_SUPPLY_ENABLED) return false;
   const who = String(owner ?? '').trim().toLowerCase();
@@ -566,12 +556,7 @@ export const LIDO_STAKE_PUBLIC =
  *
  *     VITE_LIDO_STAKE_ALLOWLIST=0xabc...,0xdef...
  */
-export const LIDO_STAKE_ALLOWLIST = Object.freeze(
-  String(buildOrEnv('VITE_LIDO_STAKE_ALLOWLIST') ?? '')
-    .split(',')
-    .map((s) => s.trim().toLowerCase())
-    .filter((s) => /^0x[a-f0-9]{40}$/.test(s))
-);
+export const LIDO_STAKE_ALLOWLIST = farmAllowlistFrom('VITE_LIDO_STAKE_ALLOWLIST');
 
 export function lidoStakeAllowedFor(owner) {
   if (!LIDO_STAKE_ENABLED) return false;

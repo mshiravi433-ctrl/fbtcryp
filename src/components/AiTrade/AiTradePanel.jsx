@@ -50,7 +50,7 @@ import {
   fetchMarkets, eligibleMarkets, fetchCandles, fetchRealisedSince,
   summarizeCandles, usableMarketPrice
 } from '../../lib/hyperliquid/market';
-import { executeIntent, makeNonceSource } from '../../lib/hyperliquid/exchangeOps';
+import { executeIntent, isConfirmedFill, makeNonceSource } from '../../lib/hyperliquid/exchangeOps';
 import {
   normalizeRules, buildPreview, createPending, approvePending, conservativeMaxOrderUsd, createLedger, recordEntry,
   tradesSince, lastTradeTimes, startOfLocalDay, STRATEGIES, RULE_DEFAULTS, MIN_MARKET_VOLUME_USD
@@ -864,11 +864,19 @@ function Core({ tone: coreTone }) {
 /* ── the tab ────────────────────────────────────────────────────────────── */
 export default function AiTradePanel() {
   const [step, setStep] = useState('connect');
-  const [session, setSession] = useState(EMPTY_SESSION);
+  const [session, setSessionState] = useState(EMPTY_SESSION);
+  const sessionGeneration = useRef(0);
+  const setSession = (update) => {
+    sessionGeneration.current += 1;
+    setSessionState(update);
+  };
+  useEffect(() => () => { sessionGeneration.current += 1; }, []);
   const [lockNotice, setLockNotice] = useState('');
   const [capsForm, setCapsForm] = useState(formFromDefaults);
   const capsResult = useMemo(() => validateCapsSettings(capsForm), [capsForm]);
   const [rules, setRules] = useState(() => normalizeRules(RULE_DEFAULTS));
+  const currentAuthority = useRef(null);
+  currentAuthority.current = { session, caps: JSON.stringify(capsForm), rules: JSON.stringify(rules) };
   const [account, setAccount] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [connectError, setConnectError] = useState(null);
@@ -975,8 +983,10 @@ export default function AiTradePanel() {
   const connect = async () => {
     setConnectError(null);
     setRefreshing(true);
+    const generation = sessionGeneration.current;
     const fresh = await readFresh(session.address.trim());
     setRefreshing(false);
+    if (generation !== sessionGeneration.current) return;
     if (!fresh.ok) { setConnectError(fresh.code); return; }
     setSession((s) => ({ ...s, connected: true }));
     setAccount(fresh);
@@ -987,7 +997,7 @@ export default function AiTradePanel() {
   const setPendingItem = (id, patch) => setPending((list) => list.map((p) => (p.id === id ? { ...p, ...patch } : p)));
 
   const approve = async (id) => {
-    if (approvalInFlight.current) return;
+    if (approvalInFlight.current || !session.connected) return;
     const item = pending.find((p) => p.id === id);
     const gate = item && approvePending(item, { now: Date.now() });
     if (!item || !gate.ok) { setPendingItem(id, { status: 'expired' }); return; }
@@ -995,6 +1005,14 @@ export default function AiTradePanel() {
     setApprovalBusy(true);
     setPendingItem(id, { status: 'executing', resultText: null });
     const now = Date.now();
+    const generation = sessionGeneration.current;
+    const capsSignature = JSON.stringify(capsForm);
+    const rulesSignature = JSON.stringify(rules);
+    const canSubmit = () => generation === sessionGeneration.current
+      && currentAuthority.current?.session.connected === true
+      && currentAuthority.current.caps === capsSignature
+      && currentAuthority.current.rules === rulesSignature
+      && Date.now() < item.expiresAt;
     const coin = item.intent.coin;
     let resultRecorded = false;
     const fail = (message, code) => {
@@ -1027,9 +1045,9 @@ export default function AiTradePanel() {
       }
       const report = await executeIntent({
         privateKey: session.agentKey.trim(), intent: item.intent, market, mid,
-        caps: capsResult.value, state: fresh.state, nextNonce: nextNonce.current
+        caps: capsResult.value, state: fresh.state, nextNonce: nextNonce.current, canSubmit
       });
-      const filled = !!report.entry;
+      const filled = isConfirmedFill(report.entry);
       const entryPx = report.entry?.avgPx ?? null;
       const stopPx = report.stop?.triggerPx ?? null;
       const message = report.ok ? null : (C.exec[report.code] || C.exec.HL_EXEC_REJECTED);
@@ -1057,6 +1075,9 @@ export default function AiTradePanel() {
   };
 
   const analyze = async () => {
+    if (!session.connected) return;
+    const generation = sessionGeneration.current;
+    const stillCurrent = () => generation === sessionGeneration.current;
     if (!aiReady) { setLastRun({ tone: 'error', text: C.ai.needAi }); return; }
     if (!capsResult.ok) { setLastRun({ tone: 'error', text: C.limits.errors[capsResult.errors[0]] || C.ai.needFresh }); return; }
     const selectedResearch = includeResearch ? normalizeTradeResearch(researchReport) : null;
@@ -1068,9 +1089,11 @@ export default function AiTradePanel() {
     setAnalyzing(true);
     const now = Date.now();
     const fresh = await readFresh(session.address.trim(), now);
+    if (!stillCurrent()) { setAnalyzing(false); return; }
     if (!fresh.ok) { setAnalyzing(false); setLastRun({ tone: 'error', text: C.account.errors[fresh.code] || C.account.errors.HL_NETWORK }); return; }
     setAccount(fresh);
     const mk = await loadMarkets();
+    if (!stillCurrent()) { setAnalyzing(false); return; }
     if (!mk.ok) { setAnalyzing(false); setLastRun({ tone: 'error', text: C.markets.errors[mk.code] || C.markets.errors.HL_NETWORK }); return; }
     const caps = capsResult.value;
     // Allowed AND liquid, busiest first. Each run takes the next batch, so repeated runs cover more pairs.
@@ -1081,6 +1104,7 @@ export default function AiTradePanel() {
     analysisRound.current += 1;
     const batch = [...pool.slice(offset), ...pool.slice(0, offset)].slice(0, TOP_ANALYSIS_COINS);
     const candleSets = await Promise.all(batch.map((c) => fetchCandles(c, { interval: '1h', count: 48, now })));
+    if (!stillCurrent()) { setAnalyzing(false); return; }
     const marketAnalysis = Object.fromEntries(batch.map((coin, index) => [
       coin,
       summarizeCandles(candleSets[index].ok ? candleSets[index].candles : [], {
@@ -1135,6 +1159,7 @@ export default function AiTradePanel() {
       }
     });
     setAnalyzing(false);
+    if (!stillCurrent()) return;
     if (!res.ok) { setLastRun({ tone: 'error', text: C.ai.errors[res.code] || C.ai.errors.AI_NETWORK }); return; }
     if (res.proposals.length === 0) {
       setLastRun({ tone: 'ok', text: res.dropped.length ? C.ai.dropped : C.ai.none });
@@ -1214,6 +1239,15 @@ export default function AiTradePanel() {
         </ul>
       </header>
 
+      <aside className="ai-trade-note" aria-label="دامنه و مجوز معاملات" data-testid="ai-trade-execution-scope">
+        <div>
+          <strong>اتصال، مجوز معاملهٔ خودکار نیست.</strong>
+          <p>این پنل: معاملات پرپچوال Hyperliquid با کلید agent مجاز، سقف‌های ریسک و تأیید هر سفارش؛ نه سواپ و نه کارگزاری سهام.</p>
+          <p>سواپ، سهام توکنیزهٔ Solana و فیوچرز Velocity مسیرهای جدا دارند و برای اجرا به کیف‌پول سازگار، تأیید و رسید معتبر نیاز دارند. دریافت قیمت یا اتصال حساب، اثبات انجام معامله نیست.</p>
+          <p>معاملهٔ بی‌نظارت و ادامهٔ کار با بستن مرورگر در این پنل فعال نیست. قفل‌کردن جلوی ورود جدید را می‌گیرد؛ پوزیشن باز را خودکار نمی‌بندد و مجوز agent را در صرافی لغو نمی‌کند.</p>
+        </div>
+      </aside>
+
       {lockNotice && (
         <div className="ai-trade-note ai-trade-warn" role="status">
           <IconAlertTriangle width={16} height={16} aria-hidden="true" />
@@ -1282,7 +1316,7 @@ export default function AiTradePanel() {
         <span className="ai-trade-console-bar" aria-hidden="true">
           <span style={{ '--p': stepIndex / (STEPS.length - 1) }} />
         </span>
-        {session.connected ? (
+        {(session.connected || hasSecrets) ? (
           <button type="button" className="ai-trade-btn ai-trade-btn-ghost ai-trade-btn-sm" onClick={() => lock(C.lockNotice)}>
             <IconLock width={16} height={16} aria-hidden="true" /> {C.lockNow}
           </button>

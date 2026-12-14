@@ -7,7 +7,7 @@ import '../styles/solana-loan.css';
 import { loanErrorText } from '../lib/loanErrors.js';
 import { mapRawError } from '../lib/lending-engine/errors.js';
 import { riskLevel } from '../lib/lending-engine/health.js';
-import { solanaLendingFacts } from '../lib/solanaLendingInsights.js';
+import { solanaLendingFacts, solanaSnapshotStatus } from '../lib/solanaLendingInsights.js';
 import {
   buildSolanaLendingTransactions,
   readSolanaLendingMarket,
@@ -168,7 +168,7 @@ function DataBadge({ t, status }) {
       data-live={live ? 'true' : 'false'}
     >
       <span className="sol-loan-badge-dot" aria-hidden="true" />
-      {t(live ? 'loan.status.live' : 'loan.status.unavailable')}
+      {t(`loan.status.${['live', 'cached', 'partial'].includes(status) ? status : 'unavailable'}`)}
     </span>
   );
 }
@@ -368,12 +368,15 @@ export default function SolanaLendingPanel({ t, tab, setTab, preset }) {
      be open at once stops being scannable the moment there are four tokens. */
   const [expandedAssetId, setExpandedAssetId] = useState(null);
   const claimingRef = useRef(false);
+  const readSequence = useRef(0);
+  const [clock, setClock] = useState(Date.now);
 
   /* `opts.fresh` after a transaction: skip the server's short snapshot cache so
      the position shown is the one AFTER the deposit, not the one before it.
      (Used as an onClick handler too — a click event is not `{ fresh: true }`.) */
   const refresh = useCallback(async (opts) => {
     const fresh = opts?.fresh === true;
+    const sequence = ++readSequence.current;
     setLoading(true);
     setError(null);
     try {
@@ -392,7 +395,9 @@ export default function SolanaLendingPanel({ t, tab, setTab, preset }) {
         failure.hosts = Array.isArray(next.hosts) ? next.hosts : null;
         throw failure;
       }
+      if (sequence !== readSequence.current) return null;
       setSnapshot(next);
+      setClock(Date.now());
       setSelected((current) => {
         const list = next.assets || [];
         return list.find((asset) => asset.id === current?.id)
@@ -400,7 +405,9 @@ export default function SolanaLendingPanel({ t, tab, setTab, preset }) {
           || list[0]
           || null;
       });
+      return next;
     } catch (cause) {
+      if (sequence !== readSequence.current) return null;
       /* The failure is a CODE (KAMINO_SDK_UNAVAILABLE / RPC_ERROR /
          RPC_RATE_LIMITED / KAMINO_MARKET_UNAVAILABLE), kept separate from the
          raw transport detail so the panel can show a localized sentence and
@@ -422,12 +429,32 @@ export default function SolanaLendingPanel({ t, tab, setTab, preset }) {
         serverDetail: cause?.serverDetail ? String(cause.serverDetail).slice(0, 160) : null
       });
       setSnapshot(null);
+      return null;
     } finally {
-      setLoading(false);
+      if (sequence === readSequence.current) setLoading(false);
     }
   }, [wallet.address, preset?.symbol]);
 
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    setSnapshot(null);
+    setSelected(null);
+    refresh();
+    return () => { readSequence.current += 1; };
+  }, [refresh]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setClock(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const update = () => {
+      if (document.visibilityState !== 'hidden' && !loading && !action && !waiting) refresh({ fresh: true });
+    };
+    const timer = setInterval(update, 60_000);
+    document.addEventListener('visibilitychange', update);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', update); };
+  }, [refresh, loading, action, waiting]);
 
   /*
    * Claim the answer to a handed-over signature.
@@ -527,11 +554,15 @@ export default function SolanaLendingPanel({ t, tab, setTab, preset }) {
        positions come from the latest market read; when they could not be
        read, the honest answer is to refuse the popup, not to let it open for
        a transaction the chain would refuse at the user's expense. */
-    const preflight = preflightSolanaAction({ action: nextAction, asset: actionAsset, amount: actionAmount, snapshot });
-    if (!preflight.ok) { setActionError(preflight.code); return; }
     setAction(nextAction);
     try {
-      const built = await buildSolanaLendingTransactions({ action: nextAction, asset: actionAsset, amount: actionAmount, wallet: wallet.address });
+      const latest = await refresh({ fresh: true });
+      if (!['live', 'partial'].includes(solanaSnapshotStatus(latest))) throw new Error('RPC_ERROR');
+      const latestAsset = latest.assets?.find((asset) => asset.id === actionAsset.id);
+      if (!latestAsset) throw new Error('SOLANA_ASSET_REQUIRED');
+      const preflight = preflightSolanaAction({ action: nextAction, asset: latestAsset, amount: actionAmount, snapshot: latest });
+      if (!preflight.ok) throw new Error(preflight.code);
+      const built = await buildSolanaLendingTransactions({ action: nextAction, asset: latestAsset, amount: actionAmount, wallet: wallet.address });
       if (!built.ok) throw new Error(built.code);
       if (typeof wallet.signAndSendTransaction !== 'function') throw new Error('SOLANA_SIGN_UNAVAILABLE');
       writePending(null);
@@ -639,7 +670,20 @@ export default function SolanaLendingPanel({ t, tab, setTab, preset }) {
               </div>
             ) : null}
           </div>
-          <DataBadge t={t} status={snapshot?.dataStatus || 'unavailable'} />
+          <DataBadge t={t} status={solanaSnapshotStatus(snapshot, clock)} />
+        </div>
+
+        <div className="sol-loan-source-row">
+          <span>Kamino KLend · Solana Mainnet</span>
+          {snapshot?.readAt && Number.isFinite(Date.parse(snapshot.readAt)) && (
+            <time data-testid="solana-loan-read-time" dateTime={snapshot.readAt}>
+              {new Date(snapshot.readAt).toLocaleString()}
+            </time>
+          )}
+          <button type="button" className="sol-loan-retry-inline" disabled={loading || Boolean(action)}
+            onClick={() => refresh({ fresh: true })} data-testid="solana-loan-refresh">
+            {t('common.refresh', { defaultValue: 'Refresh' })}
+          </button>
         </div>
 
         <div className="sol-loan-hero-metrics">
@@ -664,7 +708,7 @@ export default function SolanaLendingPanel({ t, tab, setTab, preset }) {
             type="button"
             className="sol-loan-retry-inline"
             data-testid="solana-loan-position-retry"
-            onClick={refresh}
+            onClick={() => refresh({ fresh: true })}
           >
             {loanErrorText(t, 'RPC_ERROR')} · {t('loan.retry')}
           </button>
@@ -758,7 +802,7 @@ export default function SolanaLendingPanel({ t, tab, setTab, preset }) {
             type="button"
             className="btn btn-ghost btn-sm sol-loan-error-retry"
             data-testid="solana-loan-error-retry"
-            onClick={refresh}
+            onClick={() => refresh({ fresh: true })}
           >
             {t('loan.retry')}
           </button>
@@ -1005,7 +1049,7 @@ export default function SolanaLendingPanel({ t, tab, setTab, preset }) {
           {snapshot?.account?.unknown ? (
             <div className="sol-loan-card sol-loan-card-warn">
               <div className="sol-loan-warn-line">{loanErrorText(t, 'RPC_ERROR')}</div>
-              <button type="button" className="btn btn-ghost btn-sm" data-testid="solana-loan-positions-retry" onClick={refresh} style={{ width: '100%', marginTop: 10 }}>
+              <button type="button" className="btn btn-ghost btn-sm" data-testid="solana-loan-positions-retry" onClick={() => refresh({ fresh: true })} style={{ width: '100%', marginTop: 10 }}>
                 {t('loan.retry')}
               </button>
             </div>
