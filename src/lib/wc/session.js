@@ -257,6 +257,8 @@ export function createWcSession({
   let settleConnect = null;
   /** Tear-down for the connect clock's listeners, for ANY exit path. */
   let stopConnectWatchers = null;
+  /** AppKit visibility is observed only for the live pairing, not later modals. */
+  let stopPairingSurface = null;
 
   function on(type, fn) {
     if (typeof fn !== 'function') return () => {};
@@ -401,7 +403,7 @@ export function createWcSession({
    * around chain moves). On WalletConnect, session_delete / session_expire are
    * the authoritative end of a session — not a transient [].
    */
-  function attach(instance) {
+  function attach(instance, { watchModal = false } = {}) {
     const isLive = () => provider === instance;
     const onDisconnect = () => {
       if (!isLive()) return;
@@ -429,9 +431,12 @@ export function createWcSession({
       wcEvent('session_expire');
       emit('closed', { reason: 'session_expire' });
     };
+    let lastUri = null;
     const onDisplayUri = (uri) => {
+      if (!isLive()) return;
       const text = repairPairingUri(typeof uri === 'string' ? uri : uri?.uri);
-      if (!looksLikePairingUri(text)) return;
+      if (!looksLikePairingUri(text) || text === lastUri) return;
+      lastUri = text;
       setLivePairingUri(text);
       wcEvent('display_uri');
       emit('uri', { uri: text });
@@ -442,7 +447,26 @@ export function createWcSession({
     instance.on?.('chainChanged', onChainChanged);
     instance.on?.('session_delete', onSessionDelete);
     instance.signer?.client?.on?.('session_expire', onSessionExpire);
-    instance.signer?.client?.on?.('display_uri', onDisplayUri);
+    // 2.25 emits this on UniversalProvider and forwards it to EthereumProvider,
+    // NOT SignClient. Keep the legacy emitter too, deduplicating forwarded URIs.
+    const uriSources = [...new Set([instance, instance.signer, instance.signer?.client].filter(Boolean))];
+    for (const source of uriSources) source.on?.('display_uri', onDisplayUri);
+
+    let stopModal = null;
+    let observingModal = watchModal;
+    const stopModalWatch = () => {
+      observingModal = false;
+      try { if (typeof stopModal === 'function') stopModal(); } catch { /* noop */ }
+      stopModal = null;
+    };
+    if (watchModal) {
+      // Constructed != open: AppKit.open() can still be awaiting its UI chunk.
+      // Hiding our sheet on mere object existence also hid the fallback forever.
+      const onModal = state => { if (observingModal && isLive()) emit('modal', { active: state?.open === true }); };
+      stopPairingSurface = stopModalWatch;
+      try { stopModal = instance.modal?.subscribeState?.(onModal); } catch { /* fallback owns the screen */ }
+      try { onModal(instance.modal?.getState?.()); } catch { onModal(null); }
+    }
 
     return () => {
       try { instance.removeListener?.('disconnect', onDisconnect); } catch { /* noop */ }
@@ -450,7 +474,10 @@ export function createWcSession({
       try { instance.removeListener?.('chainChanged', onChainChanged); } catch { /* noop */ }
       try { instance.removeListener?.('session_delete', onSessionDelete); } catch { /* noop */ }
       try { instance.signer?.client?.off?.('session_expire', onSessionExpire); } catch { /* noop */ }
-      try { instance.signer?.client?.off?.('display_uri', onDisplayUri); } catch { /* noop */ }
+      for (const source of uriSources) {
+        try { (source.removeListener ?? source.off)?.call(source, 'display_uri', onDisplayUri); } catch { /* noop */ }
+      }
+      stopModalWatch();
     };
   }
 
@@ -596,7 +623,6 @@ export function createWcSession({
       }
 
       provider = instance;
-      emit('modal', { active: Boolean(instance?.modal) });
       const metadataRepaired = repairMetadata(instance);
       wcEvent(metadataRepaired ? 'metadata_repaired' : 'metadata_repair_failed');
       if (!metadataRepaired) throw new Error('WC_METADATA_REPAIR_FAILED');
@@ -609,7 +635,7 @@ export function createWcSession({
         });
         wcEvent(applied ? 'appkit_links_applied' : 'appkit_links_failed');
       }
-      detach = attach(instance);
+      detach = attach(instance, { watchModal: true });
 
       /* THE CLOCK, ARMED BEFORE THE PAIRING CAN LEAVE THE PAGE.
          ───────────────────────────────────────────────────────────────────
@@ -741,6 +767,8 @@ export function createWcSession({
       stopConnectWatchers = null;
       try { uninstallBridge?.(); } catch { /* noop */ }
       uninstallBridge = null;
+      try { stopPairingSurface?.(); } catch { /* noop */ }
+      stopPairingSurface = null;
       setLivePairingUri(null);
       emit('uri', { uri: null });
       emit('modal', { active: false });
