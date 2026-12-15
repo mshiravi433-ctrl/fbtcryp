@@ -1,0 +1,36 @@
+name: Launcher layout regressions
+on:
+  push:
+    branches: [main, 'arena/**']
+    paths:
+      - 'src/components/BottomNav.jsx'
+      - 'src/components/QuickAccess.jsx'
+      - 'src/components/FluidVoiceOrb.jsx'
+      - 'src/components/BrowserGuideSheet.jsx'
+      - 'src/styles/quick-access.css'
+      - 'src/styles/browser-guide-sheet.css'
+      - 'src/index.css'
+      - 'test/*launcher*'
+      - 'test/nav-*'
+      - 'test/quick-access.test.jsx'
+      - 'package.json'
+      - '.github/workflows/launcher-layout.yml'
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: launcher-layout-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  launcher-layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:launcher-layout

@@ -98,6 +98,7 @@ export async function run(container) {
    * band where it reads as filled and still renders cleanly.
    */
   const css = readFileSync('src/index.css', 'utf8');
+  const jsx = readFileSync('src/components/BottomNav.jsx', 'utf8');
 
   /*
    * Slice a CSS rule to its ACTUAL closing brace.
@@ -116,129 +117,26 @@ export async function run(container) {
     return close < 0 ? '' : css.slice(at, close + 2);
   };
 
-  const BAR_TOP_EDGE = 78; // 14px bar offset + 64px bar box (9 + 46 + 9)
+  // Geometry is measured, not a guessed 64px bar: locale wrapping and
+  // browser font metrics change its height. Real pixel alignment is covered
+  // by launcher-sizes-browser.mjs; observer lifetime by nav-notch-measurement.
+  const measured = rule('.nav-centre {');
+  t('the circle uses the measured notch diameter', /width: var\(--nav-circle, 60px\)/.test(measured));
+  t('the circle is centred on the measured bar edge', /bottom: calc\(var\(--nav-edge, 90px\) - var\(--nav-circle, 60px\) \/ 2\)/.test(measured));
+  t('bar size changes update the shared geometry', /new ResizeObserver\(measure\)/.test(jsx));
+  t('the real bar height and safe-area bottom determine the edge', /bar\.offsetHeight \+ parseFloat\(css\.bottom\)/.test(jsx));
+  t('the circle leaves one pixel clearance inside the notch', /parseFloat\(css\.getPropertyValue\('--notch-r'\)\) \* 2 - 2/.test(jsx));
 
-  const num = (re) => {
-    const m = css.match(re);
-    return m ? Number(m[1]) : NaN;
-  };
-
-  /*
-   * Read every breakpoint OUT OF the stylesheet rather than restating the
-   * numbers here. A duplicated constant in a test is a second place to
-   * forget: the first version hardcoded the small-phone and landscape values
-   * and kept reporting success after the real ones changed, which is a test
-   * that has quietly stopped testing anything.
-   */
-  /*
-   * Find the media block that actually contains `.nav-centre`.
-   *
-   * The first version took the FIRST `@media (max-width: 360px)` in the file.
-   * That worked until another one was added earlier in the stylesheet (the
-   * `.seg-lg` tab sizing), at which point the probe parsed the wrong block,
-   * every number came back NaN, and the comparisons failed with
-   * "centre NaN". Searching by media query alone is not specific enough when
-   * the same breakpoint is used more than once — which is normal.
-   */
-  const block = (mediaQuery) => {
-    let at = -1;
-    while ((at = css.indexOf(mediaQuery, at + 1)) !== -1) {
-      const chunk = css.slice(at, at + 900);
-      if (chunk.includes('.nav-centre')) return chunk;
-    }
-    return '';
-  };
-  const pick = (src, re) => {
-    const m = src.match(re);
-    return m ? Number(m[1]) : NaN;
-  };
-
-  const defaults = rule('.nav-centre {');
-  const smallBlk = block('@media (max-width: 360px)');
-  const landBlk = block('@media (max-height: 480px) and (orientation: landscape)');
-
-  const sizes = [
-    {
-      name: 'default',
-      d: pick(defaults, /width: (\d+)px/),
-      b: pick(defaults, /bottom: calc\((\d+)px/),
-      r: num(/--notch-r: (\d+)px/)
-    },
-    {
-      name: 'small phone',
-      d: pick(smallBlk, /\.nav-centre \{[\s\S]*?width: (\d+)px/),
-      b: pick(smallBlk, /bottom: calc\((\d+)px/),
-      r: pick(smallBlk, /--notch-r: (\d+)px/)
-    },
-    {
-      name: 'landscape',
-      d: pick(landBlk, /\.nav-centre \{[\s\S]*?width: (\d+)px/),
-      b: pick(landBlk, /bottom: calc\((\d+)px/),
-      r: pick(landBlk, /--notch-r: (\d+)px/)
-    }
-  ];
-
-  /* If a regex stops matching the numbers become NaN and every comparison
-     below silently passes as false — assert they were found at all. */
-  for (const z of sizes) {
-    t(`${z.name}: the stylesheet values were found`,
-      Number.isFinite(z.d) && Number.isFinite(z.b) && Number.isFinite(z.r));
-  }
-
-  for (const s of sizes) {
-    const centre = s.b + s.d / 2;
-    t(`${s.name}: the drop is centred in the hollow (centre ${centre}, edge ${BAR_TOP_EDGE})`,
-      centre === BAR_TOP_EDGE);
-    const air = (s.r * 2 - s.d) / 2;
-    t(`${s.name}: the circle fills the hollow (hollow ${s.r * 2}px, circle ${s.d}px, ring ${air}px)`,
-      air > 0 && air <= 5);
-    /*
-     * The tap target survives the resize. Filling the hollow made the button
-     * bigger, not smaller, so this should never fail — it is here because a
-     * future tweak to --notch-r would shrink the circle with it, and a
-     * sub-44px control is a real accessibility regression that would
-     * otherwise ship silently.
-     */
-    t(`${s.name}: the tap target is still comfortable (${s.d}px)`, s.d >= 44);
-  }
-
-  /*
-   * MINIMAL, per the reference the owner sent: one flat colour, no gradient,
-   * and no coloured glow. A gradient on a 44px circle is detail nobody can
-   * resolve; a neon halo is what made the previous version look inflated.
-   */
+  // Preserve the existing quiet purple surface; the user requested sizing,
+  // not replacement icons or a return to the older RGB/glow treatment.
   const dropRule = rule('.nav-centre-drop {');
   t('the drop is a plain circle', /border-radius: 50%;/.test(dropRule));
-  /*
-   * Requested: RGB like the rest of the app. But the reason a gradient was
-   * removed before still holds — a busy ramp on a 42px circle is noise. So
-   * it must be the app palette in its calmest form: exactly TWO stops.
-   * Three or more and it is detail nobody can resolve at this size.
-   */
-  t('the drop uses the app RGB palette', /--rgb-1/.test(dropRule) && /--rgb-2/.test(dropRule));
-  t('...but only two stops, so it stays calm at 42px', !/--rgb-3/.test(dropRule));
-  /*
-   * A coloured glow is what made the earlier version look inflated. Black
-   * reads as depth instead.
-   */
-  /*
-   * ─── WHY THE SHADOW IS CHECKED FOR TIGHTNESS ───────────────────────────
-   * Reported: «توپ به کف چسبیده» — the drop looked stuck to the floor.
-   *
-   * There WAS a gap; the shadow was hiding it. At `0 4px 12px` it fell four
-   * pixels downward and blurred twelve, which spanned the whole clearance
-   * and visually welded the drop to the rim.
-   *
-   * So two properties matter and both are asserted: the shadow must be
-   * NEUTRAL (a coloured one reads as a glow and inflates the shape), and it
-   * must be TIGHT — a large downward offset or blur bridges the gap again,
-   * however correct the geometry is.
-   */
-  const shadow = dropRule.match(/box-shadow: 0 (\d+)px (\d+)px/);
-  t('the drop has a shadow', Boolean(shadow));
-  t('the shadow is neutral, not a coloured glow', /box-shadow:[^;]*rgba\(0, 0, 0/.test(dropRule));
-  t(`the shadow does not bridge the gap (offset ${shadow?.[1]}px, blur ${shadow?.[2]}px)`,
-    Boolean(shadow) && Number(shadow[1]) <= 2 && Number(shadow[2]) <= 8);
+  t('the existing purple surface is preserved', /#d0c4ee/.test(dropRule) && /#191922/.test(dropRule));
+  t('the surface does not add a busy RGB ramp', !/--rgb-3/.test(dropRule));
+  const shadow = dropRule.match(/,\s*0 (\d+)px (\d+)px (-?\d+)px (#\w+)/);
+  t('the drop retains its inset highlight and outer shadow', /box-shadow: inset/.test(dropRule) && Boolean(shadow));
+  t('the outer shadow is neutral, not a coloured glow', shadow?.[4]?.startsWith('#000'));
+  t('the shadow stays recessed with negative spread', Boolean(shadow) && Number(shadow[3]) <= -10);
 
   /*
    * ─── THE TRANSFORM CONFLICT THAT MADE IT JUMP ───────────────────────────
@@ -255,7 +153,6 @@ export async function run(container) {
    * that carries the centring. The press scales the inner `.nav-centre-drop`
    * instead, which has no centring of its own.
    */
-  const jsx = readFileSync('src/components/BottomNav.jsx', 'utf8');
   const centreFn = jsx.slice(jsx.indexOf('function CentreAction'), jsx.indexOf('export default function BottomNav'));
   t('the press does not animate the centred button itself',
     !/whileTap=\{still \? undefined : \{/.test(centreFn));
@@ -277,7 +174,7 @@ export async function run(container) {
    */
   const centreRule = rule('.nav-centre {');
   const centredByCss = (/transform:\s*translateX\(-50%\)/.test(centreRule)
-    || (/margin-inline:\s*auto/.test(centreRule) && /inset-inline:\s*0/.test(centreRule)));
+    || (/margin-inline:\s*auto/.test(centreRule) && (/inset-inline:\s*0/.test(centreRule) || (/left:\s*0/.test(centreRule) && /right:\s*0/.test(centreRule)))));
   t('the button keeps its CSS centring', centredByCss);
   t('...and it does not depend on a physical left/right pair (RTL-safe)',
     !/(?:^|[;{\s])left:\s*50%/.test(centreRule));

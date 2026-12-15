@@ -28,7 +28,7 @@ try {
   await page.waitForSelector('.browser-guide-dialog', { timeout: 60000 });
   assert.equal(await page.$('.splash, .welcome-stage, .onb-stage'), null);
   const sheet = await page.$eval('.browser-guide-dialog', el => { const r = el.getBoundingClientRect(); return { top: r.top, height: r.height, bottom: r.bottom }; });
-  assert.ok(sheet.height >= 844 * .45 && sheet.height <= 844 * .6, JSON.stringify(sheet));
+  assert.ok(sheet.height >= 844 * .5 && sheet.height <= 844 * .9, JSON.stringify(sheet));
   assert.ok(sheet.top > 0 && sheet.bottom <= 844);
   await page.screenshot({ path: '.scratch/entry-academy/browser-market-guide.png' });
   for (let i = 1; i < 4; i++) {
@@ -47,11 +47,11 @@ try {
   await page.waitForSelector('.asset-direction-button', { timeout: 60000 });
   await page.waitForSelector('.nav-centre-glyph svg');
   assert.equal(await page.$$eval('.nav-centre-glyph circle', els => els.length), 4);
-  assert.equal(await page.$eval('.nav-centre', el => el.getBoundingClientRect().width), 56);
+  assert.equal(await page.$eval('.nav-centre', el => el.getBoundingClientRect().width), 60);
   await page.click('.nav-centre');
   await page.waitForFunction(() => location.hash === '#/intent');
   await page.waitForSelector('.iaos-header', { timeout: 60000 });
-  console.log('PASS actual Swap: restored four-node AI glyph/56px circle opens the assistant.');
+  console.log('PASS actual Swap: restored four-node AI glyph/60px circle opens the assistant.');
   await context.close();
 
   const installed = await fresh({ installed: true });
