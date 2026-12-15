@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -62,6 +62,29 @@ export function CentreAction({ active, onClick, label, still }) {
 }
 
 export default function BottomNav({ quickAccessCentre = false }) {
+  const barRef = useRef(null);
+  useEffect(() => {
+    const bar = barRef.current;
+    const root = document.documentElement;
+    // Font/locale wrapping, safe areas and compact layouts change the bar's
+    // real top edge. Both sibling AI and portalled footer orb share its fit.
+    const measure = () => {
+      if (!bar?.offsetHeight) return;
+      const css = getComputedStyle(bar);
+      root.style.setProperty('--nav-edge', `${bar.offsetHeight + parseFloat(css.bottom)}px`);
+      root.style.setProperty('--nav-circle', `${parseFloat(css.getPropertyValue('--notch-r')) * 2 - 2}px`);
+    };
+    measure();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    observer?.observe(bar);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+      root.style.removeProperty('--nav-edge');
+      root.style.removeProperty('--nav-circle');
+    };
+  }, []);
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -86,7 +109,7 @@ export default function BottomNav({ quickAccessCentre = false }) {
 
   return (
     <>
-      <nav className="bottom-nav">
+      <nav ref={barRef} className="bottom-nav">
         {ITEMS.map((item, idx) => {
           const active = pathname === item.to;
           const tab = (

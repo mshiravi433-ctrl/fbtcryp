@@ -1586,7 +1586,7 @@ select option {
    tabs' vertical centre — measured, not guessed: at y=24px the circle is
    only ~42px wide, so reserving the full 64px would leave a visible gap.
 
-   Unchanged by the circle growing to 56px: this reserves space against the
+   Unchanged by the circle growing to 60px: this reserves space against the
    NOTCH, which is still 62px across, not against the button. Widening it
    would push the four tabs apart for no reason. */
 .nav-notch-gap {
@@ -1627,7 +1627,7 @@ select option {
 /* Fixed outside the masked bar; RTL-safe centering and a quiet AI surface. */
 .nav-centre {
   position: fixed; left: 0; right: 0; margin-inline: auto;
-  bottom: calc(50px + env(safe-area-inset-bottom)); width: 56px; height: 56px;
+  bottom: calc(var(--nav-edge, 90px) - var(--nav-circle, 60px) / 2); width: var(--nav-circle, 60px); height: var(--nav-circle, 60px);
   border: none; background: none; padding: 0; cursor: pointer;
   display: grid; place-items: center; z-index: 41;
   -webkit-tap-highlight-color: transparent;
@@ -1647,12 +1647,10 @@ select option {
 @media (max-width: 360px) {
   .bottom-nav { --notch-r: 27px; }
   .nav-notch-gap { width: 40px; }
-  .nav-centre { width: 48px; height: 48px; bottom: calc(54px + env(safe-area-inset-bottom)); }
 }
 @media (max-height: 480px) and (orientation: landscape) {
   .bottom-nav { --notch-r: 25px; }
   .nav-notch-gap { width: 36px; }
-  .nav-centre { width: 44px; height: 44px; bottom: calc(56px + env(safe-area-inset-bottom)); }
 }
 
 :root[data-theme='light'] .bottom-nav {
@@ -7288,15 +7286,6 @@ a.wallet-option,
   }
 
   .nav-notch-gap { width: 38px; }
-
-  .nav-centre {
-    width: 46px;
-    height: 46px;
-    /* Recomputed, not scaled by eye: the bar sits 8px up, its own height is
-       ~58px, so the top edge is at 66px. Half the 46px circle above that
-       edge puts the centre at 66px and the bottom at 66 - 23 = 43px. */
-    bottom: calc(43px + env(safe-area-inset-bottom));
-  }
 
   /* Give the page back the vertical room the nav no longer needs. */
   .app-shell { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 8px); }
