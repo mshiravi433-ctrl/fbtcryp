@@ -5912,6 +5912,8 @@
     "starting": "Starting the camera…"
   },
   "send": {
+    "unverifiedBody": "Your wallet may already have sent this transfer. Do not send it again until you check your wallet activity and the block explorer. No automatic retry was made.",
+    "unverifiedTitle": "Submission status is uncertain",
     "activityMore": "Show all local transfers",
     "journalUnavailable": "Local history is unavailable. Keep this hash and check the explorer.",
     "activityTitle": "Recent transfers",

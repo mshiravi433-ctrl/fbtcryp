@@ -35,7 +35,7 @@ beforeEach(() => {
   localStorage.clear(); state.balance = 1000000000000000001n; state.send.mockReset(); state.read.mockReset();
   state.provider = { getBalance: vi.fn(async () => 1000000000000000000n), getFeeData: vi.fn(async () => ({ gasPrice: 1000000000n })), getCode: vi.fn(async () => '0x'), getTransactionCount: vi.fn(async () => 2), resolveName: vi.fn(async () => B) };
   state.read.mockImplementation(async provider => { expect(provider).toBe(state.provider); return { raw: state.balance, formatted: Number(state.balance) / 1e18 }; });
-  state.send.mockResolvedValue({ hash: '0xFAKE', wait: async () => ({ status: 1 }) });
+  state.send.mockResolvedValue({ hash: '0x' + 'f'.repeat(64), wait: async () => null });
   state.wallet = { address: A, chainId: 1, chainOk: true, mode: 'wc', getReadProvider: vi.fn(async () => state.provider), getSigner: () => signer, ensureSigner: vi.fn(async () => signer), refreshBalance: vi.fn() };
 });
 afterEach(() => { cleanup(); localStorage.clear(); });
@@ -155,6 +155,54 @@ describe('send sheet safety (no real transactions)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm and send' }));
     await waitFor(() => expect(screen.getByText('Reverted')).toBeTruthy());
     expect(screen.queryByRole('button', { name: 'Confirm and send' })).toBe(null);
+  });
+  it.each(['socket timeout', 'request denied by proxy'])('locks ambiguous submission (%s) instead of enabling a duplicate send', async message => {
+    state.send.mockRejectedValue(new Error(message));
+    mount(); await fill(); fireEvent.click(screen.getByRole('button', { name: /Review transfer/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm and send' }));
+    await waitFor(() => expect(screen.getByText('Submission status is uncertain')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Confirm and send' })).toBe(null);
+    expect(screen.queryByRole('button', { name: /Review transfer/ })).toBe(null);
+    expect(state.send).toHaveBeenCalledTimes(1);
+  });
+  it('does not claim submission succeeded if the wallet returned no valid hash', async () => {
+    state.send.mockResolvedValue({ hash: 'not-a-hash' });
+    mount(); await fill(); fireEvent.click(screen.getByRole('button', { name: /Review transfer/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm and send' }));
+    await waitFor(() => expect(screen.getByText('Submission status is uncertain')).toBeTruthy());
+    expect(screen.queryByText('Transfer submitted')).toBe(null);
+  });
+  it('retains a hash supplied with an ambiguous wallet error', async () => {
+    const hash = '0x' + 'a'.repeat(64);
+    state.send.mockRejectedValue(Object.assign(new Error('RPC disconnected'), { transactionHash: hash }));
+    mount(); await fill(); fireEvent.click(screen.getByRole('button', { name: /Review transfer/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm and send' }));
+    await waitFor(() => expect(screen.getByText(hash)).toBeTruthy());
+    expect(screen.getByText('Submission status is uncertain')).toBeTruthy();
+    const rows = JSON.parse(localStorage.getItem('fbt.wallet.transfers.v1'));
+    expect(rows[0].hash).toBe(hash); expect(rows[0].status).toBe('pending');
+    expect(state.send).toHaveBeenCalledTimes(1);
+  });
+  it('keeps explicit wallet rejection actionable without automatically retrying', async () => {
+    state.send.mockRejectedValue(Object.assign(new Error('user rejected'), { code: 4001 }));
+    mount(); await fill(); fireEvent.click(screen.getByRole('button', { name: /Review transfer/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm and send' }));
+    await waitFor(() => expect(screen.getByText('You rejected the request in your wallet.')).toBeTruthy());
+    expect(screen.getByRole('button', { name: 'Confirm and send' })).toBeTruthy();
+    expect(state.send).toHaveBeenCalledTimes(1);
+  });
+  it('keeps the submitted hash visible if the wallet switches to an unsupported network during send', async () => {
+    const hash = '0x' + 'a'.repeat(64);
+    let finish;
+    state.send.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    const view = mount(); await fill(); fireEvent.click(screen.getByRole('button', { name: /Review transfer/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm and send' }));
+    await waitFor(() => expect(state.send).toHaveBeenCalledTimes(1));
+    state.wallet = { ...state.wallet, chainId: 999999, chainOk: false };
+    view.rerender(<SendSheet open onClose={() => {}} />);
+    await act(async () => { finish({ hash, wait: async () => null }); });
+    await waitFor(() => expect(screen.getByText(hash)).toBeTruthy());
+    expect(screen.getByText('Transfer submitted')).toBeTruthy();
   });
   it('resolves ENS with the actual async provider', async () => {
     mount(); fireEvent.change(screen.getByPlaceholderText('0x…'), { target: { value: 'alice.eth' } });

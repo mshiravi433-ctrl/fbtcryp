@@ -2,6 +2,7 @@ import { EVM_CHAINS } from './chains.js';
 import { withTimeout } from './wc/timing.js';
 import { recordSend } from './sendHistory.js';
 import { parseSendAmount } from './sendAmount.js';
+import { receiptStatus } from './sendSubmission.js';
 
 export const TRANSFER_KEY = 'fbt.wallet.transfers.v1';
 export const TRANSFER_EVENT = 'fbt:wallet-transfers';
@@ -59,8 +60,8 @@ export function recordPendingTransfer(details) {
 export function applyTransferReceipt(identity, receipt) {
   const id = { owner: norm(identity.owner), chainId: Number(identity.chainId), hash: norm(identity.hash) };
   if (!receipt || norm(receipt.hash ?? receipt.transactionHash) !== id.hash || receipt.status == null) return null;
-  const status = Number(receipt.status);
-  if (status !== 0 && status !== 1) return null;
+  const status = receiptStatus(receipt.status);
+  if (status == null) return null;
   const rows = all(), index = rows.findIndex(row => keyOf(row) === keyOf(id));
   if (index < 0) return null;
   const previous = rows[index];

@@ -9,6 +9,7 @@ import { formatUnitsExact, getTokenBalance, NATIVE_GAS_FLOOR, sendToken } from '
 import { EVM_CHAINS, TOKENS } from '../lib/chains';
 import { parseSendAmount, sendPortion, sendReviewKey } from '../lib/sendAmount.js';
 import { withTimeout } from '../lib/wc/timing.js';
+import { transactionHash, classifySendFailure } from '../lib/sendSubmission.js';
 import {
   looksLikeDomain,
   structurallyValidAddress,
@@ -70,7 +71,7 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
   const [balance, setBalance] = useState(null);
   const [balanceStatus, setBalanceStatus] = useState('idle');
   const [balanceAttempt, setBalanceAttempt] = useState(0);
-  const [stage, setStage] = useState('form'); // form → confirm → sending → done
+  const [stage, setStage] = useState('form'); // form → confirm → sending → done/uncertain
   const [error, setError] = useState(null);
   const [hash, setHash] = useState(null);
   const [submittedChain, setSubmittedChain] = useState(null);
@@ -386,6 +387,7 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
     const network = chain;
     setStage('sending');
     setError(null);
+    let submissionStarted = false;
     try {
       const usd = spendUsdGuess();
       if (usd != null) {
@@ -415,28 +417,39 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
       }
       // Check once more after the asynchronous signer reads, before any send.
       if (!currentRef.current.open || currentRef.current.key !== attemptKey) throw new Error('CONTEXT_CHANGED');
+      submissionStarted = true;
       const tx = await sendToken({ signer, token, to: to.trim(), amount });
-      const saved = recordPendingTransfer({ owner, chainId: network.id, hash: tx.hash, to: to.trim(), amount, symbol: token.symbol, decimals: token.decimals });
+      const submittedHash = transactionHash(tx?.hash);
+      if (!submittedHash) throw new Error('SUBMISSION_UNVERIFIED');
+      const saved = recordPendingTransfer({ owner, chainId: network.id, hash: submittedHash, to: to.trim(), amount, symbol: token.symbol, decimals: token.decimals });
       setJournalSaved(Boolean(saved));
       setSubmittedOwner(owner);
       setReceiptStatus('pending');
       setSubmittedChain(network);
-      setHash(tx.hash);
+      setHash(submittedHash);
       setStage('done');
       // A hash means submitted, not settled. Only a successful receipt may
       // teach the recipient shield that this is an established counterparty.
-      void rememberConfirmedSend(tx, { owner, address: to.trim(), valueUsd: usd, chainId: network.id });
+      void rememberConfirmedSend({ hash: submittedHash, wait: typeof tx.wait === 'function' ? () => tx.wait() : undefined }, { owner, address: to.trim(), valueUsd: usd, chainId: network.id });
       try { if (usd != null) recordSpend(usd); } catch { /* submitted already */ }
       try { void Promise.resolve(wallet.refreshBalance?.()).catch(() => {}); } catch { /* submitted already */ }
     } catch (e) {
-      const msg = String(e?.message || '');
-      if (msg === 'NO_SIGNER' || msg === 'CONTEXT_CHANGED') setError(msg);
-      else if (msg.includes('BAD_AMOUNT')) setError('BAD_AMOUNT');
-      else if (msg.includes('INVALID_ADDRESS')) setError('INVALID_ADDRESS');
-      else if (e?.code === 4001 || e?.code === 'ACTION_REJECTED' || /user rejected|denied/i.test(msg)) setError('REJECTED');
-      else if (/insufficient/i.test(msg)) setError('INSUFFICIENT');
-      else setError('FAILED');
-      setStage(msg === 'CONTEXT_CHANGED' ? 'form' : 'confirm');
+      const outcome = classifySendFailure(e, submissionStarted);
+      setError(outcome.reason);
+      if (outcome.uncertain) {
+        // The wallet may already have broadcast. Do not offer a one-click
+        // Send retry, invent failure, or lose an available transaction hash.
+        setSubmittedOwner(owner);
+        setSubmittedChain(network);
+        setReceiptStatus('pending');
+        setHash(outcome.hash);
+        setReceiptUnavailable(false);
+        const saved = outcome.hash && recordPendingTransfer({ owner, chainId: network.id, hash: outcome.hash, to: to.trim(), amount, symbol: token.symbol, decimals: token.decimals });
+        setJournalSaved(Boolean(saved));
+        setStage('uncertain');
+      } else {
+        setStage(outcome.reason === 'CONTEXT_CHANGED' ? 'form' : 'confirm');
+      }
     } finally {
       sendingRef.current = false;
     }
@@ -470,7 +483,7 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
    * what is wrong and how to fix it. Returning null here just made the button
    * appear broken.
    */
-  if (!token || !chain) {
+  if ((!token || !chain) && stage !== 'done' && stage !== 'uncertain') {
     return (
       <Sheet open={open} onClose={() => { if (!sendingRef.current) onClose?.(); }} title={t('send.title')}>
         <p className="notice">{t('send.err.WRONG_NETWORK')}</p>
@@ -481,14 +494,14 @@ export default function SendSheet({ open, onClose, token: initialToken = null, s
   return (
     <>
       <Sheet open={open} onClose={() => { if (!sendingRef.current) onClose?.(); }} title={t('send.title')}>
-        {stage === 'done' ? (
+        {stage === 'done' || stage === 'uncertain' ? (
           <div className="xfer-done">
             <div className="xfer-done-ico" aria-hidden="true">{receiptStatus === 'confirmed' ? <IconCheck width={30} height={30} /> : <IconWallet width={30} height={30} />}</div>
-            <div className="xfer-done-title" role="status">{receiptStatus === 'pending' ? t('send.sent') : t(`send.transferStatus.${receiptStatus}`)}</div>
-            <p className="muted" style={{ fontSize: 12.5, lineHeight: 1.8, marginTop: 6 }}>{receiptStatus === 'pending' ? t('send.sentBody') : t('send.receiptDetails')}</p>
+            <div className="xfer-done-title" role="status">{receiptStatus === 'pending' ? t(stage === 'uncertain' ? 'send.unverifiedTitle' : 'send.sent') : t(`send.transferStatus.${receiptStatus}`)}</div>
+            <p className="muted" style={{ fontSize: 12.5, lineHeight: 1.8, marginTop: 6 }}>{receiptStatus === 'pending' ? t(stage === 'uncertain' ? 'send.unverifiedBody' : 'send.sentBody') : t('send.receiptDetails')}</p>
             {hash && <code dir="ltr" style={{ display: 'block', overflowWrap: 'anywhere', fontSize: 11, marginBlock: 12 }}>{hash}</code>}
             {receiptUnavailable && <p role="status" className="notice">{t('send.receiptUnavailable')}</p>}
-            {!journalSaved && <p role="status" className="notice">{t('send.journalUnavailable')}</p>}
+            {hash && !journalSaved && <p role="status" className="notice">{t('send.journalUnavailable')}</p>}
             {receiptStatus === 'pending' && journalSaved && <button type="button" className="btn btn-ghost btn-sm" disabled={checkingReceipt} onClick={checkReceipt}>{t('send.checkStatus')}</button>}
             {hash && submittedChain?.explorer && (
               <button

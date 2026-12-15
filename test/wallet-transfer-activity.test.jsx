@@ -51,6 +51,18 @@ describe('wallet transfer activity', () => {
     fireEvent.click(screen.getByRole('button', { name: en.send.activityMore }));
     expect(view.container.querySelectorAll('li')).toHaveLength(10);
   });
+  it('keeps manual checking available when only an older collapsed transfer is pending', () => {
+    recordPendingTransfer(details({ createdAt: 1 }));
+    for (let i = 1; i <= 8; i++) {
+      const row = recordPendingTransfer(details({ hash: '0x' + i.toString(16).padStart(64, '0'), createdAt: i + 1 }));
+      applyTransferReceipt(row, { hash: row.hash, status: 1 });
+    }
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    const view = render(<WalletTransferActivity owner={A} getReadProvider={vi.fn()} />);
+    expect(view.container.querySelectorAll('li')).toHaveLength(8);
+    expect(screen.queryByText(en.send.transferStatus.pending)).toBe(null);
+    expect(screen.getByRole('button', { name: en.send.checkStatus })).toBeTruthy();
+  });
   it('reads cross-tab storage events and does not render malformed history', () => {
     render(<WalletTransferActivity owner={A} getReadProvider={vi.fn()} />);
     act(() => { localStorage.setItem(TRANSFER_KEY, JSON.stringify([details({ status: 'pending', createdAt: 1e100 })])); window.dispatchEvent(new StorageEvent('storage', { key: TRANSFER_KEY })); });

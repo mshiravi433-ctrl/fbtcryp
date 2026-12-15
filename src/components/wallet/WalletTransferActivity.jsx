@@ -49,9 +49,10 @@ export default function WalletTransferActivity({ owner, getReadProvider, hideBal
     return () => { alive = false; clearInterval(interval); window.removeEventListener('fbt:transfer-check', refresh); document.removeEventListener('visibilitychange', resume); window.removeEventListener('fbt:app-resume', resume); };
   }, [owner, getReadProvider, sync]);
   // Never flash the previous account's rows while its cleanup runs.
-  const rows = snapshot.owner === owner ? snapshot.rows.slice(0, expanded ? 100 : 8) : [];
+  const accountRows = snapshot.owner === owner ? snapshot.rows : [];
+  const rows = accountRows.slice(0, expanded ? 100 : 8);
   if (!owner) return null;
-  const hasPending = rows.some(row => row.status === 'pending');
+  const hasPending = accountRows.some(row => row.status === 'pending');
   return <section className="wallet-pie-card wallet-transfer-activity" aria-label={t('send.activityTitle')}>
     <div className="wallet-transfer-heading">
       <h3>{t('send.activityTitle')}</h3>
