@@ -40,6 +40,23 @@ describe('account-scoped persistent transfer journal', () => {
     expect(applyTransferReceipt(details(), receipt({ status: null }))).toBe(null);
     expect(readWalletTransfers(A)[0].status).toBe('pending'); expect(readSendHistory(A)).toHaveLength(0);
   });
+  it.each(['', true, false, {}, 'success'])('never settles a coercible/malformed receipt status %s', status => {
+    recordPendingTransfer(details());
+    expect(applyTransferReceipt(details(), receipt({ status }))).toBe(null);
+    expect(readWalletTransfers(A)[0].status).toBe('pending');
+    expect(readSendHistory(A)).toHaveLength(0);
+  });
+  it('records an exact matching mined revert attached to a rejected wait()', async () => {
+    recordPendingTransfer(details());
+    await rememberConfirmedSend({ hash: H, wait: async () => { throw Object.assign(new Error('reverted'), { receipt: receipt({ status: 0 }) }); } }, { owner: A, address: B, chainId: 1 });
+    expect(readWalletTransfers(A)[0].status).toBe('failed');
+    expect(readSendHistory(A)).toHaveLength(0);
+  });
+  it('does not apply another transaction revert from a rejected wait()', async () => {
+    recordPendingTransfer(details());
+    await rememberConfirmedSend({ hash: H, wait: async () => { throw Object.assign(new Error('reverted'), { receipt: receipt({ hash: '0x' + 'b'.repeat(64), status: 0 }) }); } }, { owner: A, address: B, chainId: 1 });
+    expect(readWalletTransfers(A)[0].status).toBe('pending');
+  });
   it('confirmation is idempotent across the waiter and independent receipt recovery', async () => {
     recordPendingTransfer(details());
     applyTransferReceipt(details(), receipt());
