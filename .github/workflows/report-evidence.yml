@@ -5,6 +5,8 @@ on:
     branches: [main, 'arena/**']
     paths:
       - 'src/lib/intent-ai/guided*'
+      - 'src/lib/swapHandoff.js'
+      - 'src/pages/Swap.jsx'
       - 'src/lib/quantum/*'
       - 'src/components/ai/OpenQuantumResultPanel.jsx'
       - 'src/components/ai/ParallelUniversesPanel.jsx'

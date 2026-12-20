@@ -1,3 +1,4 @@
+import { resolveSwapAddressHandoff } from '../lib/swapHandoff.js';
 import SwapDirectionButton from '../components/SwapDirectionButton';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, memo } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -281,6 +282,9 @@ export default function Swap() {
       return;
     }
 
+    // Address-bearing handoffs are applied atomically by the address effect;
+    // do not clear their amount/symbols while its async token lookup is running.
+    if ([searchParams.get('fromAddress'), searchParams.get('toAddress')].some((a) => /^0x[a-fA-F0-9]{40}$/.test(a || ''))) return;
     prefillDone.current = true;
     /*
      * Symbols stay matched against the CURATED list only — a symbol from a
@@ -341,51 +345,30 @@ export default function Swap() {
       return;
     }
 
-    addressPrefill.current = true;
     let alive = true;
-    const adopt = async (want, setter) => {
-      const inList = (getTokensSync(chainId) ?? []).find(
-        (tk) => tk.address && tk.address.toLowerCase() === want.toLowerCase()
-      );
-      if (inList) {
-        if (alive) setter(inList);
-        return;
-      }
-      try {
-        const provider = await wallet.getReadProvider(chainId);
-        const tk = await importTokenByAddress(provider, chainId, want);
-        if (!alive) return;
-        setTokens(getTokensSync(chainId));
-        setter(tk);
-      } catch {}
-    };
     (async () => {
-      if (fromWant) await adopt(fromWant, setFromToken);
-      if (toWant) await adopt(toWant, setToToken);
+      const resolved = await resolveSwapAddressHandoff({
+        params: searchParams, chainId, knownTokens: getTokensSync(chainId) ?? [], curated,
+        importToken: async (want) => {
+          const provider = await wallet.getReadProvider(chainId);
+          return importTokenByAddress(provider, chainId, want);
+        }
+      });
       if (!alive) return;
-
-      /* The leg NOT named by address gets its sensible default:
-         toAddress handoff → from = the curated stable (unless it IS the
-         wanted token); fromAddress handoff → to = the curated ?to= symbol,
-         the coin the link is about. */
-      if (toWant) {
-        const list = TOKENS[chainId] ?? [];
-        const stable =
-          list.find((x) => x.symbol === 'USDT') ?? list.find((x) => x.symbol === 'USDC');
-        if (stable && stable.address?.toLowerCase() !== toWant.toLowerCase()) setFromToken(stable);
-      }
-      if (fromWant) {
-        const toTok = (TOKENS[chainId] ?? []).find((x) => x.symbol === searchParams.get('to'));
-        if (toTok && toTok.address?.toLowerCase() !== fromWant.toLowerCase()) setToToken(toTok);
-      }
-
+      setTokens(getTokensSync(chainId));
+      if (resolved.fromToken) setFromToken(resolved.fromToken);
+      if (resolved.toToken) setToToken(resolved.toToken);
+      if (resolved.amount) setAmount(resolved.amount);
+      addressPrefill.current = true;
+      prefillDone.current = true;
       const next = new URLSearchParams(searchParams);
+      for (const key of ['from', 'to', 'amount']) next.delete(key);
       next.delete('toAddress');
       next.delete('fromAddress');
       next.delete('chain');
       next.delete('side');
       setSearchParams(next, { replace: true });
-    })();
+    })().catch(() => { /* Keep the handoff URL for retry; never apply half a pair. */ });
 
     return () => { alive = false; };
   }, [searchParams, chainId]);

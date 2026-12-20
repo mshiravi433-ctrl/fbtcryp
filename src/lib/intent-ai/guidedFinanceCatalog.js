@@ -31,7 +31,11 @@ export async function guidedCatalog(state, { solanaMarket } = {}) {
   let tokens = tokenRows(
     chain === "solana" ? SOLANA_BASE_TOKENS : TOKENS[chain],
   );
-  if (category === "bridge") tokens = tokenRows(BRIDGE_TOKENS[chain]);
+  const bridgeRows = chainId => tokenRows(BRIDGE_TOKENS[chainId]).map(token => {
+    const pinned = (TOKENS[chainId] || []).find(row => row.address?.toLowerCase() === token.address?.toLowerCase());
+    return { ...token, coingeckoId: pinned?.coingeckoId || null };
+  });
+  if (category === "bridge") tokens = bridgeRows(chain);
   if (category === "loan")
     tokens = tokenRows(
       Number(chain) === SOLANA_LENDING_CHAIN_ID
@@ -45,7 +49,7 @@ export async function guidedCatalog(state, { solanaMarket } = {}) {
   return {
     chains,
     tokens,
-    destinationTokens: tokenRows(BRIDGE_TOKENS[v.toChain]),
+    destinationTokens: bridgeRows(v.toChain),
     chainName:
       chains.find((c) => c.id === String(chain))?.name || String(chain),
     // Llama uses BSC, not the UI's full BNB chain name.
