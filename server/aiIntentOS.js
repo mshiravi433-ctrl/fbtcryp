@@ -204,6 +204,9 @@ import { orchestratorEnabled, ORCHESTRATOR_SCHEMA } from './aiOrchestrator.js';
 /* Intent OS consumes the independent FBT Brain application service; the
    shared graph belongs to the brain layer, not this HTTP router. */
 import { getFbtBrain } from './fbtBrain.js';
+import { ownerIdentity as workOwnerIdentity } from './missionControl/core.js';
+import { asWorkChatReply } from './brainWorkConversation.js';
+import { workTurnKind } from '../src/lib/intent-ai/chat/workConversation.js';
 import { brainPersistenceStatus } from './brainSnapshotRuntime.js';
 import { getNeuromorphicSwarm } from './aiNeuromorphic.js';
 import { cortexBridgeStatus } from './aiCortexBridge.js';
@@ -2504,6 +2507,15 @@ function rememberDurableTurn(req, { message, goalDetected = false, intentType = 
 router.post('/chat', async (req, res) => {
   const message = String(req.body?.message || '').slice(0, MAX_MESSAGE);
   if (!message.trim()) return res.status(400).json({ ok: false, error: 'EMPTY_MESSAGE' });
+  // Same research conversation service as the independent Brain/workspace API.
+  // Do not reuse the legacy AI-device hash for durable mission ownership.
+  if (req.body?.agentWork || ((req.get('x-fbt-mission-device') || req.tgUser?.id) && workTurnKind(message))) {
+    try {
+      const owner = workOwnerIdentity({ device: req.get('x-fbt-mission-device'), telegramId: req.tgUser?.id, secret: process.env.MISSION_CONTROL_SECRET });
+      const turn = await getFbtBrain().workTurn({ owner, message, locale: safe(req.body?.locale, 5) || 'fa', context: req.body?.agentWork });
+      if (turn.handled) return res.json(asWorkChatReply(turn));
+    } catch (error) { return res.status(error.status || 503).json({ ok: false, error: error.code || 'WORKER_UNAVAILABLE' }); }
+  }
   if (isBareWhatsUp(message)) return res.json({ ok: true, schema: 'fbt.ai-chat.v1', reply: {
     text: BARE_WHATS_UP_REPLY, message: BARE_WHATS_UP_REPLY, ui: { type: 'TEXT' }, actions: [],
     suggestions: [], executed: false, broadcasts: false, requiresUserSignature: false
@@ -4497,6 +4509,7 @@ router.post('/monitors/:id/evaluate', async (req, res) => {
   return res.json({
     ok: true,
     schema: 'fbt.intent-monitor-evaluate.v1',
+    sourceFailures: Array.isArray(out.sourceFailures) ? out.sourceFailures : [],
     triggered: out.triggered === true,
     sent: out.sent === true,
     evaluation: out.evaluation,

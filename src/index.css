@@ -10888,24 +10888,6 @@ button.farm-protocol-toggle {
    Asked for: «هر کتگوری چندتا به صورت ورتیکال باشد و بیشتر بره به صفحه ان
    دسته» — show a few per category, then "more" goes to that category's page.
    These are the section headers that open one. */
-.shop-cat-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin: 2px 0 9px;
-}
-
-.shop-more {
-  flex-shrink: 0;
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--rgb-1);
-  background: none;
-  border: 0;
-  padding: 4px 2px;
-  cursor: pointer;
-}
 
 /* ── brand tile ─────────────────────────────────────────────────────────────
    One image per row with the name under it, as asked: «هر خط یک عکس و زیرش
@@ -15903,7 +15885,7 @@ button.settings-quick-action {
   opacity: 0.14;
 }
 
-/* One animation rule for the whole market list, not a <style> per coin. */
+/* One animation rule for the whole market list, not a \3c style> per coin. */
 @keyframes spark-draw { from { stroke-dashoffset: 400; } to { stroke-dashoffset: 0; } }
 
 /*

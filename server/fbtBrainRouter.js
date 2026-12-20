@@ -21,9 +21,14 @@ export function createFbtBrainRouter({ brain = getFbtBrain(), env = process.env 
   });
   const wrap = fn => async (req, res, next) => { try { res.json(await fn(req)); } catch (e) { next(e); } };
   const message = req => { const m = String(req.body?.message || '').trim().slice(0, 1200); if (m.length < 2) throw Object.assign(new Error('MESSAGE_REQUIRED'), { code: 'MESSAGE_REQUIRED', status: 400 }); return m; };
+  router.post('/work/turn', wrap(req => brain.workTurn({ owner: req.brainOwner, message: message(req), locale: req.body?.locale, context: req.body?.context })));
+  router.get('/work', wrap(req => brain.workList(req.brainOwner)));
+  router.post('/work/preview', wrap(req => brain.previewWork({ owner: req.brainOwner, goal: req.body?.goal, locale: req.body?.locale })));
+  router.post('/work', wrap(req => brain.startWork({ owner: req.brainOwner, goal: req.body?.goal, locale: req.body?.locale,
+    planDigest: req.body?.planDigest, idempotencyKey: req.body?.idempotencyKey })));
   router.get('/status', wrap(req => brain.status(req.brainOwner)));
   router.post('/understand', wrap(req => brain.understand({ owner: req.brainOwner, message: message(req) })));
-  router.post('/chat', wrap(req => brain.answer({ owner: req.brainOwner, message: message(req), sessionId: String(req.body?.sessionId || '').slice(0, 64), locale: req.body?.locale === 'en' ? 'en' : 'fa' })));
+  router.post('/chat', wrap(req => brain.answer({ owner: req.brainOwner, message: message(req), sessionId: String(req.body?.sessionId || '').slice(0, 64), workId: typeof req.body?.workId === 'string' ? req.body.workId.slice(0, 100) : null, locale: req.body?.locale === 'en' ? 'en' : 'fa' })));
   router.post('/tasks', wrap(req => brain.assign({ owner: req.brainOwner, message: message(req), idempotencyKey: req.body?.idempotencyKey,
     input: req.body?.input || {}, permissions: req.body?.permissions || {}, schedule: req.body?.schedule || null })));
   router.post('/experiments', wrap(req => brain.experiment({ owner: req.brainOwner, protocolId: req.body?.protocolId, idempotencyKey: req.body?.idempotencyKey })));

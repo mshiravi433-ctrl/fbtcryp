@@ -633,12 +633,12 @@ export function createTaskBroker({
       task.startedAt = task.state === 'running' || task.state === 'completed' ? now() : null;
       task.lastProviderSyncAt = now();
       task.result = remote.result || null;
-      if (task.state === 'completed') {
+      if (isTerminal(task.state)) {
         task.completedAt = now();
       }
       if (task.state === 'failed') {
         task.errorCode = remote.errorCode || 'PROVIDER_FAILED';
-        task.safeErrorMessage = userMessageFor('PROVIDER_ERROR');
+        task.safeErrorMessage = userMessageFor(task.errorCode === 'NATIVE_DATA_UNAVAILABLE' ? task.errorCode : 'PROVIDER_ERROR');
       }
       if (task.remoteTaskId) {
         await store.linkRemoteTask(provider.id, task.remoteTaskId, { owner, taskId: task.id }).catch(() => null);

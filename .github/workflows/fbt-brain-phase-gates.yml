@@ -4,6 +4,16 @@ on:
   pull_request:
     paths:
       - 'server/fbtBrain*.js'
+      - 'server/brainWork*.js'
+      - 'server/intentMonitoring.js'
+      - 'server/yieldMonitorReading.js'
+      - 'server/yields.js'
+      - 'src/components/AgentWork*.jsx'
+      - 'src/components/IntentAIUnified.jsx'
+      - 'src/lib/brainWorkClient.js'
+      - 'src/styles/agent-work*.css'
+      - 'test/agent-work*'
+      - 'test/brain-work*'
       - 'server/brainPersistence.js'
       - 'server/personalMemory.js'
       - 'server/centralBrainRuntime.js'
@@ -83,6 +93,10 @@ jobs:
         run: node scripts/run-fbt-financial-rehearsal.mjs
       - name: Governed memory, registered research and production wallet boundary
         run: node --test test/fbt-personal-phase5.test.mjs test/fbt-personal-api.test.mjs test/fbt-research-phase6.test.mjs test/fbt-financial-production-boundary.test.mjs test/intent-ai/phase16-adapter-activation-probe.mjs
+      - name: Yield monitor feed, evidence and no-false-alert regression
+        run: npm run test:yield-monitors
+      - name: Read-only agent workspace and approval boundaries
+        run: npm run test:agent-workspace
       - name: Mission Control reporting UI
         run: npx vitest run test/mission-control-ui.test.jsx test/personal-memory-controls.test.jsx test/legacy-intent-memory-controls.test.jsx --maxWorkers=2 --no-file-parallelism
       - name: Existing bounded wallet flow and stateless reasoning graph

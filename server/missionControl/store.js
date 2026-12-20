@@ -202,6 +202,15 @@ export function createMissionStore({ path = ':memory:', now = () => Date.now() }
   function renew(id, workerId, token, leaseMs = 45000) {
     return tx(() => { const t = task(id); ownsLease(t, workerId, token); q('UPDATE tasks SET lease_until=?,updated_at=? WHERE id=?').run(now() + leaseMs, now(), id); return true; });
   }
+  // Revoke queued/in-flight READ leases atomically before signalling abort.
+  // A user pause is not a provider failure and must not consume a retry attempt.
+  // Late results/errors from the old lease cannot alter a paused/resumed mission.
+  function interruptMissionTasks(id) {
+    return q(`UPDATE tasks SET status='cancelled',
+      attempts=CASE WHEN status='running' THEN max(0,attempts-1) ELSE attempts END,
+      worker_id=NULL,lease_token=NULL,lease_until=NULL,updated_at=?
+      WHERE mission_id=? AND status IN ('queued','running')`).run(now(), id);
+  }
   function insertEvidence(e) {
     q(`INSERT INTO evidence(id,mission_id,task_id,owner,source,source_url,received_at,observed_at,expires_at,raw_json,raw_sha256,origin,producer,status,verification,tx_ref,created_at)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(e.id, e.missionId, e.taskId, e.owner, e.source, e.sourceUrl ?? null, e.receivedAt, e.observedAt ?? null, e.expiresAt, e.rawJson, e.rawSha256, e.origin, e.producer, e.status, json(e.verification), json(e.txRef), now());
@@ -313,7 +322,7 @@ export function createMissionStore({ path = ':memory:', now = () => Date.now() }
   }
   const api = {
     db, durable: path !== ':memory:', path, tx, event, mission, task, setMission, finishMission, createMission, addTasks, tasksFor,
-    recover, claim, renew, completeTask, failTask, insertEvidence, evidenceFor, verifyEvidence,
+    recover, claim, renew, completeTask, failTask, interruptMissionTasks, insertEvidence, evidenceFor, verifyEvidence,
     listMissions, events, getState, setState, observations, duePredictions, recordOutcome, learningMetrics, policy, savePolicy, stats, hash,
     expireForecasts, predictiveReport: owner => predictiveReport(db, owner, now()),
     close: () => db.close()

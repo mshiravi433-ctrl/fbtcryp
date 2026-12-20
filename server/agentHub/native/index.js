@@ -116,9 +116,9 @@ export function nativePublicView(provider, { now = () => Date.now() } = {}) {
 /**
  * The adapter contract, implemented in-process.
  *
- * `createTask` is synchronous arithmetic; `getTask` and `cancelTask` are absent
- * on purpose, so the broker reports the task as completed immediately and the
- * UI never offers a "cancel" for work that takes under a second.
+ * `createTask` awaits bounded public-data reads and local analysis. There is
+ * no remote job to poll or cancel: it returns a final result, or a failed
+ * data-read report. A healthy local adapter does not prove upstream health.
  */
 export function createNativeAdapter({ env = process.env, now = () => Date.now(), data = createDataAccess() } = {}) {
   return {
@@ -178,8 +178,9 @@ export function createNativeAdapter({ env = process.env, now = () => Date.now(),
       return {
         ok: true,
         remoteTaskId: null,
-        state: 'completed',
-        providerStatus: 'completed',
+        state: out.dataStatus === 'unavailable' ? 'failed' : 'completed',
+        providerStatus: out.dataStatus === 'unavailable' ? 'failed' : 'completed',
+        ...(out.dataStatus === 'unavailable' ? { errorCode: 'NATIVE_DATA_UNAVAILABLE' } : {}),
         result: normalizeResult({
           text: out.text,
           data: { ...out.data, title: out.title, citations: out.citations },

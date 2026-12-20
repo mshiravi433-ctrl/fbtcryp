@@ -82,3 +82,48 @@ test('recurring missions create one durable occurrence per due time', async () =
   const rows = c.store.listMissions('owner-a'); assert.equal(rows.length, 2); assert.equal(rows.filter((r) => r.schedule?.parentId === m.id).length, 1);
   await c.runtime.stop(); c.store.close();
 });
+
+test('pause revokes an active read lease; late abort rejection cannot fail the task or open a circuit', async () => {
+  let rejectRead;
+  const adapters = fakeAdapters({ market_analyst: { run: () => new Promise((_, reject) => { rejectRead = reject; }) } });
+  const c = createMissionControl({ env, path: ':memory:', adapters, tickMs: 100000, concurrency: 1 });
+  try {
+    await c.runtime.tick(); const m = c.submit('owner-a', body('pause-active-0001')).mission;
+    await c.runtime.tick(); assert.equal(typeof rejectRead, 'function');
+    const paused = c.command('owner-a', m.id, 'pause', { version: c.store.mission(m.id).version });
+    const task = c.store.tasksFor(m.id).find(t => t.agent_id === 'market_analyst');
+    assert.equal(task.status, 'cancelled'); assert.equal(task.lease_token, null); assert.equal(task.attempts, 0);
+    rejectRead(Object.assign(new Error('TASK_ABORTED'), { code: 'TASK_ABORTED' }));
+    await new Promise(r => setImmediate(r));
+    assert.equal(c.store.mission(m.id).status, 'Paused'); assert.equal(c.store.mission(m.id).version, paused.mission.version);
+    assert.equal(c.store.getState('agent-failures:market_analyst', 0), 0); assert.equal(c.store.getState('agent-stop:market_analyst', false), false);
+  } finally { await c.runtime.stop(); c.store.close(); }
+});
+test('resume during an old aborted read discards its late result, then executes only under a fresh lease', async () => {
+  let finish, calls = 0;
+  const normal = fakeAdapters();
+  const adapters = fakeAdapters({ market_analyst: { run: args => ++calls === 1 ? new Promise(resolve => { finish = resolve; }) : normal.market_analyst.run(args) } });
+  const c = createMissionControl({ env, path: ':memory:', adapters, tickMs: 100000, concurrency: 1 });
+  try {
+    await c.runtime.tick(); const m = c.submit('owner-a', body('resume-active-0001')).mission;
+    await c.runtime.tick(); assert.equal(typeof finish, 'function');
+    const paused = c.command('owner-a', m.id, 'pause', { version: c.store.mission(m.id).version });
+    c.command('owner-a', m.id, 'resume', { version: paused.mission.version });
+    finish({ output: { summary: 'LATE OLD OUTPUT' }, evidence: toolReceipt({ source: 'discarded-old-read', producer: 'world.market', raw: { dataStatus: 'live' } }) });
+    await new Promise(r => setImmediate(r));
+    assert.equal((await drain(c, m.id)).status, 'Completed'); assert.equal(calls, 2);
+    assert.ok(c.get('owner-a', m.id).evidence.every(e => e.source !== 'discarded-old-read'));
+    assert.equal(c.store.getState('agent-stop:market_analyst', false), false);
+  } finally { await c.runtime.stop(); c.store.close(); }
+});
+test('owner emergency stop preserves Paused when an interrupted read fails late', async () => {
+  let rejectRead;
+  const c = createMissionControl({ env, path: ':memory:', concurrency: 1, adapters: fakeAdapters({ market_analyst: { run: () => new Promise((_, reject) => { rejectRead = reject; }) } }) });
+  try {
+    await c.runtime.tick(); const m = c.submit('owner-a', body('stop-active-0001')).mission; await c.runtime.tick();
+    c.emergencyStop('owner-a'); rejectRead(new Error('late transport error'));
+    await new Promise(r => setImmediate(r));
+    assert.equal(c.store.mission(m.id).status, 'Paused'); assert.equal(c.status('owner-a').emergencyStop, true);
+    assert.equal(c.store.getState('agent-failures:market_analyst', 0), 0);
+  } finally { await c.runtime.stop(); c.store.close(); }
+});

@@ -1,3 +1,5 @@
+import { readMarketQuote, readMarketCandles, safeMarketFailure } from './market.js';
+
 /**
  * FBT NATIVE AGENTS — the data bench.
  * ---------------------------------------------------------------------------
@@ -5,10 +7,10 @@
  * on public data this repository already uses elsewhere, and it needs no
  * account, no OAuth and no third-party agent host.
  *
- * The point of this file is that it does NOT add a data source. Every reader
- * here delegates to a module the app already ships and already audits:
+ * Readers delegate to bounded server modules. New sources must be explicitly
+ * disclosed in each consuming agent before they can be queried:
  *
- *   prices / candles     server/providers.js      (CoinGecko; native detail is single-shot, no CoinLore fallback)
+ *   prices / candles     server/providers.js + native/market.js (CoinGecko; explicitly approved Coinbase fallback)
  *   yields               server/yields.js         (DefiLlama, safety-filtered)
  *   protocols / hacks    server/explorerData.js   (DefiLlama)
  *   token security       server/tokenRisk.js      (GoPlus, keyless)
@@ -402,7 +404,10 @@ export async function withDeadline(promise, { ms = READ_DEADLINE_MS, code = 'DAT
     if (settled && settled.__timedOut) return { ok: false, code };
     if (settled && settled.__error) {
       const message = String(settled.__error?.message || settled.__error || '');
-      return { ok: false, code: 'DATA_UNAVAILABLE', detail: message.slice(0, 140) };
+      const error = settled.__error;
+      return { ok: false, code: 'DATA_UNAVAILABLE', detail: message.slice(0, 140),
+        failure: safeMarketFailure(error, null),
+        ...(Array.isArray(error?.attempts) ? { attempts: error.attempts.slice(0, 4) } : {}) };
     }
     return { ok: true, value: settled?.value ?? null };
   } finally {
@@ -443,15 +448,17 @@ export function createDataAccess(overrides = {}, {
         retry: false
       });
     },
-    async coinDetail(id, { timeoutMs = 9_000 } = {}) {
+    async coinDetail(id, { timeoutMs = 9_000, allowCoinbaseFallback = false } = {}) {
       const mod = await providers();
+      if (allowCoinbaseFallback) return readMarketQuote(id, { providers: mod, timeoutMs });
       return mod.fetchCoinDetail(id, 'usd', {
         timeoutMs: Math.max(250, Math.min(READ_DEADLINE_MS, Number(timeoutMs) || 9_000)),
         retry: false,
         allowCoinLoreFallback: false
       });
     },
-    async candles(id, days = 180, { timeoutMs = READ_DEADLINE_MS } = {}) {
+    async candles(id, days = 180, { timeoutMs = READ_DEADLINE_MS, allowCoinbaseFallback = false } = {}) {
+      if (allowCoinbaseFallback) return readMarketCandles(id, days, { providers: await providers(), timeoutMs });
       const budgetMs = Math.max(250, Math.min(READ_DEADLINE_MS, Number(timeoutMs) || READ_DEADLINE_MS));
       const deadlineAt = Date.now() + budgetMs;
       const boundedDays = Math.min(365, Math.max(1, Number(days) || 180));

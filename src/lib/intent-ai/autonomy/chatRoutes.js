@@ -35,6 +35,8 @@ export const INTENT_TAB_TARGETS = Object.freeze({
   intelligence: { kind: 'panel', panel: 'intelligence' },
   intelligence2: { kind: 'panel', panel: 'intelligence' },
   agents: { kind: 'tab', tab: 'agents' },
+  work: { kind: 'tab', tab: 'work' },
+  workspace: { kind: 'tab', tab: 'work' },
   strategies: { kind: 'ecosystem', kind2: 'strategy' },
   ecosystem: { kind: 'ecosystem', kind2: 'agent' },
   activity: { kind: 'tab', tab: 'activity' },

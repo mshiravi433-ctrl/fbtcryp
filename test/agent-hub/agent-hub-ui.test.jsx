@@ -16,8 +16,10 @@
  * `fetch` is stubbed at the transport boundary only — the component, the
  * consent composer and the render parser are the real ones.
  */
+import { StrictMode } from 'react';
+import { dispatchActiveAgentPrompt, requestAgentPrompt, setActiveAgent, _resetAgentPrompt } from '../../src/lib/intent-ai/agentHub/activeAgent.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import AgentHubPanel from '../../src/components/AgentHub/AgentHubPanel.jsx';
 import AgentChatDock from '../../src/components/AgentHub/AgentChatDock.jsx';
 import AiTradePanel from '../../src/components/AiTrade/AiTradePanel.jsx';
@@ -86,6 +88,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  _resetAgentPrompt();
   clearQueuedTradeResearch();
   vi.restoreAllMocks();
 });
@@ -440,6 +443,26 @@ describe('first-party agents', () => {
     expect(card.textContent).toMatch(/CoinGecko/);
     expect(screen.getByTestId('agent-hub-native-count').textContent).toMatch(/1/);
     expect(screen.queryByTestId('agent-hub-native-empty')).toBeNull();
+  });
+
+  it('shows a localised actionable source failure, never calls it a completed analysis', async () => {
+    routes['GET /ai/agent-hub/catalog'] = () => respond({ ...CATALOG, agents: [NATIVE] });
+    routes['POST /ai/agent-hub/agents/fbt-native%3Aai-trading-analyst/tasks'] = () => respond({ ok: true, task: {
+      id: 'source-failure', state: 'failed', terminal: true, active: false,
+      errorCode: 'NATIVE_DATA_UNAVAILABLE', safeErrorMessage: 'The public-data read failed; no verified result is available. Try again later.',
+      result: { text: 'CoinGecko · quote: RATE_LIMITED (HTTP 429)\nCoinbase Exchange · quote: NETWORK_ERROR',
+        data: { dataStatus: 'unavailable' }, citations: [], warnings: [] }
+    } });
+    renderPanel({ fa: true });
+    fireEvent.click(await screen.findByTestId('agent-hub-native-run-fbt-native-ai-trading-analyst'));
+    fireEvent.change(await screen.findByTestId('agent-hub-task-text'), { target: { value: 'اتریوم را تحلیل کن' } });
+    fireEvent.click(screen.getByTestId('agent-hub-consent-approve'));
+    fireEvent.click(screen.getByTestId('agent-hub-start'));
+    const note = await screen.findByTestId('agent-hub-data-unavailable');
+    expect(note.textContent).toContain('تنظیمات سرور');
+    expect(note.textContent).not.toContain('این اجرا کامل شد');
+    expect(screen.getByTestId('agent-hub-detail').textContent).not.toContain('Try again later');
+    expect(screen.getByTestId('agent-hub-detail').textContent).toContain('NETWORK_ERROR');
   });
 
   it('never invents a native card when the catalogue has none', async () => {
@@ -983,6 +1006,119 @@ describe('the active agent inside the chat', () => {
     await waitFor(() => expect(screen.getByTestId('agent-chat-send').disabled).toBe(false));
     /* The exact bytes are available before the first send. */
     expect(screen.getByTestId('agent-chat-preview').textContent).toContain('گردش ETH را بررسی کن');
+  });
+
+  it('routes a typed composer request to the dock and retains it until explicit source approval', async () => {
+    let calls = 0;
+    let posted;
+    setActiveAgent({ ...SNAPSHOT, dataSources: ['CoinGecko'] });
+    routes['POST /ai/agent-hub/agents/fbt-native%3Aai-trading-analyst/tasks'] = init => {
+      calls++;
+      posted = JSON.parse(init.body);
+      return respond({ ok: true, task: { id: 'typed-consented', state: 'completed', terminal: true,
+        result: { text: 'Typed request executed', citations: [], warnings: [] } } });
+    };
+    render(<AgentChatDock />);
+    act(() => { expect(dispatchActiveAgentPrompt('Analyse BTC in detail')).toBe(true); });
+    expect(screen.getByTestId('agent-chat-input').value).toBe('Analyse BTC in detail');
+    expect(calls).toBe(0);
+    fireEvent.click(screen.getByTestId('agent-chat-consent-approve'));
+    expect(calls).toBe(0); // approval alone is NOT execution
+    fireEvent.click(screen.getByTestId('agent-chat-send'));
+    await waitFor(() => expect(screen.getByTestId('agent-chat-log').textContent).toContain('Typed request executed'));
+    expect(calls).toBe(1);
+    expect(posted.taskText).toBe('Analyse BTC in detail');
+    expect(posted.consent.nativeDataSources).toEqual(['CoinGecko']);
+    expect(posted.consent.nativeDataApproved).toBe(true);
+  });
+
+  it('does not intercept ordinary chat without an active agent or internal action continuations', () => {
+    expect(dispatchActiveAgentPrompt('Analyse ETH')).toBe(false);
+    setActiveAgent(SNAPSHOT);
+    expect(dispatchActiveAgentPrompt('Analyse ETH', { surfaceAction: 'review' })).toBe(false);
+    expect(dispatchActiveAgentPrompt('Analyse ETH', { skipUserBubble: true })).toBe(false);
+    expect(dispatchActiveAgentPrompt('  ')).toBe(false);
+  });
+
+  it('consumes a prompt once across StrictMode and dock remounts', async () => {
+    let calls = 0;
+    setActiveAgent(SNAPSHOT);
+    routes['POST /ai/agent-hub/agents/fbt-native%3Aai-trading-analyst/tasks'] = () => {
+      calls++;
+      return respond({ ok: true, task: { id: 'once-only', state: 'completed', terminal: true,
+        result: { text: 'Executed once', citations: [], warnings: [] } } });
+    };
+    const view = render(<StrictMode><AgentChatDock /></StrictMode>);
+    act(() => { requestAgentPrompt('Analyse ETH exactly once'); });
+    await waitFor(() => expect(screen.getByTestId('agent-chat-log').textContent).toContain('Executed once'));
+    view.unmount();
+    render(<StrictMode><AgentChatDock /></StrictMode>);
+    await act(async () => {});
+    expect(calls).toBe(1);
+  });
+
+  it('retains a consent-blocked prompt queued before the dock mounts, including StrictMode replay', async () => {
+    setActiveAgent({ ...SNAPSHOT, dataSources: ['CoinGecko'] });
+    requestAgentPrompt('Queued BTC analysis');
+    render(<StrictMode><AgentChatDock /></StrictMode>);
+    expect(screen.getByTestId('agent-chat-input').value).toBe('Queued BTC analysis');
+    expect(screen.getByTestId('agent-chat-send').disabled).toBe(true);
+    expect(globalThis.fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
+  });
+
+  it('polls the original task after StrictMode effect replay instead of leaving it running forever', async () => {
+    let creates = 0, polls = 0;
+    setActiveAgent(SNAPSHOT);
+    routes['POST /ai/agent-hub/agents/fbt-native%3Aai-trading-analyst/tasks'] = () => {
+      creates++;
+      return respond({ ok: true, task: { id: 'strict-poll', state: 'running', active: true } });
+    };
+    routes['GET /ai/agent-hub/tasks/strict-poll'] = () => {
+      polls++;
+      return respond({ ok: true, task: { id: 'strict-poll', state: 'completed', terminal: true,
+        result: { text: 'Polled actual task', citations: [], warnings: [] } } });
+    };
+    render(<StrictMode><AgentChatDock /></StrictMode>);
+    act(() => { dispatchActiveAgentPrompt('Analyse ETH with polling'); });
+    await waitFor(() => expect(screen.getByTestId('agent-chat-log').textContent).toContain('Polled actual task'), { timeout: 4500 });
+    expect(creates).toBe(1);
+    expect(polls).toBe(1);
+  });
+
+  it('single-flights simultaneous handoffs and stages a second prompt instead of losing it', async () => {
+    let finish;
+    let calls = 0;
+    setActiveAgent(SNAPSHOT);
+    routes['POST /ai/agent-hub/agents/fbt-native%3Aai-trading-analyst/tasks'] = () => {
+      calls++;
+      return new Promise(resolve => { finish = () => resolve(respond({ ok: true, task: {
+        id: 'single-flight', state: 'completed', terminal: true,
+        result: { text: 'First completed', citations: [], warnings: [] }
+      } })); });
+    };
+    render(<AgentChatDock />);
+    act(() => {
+      dispatchActiveAgentPrompt('First ETH request');
+      dispatchActiveAgentPrompt('Second BTC request');
+    });
+    await waitFor(() => expect(calls).toBe(1));
+    expect(screen.getByTestId('agent-chat-input').value).toBe('Second BTC request');
+    await act(async () => { finish(); });
+    await waitFor(() => expect(screen.getByTestId('agent-chat-send').disabled).toBe(false));
+    expect(calls).toBe(1);
+  });
+
+  it('never reuses source consent when switching agents with a queued prompt', async () => {
+    setActiveAgent({ ...SNAPSHOT, dataSources: ['CoinGecko'] });
+    render(<AgentChatDock />);
+    fireEvent.click(screen.getByTestId('agent-chat-consent-approve'));
+    act(() => {
+      setActiveAgent({ ...SNAPSHOT, id: 'fbt-native:token-research-agent', dataSources: ['DexScreener'] });
+      requestAgentPrompt('Research this token');
+    });
+    expect(screen.getByTestId('agent-chat-consent-approve').checked).toBe(false);
+    expect(screen.getByTestId('agent-chat-input').value).toBe('Research this token');
+    expect(globalThis.fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
   });
 
   it('leaves the chat when the user ends the session', async () => {

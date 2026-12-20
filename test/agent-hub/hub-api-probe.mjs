@@ -222,10 +222,13 @@ t('a native task refuses stale approval when the disclosed provider list differs
    and only an approved public-data query. */
 const nativeRun = await createTask('fbt-native:yield-optimizer', 'best stablecoin yield on arbitrum', {
   key: 'native-run-0001',
-  extra: { consent: { approved: true, categories: ['task_text'], nativeDataApproved: true, nativeDataSources: ['DefiLlama yields'] }, context: {} }
+  extra: { consent: { approved: true, categories: ['task_text'], nativeDataApproved: true, nativeDataSources: ['DefiLlama yields', 'Kamino public API'] }, context: {} }
 });
-t('a first-party agent completes a task with no account and no payment',
-  nativeRun.status === 200 && nativeRun.body.task?.state === 'completed'
+t('a first-party agent returns an honest terminal report with no account and no payment',
+  nativeRun.status === 200 && nativeRun.body.task?.terminal === true
+  && (nativeRun.body.task?.result?.data?.dataStatus === 'unavailable'
+    ? nativeRun.body.task.state === 'failed' && nativeRun.body.task.errorCode === 'NATIVE_DATA_UNAVAILABLE'
+    : nativeRun.body.task?.result?.data?.dataStatus === 'live' && nativeRun.body.task.state === 'completed')
   && nativeRun.body.task?.providerId === 'fbt-native'
   && typeof nativeRun.body.task?.result?.text === 'string'
   && nativeRun.body.task.result.text.length > 80,

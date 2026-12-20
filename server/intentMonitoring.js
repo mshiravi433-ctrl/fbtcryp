@@ -27,6 +27,7 @@ import { storeGet, storeSet, storeDurable } from './store.js';
    through it (macro for gold/DXY/WTI/SPX, the brain for equities/FX/RWA). */
 import { instrumentFor } from '../src/lib/intent-ai/crossAssetInstruments.js';
 import { readCrossAssetPrices } from './crossAssetPrice.js';
+import { yieldMonitorReading } from './yieldMonitorReading.js';
 import { verifiedToken } from '../src/lib/smartMoneyEvidence.js';
 
 export const MONITOR_STORE_KEY = 'intent-os.monitors.v1';
@@ -395,7 +396,7 @@ export function eventCopy(monitor, evaluation, lang = 'fa') {
               : isPrice ? `${symbol} price alert`
                 : `${symbol} ${metric.toLowerCase()} alert`,
       body: isOpp
-        ? `Best real yield reached ${evaluation.display}% (target ${monitor.threshold}%).`
+        ? `Observed annual APY reached ${evaluation.display}% (target ${monitor.threshold}%). Not realised wallet profit.`
         : isWhale
           ? `Whale events reached ${evaluation.display} (target ${monitor.threshold}).`
           : isVolume
@@ -430,7 +431,7 @@ export function eventCopy(monitor, evaluation, lang = 'fa') {
             : isPrice ? `هشدار قیمت ${symbol}`
               : `هشدار ${symbol}`,
     body: isOpp
-      ? `بهترین بازده واقعی به ${evaluation.display}٪ رسید (هدف ${monitor.threshold}٪).`
+      ? `APY سالانهٔ مشاهده‌شده به ${evaluation.display}٪ رسید (هدف ${monitor.threshold}٪). این سود محقق‌شدهٔ کیف‌پول نیست.`
       : isWhale
         ? `تعداد رویداد نهنگ به ${evaluation.display} رسید (هدف ${monitor.threshold}).`
         : isVolume
@@ -559,6 +560,7 @@ export async function evaluateMonitor(row, {
   fetchPrices = null,
   fetchSmartMoney = null,
   fetchGlobalVolume = null,
+  fetchYieldFeed = null,
   /* Phase 217 — the global-intel snapshot (stocks / forex / commodities / rwa)
      and the macro quote payload. Both are OPTIONAL and both default to a live
      read; passing them lets a caller batch one read across many monitors. */
@@ -573,22 +575,26 @@ export async function evaluateMonitor(row, {
   }
   let value = null;
   let verifiedEvidence = null;
+  let yieldEvidence = null;
   if (row.metric === 'OPPORTUNITY') {
+    let error = null, sourceFailures = [];
     try {
-      const { fetchYields } = await import('./yields.js');
-      const yields = await fetchYields();
-      const rows = yields?.rows || yields?.yields || (Array.isArray(yields) ? yields : []);
-      const apys = rows.map((r) => Number(r.apy ?? r.apyPct)).filter(Number.isFinite);
-      value = apys.length ? Math.max(...apys) : null;
-      if (value == null || value <= 0) value = null;
+      const read = fetchYieldFeed || (await import('./yields.js')).fetchYields;
+      // The browser has a 10s request budget. Reserve time for persistence/HTTP.
+      const reading = yieldMonitorReading(await read({ timeoutMs: 7_000 }), { now });
+      error = reading.error || null;
+      value = reading.value ?? null;
+      yieldEvidence = reading.evidence || null;
     } catch (err) {
+      error = 'YIELDS_UNAVAILABLE';
+      sourceFailures = Array.isArray(err?.sourceFailures) ? err.sourceFailures.slice(0, 4) : [];
+    }
+    if (error) {
       const patched = await patchMonitor(row.owner, row.id, {
-        lastCheckAt: now,
-        nextCheckAt: now + row.intervalMinutes * 60_000,
-        lastError: 'YIELDS_UNAVAILABLE',
-        updatedAt: now
+        lastCheckAt: now, nextCheckAt: now + row.intervalMinutes * 60_000,
+        lastError: error, updatedAt: now
       }, { now });
-      return { monitor: patched, evaluation: null, triggered: false, error: 'YIELDS_UNAVAILABLE', detail: String(err?.message || '').slice(0, 120) };
+      return { monitor: patched, evaluation: { ok: false, reason: error }, triggered: false, error, sourceFailures };
     }
   } else if (row.metric === 'VOLUME') {
     /* Global 24h market volume from the same providers the markets screen uses. */
@@ -763,6 +769,8 @@ export async function evaluateMonitor(row, {
       baseline
     });
 
+  if (yieldEvidence) evaluation.yieldEvidence = yieldEvidence;
+
   /* ── Phase 217 — the OTHER legs of the instruction ───────────────────────
      «اگر طلا ۵٪ اصلاح کرد و BTC بالای X بود» is ONE instruction with two
      legs. Before this the extra legs were stored and never read, so a
@@ -832,6 +840,7 @@ export async function evaluateMonitor(row, {
     lastCheckAt: now,
     nextCheckAt: now + row.intervalMinutes * 60_000,
     lastValue: value ?? null,
+    ...(yieldEvidence ? { lastYieldReading: yieldEvidence } : {}),
     lastError: evaluation.ok ? null : (evaluation.reason || 'NO_VALUE'),
     updatedAt: now
   };
@@ -861,7 +870,7 @@ export async function evaluateMonitor(row, {
     metric: row.metric,
     value: evaluation.display,
     threshold: row.threshold,
-    evidence: verifiedEvidence,
+    evidence: yieldEvidence || verifiedEvidence,
     message: copy.body,
     /* Phase 217 — the other legs that also held, so «why did this fire?» is
        answerable from the event itself and not only from the monitor row. */
@@ -904,6 +913,7 @@ export async function evaluateMonitor(row, {
 export async function evaluateAllMonitors({
   owner = null,
   fetchPrices = null,
+  fetchYieldFeed = null,
   send = null,
   /* Phase 217 — optional shared reads. A caller holding a fresh global-intel
      snapshot (or a macro quote payload) can hand it in once instead of every
@@ -917,6 +927,7 @@ export async function evaluateAllMonitors({
   const rows = all.filter((m) => (owner ? m.owner === owner : true) && m.status === 'ACTIVE');
   const uniqueIds = [...new Set(rows.map((m) => m.asset?.coinId).filter(Boolean))];
   let prices = null;
+  let priceFailure = null;
   if (uniqueIds.length) {
     try {
       if (!fetchPrices) {
@@ -925,18 +936,17 @@ export async function evaluateAllMonitors({
       }
       prices = await fetchPrices(uniqueIds);
     } catch (err) {
-      return {
-        checked: rows.length,
-        triggered: 0,
-        sent: 0,
-        error: 'PRICES_UNAVAILABLE',
-        detail: String(err?.message || '').slice(0, 120),
-        results: []
-      };
+      priceFailure = err;
     }
   }
+  let yieldPromise;
+  const sharedYieldRead = options => (yieldPromise ||= Promise.resolve().then(async () => {
+    const read = fetchYieldFeed || (await import('./yields.js')).fetchYields;
+    return read(options);
+  }));
+  const priceReader = priceFailure ? async () => { throw priceFailure; } : fetchPrices;
   const results = await Promise.allSettled(
-    rows.map((row) => evaluateMonitor(row, { prices, send, globalSnapshot, macroQuotes, now }))
+    rows.map((row) => evaluateMonitor(row, { prices, fetchPrices: priceReader, fetchYieldFeed: sharedYieldRead, send, globalSnapshot, macroQuotes, now }))
   );
   const outcomes = results.map((r) => (r.status === 'fulfilled' ? r.value : { error: String(r.reason || 'EVAL_FAILED') }));
   return {

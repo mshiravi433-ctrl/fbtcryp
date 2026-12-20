@@ -56,8 +56,12 @@ const ERROR_COPY = Object.freeze({
     en: 'The request is too short. Add a little more detail.'
   },
   CONSENT_REQUIRED: {
-    fa: 'برای ایجنت خارجی، تأیید ارسال لازم است.',
-    en: 'An external agent needs the send approved first.'
+    fa: 'درخواست نگه داشته شد؛ ابتدا مجوز منابع یا ارسال را تأیید کنید و سپس ارسال را بزنید.',
+    en: 'Request kept. Approve the disclosed data access or sharing, then press Send.'
+  },
+  NATIVE_DATA_UNAVAILABLE: {
+    fa: 'خواندن منابع داده ناموفق بود؛ علت هر منبع را در گزارش ببینید. خطای دائمی شبکه یا دسترسی نیاز به اصلاح سرور دارد.',
+    en: 'Market data could not be read. See the source diagnostics; persistent network/access failures require a server fix.'
   },
   NATIVE_DATA_CONSENT_REQUIRED: {
     fa: 'رضایت منابع داده ناقص یا قدیمی است؛ افشای فعلی را دوباره بررسی و تأیید کنید.',
@@ -223,14 +227,21 @@ export default function AgentChatDock({ fa = false, onOpenHub = null }) {
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [consented, setConsented] = useState(false);
+  const [approvedConsentKey, setApprovedConsentKey] = useState(null);
+  const consentKey = active ? JSON.stringify([active.id, active.dataSources || []]) : null;
+  const consented = Boolean(active && approvedConsentKey === consentKey);
   const [swapAction, setSwapAction] = useState(null);
   const [tick, setTick] = useState(0);
   const inputRef = useRef(null);
   const listRef = useRef(null);
   const aliveRef = useRef(true);
+  const runningRef = useRef(false);
+  const lastAgentIdRef = useRef(active?.id);
 
-  useEffect(() => () => { aliveRef.current = false; }, []);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => { aliveRef.current = false; };
+  }, []);
 
   const messages = useMemo(() => (active ? (sessionResults.get(active.id) || []) : []), [active, tick]);
 
@@ -241,8 +252,10 @@ export default function AgentChatDock({ fa = false, onOpenHub = null }) {
   }, []);
 
   useEffect(() => {
+    if (lastAgentIdRef.current === active?.id) return;
+    lastAgentIdRef.current = active?.id;
     setError(null);
-    setConsented(false);
+    setApprovedConsentKey(null);
     setDraft('');
     setSwapAction(null);
   }, [active?.id]);
@@ -259,59 +272,73 @@ export default function AgentChatDock({ fa = false, onOpenHub = null }) {
 
   const run = useCallback(async (text) => {
     const trimmed = String(text || '').trim();
-    if (!active || !trimmed || busy) return;
+    if (!active || !trimmed) return;
+    if (runningRef.current) { setDraft(trimmed); return; }
     if (requiresConsent && !consented) {
+      setDraft(trimmed);
+      inputRef.current?.focus();
       setError(taskErrorCopy('CONSENT_REQUIRED', fa));
       return;
     }
+    runningRef.current = true;
     setError(null);
     setBusy(true);
     setDraft('');
-    push(active.id, { id: `u-${Date.now()}`, role: 'user', text: trimmed, at: Date.now() });
-    const out = await createTask({
-      agentId: active.id,
-      taskText: trimmed,
-      categories: ['task_text'],
-      context: {},
-      nativeDataApproved: needsNativeConsent && consented,
-      nativeDataSources: needsNativeConsent ? nativeDataSources : null,
-      idempotencyKey: newIdempotencyKey('chat')
-    });
-    if (!out.ok) {
-      setBusy(false);
-      push(active.id, {
-        id: `e-${Date.now()}`,
-        role: 'agent',
-        error: true,
-        code: out.code || null,
-        text: taskErrorCopy(out.code, fa, out.detail),
-        at: Date.now()
+    try {
+      push(active.id, { id: `u-${Date.now()}`, role: 'user', text: trimmed, at: Date.now() });
+      const out = await createTask({
+        agentId: active.id,
+        taskText: trimmed,
+        categories: ['task_text'],
+        context: {},
+        nativeDataApproved: needsNativeConsent && consented,
+        nativeDataSources: needsNativeConsent ? nativeDataSources : null,
+        idempotencyKey: newIdempotencyKey('chat')
       });
-      return;
+      if (!out.ok) {
+        push(active.id, {
+          id: `e-${Date.now()}`,
+          role: 'agent',
+          error: true,
+          code: out.code || null,
+          text: taskErrorCopy(out.code, fa, out.detail),
+          at: Date.now()
+        });
+        return;
+      }
+      let task = out.task;
+      push(active.id, { id: `a-${Date.now()}`, role: 'agent', task, at: Date.now() });
+      /* A2A providers may finish later. Poll the same task row — never create a
+         second one for the same question. */
+      const started = Date.now();
+      while (aliveRef.current && task && (task.active === true || task.state === 'reconciling') && Date.now() - started < 45_000) {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        if (!aliveRef.current) break;
+        const refreshed = await getTask(task.id);
+        if (!refreshed.ok) break;
+        task = refreshed.task;
+        const list = sessionResults.get(active.id) || [];
+        sessionResults.set(active.id, list.map((m) => (m.role === 'agent' && m.task?.id === task.id ? { ...m, task } : m)));
+        setTick((n) => n + 1);
+      }
+    } catch {
+      push(active.id, { id: `e-${Date.now()}`, role: 'agent', error: true,
+        text: taskErrorCopy('NETWORK_UNAVAILABLE', fa), at: Date.now() });
+    } finally {
+      runningRef.current = false;
+      if (aliveRef.current) setBusy(false);
     }
-    let task = out.task;
-    push(active.id, { id: `a-${Date.now()}`, role: 'agent', task, at: Date.now() });
-    /* A2A providers may finish later. Poll the same task row — never create a
-       second one for the same question. */
-    const started = Date.now();
-    while (aliveRef.current && task && (task.active === true || task.state === 'reconciling') && Date.now() - started < 45_000) {
-      await new Promise((resolve) => setTimeout(resolve, 2500));
-      if (!aliveRef.current) break;
-      const refreshed = await getTask(task.id);
-      if (!refreshed.ok) break;
-      task = refreshed.task;
-      const list = sessionResults.get(active.id) || [];
-      sessionResults.set(active.id, list.map((m) => (m.role === 'agent' && m.task?.id === task.id ? { ...m, task } : m)));
-      setTick((n) => n + 1);
-    }
-    setBusy(false);
-  }, [active, busy, consented, fa, needsNativeConsent, push, requiresConsent]);
+  }, [active, consented, fa, needsNativeConsent, push, requiresConsent]);
 
   /* The main chat's suggestion row hands a prompt to this dock. */
-  useEffect(() => subscribeAgentPrompt(({ prompt }) => { void run(prompt); }), [run]);
   useEffect(() => {
+    if (!active) return;
+    return subscribeAgentPrompt(({ prompt }) => { void run(prompt); }, active.id);
+  }, [run, active?.id]);
+  useEffect(() => {
+    if (!active) return;
     const ready = consumeAgentPrompt();
-    if (ready && active) void run(ready.prompt);
+    if (ready && (!ready.agentId || ready.agentId === active.id)) void run(ready.prompt);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active?.id]);
 
@@ -341,7 +368,7 @@ export default function AgentChatDock({ fa = false, onOpenHub = null }) {
         <button
           type="button"
           className="agentchat-ghost"
-          onClick={() => { clearActiveAgent(); detachPlugin().catch(() => {}); setConsented(false); }}
+          onClick={() => { clearActiveAgent(); detachPlugin().catch(() => {}); setApprovedConsentKey(null); }}
           data-testid="agent-chat-deactivate"
         >
           {fa ? 'پایان' : 'Done'}
@@ -369,14 +396,16 @@ export default function AgentChatDock({ fa = false, onOpenHub = null }) {
                     {message.task.result?.data?.dataStatus === 'unavailable' ? (
                       <p className="agentchat-hint" data-testid="agent-chat-data-unavailable">
                         {fa
-                          ? 'اجرا کامل شد، اما خواندن داده از منبع عمومی در این لحظه ناموفق بود و هیچ عددی ساخته نشد. چند لحظه بعد دوباره بفرستید.'
-                          : 'The run completed, but the public-data read failed and no number was invented. Send it again in a moment.'}
+                          ? 'خواندن منابع داده ناموفق بود؛ هیچ عددی ساخته نشد. علت و اقدام لازم در گزارش زیر آمده است.'
+                          : 'The source reads failed; no number was invented. See the diagnostic and action below.'}
                       </p>
                     ) : null}
                     {message.task.result ? (
                       <ResultView result={message.task.result} fa={fa} />
                     ) : (
-                      <p className="agentchat-muted">{fa ? 'در حال اجرا…' : 'Running…'}</p>
+                      <p className="agentchat-muted">{message.task.terminal
+                        ? (fa ? 'اجرا پایان یافت؛ خروجی در دسترس نیست.' : 'Run ended; no result is available.')
+                        : (fa ? 'در حال اجرا…' : 'Running…')}</p>
                     )}
                     {message.task.result?.data?.chatAction?.type === 'cross_chain_swap' ? (
                       <button
@@ -395,7 +424,7 @@ export default function AgentChatDock({ fa = false, onOpenHub = null }) {
                       </>
                     ) : null}
                     {message.task.errorCode ? (
-                      <p className="agentchat-error">{message.task.safeErrorMessage || message.task.errorCode}</p>
+                      <p className="agentchat-error">{taskErrorCopy(message.task.errorCode, fa, message.task.safeErrorMessage)}</p>
                     ) : null}
                   </>
                 ) : (
@@ -472,7 +501,7 @@ export default function AgentChatDock({ fa = false, onOpenHub = null }) {
                 className="ah-approve-input"
                 type="checkbox"
                 checked={consented}
-                onChange={(event) => setConsented(event.target.checked)}
+                onChange={(event) => setApprovedConsentKey(event.target.checked ? consentKey : null)}
                 data-testid="agent-chat-consent-approve"
               />
               <span className="ah-approve-box" aria-hidden="true">
