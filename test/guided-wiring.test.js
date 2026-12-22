@@ -71,6 +71,18 @@ const cases = Object.entries(guidedSurfaces).flatMap(([category, actions]) =>
 it.each(cases)(
   "$category/$action calls its registered reader and keeps real tab handoff",
   async ({ category, action, spec }) => {
+    if (category === 'stocks') {
+      const { loadStockResearchCatalog } = await import('../src/lib/intent-ai/guidedStockResearch.js');
+      const stockCatalog = vi.fn(async () => [{ id: 'test-instrument', referenceId: 'test-instrument', symbol: 'TEST', chainId: 'reference', instrumentType: 'protocol-token' }]);
+      const selectedCatalog = await loadStockResearchCatalog({ category, action }, { loaders: { stockCatalog } });
+      const state = review(category, action, { from: selectedCatalog.tokens[0].key });
+      const report = await readGuidedSurface(state, selectedCatalog, { loaders: { stockCatalog, stockHistory: async () => null, stockQuote: async () => null } });
+      expect(report.stockAnalysis.instrument.symbol).toBe('TEST');
+      expect(stockCatalog).toHaveBeenCalledTimes(2);
+      expect(report.reads[0].name).toBe('selected-stock-identity');
+      expect(handoffRoute(state, selectedCatalog)).toBe(spec.route);
+      return;
+    }
     const read = vi.fn(async () => ({
       status: "ACTIVE",
       name: spec.en,

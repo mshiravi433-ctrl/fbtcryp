@@ -35,7 +35,7 @@ const MARKET_TOPICS = new Set([
 export async function runGuidedAnalysis(state, catalog, options = {}) {
   const language = researchLanguage("", options.locale || "en");
   const fa = language.lang === "fa";
-  const pairOnly = ["swap", "bridge"].includes(state.category);
+  const pairOnly = ["swap", "bridge", "stocks"].includes(state.category);
   const report = await (surfaceFor(state) ? readGuidedSurface : analyzeGuided)(
     state,
     catalog,
@@ -242,7 +242,7 @@ export async function runGuidedAnalysis(state, catalog, options = {}) {
   // Selected-asset candles only. Never substitute BTC for an unknown token or
   // manufacture OHLC/volume from a price sparkline.
   if (
-    ["signals", "futures", "stocks", "whales"].includes(state.category)
+    ["signals", "futures", "whales"].includes(state.category)
   ) {
     const token = catalog.tokens?.find((row) => row.key === state.values?.from);
     if (token?.coingeckoId) {

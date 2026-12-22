@@ -11,6 +11,7 @@ const tokenRows = (rows = []) =>
   rows.map((t) => ({ ...t, key: String(t.address || t.mint || t.symbol) }));
 export async function guidedCatalog(state, { solanaMarket } = {}) {
   const { category, values: v = {} } = state;
+  if (category === "stocks") return (await import('./guidedStockResearch.js')).loadStockResearchCatalog(state);
   const evm = EVM_CHAIN_ORDER.map((id) => ({
     id: String(id),
     name: EVM_CHAINS[id].name,

@@ -44,29 +44,15 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
-it("upgrades already-saved raw gold cards without pretending to have fetched new data", async () => {
-  render(
-    <Card
-      state={{ ...s, report }}
-      locale="fa"
-      services={{ catalog: async () => ({ chains: [], tokens: [] }) }}
-    />,
-  );
-  await waitFor(() =>
-    expect(screen.getByTestId("guided-readable-report")).toBeTruthy(),
-  );
-  expect(screen.getByText(/این پاسخ قبلاً ذخیره شده/)).toBeTruthy();
-  expect(screen.getByText(/حقوق یکسانی ندارند/)).toBeTruthy();
-  expect(screen.getAllByText("قیمت هر واحد")).toHaveLength(2);
+it("replaces saved old stock prose with a selection/research prompt without pretending to reread prices", async () => {
+  render(<Card state={{ ...s, report }} locale="fa" services={{ catalog: async () => ({ chains: [], tokens: [] }) }} />);
+  expect(await screen.findByText(/گزارش قدیمی است/)).toBeTruthy();
+  expect(screen.queryByTestId("guided-readable-report")).toBeNull();
   expect(screen.queryByText("commodities · 1. priceUsd")).toBeNull();
-  expect(
-    screen.getByTestId("guided-readable-report").textContent,
-  ).not.toContain("commodities ·");
-  expect(
-    screen.getByTestId("guided-readable-report").textContent,
-  ).not.toContain("3763.2572322712363");
-  expect(screen.queryByText(/APY بالا ممکن است/)).toBeNull();
+  expect(screen.queryByText(/3763.2572322712363/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'تغییر اطلاعات' }));
 });
+
 it("does not reconstruct omitted units or source timestamps from legacy gold tickers", () => {
   const model = buildGuidedReportModel(s, report, {
     locale: "en",

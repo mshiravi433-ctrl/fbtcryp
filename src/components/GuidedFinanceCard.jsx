@@ -1,3 +1,4 @@
+import GuidedStockReport from "./GuidedStockReport.jsx";
 import GuidedPairReport from "./GuidedPairReport.jsx";
 import { GuidedMiniChart } from "./GuidedMiniChart.jsx";
 export { GuidedMiniChart } from "./GuidedMiniChart.jsx";
@@ -100,6 +101,7 @@ export default function GuidedFinanceCard({
     };
   }, [
     state.category,
+    state.action,
     solanaAddress,
     state.values.chain,
     state.values.toChain,
@@ -246,10 +248,10 @@ export default function GuidedFinanceCard({
       )
       .map((t) => ({
         value: t.key,
-        label: `${t.symbol}${t.name && t.name !== t.symbol ? ` · ${t.name}` : ""}`,
+        label: `${t.symbol}${t.name && t.name !== t.symbol ? ` · ${t.name}` : ""}${state.category === "stocks" ? ` · ${(t.address || t.mint || t.instrumentId || t.referenceId || "").replace(/^(.{8}).*(.{6})$/, "$1…$2")}` : ""}`,
         name: t.name,
         symbol: t.symbol,
-        chainId: state.values.chain,
+        chainId: t.chainId || state.values.chain,
       }));
   const displayValue = (key, v) => {
     if (state.labels?.[key]) return state.labels[key];
@@ -264,6 +266,7 @@ export default function GuidedFinanceCard({
       );
     return v === "connected" ? text("connected") : v;
   };
+  const fieldLabel = state.category === 'stocks' ? (fa ? 'کدام توکن یا ابزار را تحلیل کنم؟' : 'Which token or instrument should I analyze?') : text(field === "address" ? "addressQuestion" : field);
   return (
     <section
       className="gfc"
@@ -371,13 +374,13 @@ export default function GuidedFinanceCard({
               {state.step + 1} / {steps.length}
             </span>
             <label htmlFor={id}>
-              {text(field === "address" ? "addressQuestion" : field)}
+              {fieldLabel}
             </label>
           </div>
           {options ? (
             <GuidedAssetPicker
               id={id}
-              label={text(field)}
+              label={fieldLabel}
               options={options}
               value={value}
               disabled={disabled || !catalog}
@@ -494,7 +497,7 @@ export default function GuidedFinanceCard({
               {new Date(report.observedAt).toLocaleString(locale)}
             </small>
           )}
-          {report.pairAnalysis ? <GuidedPairReport pair={report.pairAnalysis} report={report} catalog={catalog} locale={locale} /> : <>
+          {report.stockAnalysis ? <GuidedStockReport stock={report.stockAnalysis} report={report} locale={locale} /> : state.category === 'stocks' ? <p>{fa ? 'گزارش قدیمی است؛ برای نمودار و تحلیل اختصاصی، دارایی را دوباره انتخاب کن.' : 'This is an old report. Select an instrument again for its chart and focused analysis.'}</p> : report.pairAnalysis ? <GuidedPairReport pair={report.pairAnalysis} report={report} catalog={catalog} locale={locale} /> : <>
           {report.presentation && (
             <GuidedReadableReport
               model={report.presentation}
@@ -715,7 +718,9 @@ export default function GuidedFinanceCard({
                   if (!disabled) onOpenRoute?.(route);
                 }}
               >
-                {report.pairAnalysis
+                {report.stockAnalysis
+                  ? (fa ? "مشاهدهٔ همین بخش سهام" : "Open this stocks section")
+                  : report.pairAnalysis
                   ? (state.category === "bridge" ? (fa ? "ادامه در صفحهٔ پل" : "Continue to bridge") : (fa ? "ادامه در صفحهٔ سواپ" : "Continue to swap"))
                   : surfaceFor(state)
                   ? fa
@@ -727,7 +732,7 @@ export default function GuidedFinanceCard({
               <p className="gfc-note">{text("returnHint")}</p>
             </>
           )}
-          {report.followups?.map((prompt, i) => (
+          {state.category !== "stocks" && report.followups?.map((prompt, i) => (
             <button
               className="gfc-followup"
               type="button"

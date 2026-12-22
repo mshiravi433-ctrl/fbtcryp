@@ -378,6 +378,7 @@ export const guidedSurfaces = {
 export const surfaceFor = (state) =>
   guidedSurfaces[state.category]?.[state.action] || null;
 export const surfaceSteps = (state) => {
+  if (state.category === "stocks" && guidedSurfaces.stocks[state.action]) return ["from"];
   const reader = surfaceFor(state)?.reader;
   if (["contract", "tokenSecurity"].includes(reader)) return ["chain", "from"];
   if (reader === "approvals") return ["chain"];

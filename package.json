@@ -123,6 +123,8 @@
     "test:memory-wiring": "node test/intent-ai/walrus-memory-wiring-probe.mjs",
     "mission:test": "node --test test/mission-control/*.test.mjs",
     "mission:worker": "node server/missionControl/worker.js",
+    "test:stock-analysis:browser": "node test/guided-stock-browser.mjs",
+    "test:stock-analysis": "vitest run test/guided-stock-research.test.js test/guided-stock-report.test.jsx --maxWorkers=1 --no-file-parallelism",
     "test:pair-analysis": "vitest run test/guided-pair-analysis.test.js test/guided-pair-report.test.jsx --maxWorkers=1 --no-file-parallelism",
     "test:pair-analysis:browser": "node test/guided-pair-browser.mjs",
     "test:yield-monitors": "node --test test/intent-ai/yield-monitor.test.mjs && node test/intent-ai/monitor-percent-probe.mjs && vitest run test/farm-defillama-api.test.js test/farm-yields-cache.test.jsx --maxWorkers=1 --no-file-parallelism",
