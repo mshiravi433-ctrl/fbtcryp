@@ -176,6 +176,7 @@ export function validateGuidedField(field, value, { state, catalog }) {
     );
   }
   if (["from", "to", "collateral"].includes(field)) {
+    if (state.category === 'stocks' && !v.startsWith(`${state.action}:`)) return false;
     const list =
       field === "to" && state.category === "bridge"
         ? catalog?.destinationTokens

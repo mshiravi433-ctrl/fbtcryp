@@ -1,0 +1,17 @@
+.fbt-chat-work { margin-top: 14px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: 16px; padding: 14px; min-width: 0; }
+.fbt-chat-work-head { display: grid; gap: 6px; }
+.fbt-chat-work small { font-size: 11px; opacity: .8; }
+.fbt-chat-work p { font-size: 13px; line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fbt-chat-work ol { padding-inline-start: 22px; font-size: 12px; }
+.fbt-chat-work li { padding-block: 7px; overflow-wrap: anywhere; }
+.fbt-chat-work li span + span { margin-inline-start: 12px; opacity: .75; }
+.fbt-chat-work code { display: block; font-size: 10px; overflow-wrap: anywhere; }
+.fbt-chat-work progress { width: 100%; accent-color: #8b5cf6; }
+.fbt-chat-work button { font: inherit; font-size: 12px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: 10px; color: inherit; background: color-mix(in srgb, #8b5cf6 15%, transparent); padding: 9px 12px; min-height: 40px; cursor: pointer; }
+.fbt-chat-work button:disabled { opacity: .45; cursor: not-allowed; }
+.fbt-chat-work button:focus-visible { outline: 2px solid #a78bfa; outline-offset: 3px; }
+.fbt-chat-work-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.fbt-chat-work-result { border-inline-start: 3px solid #8b5cf6; padding-inline-start: 12px; margin-top: 14px; }
+.fbt-chat-work details { font-size: 11px; padding-top: 10px; }
+.fbt-chat-work summary { cursor: pointer; overflow-wrap: anywhere; }
+.fbt-chat-work a { color: inherit; text-decoration: underline; }

@@ -107,6 +107,7 @@ function emit(name, detail) {
 /** Activate `agent` for the chat. Returns the stored snapshot. */
 export function setActiveAgent(agent) {
   if (!isUsableAgent(agent)) throw new Error('ACTIVE_AGENT_INVALID');
+  pendingPrompt = null;
   const snapshot = trimForStorage(agent);
   const store = storage();
   try {
@@ -119,6 +120,7 @@ export function setActiveAgent(agent) {
 }
 
 export function clearActiveAgent() {
+  pendingPrompt = null;
   try {
     storage()?.removeItem(STORAGE_KEY);
   } catch {
@@ -157,8 +159,16 @@ let pendingPrompt = null;
 export function requestAgentPrompt(prompt, meta = {}) {
   const value = typeof prompt === 'string' ? prompt : String(prompt?.prompt || '');
   if (!value.trim()) return;
-  pendingPrompt = { prompt: value.slice(0, 2000), ...meta };
+  pendingPrompt = { ...meta, agentId: readActiveAgent()?.id || null, prompt: value.slice(0, 2000) };
   emit(PROMPT_EVENT, pendingPrompt);
+}
+
+/** Main-composer routing. Internal form continuations/actions stay with their owner. */
+export function dispatchActiveAgentPrompt(text, opts = {}) {
+  const agent = readActiveAgent();
+  if (!agent || opts.surfaceAction || opts.skipUserBubble || !String(text || '').trim()) return false;
+  requestAgentPrompt(text);
+  return true;
 }
 
 export function consumeAgentPrompt() {
@@ -167,10 +177,13 @@ export function consumeAgentPrompt() {
   return value;
 }
 
-export function subscribeAgentPrompt(listener) {
+export function subscribeAgentPrompt(listener, agentId = null) {
   if (typeof window === 'undefined' || typeof listener !== 'function') return () => {};
-  const handler = (event) => {
-    const value = event?.detail || consumeAgentPrompt();
+  const handler = () => {
+    // React may still have the previous agent's subscriber until its effect
+    // updates. Leave the new agent's prompt queued for its mount effect.
+    if (agentId && pendingPrompt?.agentId && agentId !== pendingPrompt.agentId) return;
+    const value = consumeAgentPrompt();
     if (value) listener(value);
   };
   window.addEventListener(PROMPT_EVENT, handler);

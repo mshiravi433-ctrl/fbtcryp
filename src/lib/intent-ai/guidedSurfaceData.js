@@ -48,6 +48,7 @@ export async function readGuidedSurface(
   catalog,
   { locale = "en", wallet = null, solanaAddress = null, loaders = {} } = {},
 ) {
+  if (state.category === 'stocks' && state.values?.from) return (await import('./guidedStockResearch.js')).readGuidedStockResearch(state, catalog, { locale, wallet, solanaAddress, loaders });
   const spec = surfaceFor(state),
     fa = locale.startsWith("fa");
   const report = {

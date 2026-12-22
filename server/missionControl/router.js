@@ -74,8 +74,8 @@ export function createMissionRouter({ control, env = process.env }) {
       else control.store.setState('emergency-stop', false);
       control.store.event('system', stopped ? 'emergency.global.stop' : 'emergency.global.release', {});
       if (stopped) {
-        control.store.db.prepare("UPDATE missions SET status='Paused',error=?,updated_at=? WHERE status NOT IN ('Completed','Failed','Cancelled')").run(JSON.stringify({ code: 'EMERGENCY_STOP', reason: 'operator' }), Date.now());
-        control.store.db.prepare("UPDATE tasks SET status='cancelled' WHERE mission_id IN (SELECT id FROM missions WHERE status='Paused') AND status='queued'").run();
+        control.store.db.prepare("UPDATE missions SET status='Paused',version=version+1,error=?,updated_at=? WHERE status NOT IN ('Completed','Failed','Cancelled')").run(JSON.stringify({ code: 'EMERGENCY_STOP', reason: 'operator' }), Date.now());
+        for (const row of control.store.db.prepare("SELECT id FROM missions WHERE status='Paused'").all()) control.store.interruptMissionTasks(row.id);
         control.runtime.abortOwner();
       }
       res.json({ ok: true, stopped, note: stopped ? 'Paused missions require explicit resume after release' : 'Released; paused missions are not auto-resumed' });

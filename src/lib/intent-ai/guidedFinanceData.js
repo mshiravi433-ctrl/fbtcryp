@@ -1,3 +1,4 @@
+import { readPairAnalysis } from './guidedPairAnalysis.js';
 import {
   buildGuidedReportModel,
   guidedEvidenceBlocks,
@@ -108,10 +109,10 @@ export async function analyzeGuided(
     report.metrics.push({ label, value: String(value) });
   const warn = (en, f) => report.warnings.push(say(en, f));
   const source = (value) => report.sources.push(value);
-  const load = async (name, fn) => {
+  const load = async (name, fn, context) => {
     const start = Date.now();
     try {
-      const result = await boundedRead(loaders[name] || fn);
+      const result = await boundedRead(() => loaders[name] ? loaders[name](context) : fn());
       const status =
         name === "quote"
           ? guidedTemporalState(result, 30000)
@@ -175,6 +176,7 @@ export async function analyzeGuided(
     }
   };
   if (state.category === "swap" || state.category === "bridge") {
+    let pairQuote = null;
     metric(say("Pair", "جفت"), `${token?.symbol} → ${to?.symbol}`);
     metric(say("Amount in", "مقدار ورودی"), `${v.amount} ${token?.symbol}`);
     metric(
@@ -207,6 +209,8 @@ export async function analyzeGuided(
           `${number(out, 8)} ${to.symbol}`,
         );
         source(quote.selectedSolver || quote.source || "swap quote");
+        pairQuote = { output: out, provider: String(quote.selectedSolver || quote.source || 'swap quote').slice(0, 80),
+          quoteAt: guidedTimestamp(quote.quotedAt ?? quote.quoteAt ?? quote.timestamp), indicative: true };
       } else
         warn(
           "An executable quote could not be read here. Output and all-in cost remain unknown until the swap page requotes.",
@@ -261,19 +265,22 @@ export async function analyzeGuided(
             number(quote.totalCostUsd),
           );
         source(quote.toolName || quote.tool || "cross-chain quote");
+        pairQuote = { output: Number(fromBaseUnits(quote.toAmount, to.decimals)),
+          provider: String(quote.toolName || quote.tool || 'cross-chain quote').slice(0, 80),
+          quoteAt: guidedTimestamp(quote.quotedAt ?? quote.quoteAt ?? quote.timestamp),
+          reportedCostUsd: Number.isFinite(quote.totalCostUsd) ? quote.totalCostUsd : null, indicative: true };
       } else
         warn(
           "The execution page must obtain a live route and itemized costs; no output amount is invented in this chat. A bridge quote may require the connected account.",
           "صفحهٔ اجرا باید مسیر زنده و هزینه‌های تفکیک‌شده بگیرد؛ مقدار خروجی در چت حدس زده نمی‌شود. پیش‌فاکتور بریج ممکن است به حساب متصل نیاز داشته باشد.",
         );
     }
-    const rows = await markets();
-    for (const tk of [token, to]) {
-      // Identity must be explicit; even a unique ticker can name the wrong asset.
-      const hits = (rows || []).filter(
-        (r) => tk?.coingeckoId && live(r) && r.id === tk.coingeckoId,
-      );
-      if (hits.length === 1) await chart(hits[0].id, `${tk.symbol} / USD`);
+    report.pairAnalysis = await readPairAnalysis(state, catalog, { read: load, loaders, quote: pairQuote });
+    for (const asset of report.pairAnalysis.assets) {
+      metric(`${asset.symbol} / USD`, number(asset.price, 8));
+      metric(`${asset.symbol} ${say('24h change (%)', 'تغییر روزانه (٪)')}`, number(asset.change24h));
+      metric(`${asset.symbol} ${say('7d change (%)', 'تغییر هفتگی (٪)')}`, number(asset.change7d));
+      if (asset.points.length) report.charts.push({ label: `${asset.symbol} / USD`, points: asset.points });
     }
     report.lines.push(
       say(

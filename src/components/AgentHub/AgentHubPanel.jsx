@@ -142,6 +142,7 @@ const TASK_ERROR_COPY = Object.freeze({
   TASK_TEXT_REQUIRED: { fa: 'متن درخواست خیلی کوتاه است (حداقل ۴ نویسه).', en: 'The request is too short (4 characters minimum).' },
   TASK_TEXT_TOO_LONG: { fa: 'متن درخواست بلندتر از حد مجاز است.', en: 'The request is longer than the limit.' },
   CONSENT_REQUIRED: { fa: 'تأیید ارسال را تیک بزنید.', en: 'Tick the approval box first.' },
+  NATIVE_DATA_UNAVAILABLE: { fa: 'خواندن منابع داده ناموفق بود؛ علت هر منبع در گزارش زیر ثبت شده است.', en: 'Market data could not be read; the report below records each source failure.' },
   NATIVE_DATA_CONSENT_REQUIRED: { fa: 'رضایت منابع داده ناقص یا قدیمی است؛ افشای فعلی را دوباره بررسی و تأیید کنید.', en: 'Data-source consent is missing or out of date. Review the current disclosure and approve it again.' },
   CONTEXT_REQUIRED: { fa: 'حداقل یک مورد برای اشتراک انتخاب کنید.', en: 'Choose at least one item to share.' },
   CONTEXT_WALLET_INVALID: { fa: 'آدرس کیف پول معتبر نیست (EVM یا Solana).', en: 'That wallet address is not valid (EVM or Solana).' },
@@ -772,13 +773,11 @@ export default function AgentHubPanel({ fa = false, onClose = null, onActivateIn
               </p>
             ) : null}
             {run.task.result?.data?.dataStatus === 'unavailable' ? (
-              /* A completed run whose public read failed is NOT a provider
-                 outage and NOT an empty answer. Saying which one it is keeps
-                 "data was not read" from being read as "the agent is broken". */
+              /* Failure is terminal, not a completed analysis or an invitation to retry forever. */
               <p className="ah-note ah-note-warn" role="status" data-testid="agent-hub-data-unavailable">
                 {fa
-                  ? 'این اجرا کامل شد، اما خواندن داده از منبع عمومی در این لحظه ناموفق بود. هیچ عددی ساخته نشد. چند لحظه بعد دوباره بفرستید؛ متن نتیجه می‌گوید کدام منبع پاسخ نداد.'
-                  : 'The run completed, but the public-data read failed at this moment. No number was invented. Send it again in a moment; the result says which source did not answer.'}
+                  ? 'تحلیل تأییدشده‌ای تولید نشد. علت هر منبع را در گزارش بخوانید؛ اگر خطا شبکه، دسترسی یا کلید است، اتصال و تنظیمات سرور باید اصلاح شود، نه متن درخواست شما.'
+                  : 'No verified analysis was produced. Read the source diagnostics below. Network, access or API-key failures require a server connectivity/configuration fix, not a different prompt.'}
               </p>
             ) : null}
             {run.task.replay ? <p className="ah-note">{fa ? 'این پاسخ از همان درخواست قبلی است؛ درخواست تازه‌ای ساخته نشد.' : 'This is the same earlier request; no new task was created.'}</p> : null}

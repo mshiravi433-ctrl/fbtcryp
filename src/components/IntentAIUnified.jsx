@@ -49,6 +49,9 @@ import { isConversationalOnly, isBareWhatsUp, BARE_WHATS_UP_REPLY } from '../lib
 
 import { lazy, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 const GuidedFinanceCard = lazy(() => import('./GuidedFinanceCard.jsx'));
+const AgentWorkspace = lazy(() => import('./AgentWorkspace.jsx'));
+const AgentWorkCard = lazy(() => import('./AgentWorkCard.jsx'));
+
 const FinancialReviewCard = lazy(() => import('./FinancialReviewCard.jsx'));
 import { useTranslation } from 'react-i18next';
 /* Upgrade 13 — speech in, in every language the app ships. Pure helpers live in
@@ -230,7 +233,7 @@ import NeuralAgentGraph from './intent-neural/NeuralAgentGraph';
 import AgentHubPanel from './AgentHub/AgentHubPanel.jsx';
 import AgentChatDock from './AgentHub/AgentChatDock.jsx';
 import { defaultAgentsView, useAgentHubAvailability } from '../lib/intent-ai/agentHub/availability.js';
-import { agentChatChips, requestAgentPrompt, useActiveAgent } from '../lib/intent-ai/agentHub/activeAgent.js';
+import { agentChatChips, dispatchActiveAgentPrompt, requestAgentPrompt, useActiveAgent } from '../lib/intent-ai/agentHub/activeAgent.js';
 import ChatNeuralCore from './chat/NeuralCore.jsx';
 import { SPECULATION_ENABLED } from '../lib/features.js';
 
@@ -300,7 +303,7 @@ import {
   primarySlot,
   suggestedDraft
 } from '../lib/intent-ai/os/agentFactory.js';
-import { getYields } from '../lib/yields.js';
+import { yieldMonitorReport } from '../lib/intent-ai/os/yieldMonitorReport.js';
 import { loadOrders } from '../lib/orders.js';
 import { fetchAiProviders, fetchGatewaySelfTest, fetchLearningStats, fetchAiTools, fetchAiGatewayHealth } from '../lib/aiGatewayClient.js';
 import {
@@ -508,6 +511,7 @@ function monitorEvaluateReport(mon, out, { locale = 'fa' } = {}) {
   const ev = out?.evaluation || null;
   const triggered = out?.triggered === true;
   const metric = String(mon?.metric || 'PRICE').toUpperCase();
+  if (metric === 'OPPORTUNITY') return yieldMonitorReport(mon, out, { locale });
   const threshold = Number(mon?.threshold);
   const symbol = mon?.asset?.symbol || '';
 
@@ -528,13 +532,6 @@ function monitorEvaluateReport(mon, out, { locale = 'fa' } = {}) {
     : (fa ? 'فعلاً برقرار نیست.' : 'Not met right now.');
   const op = String(mon?.operator || 'ABOVE').toUpperCase();
 
-  if (metric === 'OPPORTUNITY') {
-    const best = Number(ev.display ?? ev.value);
-    const gap = Number.isFinite(best) && Number.isFinite(threshold) ? threshold - best : null;
-    return fa
-      ? `«${label}»: بهترین سود واقعی الان ${fmtPct(best)} است و هدفت ${fmtPct(threshold)}. ${gap != null && gap > 0 ? `پس ${fmtPct(gap)} فاصله داری.` : ''} ${verdict}`
-      : `"${label}": best real yield is ${fmtPct(best)}, your target ${fmtPct(threshold)}. ${verdict}`;
-  }
   if (metric === 'PERCENT_CHANGE') {
     const sample = Number(ev.sample ?? ev.display);
     const base = Number(mon?.baseline);
@@ -715,6 +712,9 @@ export const ConversationRow = memo(function ConversationRow({
   onOpenRoute,
   onOsChip,
   onPortfolioPrompt,
+  onWorkChange,
+  onWorkPrompt,
+  onOpenWork,
   onGuidedChange,
   onGuidedCatalog,
   guidedContext,
@@ -781,6 +781,7 @@ export const ConversationRow = memo(function ConversationRow({
         {!(m.kind === 'os' && m.osEvent) && !m.guidedFinance ? (
           <div className="iaos-msg-text">{m.kind === 'hello' ? t('intentAIOS.hello') : m.content}</div>
         ) : null}
+        {m.agentWork && ['plan', 'task', 'unavailable', 'control'].includes(m.agentWork.kind) && <Suspense fallback={<div role="status">…</div>}><AgentWorkCard value={m.agentWork} locale={locale} onChange={(work, content) => onWorkChange?.(m.id, work, content)} onPrompt={(prompt) => onWorkPrompt?.(prompt, { missionId: m.agentWork.missionId, symbol: m.agentWork.symbol })} onOpenWorkspace={onOpenWork} /></Suspense>}
         {m.financialReviewRequest && <Suspense fallback={<div role="status">…</div>}><FinancialReviewCard key={m.financialReview?.id || m.id} report={m.financialReview} busy={m.financialReviewBusy} error={m.financialReviewError} locale={locale} onOpenRoute={onOpenRoute} onRefresh={() => onPortfolioPrompt?.('portfolio review')} onHaltControls={onFinancialHalt} /></Suspense>}
         {m.guidedFinance && <Suspense fallback={<div role="status">…</div>}><GuidedFinanceCard
           state={m.guidedFinance} locale={locale} disabled={!isLatest}
@@ -1222,6 +1223,9 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
    * monitors, history, panels) — nothing here introduces a second brain.
    */
   const [aiTab, setAiTab] = useState('chat');
+  const [workSelection, setWorkSelection] = useState(null);
+  const workTurnAbortRef = useRef(null);
+  useEffect(() => () => workTurnAbortRef.current?.abort(), []);
   const [navOpen, setNavOpen] = useState(false);
   const [headerHidden, setHeaderHidden] = useState(false);
   const lastThreadScroll = useRef(0);
@@ -2420,6 +2424,13 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
     const message = String(rawText || '').trim();
     if (!message || busyRef.current) return null;
 
+    // An explicit agent selection owns ordinary composer turns, before generic
+    // finance/Brain intercepts. The dock still enforces consent via the broker.
+    if (dispatchActiveAgentPrompt(message, opts)) {
+      setInput(''); setSuggestions([]); setAiTab('chat');
+      return { handled: true, agentHub: true };
+    }
+
     // Comprehensive requests precede menu, goal and single-domain intercepts.
     // Lazy import keeps the analytics out of the first-paint bundle.
     const { isFinancialReviewRequest } = await import('../lib/intent-ai/financialReview.js');
@@ -2468,6 +2479,41 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
         setMessages((previous) => [...previous, user, answer]);
         setInput(''); setSuggestions([]); setAiTab('chat');
         return { handled: true, guidedFinance: true };
+      }
+    }
+
+    // Chat and workspace use one Brain work contract. This gate is lazy and
+    // conservative: ordinary conversation and financial flows remain intact.
+    if (!opts.surfaceAction) {
+      const { workTurnKind, workContextFromMessages } = await import('../lib/intent-ai/chat/workConversation.js');
+      if (busyRef.current) return null;
+      const workContext = opts.workContext || workContextFromMessages(messagesRef.current || []);
+      if (workTurnKind(message, workContext)) {
+        busyRef.current = true;
+        const season = seasonIdRef.current, ctrl = new AbortController();
+        workTurnAbortRef.current?.abort(); workTurnAbortRef.current = ctrl;
+        setInput(''); setSuggestions([]); setAiTab('chat'); setThinkingState('connecting');
+        try {
+          const { redactSecrets } = await import('../lib/intent-ai/orchestrator/redact.js');
+          if (ctrl.signal.aborted || season !== seasonIdRef.current) return null;
+          if (!opts.skipUserBubble) setMessages(prev => [...prev, { id: makeId(), role: 'user', content: redactSecrets(message), kind: 'text' }]);
+          const { workApi } = await import('../lib/brainWorkClient.js');
+          const result = await workApi.turn(message, locale, workContext, ctrl.signal);
+          if (ctrl.signal.aborted || season !== seasonIdRef.current) return null;
+          if (result.handled) {
+            try { cancelForm({ conversationId }); } catch {}
+            setMultiSlot(null); setMultiSlotParseError(null);
+            setMessages(prev => [...prev, { id: makeId(), role: 'ai', kind: 'agent-work', content: result.content, agentWork: result.agentWork, ui: { type: 'TEXT' } }]);
+            return { handled: true, agentWork: true };
+          }
+          opts = { ...opts, skipUserBubble: true };
+        } catch {
+          if (!ctrl.signal.aborted && season === seasonIdRef.current) setMessages(prev => [...prev, { id: makeId(), role: 'ai', kind: 'error', agentWork: { kind: 'refused' }, content: locale.startsWith('fa') ? 'اتصال پژوهش برقرار نشد؛ هیچ شروعی تأیید نشده. دوباره تلاش کن.' : 'Research connection failed. No start was confirmed. Please retry.' }]);
+          return { handled: true, unavailable: true };
+        } finally {
+          if (workTurnAbortRef.current === ctrl) workTurnAbortRef.current = null;
+          if (season === seasonIdRef.current) { busyRef.current = false; setThinkingState('idle'); }
+        }
       }
     }
 
@@ -6999,46 +7045,24 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
     else if (action === 'resume') content = fa ? `«${label}» ادامه یافت و دوباره فعال است.` : `"${label}" resumed and active again.`;
     else if (action === 'cancel') content = fa ? `«${label}» لغو شد.` : `"${label}" cancelled.`;
     else if (action === 'evaluate') content = monitorEvaluateReport(mon, out, { locale });
-    if (out?.ok === false || out?.error) {
+    const actionFailed = out?.ok === false || Boolean(out?.error) || (action === 'evaluate' && out?.evaluation?.ok === false);
+    if (actionFailed && !(action === 'evaluate' && String(mon.metric || '').toUpperCase() === 'OPPORTUNITY')) {
       const err = String(out?.error || 'UNAVAILABLE');
       content += (content ? '\n' : '') + (fa ? `خطا: ${err}` : `Error: ${err}`);
     }
 
-    /*
-     * A yield («فرصت») check names the actual money: the best live venue, its
-     * APY and its risk — «سود چیه، ریسک چیه». Best-effort: if the feed is
-     * unreachable the evaluation numbers above still stand on their own.
-     */
-    if (action === 'evaluate' && out?.ok && String(mon.metric || '').toUpperCase() === 'OPPORTUNITY') {
-      try {
-        const data = await getYields();
-        const pools = Array.isArray(data?.pools) ? data.pools : [];
-        const ranked = pools
-          .map((p) => ({ apy: Number(p.apy ?? p.apyPct), name: p.project || p.pool || p.symbol || '—', risk: p.risk || null }))
-          .filter((r) => Number.isFinite(r.apy))
-          .sort((a, b) => b.apy - a.apy)
-          .slice(0, 3);
-        if (ranked.length) {
-          const riskFa = (r) => r === 'low' ? 'کم' : r === 'high' ? 'زیاد' : r === 'medium' ? 'متوسط' : '—';
-          const lines = ranked.map((r, i) => fa
-            ? `${i + 1}. ${r.name}: سود ${r.apy.toFixed(2)}٪ سالانه · ریسک ${riskFa(r.risk)}`
-            : `${i + 1}. ${r.name}: ${r.apy.toFixed(2)}% APY · risk ${r.risk || '—'}`).join('\n');
-          content += `\n\n${fa ? 'بهترین سودهای زنده الان:' : 'Best live yields right now:'}\n${lines}`;
-        }
-      } catch { /* the evaluation stands without the venue list */ }
-    }
 
     pushTurn({
       id: makeId(),
       role: 'ai',
-      kind: action === 'cancel' || out?.ok === false ? 'error' : 'assistant',
+      kind: action === 'cancel' || actionFailed ? 'error' : 'assistant',
       ui: { type: 'MONITOR_CARD' },
       content,
       monitor: out?.monitor || { ...m, status: action === 'pause' ? 'PAUSED' : action === 'resume' ? 'ACTIVE' : action === 'cancel' ? 'CANCELLED' : m.status }
     });
     appendOp({
       kind: 'MONITOR_' + String(action).toUpperCase(),
-      status: out?.ok === false ? 'FAILED' : (action === 'cancel' ? 'CANCELLED' : 'ACTIVE'),
+      status: actionFailed ? 'FAILED' : (action === 'cancel' ? 'CANCELLED' : 'ACTIVE'),
       title: label,
       detail: action === 'evaluate' && out?.evaluation
         ? `value=${out.evaluation.display ?? out.evaluation.value ?? '—'} threshold=${mon.threshold} hit=${out.triggered === true}`
@@ -7582,6 +7606,8 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
   contextHandlerRef.current = handleContextTurn;
 
   const newSeason = useCallback(() => {
+    if (workTurnAbortRef.current) { workTurnAbortRef.current.abort(); busyRef.current = false; setThinkingState('idle'); setActivitySteps([]); }
+    setWorkSelection(null);
     // The current thread is already archived (every turn is persisted as it
     // happens, and the full snapshot sits next to the archive); a new season
     // is simply a clean conversation under a new id.
@@ -7610,6 +7636,8 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
   }, [t, currentPage]);
 
   const handleContinue = useCallback((item) => {
+    if (workTurnAbortRef.current) { workTurnAbortRef.current.abort(); busyRef.current = false; setThinkingState('idle'); setActivitySteps([]); }
+    setWorkSelection(null);
     /*
      * Restores an archived season into the live thread and adopts its id so
      * the next turns continue the same episode instead of forking a new one.
@@ -7876,7 +7904,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
               <h1>FBT AI</h1>
               <span className="iaos-title-sub">
                 <i className="iaos-live-dot" data-live={serverReachable !== false ? 'true' : 'false'} aria-hidden="true" />
-                {thinkingState !== 'idle'
+                {aiTab === 'work' ? (fa ? 'پژوهش مرحله‌ای · فقط خواندنی' : 'Step-by-step research · Read-only') : thinkingState !== 'idle'
                   ? (fa ? 'در حال پردازش زنده…' : 'Live thinking…')
                   : serverReachable === false
                     ? (fa ? 'آفلاین' : 'Offline')
@@ -7885,6 +7913,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
             </div>
           </div>
           <div className="iaos-header-actions">
+          <button type="button" className="iaos-nav-toggle" data-testid="intent-ai-workspace" aria-label={fa ? 'فضای کار عامل' : 'Agent workspace'} aria-pressed={aiTab === 'work'} onClick={() => setAiTab(aiTab === 'work' ? 'chat' : 'work')}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M12 9h6M12 13h6"/></svg></button>
           <button type="button" className="iaos-nav-toggle iaos-new-chat" onClick={newSeason} aria-label={fa ? 'شروع گفتگوی جدید' : 'Start a new conversation'} title={fa ? 'گفتگوی جدید' : 'New conversation'} data-testid="intent-ai-new-season"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
           <button type="button" className="iaos-nav-toggle" onClick={() => setNavOpen(true)} aria-label={fa ? 'باز کردن منو' : 'Open menu'} aria-expanded={navOpen} aria-controls="iaos-navigation" data-testid="intent-ai-nav-toggle">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
@@ -7918,6 +7947,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
               <nav className="iaos-nav-links" aria-label={fa ? 'بخش‌ها' : 'Sections'}>
                 {[
                   ['chat', fa ? 'چت' : 'Chat', fa ? 'گفتگو و اجرای هوشمند' : 'AI conversation & commands', <svg key="i" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>],
+                  ['work', fa ? 'فضای کار عامل' : 'Agent workspace', fa ? 'طرح، پژوهش و گزارش قابل پیگیری' : 'Plan, research & traceable reports', <span key="i" aria-hidden="true">▤</span>],
                   ['agents', fa ? 'ایجنت‌ها' : 'Agents', fa ? 'خودکارسازی و پایش زنده' : 'Live automations & monitors', <svg key="i" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4" /><circle cx="9.5" cy="10" r="1.2" fill="currentColor" /><circle cx="14.5" cy="10" r="1.2" fill="currentColor" /><path d="M9 15h6" /></svg>],
                   ['activity', fa ? 'فعالیت' : 'Activity', fa ? 'سشن‌ها، سفارش‌ها و تاریخچه' : 'Sessions, orders & history', <svg key="i" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></svg>],
                   ['more', fa ? 'بیشتر' : 'More', fa ? 'بازار، سرمایه و ابزارها' : 'Markets, capital & tools', <svg key="i" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.8" /><rect x="14" y="3" width="7" height="7" rx="1.8" /><rect x="3" y="14" width="7" height="7" rx="1.8" /><rect x="14" y="14" width="7" height="7" rx="1.8" /></svg>]
@@ -7963,6 +7993,11 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
           </div>
         ) : null}
 
+        {aiTab === 'work' && <Suspense fallback={<div role="status">…</div>}><AgentWorkspace locale={locale} draft={input} initialMissionId={workSelection} onDraftChange={setInput} onBack={() => setAiTab('chat')} onDiscuss={(mission) => {
+          setMessages(prev => [...prev, { id: makeId(), role: 'ai', kind: 'agent-work', content: fa ? `گزارش «${mission.goal}» به همین گفتگو وصل شد. دربارهٔ ریسک، شواهد یا محدودیت‌هایش بپرس.` : `The report “${mission.goal}” is attached to this conversation. Ask about its risk, evidence or limits.`, agentWork: { kind: prev.some(row => row.agentWork?.missionId === mission.id && row.agentWork.kind === 'task') ? 'reference' : 'task', missionId: mission.id, symbol: mission.input?.symbol, goal: mission.goal }, ui: { type: 'TEXT' } }]);
+          setInput(''); setAiTab('chat');
+        }} /></Suspense>}
+
         {aiTab === 'chat' && (
         <>
         {activeContext ? (
@@ -8002,6 +8037,9 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
                 onOpenRoute={openBubbleRoute}
                 onOsChip={sendSuggested}
                 onPortfolioPrompt={sendSuggested}
+                onWorkChange={(id, work, content) => setMessages(prev => prev.map(row => row.id === id ? { ...row, agentWork: work, ...(content ? { content } : {}) } : work.kind === 'reference' && row.agentWork?.missionId === work.missionId && row.agentWork.kind === 'task' ? { ...row, agentWork: { ...row.agentWork, revision: (Number(row.agentWork.revision) || 0) + 1 } } : row))}
+                onWorkPrompt={(prompt, workContext) => sendMessage(prompt, { workContext })}
+                onOpenWork={(id) => { setWorkSelection(id); setAiTab('work'); }}
                 onGuidedChange={changeGuidedFinance}
                 onGuidedCatalog={receiveGuidedCatalog}
                 guidedContext={guidedContext}

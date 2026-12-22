@@ -38,6 +38,7 @@ import {
   resolveCoin,
   withDeadline
 } from './data.js';
+import { COINBASE_SOURCE, marketEvidence, marketFailureLines, marketCitations } from './market.js';
 import { VERDICT_LEVELS, VERDICT_TONE } from '../../../src/lib/notificationDesign.js';
 
 export const NATIVE_AGENT_SCHEMA = 'fbt.agent-hub.native-agent.v1';
@@ -441,7 +442,7 @@ const aiTradingAnalyst = {
   examplesFa: ['ETH را در تایم‌فریم روزانه تحلیل کن', 'روند و نوسان BTC'],
   inputHint: null,
   inputHintFa: null,
-  dataSources: ['CoinGecko'],
+  dataSources: ['CoinGecko', COINBASE_SOURCE],
   async run({ request, data, fa, at }) {
     const resolved = await resolveCoin(data, request);
     if (!resolved.ok) {
@@ -455,20 +456,24 @@ const aiTradingAnalyst = {
     }
     const coin = resolved.coin;
     const [detail, candles] = await Promise.all([
-      withDeadline(data.coinDetail(coin.id)),
-      withDeadline(data.candles(coin.id, 180))
+      withDeadline(data.coinDetail(coin.id, { allowCoinbaseFallback: true })),
+      withDeadline(data.candles(coin.id, 180, { allowCoinbaseFallback: true }))
     ]);
     const closes = candles.ok ? closesFromCandles(candles.value) : [];
-    if (!detail.ok && !closes.length) {
+    const marketReads = [...marketEvidence(detail, 'quote'), ...marketEvidence(candles, 'daily_closes')];
+    const quoteRead = marketReads.find(row => row.kind === 'quote' && row.status === 'live');
+    const candleRead = marketReads.find(row => row.kind === 'daily_closes' && row.status === 'live');
+    if (!quoteRead && !closes.length) {
       return {
         title: this.name,
         text: [
           `## ${fa ? 'داده‌ای خوانده نشد' : 'No data was read'}`,
-          fa ? 'هر دو منبع قیمت و کندل پاسخ ندادند. عددی ساخته نمی‌شود.' : 'Both the price and candle reads failed. No number is invented.',
+          fa ? 'خواندن قیمت و تاریخچه از منابع مجاز ناموفق بود. عددی ساخته نمی‌شود.' : 'Price and history reads from the approved sources failed. No number is invented.',
           '',
-          footer(fa, [['CoinGecko', 'unavailable']], at)
+          ...marketFailureLines(marketReads, fa),
+          footer(fa, marketReads.map(row => [row.source, row.status]), at)
         ].join('\n'),
-        citations: [],
+        citations: [], marketReads,
         dataStatus: 'unavailable'
       };
     }
@@ -494,7 +499,7 @@ const aiTradingAnalyst = {
       `# ${coin.symbol} · ${coin.name}`,
       '',
       `## ${fa ? 'تصویر لحظه‌ای' : 'Snapshot'}`,
-      `- ${fa ? 'قیمت' : 'Price'}: ${usd(d.price ?? last)}`,
+      `- ${fa ? 'قیمت' : 'Price'}: ${usd(quoteRead ? d.price : null)}`,
       `- ${fa ? 'تغییر ۲۴ ساعت' : '24h change'}: ${pct(d.change24h)}`,
       `- ${fa ? 'تغییر ۷ روز' : '7d change'}: ${pct(d.change7d)}`,
       `- ${fa ? 'ارزش بازار' : 'Market cap'}: ${usd(d.mcap)}`,
@@ -522,16 +527,17 @@ const aiTradingAnalyst = {
         ? '- روند از میانگین‌های متحرک روزانه می‌آید؛ در بازار رِنج، سیگنال‌های میانگین پرنویز هستند.\n- RSI بالا یعنی قیمت در ۱۴ کندل اخیر بیشتر صعود کرده است، نه این‌که «باید بفروشد».\n- نوسان بالا یعنی اندازهٔ حرکت بزرگ است؛ دربارهٔ جهت چیزی نمی‌گوید.'
         : '- Trend comes from daily moving averages; in a range those averages are noisy.\n- A high RSI means the price rose over the last 14 bars, not that it “must fall”.\n- High volatility describes the size of moves, not their direction.',
       '',
-      footer(fa, [
-        ['CoinGecko', detail.ok ? 'live' : 'unavailable'],
-        ['Candles', candles.ok && closes.length ? `${closes.length} bars` : 'unavailable']
-      ], at)
+      ...(quoteRead?.source === COINBASE_SOURCE || candleRead?.source === COINBASE_SOURCE
+        ? [fa ? 'منبع جایگزین Coinbase Exchange یک بازار USD است؛ قیمت آن تجمیع کل بازار نیست و ارزش بازار/حجم جهانی از آن ساخته نمی‌شود.' : 'Coinbase Exchange is a single USD venue, not a global aggregate. Market cap and global volume are not inferred.'] : []),
+      ...marketFailureLines(marketReads, fa),
+      footer(fa, marketReads.map(row => [row.source, row.status]), at)
     ];
     return {
       title: `${coin.symbol} · ${this.name}`,
       text: lines.join('\n'),
-      citations: [`https://www.coingecko.com/en/coins/${coin.id}`],
-      dataStatus: detail.ok && closes.length ? 'live' : 'partial'
+      citations: marketCitations(coin.id, detail, candles),
+      marketReads,
+      dataStatus: quoteRead && closes.length ? 'live' : 'partial'
     };
   }
 };
@@ -681,14 +687,14 @@ const tokenResearchAgent = {
   summaryFa: 'خلاصهٔ یک توکن را از هویت بازار، عملکرد ۹۰ روز، TVL پروتکل و ریسک قرارداد (اگر آدرس داده شود) می‌سازد.',
   category: 'research',
   capabilities: ['fundamentals', 'market-data', 'protocol-tvl', 'contract-risk'],
-  dataSources: ['CoinGecko', 'DefiLlama', 'GoPlus'],
+  dataSources: ['CoinGecko', COINBASE_SOURCE, 'DefiLlama', 'GoPlus'],
   examples: ['Research UNI', 'Research 0x… on Arbitrum'],
   examplesFa: ['دربارهٔ UNI تحقیق کن', 'دربارهٔ 0x… روی Arbitrum تحقیق کن'],
   async run({ request, data, fa, at }) {
     const resolved = await resolveCoin(data, request);
     const [detail, candles, protocols] = await Promise.all([
-      resolved.ok ? withDeadline(data.coinDetail(resolved.coin.id)) : Promise.resolve({ ok: false, code: 'COIN_NOT_RESOLVED' }),
-      resolved.ok ? withDeadline(data.candles(resolved.coin.id, 90)) : Promise.resolve({ ok: false, code: 'COIN_NOT_RESOLVED' }),
+      resolved.ok ? withDeadline(data.coinDetail(resolved.coin.id, { allowCoinbaseFallback: true })) : Promise.resolve({ ok: false, code: 'COIN_NOT_RESOLVED' }),
+      resolved.ok ? withDeadline(data.candles(resolved.coin.id, 90, { allowCoinbaseFallback: true })) : Promise.resolve({ ok: false, code: 'COIN_NOT_RESOLVED' }),
       withDeadline(data.protocols(), { ms: 9_000 })
     ]);
     if (!resolved.ok) {
@@ -701,6 +707,7 @@ const tokenResearchAgent = {
     const coin = resolved.coin;
     const d = detail.ok ? detail.value || {} : {};
     const closes = candles.ok ? closesFromCandles(candles.value) : [];
+    const marketReads = [...marketEvidence(detail, 'quote'), ...marketEvidence(candles, 'daily_closes')];
     let protocol = null;
     if (protocols.ok && Array.isArray(protocols.value)) {
       const matches = protocols.value
@@ -759,8 +766,11 @@ const tokenResearchAgent = {
         ? '- جدول وستینگ/آنلاک، ترکیب تیم و کیفیت توکنومیک در این منابع نیست. آن‌ها را از مستندات رسمی پروژه بخوانید.'
         : '- Vesting/unlock schedules, team composition and tokenomics quality are not in these sources. Read them from the project’s own documentation.',
       '',
+      ...marketFailureLines(marketReads, fa),
+      ...(marketReads.some(row => row.source === COINBASE_SOURCE && row.status === 'live')
+        ? [fa ? 'قیمت Coinbase Exchange مربوط به یک بازار USD است؛ ارزش بازار و حجم جهانی از آن ساخته نمی‌شود.' : 'Coinbase Exchange prices are from a single USD venue; global market cap/volume are not inferred.'] : []),
       footer(fa, [
-        ['CoinGecko', detail.ok ? 'live' : 'unavailable'],
+        ...marketReads.map(row => [row.source, row.status]),
         ['DefiLlama', protocols.ok ? 'live' : 'unavailable'],
         ['GoPlus', risk ? 'live' : request.evmAddress ? 'unavailable' : 'not requested']
       ], at)
@@ -769,10 +779,11 @@ const tokenResearchAgent = {
       title: `${coin.symbol} · ${this.name}`,
       text: lines.join('\n'),
       citations: [
-        `https://www.coingecko.com/en/coins/${coin.id}`,
+        ...marketCitations(coin.id, detail, candles),
         ...(protocol?.url ? [protocol.url] : [])
       ],
-      dataStatus: detail.ok ? 'live' : 'partial'
+      marketReads,
+      dataStatus: marketReads.every(row => row.status === 'live') ? 'live' : marketReads.some(row => row.status === 'live') || protocol || risk ? 'partial' : 'unavailable'
     };
   }
 };
@@ -785,7 +796,7 @@ const strategyBacktestingAgent = {
   summaryFa: 'یک بک‌تست واقعی کراس SMA یا DCA هفتگی را روی کندل‌های روزانه با کارمزد و فرض‌های شفاف اجرا می‌کند.',
   category: 'trading',
   capabilities: ['backtest', 'sma', 'dca', 'risk-metrics'],
-  dataSources: ['CoinGecko daily candles'],
+  dataSources: ['CoinGecko daily candles', COINBASE_SOURCE],
   examples: ['Backtest SMA 20/50 on BTC', 'DCA weekly on ETH for a year'],
   examplesFa: ['بک‌تست SMA 20/50 روی BTC', 'DCA هفتگی روی ETH برای یک سال'],
   async run({ request, data, fa, at }) {
@@ -813,11 +824,13 @@ const strategyBacktestingAgent = {
     }
     const coin = resolved.coin;
     const remainingMs = Math.max(250, Math.min(14_000, deadlineAt - Date.now()));
-    const candles = await withDeadline(data.candles(coin.id, 365, { timeoutMs: remainingMs }), {
+    const candles = await withDeadline(data.candles(coin.id, 365, { timeoutMs: remainingMs, allowCoinbaseFallback: true }), {
       ms: remainingMs,
       code: 'BACKTEST_TIMEOUT'
     });
     const closes = candles.ok ? closesFromCandles(candles.value) : [];
+    const marketReads = marketEvidence(candles, 'daily_closes');
+    const candleSource = marketReads.find(row => row.status === 'live')?.source || 'unavailable';
     if (!candles.ok || closes.length < 70) {
       return {
         title: this.name,
@@ -825,9 +838,10 @@ const strategyBacktestingAgent = {
           `## ${fa ? 'تاریخچهٔ کافی خوانده نشد' : 'Not enough history was read'}`,
           fa ? `برای بک‌تست معتبر حداقل ۷۰ کندل روزانه لازم است؛ این بار ${closes.length} کندل رسید.` : `A valid backtest needs at least 70 daily bars; ${closes.length} arrived.`,
           '',
+          ...marketFailureLines(marketReads, fa),
           footer(fa, [['Candles', candles.code || `${closes.length} bars`]], at)
         ].join('\n'),
-        citations: [], dataStatus: 'unavailable'
+        citations: [], marketReads, dataStatus: 'unavailable'
       };
     }
     const wantDca = /\bdca\b|خرید\s*دوره|پس‌انداز\s*دوره|خرید\s*هفتگی/i.test(request.text);
@@ -835,7 +849,7 @@ const strategyBacktestingAgent = {
       `# ${coin.symbol} · ${this.name}`,
       '',
       `## ${fa ? 'فرض‌ها' : 'Assumptions'}`,
-      `- ${fa ? 'داده' : 'Data'}: ${closes.length} ${fa ? 'کندل روزانه از CoinGecko' : 'daily candles from CoinGecko'}`,
+      `- ${fa ? 'داده' : 'Data'}: ${closes.length} ${fa ? 'قیمت پایانی روزانه از' : 'daily closes from'} ${candleSource}`,
       `- ${fa ? 'کارمزد' : 'Fee'}: 0.10% ${fa ? 'در هر سمت (رفت و برگشت ۰٫۲٪)' : 'per side (0.20% round trip)'}`,
       fa ? '- اسلیپیج، هزینهٔ استقراض و فاندینگ مدل نشده‌اند؛ سود وام‌گرفته یا اهرم در این آزمون نیست.' : '- Slippage, borrow cost and funding are not modelled; there is no leverage or borrowed capital here.',
       fa ? '- سیگنال در بستن هر کندل خوانده و روی بازدهٔ کندل بعد اعمال می‌شود (بدون نگاه به آینده).' : '- The signal is read at each close and applied to the next bar’s return (no look-ahead).',
@@ -875,12 +889,13 @@ const strategyBacktestingAgent = {
         ? '- عملکرد گذشته تضمین آینده نیست و یک پارامتر خوب روی یک دارایی، روی دارایی دیگر معمولاً خوب نیست.\n- نتیجه به بازهٔ داده حساس است؛ تغییر ۲۰/۵۰ به ۱۰/۳۰ می‌تواند نتیجه را کامل عوض کند.\n- هزینه‌های واقعی (اسلیپیج در بازار کم‌عمق، مالیات، کارمزد شبکه) بیشتر از ۰٫۱٪ هستند.'
         : '- Past performance does not guarantee future results, and a parameter that worked on one asset usually does not transfer.\n- Results are sensitive to the window; 10/30 instead of 20/50 can change the answer completely.\n- Real costs (slippage in thin markets, tax, network fees) are larger than 0.1%.',
       '',
-      footer(fa, [['CoinGecko candles', 'live']], at)
+      footer(fa, [[candleSource, 'live']], at)
     );
     return {
       title: `${coin.symbol} · ${this.name}`,
       text: lines.join('\n'),
-      citations: [`https://www.coingecko.com/en/coins/${coin.id}`],
+      citations: marketCitations(coin.id, candles),
+      marketReads,
       dataStatus: 'live'
     };
   }
@@ -894,7 +909,7 @@ const yieldOptimizer = {
   summaryFa: 'استخرهای فیلترشدهٔ DefiLlama را بر اساس کیفیت بازده رتبه‌بندی می‌کند؛ سهم پاداش، TVL و ریسک IL پنهان نمی‌شود.',
   category: 'defi',
   capabilities: ['yield', 'apy', 'risk-band', 'stablecoin'],
-  dataSources: ['DefiLlama yields'],
+  dataSources: ['DefiLlama yields', 'Kamino public API'],
   examples: ['Best stablecoin yields on Arbitrum', 'USDC yield opportunities'],
   examplesFa: ['بهترین بازده استیبل‌کوین روی Arbitrum', 'فرصت‌های بازده USDC'],
   async run({ request, data, fa, at }) {
@@ -965,7 +980,7 @@ const liquidityPoolAnalyzer = {
   summaryFa: 'عمق استخر، کیفیت APY، گردش حجم و ریسک ضرر موقت را برای جفت‌ارز موردنظر بررسی می‌کند.',
   category: 'defi',
   capabilities: ['liquidity', 'apy-quality', 'turnover', 'impermanent-loss'],
-  dataSources: ['DefiLlama yields'],
+  dataSources: ['DefiLlama yields', 'Kamino public API'],
   examples: ['Analyse the ETH/USDC pool', 'Deepest liquidity pools on Base'],
   examplesFa: ['استخر ETH/USDC را تحلیل کن', 'عمیق‌ترین استخرهای نقدینگی روی Base'],
   async run({ request, data, fa, at }) {
@@ -1042,7 +1057,7 @@ const lendingRiskAgent = {
   summaryFa: 'نرخ تأمین مالی پروتکل‌های تأییدشده را مقایسه می‌کند و TVL و سابقهٔ حادثهٔ پروتکل را کنار آن می‌گذارد.',
   category: 'defi',
   capabilities: ['lending', 'supply-apy', 'protocol-risk', 'incidents'],
-  dataSources: ['DefiLlama yields', 'DefiLlama hacks'],
+  dataSources: ['DefiLlama yields', 'Kamino public API', 'DefiLlama hacks'],
   examples: ['Compare Aave and Compound USDC supply rates', 'Stablecoin lending on Base'],
   examplesFa: ['نرخ تأمین USDC در Aave و Compound را مقایسه کن', 'وام‌دهی استیبل‌کوین روی Base'],
   async run({ request, data, fa, at }) {
@@ -1657,6 +1672,7 @@ export async function runNativeAgent(slug, { text = '', context = null } = {}, d
         needsInput: dataStatus === 'awaiting_input',
         ...(chatAction ? { chatAction } : {}),
         readAt: at,
+        ...(Array.isArray(out.marketReads) ? { marketReads: out.marketReads.slice(0, 8) } : {}),
         request: {
           symbol: request.symbol,
           chainId: request.chainId,
@@ -1678,7 +1694,8 @@ export async function runNativeAgent(slug, { text = '', context = null } = {}, d
 /** Metadata used by the catalog and by tests. No user data, no network. */
 const NATIVE_DATA_DISCLOSURES = Object.freeze({
   'ai-trading-analyst': [
-    { source: 'CoinGecko', en: 'FBT sends the resolved coin ID (or search symbol for an unknown asset), USD currency and requested candle range to read public prices. The full natural-language prompt is not sent.', fa: 'FBT برای خواندن قیمت عمومی، شناسهٔ کوین (یا نماد جست‌وجو برای دارایی ناشناخته)، ارز USD و بازهٔ کندل را به CoinGecko می‌فرستد؛ متن کامل درخواست ارسال نمی‌شود.' }
+    { source: 'CoinGecko', en: 'FBT sends the resolved coin ID (or search symbol for an unknown asset), USD currency and requested candle range to read public prices. The full natural-language prompt is not sent.', fa: 'FBT برای خواندن قیمت عمومی، شناسهٔ کوین (یا نماد جست‌وجو برای دارایی ناشناخته)، ارز USD و بازهٔ کندل را به CoinGecko می‌فرستد؛ متن کامل درخواست ارسال نمی‌شود.' },
+    { source: COINBASE_SOURCE, en: 'If CoinGecko fails, curated major assets use public USD product stats and completed daily candles from Coinbase Exchange. Only the product ID and time range are sent, not the prompt or wallet. This is a single venue, not global market cap or volume.', fa: 'در صورت شکست CoinGecko، برای دارایی‌های اصلیِ دارای نگاشت معتبر، آمار جفت USD و کندل روزانهٔ بسته‌شده از Coinbase Exchange خوانده می‌شود. فقط شناسهٔ جفت و بازهٔ زمانی ارسال می‌شود، نه متن درخواست یا کیف‌پول. این منبع یک بازار است، نه ارزش بازار یا حجم جهانی.' },
   ],
   'smart-money-tracker': [
     { source: 'DexScreener', en: 'Token or mint addresses and chain IDs are queried for public pairs, liquidity and trading data; overview reads public token profiles and pairs too. The full chat is not sent.', fa: 'آدرس توکن یا مینت و شناسهٔ زنجیره برای جفت‌ها، نقدینگی و معامله‌های عمومی پرس‌وجو می‌شود؛ نمای کلی پروفایل و جفت‌های عمومی توکن را هم می‌خواند. متن کامل گفتگو ارسال نمی‌شود.' },
@@ -1689,20 +1706,25 @@ const NATIVE_DATA_DISCLOSURES = Object.freeze({
   ],
   'token-research-agent': [
     { source: 'CoinGecko', en: 'The resolved coin ID (or search symbol), USD currency and requested 90-day candle range are used for public market data.', fa: 'شناسهٔ کوین (یا نماد جست‌وجو)، ارز USD و بازهٔ کندل ۹۰روزه برای دادهٔ عمومی بازار استفاده می‌شود.' },
+    { source: COINBASE_SOURCE, en: 'If CoinGecko fails, curated major assets use public USD product stats and completed daily candles from Coinbase Exchange. Only the product ID and time range are sent, not the prompt or wallet. This is a single venue, not global market cap or volume.', fa: 'در صورت شکست CoinGecko، برای دارایی‌های اصلیِ دارای نگاشت معتبر، آمار جفت USD و کندل روزانهٔ بسته‌شده از Coinbase Exchange خوانده می‌شود. فقط شناسهٔ جفت و بازهٔ زمانی ارسال می‌شود، نه متن درخواست یا کیف‌پول. این منبع یک بازار است، نه ارزش بازار یا حجم جهانی.' },
     { source: 'DefiLlama', en: 'FBT reads the public protocol catalogue, then filters it inside FBT using the requested asset/protocol; the full prompt is not sent.', fa: 'FBT فهرست عمومی پروتکل‌ها را می‌خواند و فیلتر دارایی/پروتکل را داخل FBT انجام می‌دهد؛ متن کامل درخواست ارسال نمی‌شود.' },
     { source: 'GoPlus', en: 'Only when you provide a contract: its public contract address and chain are sent for a read-only risk scan.', fa: 'فقط اگر قرارداد بدهید، آدرس عمومی قرارداد و زنجیره برای اسکن فقط‌خواندنی ریسک ارسال می‌شود.' }
   ],
   'strategy-backtesting-agent': [
-    { source: 'CoinGecko daily candles', en: 'FBT requests the resolved coin ID, USD currency and up to 365 days of public daily closing prices. The strategy text stays inside FBT.', fa: 'FBT شناسهٔ کوین، ارز USD و حداکثر ۳۶۵ روز قیمت پایانی روزانهٔ عمومی را می‌خواند؛ متن استراتژی داخل FBT می‌ماند.' }
+    { source: 'CoinGecko daily candles', en: 'FBT requests the resolved coin ID, USD currency and up to 365 days of public daily closing prices. The strategy text stays inside FBT.', fa: 'FBT شناسهٔ کوین، ارز USD و حداکثر ۳۶۵ روز قیمت پایانی روزانهٔ عمومی را می‌خواند؛ متن استراتژی داخل FBT می‌ماند.' },
+    { source: COINBASE_SOURCE, en: 'If CoinGecko fails, curated major assets use public USD product stats and completed daily candles from Coinbase Exchange. Only the product ID and time range are sent, not the prompt or wallet. This is a single venue, not global market cap or volume.', fa: 'در صورت شکست CoinGecko، برای دارایی‌های اصلیِ دارای نگاشت معتبر، آمار جفت USD و کندل روزانهٔ بسته‌شده از Coinbase Exchange خوانده می‌شود. فقط شناسهٔ جفت و بازهٔ زمانی ارسال می‌شود، نه متن درخواست یا کیف‌پول. این منبع یک بازار است، نه ارزش بازار یا حجم جهانی.' },
   ],
   'yield-optimizer': [
-    { source: 'DefiLlama yields', en: 'FBT requests the public yield-pool feed. Any requested chain, asset or protocol filter is applied inside FBT; no wallet address or full prompt is sent.', fa: 'FBT فید عمومی استخرهای بازده را می‌خواند. فیلتر زنجیره، دارایی یا پروتکل داخل FBT انجام می‌شود؛ آدرس کیف‌پول یا متن کامل درخواست ارسال نمی‌شود.' }
+    { source: 'DefiLlama yields', en: 'FBT requests the public yield-pool feed. Any requested chain, asset or protocol filter is applied inside FBT; no wallet address or full prompt is sent.', fa: 'FBT فید عمومی استخرهای بازده را می‌خواند. فیلتر زنجیره، دارایی یا پروتکل داخل FBT انجام می‌شود؛ آدرس کیف‌پول یا متن کامل درخواست ارسال نمی‌شود.' },
+    { source: 'Kamino public API', en: 'The shared yield reader also queries public Kamino Main Market reserve metrics for independently reported APY and available liquidity on Solana. No wallet address, full prompt, key or transaction is sent.', fa: 'خوانندهٔ مشترک بازده، معیارهای عمومی ذخایر Main Market کامینو در سولانا را نیز برای APY و نقدینگی در دسترس می‌خواند. آدرس کیف‌پول، متن کامل درخواست، کلید یا تراکنشی ارسال نمی‌شود.' },
   ],
   'liquidity-pool-analyzer': [
-    { source: 'DefiLlama yields', en: 'FBT requests the public pool feed and applies the named pair/chain filter inside FBT; no wallet address or full prompt is sent.', fa: 'FBT فید عمومی استخرها را می‌خواند و فیلتر جفت/زنجیره را داخل FBT اعمال می‌کند؛ آدرس کیف‌پول یا متن کامل درخواست ارسال نمی‌شود.' }
+    { source: 'DefiLlama yields', en: 'FBT requests the public pool feed and applies the named pair/chain filter inside FBT; no wallet address or full prompt is sent.', fa: 'FBT فید عمومی استخرها را می‌خواند و فیلتر جفت/زنجیره را داخل FBT اعمال می‌کند؛ آدرس کیف‌پول یا متن کامل درخواست ارسال نمی‌شود.' },
+    { source: 'Kamino public API', en: 'The shared yield reader also queries public Kamino Main Market reserve metrics for independently reported APY and available liquidity on Solana. No wallet address, full prompt, key or transaction is sent.', fa: 'خوانندهٔ مشترک بازده، معیارهای عمومی ذخایر Main Market کامینو در سولانا را نیز برای APY و نقدینگی در دسترس می‌خواند. آدرس کیف‌پول، متن کامل درخواست، کلید یا تراکنشی ارسال نمی‌شود.' },
   ],
   'lending-risk-agent': [
     { source: 'DefiLlama yields', en: 'FBT reads the public lending-pool feed and filters by the requested chain, asset or protocol inside FBT.', fa: 'FBT فید عمومی استخرهای وام‌دهی را می‌خواند و فیلتر زنجیره، دارایی یا پروتکل را داخل FBT انجام می‌دهد.' },
+    { source: 'Kamino public API', en: 'The shared yield reader also queries public Kamino Main Market reserve metrics for independently reported APY and available liquidity on Solana. No wallet address, full prompt, key or transaction is sent.', fa: 'خوانندهٔ مشترک بازده، معیارهای عمومی ذخایر Main Market کامینو در سولانا را نیز برای APY و نقدینگی در دسترس می‌خواند. آدرس کیف‌پول، متن کامل درخواست، کلید یا تراکنشی ارسال نمی‌شود.' },
     { source: 'DefiLlama hacks', en: 'FBT reads the public incident catalogue and matches the requested protocol locally; no wallet data is sent.', fa: 'FBT فهرست عمومی رخدادها را می‌خواند و پروتکل را داخل FBT تطبیق می‌دهد؛ دادهٔ کیف‌پول ارسال نمی‌شود.' }
   ],
   'cross-chain-swap-assistant': [

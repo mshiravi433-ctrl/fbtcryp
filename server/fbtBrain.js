@@ -1,3 +1,5 @@
+import { workConversationTurn, savedWorkContext } from './brainWorkConversation.js';
+import { planWork, workspaceAvailable } from './brainWorkPlan.js';
 /** FBT Brain application service. No Intent OS, Express, wallet signer or UI dependency.
  * Intent OS and independent HTTP/worker consumers call this same service.
  */
@@ -22,7 +24,13 @@ export function createFbtBrain({ reasoner = getCentralBrain, memory = getSmartMe
       const policy = !(input.recallMemory === false && input.recordMemory === false) && memory().getPrivacy ? await memory().getPrivacy(owner) : null;
       const memoryAllowed = policy ? policy.enabled === true : true;
       const recalled = input.recallMemory === false || !memoryAllowed ? null : await memory().contextualRecall({ owner, query: message, sessionId });
-      const out = await graph().run({ ...input, brainMemory: recalled?.promptSummary || '',
+      let savedWork = null;
+      if (input.workId) {
+        ownerRequired(owner); const engine = await tasks();
+        if (!engine?.enabled) throw fail('WORKER_UNAVAILABLE', 503);
+        savedWork = savedWorkContext(engine.get(owner, String(input.workId).slice(0, 100)));
+      }
+      const out = await graph().run({ ...input, savedWorkBlock: savedWork ? JSON.stringify(savedWork) : '', brainMemory: recalled?.promptSummary || '',
         recallMemory: memoryAllowed && input.recallMemory !== false, recordMemory: memoryAllowed && input.recordMemory !== false,
         recordTurnMemory: memoryAllowed && input.recordMemory !== false && input.recordTurnMemory !== false });
       if (out.ok && out.answer && memoryAllowed && input.recordMemory !== false) await memory().rememberConversation({
@@ -49,6 +57,26 @@ export function createFbtBrain({ reasoner = getCentralBrain, memory = getSmartMe
       const submitted = engine.submit(owner, { goal: message, kind, idempotencyKey,
         input: { horizonHours: input.horizonHours, locale: input.locale, symbol: assets[0] }, permissions, schedule });
       return { ok: true, ...submitted, classification, engine: 'autonomous-task-engine.v1', executionAuthorized: false };
+    },
+    async workTurn({ owner, message, locale, context }) {
+      ownerRequired(owner);
+      return workConversationTurn({ owner, message, locale, context, engine: await tasks() });
+    },
+    async workList(owner) {
+      ownerRequired(owner); const e = await tasks();
+      return { ok: true, available: workspaceAvailable(e, owner), missions: e.enabled ? e.store.listMissions(owner, { limit: 50 }) : [] };
+    },
+    async previewWork({ owner, goal, locale }) {
+      ownerRequired(owner); const e = await tasks();
+      if (!workspaceAvailable(e, owner)) throw fail('WORKER_UNAVAILABLE', 503);
+      return { ok: true, available: true, plan: planWork({ owner, goal, locale, engine: e }).plan };
+    },
+    async startWork({ owner, goal, locale, planDigest, idempotencyKey }) {
+      ownerRequired(owner); const e = await tasks();
+      if (!workspaceAvailable(e, owner)) throw fail('WORKER_UNAVAILABLE', 503);
+      const approved = planWork({ owner, goal, locale, engine: e });
+      if (planDigest !== approved.plan.planDigest) throw fail('WORK_PLAN_CHANGED', 409);
+      return { ok: true, ...e.submit(owner, { ...approved.body, idempotencyKey }), executionAuthorized: false };
     },
     async experiment({ owner, protocolId, idempotencyKey }) {
       ownerRequired(owner); const engine = await tasks();

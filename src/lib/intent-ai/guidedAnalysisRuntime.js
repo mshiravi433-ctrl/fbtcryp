@@ -35,6 +35,7 @@ const MARKET_TOPICS = new Set([
 export async function runGuidedAnalysis(state, catalog, options = {}) {
   const language = researchLanguage("", options.locale || "en");
   const fa = language.lang === "fa";
+  const pairOnly = ["swap", "bridge", "stocks"].includes(state.category);
   const report = await (surfaceFor(state) ? readGuidedSurface : analyzeGuided)(
     state,
     catalog,
@@ -44,7 +45,7 @@ export async function runGuidedAnalysis(state, catalog, options = {}) {
   report.reads.push({ name: "guided-readonly-report", status: "local" });
   const spec = surfaceFor(state);
   // A paused cortex is never silently resumed. It only receives public live rows.
-  if (MARKET_TOPICS.has(state.category)) {
+  if (!pairOnly && MARKET_TOPICS.has(state.category)) {
     if (typeof options.cortexTick === "function") {
       try {
         const rows = await boundedRead(
@@ -105,7 +106,7 @@ export async function runGuidedAnalysis(state, catalog, options = {}) {
         code: "PAUSED_OR_NOT_ATTACHED",
       });
   }
-  if (!spec) {
+  if (!spec && !pairOnly) {
     try {
       const { searchKnowledge } = await import("./os/knowledgeCenter.js");
       const rows = searchKnowledge(`${state.category} ${state.action}`, {
@@ -241,7 +242,7 @@ export async function runGuidedAnalysis(state, catalog, options = {}) {
   // Selected-asset candles only. Never substitute BTC for an unknown token or
   // manufacture OHLC/volume from a price sparkline.
   if (
-    ["signals", "swap", "futures", "stocks", "whales"].includes(state.category)
+    ["signals", "futures", "whales"].includes(state.category)
   ) {
     const token = catalog.tokens?.find((row) => row.key === state.values?.from);
     if (token?.coingeckoId) {

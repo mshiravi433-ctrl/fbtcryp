@@ -41,7 +41,7 @@ export function createMissionControl({ env = process.env, path, store: injectedS
       if (action === 'resume' && (store.getState('emergency-stop', false) || store.getState(`emergency-stop:${owner}`, false))) throw new MissionError('EMERGENCY_STOP', 403);
       const out = store.tx(() => {
         const updated = store.setMission(id, { status: rule.to, ...(action === 'cancel' ? { completed_at: Date.now() } : {}) }, version);
-        if (action !== 'resume') store.db.prepare("UPDATE tasks SET status='cancelled' WHERE mission_id=? AND status='queued'").run(id);
+        if (action !== 'resume') store.interruptMissionTasks(id);
         else store.db.prepare("UPDATE tasks SET status='queued',available_at=? WHERE mission_id=? AND status='cancelled'").run(Date.now(), id);
         store.event(owner, `mission.${action}`, { version }, id);
         return updated;
@@ -51,8 +51,10 @@ export function createMissionControl({ env = process.env, path, store: injectedS
     },
     emergencyStop(owner, reason = 'user-stop') {
       financialSandbox.revokeAll(owner, { stop: true });
-      for (const m of store.listMissions(owner, { limit: 1000 })) if (!['Completed', 'Failed', 'Cancelled'].includes(m.status)) store.setMission(m.id, { status: 'Paused', error: { code: 'EMERGENCY_STOP', reason } });
-      store.db.prepare("UPDATE tasks SET status='cancelled' WHERE mission_id IN (SELECT id FROM missions WHERE owner=?) AND status='queued'").run(owner);
+      for (const m of store.listMissions(owner, { limit: 1000 })) if (!['Completed', 'Failed', 'Cancelled'].includes(m.status)) {
+        store.setMission(m.id, { status: 'Paused', error: { code: 'EMERGENCY_STOP', reason } });
+        store.interruptMissionTasks(m.id);
+      }
       store.event(owner, 'emergency.stop', { reason }); runtime.abortOwner(owner);
       return { stopped: true, scope: 'owner', resumedAutomatically: false };
     },

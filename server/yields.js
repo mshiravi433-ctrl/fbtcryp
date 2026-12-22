@@ -451,7 +451,7 @@ async function fetchJson(url, { timeout = TIMEOUT_MS } = {}) {
       signal: ctrl.signal,
       headers: { accept: 'application/json', 'user-agent': 'fbt-swap-app/1.0' }
     });
-    if (!res.ok) throw new Error(`Upstream ${res.status} for ${url}`);
+    if (!res.ok) throw Object.assign(new Error(`Upstream ${res.status} for ${url}`), { status: res.status });
     return await res.json();
   } finally {
     clearTimeout(timer);
@@ -682,6 +682,17 @@ export function isEligible(p) {
  * to present them in and it is the opposite of what every yield aggregator
  * does.
  */
+export function yieldSourceFailure(source, error) {
+  const status = Number(error?.status);
+  const code = String(error?.cause?.code || error?.code || '');
+  const reason = status === 429 ? 'RATE_LIMITED' : [401, 403].includes(status) ? 'ACCESS_DENIED'
+    : status >= 500 ? 'UPSTREAM_ERROR' : ['AbortError', 'TimeoutError'].includes(error?.name) || /TIMEOUT|ETIMEDOUT/.test(code) ? 'TIMEOUT'
+    : /ENOTFOUND|EAI_AGAIN/.test(code) ? 'DNS_ERROR'
+    : /ECONNRESET|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|UND_ERR/.test(code) || error?.message === 'fetch failed' ? 'NETWORK_ERROR'
+    : !error || error?.name === 'SyntaxError' ? 'INVALID_RESPONSE' : 'UNAVAILABLE';
+  return { source, code: reason, ...(status >= 400 && status <= 599 ? { httpStatus: status } : {}) };
+}
+
 export async function fetchYields({ timeoutMs = TIMEOUT_MS } = {}) {
   const timeout = Math.max(250, Math.min(30_000, Number(timeoutMs) || TIMEOUT_MS));
   // Independent upstreams: a DefiLlama outage must not prevent the direct
@@ -695,7 +706,11 @@ export async function fetchYields({ timeoutMs = TIMEOUT_MS } = {}) {
   const rows = llamaUsable ? raw.data : [];
   const kaminoCandidates = kamino.status === 'fulfilled' ? kamino.value : [];
   if (!llamaUsable && !kaminoCandidates.length) {
-    throw llama.status === 'rejected' ? llama.reason : new Error('INVALID_YIELDS_RESPONSE');
+    const reason = llama.status === 'rejected' ? llama.reason : new Error('INVALID_YIELDS_RESPONSE');
+    throw Object.assign(new Error(reason?.message || 'YIELDS_UNAVAILABLE'), { name: reason?.name || 'Error', code: 'YIELDS_UNAVAILABLE', sourceFailures: [
+      yieldSourceFailure('DefiLlama yields', llama.status === 'rejected' ? llama.reason : null),
+      yieldSourceFailure('Kamino public API', kamino.status === 'rejected' ? kamino.reason : null)
+    ] });
   }
   const upstreamCoverage = {
     defillama: llamaUsable ? 'observed' : 'unavailable',

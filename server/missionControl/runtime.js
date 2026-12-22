@@ -63,9 +63,13 @@ export function createRuntime({ store, adapters, policy, learning, concurrency =
     } catch (error) {
       const code = String(error?.code || error?.message || 'AGENT_FAILED').slice(0, 100);
       const retryable = error?.retryable === true;
-      try { store.failTask({ id: t.id, workerId, token: t.lease_token, error: { code, retryable }, retryable, backoffMs }); }
-      catch (e) { if (e.code !== 'LEASE_LOST') log(`runtime:failure-commit:${e.code || 'ERROR'}`); }
-      failCircuit(t.agent_id, { code });
+      try {
+        store.failTask({ id: t.id, workerId, token: t.lease_token, error: { code, retryable }, retryable, backoffMs });
+        failCircuit(t.agent_id, { code });
+      } catch (e) {
+        // A command/another lease superseded this read. It is not an agent failure.
+        if (e.code !== 'LEASE_LOST') log(`runtime:failure-commit:${e.code || 'ERROR'}`);
+      }
     } finally {
       clearInterval(heartbeat); clearTimeout(timeout); active.delete(t.id);
     }
