@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import puppeteer from 'puppeteer';
+import { validateGroundedReport } from '../server/guidedReportChat.js';
 const base = new URL(process.env.UI_TEST_BASE_URL || 'http://127.0.0.1:8787');
 if (!['127.0.0.1', 'localhost'].includes(base.hostname)) throw new Error('LOCAL_FIXTURE_TEST_ONLY');
 await mkdir('.scratch/pair-browser', { recursive: true });
@@ -13,6 +14,7 @@ try {
   for (const config of [{ lang: 'en', category: 'swap', width: 1440, height: 1000 }, { lang: 'fa', category: 'swap', width: 390, height: 844 }, { lang: 'en', category: 'bridge', width: 1440, height: 1000 }, { lang: 'fa', category: 'bridge', width: 390, height: 844 }]) {
     const context = await browser.createBrowserContext(), page = await context.newPage();
     const errors = [], forbidden = [];
+    let researchPacket = null;
     page.on('pageerror', error => errors.push(error.message));
     await page.setViewport(config);
     await page.evaluateOnNewDocument(lang => {
@@ -24,6 +26,10 @@ try {
       const url = new URL(request.url()), path = url.pathname;
       const json = (data, status = 200) => request.respond({ status, contentType: 'application/json', body: JSON.stringify(data) });
       if (/\/send-transaction|\/sign$|\/execute$/.test(path)) { forbidden.push(path); return json({ error: 'FORBIDDEN_TEST_ACTION' }, 403); }
+      if (path.endsWith('/gateway/report')) {
+        try { researchPacket = JSON.parse(request.postData() || '{}'); } catch { researchPacket = null; }
+        return json({ ok: false, error: 'FIXTURE_NO_MODEL' }, 503);
+      }
       if (/\/gateway\//.test(path)) return json({ ok: false, error: 'FIXTURE_NO_MODEL' }, 503);
       if (path.startsWith('/api/coin/')) {
         const id = decodeURIComponent(path.split('/').at(-1));
@@ -72,6 +78,12 @@ try {
       const snapshot = await page.$eval('[data-testid="guided-pair-report"]', el => ({ charts: el.querySelectorAll('svg[role="img"]').length, text: el.textContent, overflow: document.documentElement.scrollWidth > window.innerWidth + 2 }));
       assert.equal(snapshot.charts, 2);
       assert.equal(snapshot.overflow, false);
+      assert.ok(await page.$('[data-testid="guided-research-checklist"]'));
+      assert.ok(researchPacket?.research, 'exact-instrument research must reach the real gateway request');
+      const checked = validateGroundedReport(researchPacket);
+      assert.ok(checked.facts.some(f => f.scope && f.eligible === false));
+      assert.ok(checked.research.limits.includes('SAMPLED_NOT_FORECAST'));
+
       assert.match(snapshot.text, config.lang === 'fa' ? /احتمال ضرر آینده: نامشخص/ : /Future loss probability: unknown/);
       await page.$eval('[data-testid="guided-pair-report"]', el => el.scrollIntoView({ block: 'start' }));
       await page.screenshot({ path: `.scratch/pair-browser/${config.category}-${config.lang}.png`, fullPage: true });
@@ -92,7 +104,7 @@ try {
       }
       assert.deepEqual(forbidden, []);
       assert.deepEqual(errors.filter(message => message !== 'Failed to fetch'), []);
-      results.push({ ...config, fixtureBacked: true, charts: snapshot.charts, exactPrefill: true, errors });
+      results.push({ ...config, fixtureBacked: true, charts: snapshot.charts, exactPrefill: true, researchEvidence: true, errors });
     } catch (error) {
       await page.screenshot({ path: `.scratch/pair-browser/failure-${config.category}-${config.lang}.png`, fullPage: true });
       throw error;

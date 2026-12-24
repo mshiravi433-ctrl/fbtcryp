@@ -295,10 +295,16 @@ export async function runGuidedAnalysis(state, catalog, options = {}) {
       }
     }
   }
-  report.presentation.integrity = assessReportEvidence(
+  let researchTools = null;
+  if (pairOnly) {
+    researchTools = await import('./guidedResearchEvidence.js');
+    report.researchBrief = researchTools.buildGuidedResearchEvidence(state, catalog, report);
+  }
+  const researchGate = gate => researchTools ? researchTools.applyGuidedResearchGate(gate, report.researchBrief) : gate;
+  report.presentation.integrity = researchGate(assessReportEvidence(
     report.presentation.blocks,
     { state, catalog, reads: report.reads, reader: spec?.reader },
-  );
+  ));
   report.evidenceDecision = report.presentation.integrity;
   if (report.engineFindings)
     report.engineFindings = report.engineFindings.map((finding) => ({
@@ -358,13 +364,14 @@ export async function runGuidedAnalysis(state, catalog, options = {}) {
     locale: options.locale || "en",
   });
   report.analysis = buildGuidedEvidenceAnalysis(report.presentation);
-  const groundedPacket = buildGroundedReportPayload(
+  let groundedPacket = buildGroundedReportPayload(
     state,
     catalog,
     report.presentation,
     report.analysis,
     { locale: options.locale || "en", privateTopic },
   );
+  if (researchTools) groundedPacket = researchTools.attachGuidedResearchEvidence(groundedPacket, report.researchBrief);
   const evidence = {
     ...groundedPacket,
     ...(privateTopic
@@ -403,6 +410,7 @@ export async function runGuidedAnalysis(state, catalog, options = {}) {
     const response = await boundedRead(
       () =>
         send({
+          packet: groundedPacket,
           taskType: "analysis",
           locale: language.lang,
           json: false,
@@ -456,10 +464,10 @@ export async function runGuidedAnalysis(state, catalog, options = {}) {
         : "The external language model did not return verified commentary. The report above uses source observations and labelled rule-based interpretation; no model conclusion or live forecast was added.",
     );
   }
-  report.presentation.integrity = assessReportEvidence(
+  report.presentation.integrity = researchGate(assessReportEvidence(
     report.presentation.blocks,
     { state, catalog, reads: report.reads, reader: spec?.reader },
-  );
+  ));
   report.evidenceDecision = report.presentation.integrity;
   if (report.engineFindings)
     report.engineFindings = report.engineFindings.map((finding) => ({
