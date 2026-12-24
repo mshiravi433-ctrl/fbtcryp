@@ -270,6 +270,10 @@ export const guidedSurfaces = {
     ),
   },
   global: {
+    stocks: item("Global equities", "سهام جهانی", "/global", "global"),
+    forex: item("Global FX", "ارزهای جهانی", "/global", "global"),
+    commodities: item("Commodities", "کالاها", "/global", "global"),
+    rwa: item("Global RWA", "دارایی‌های واقعی جهانی", "/global", "global"),
     overview: item(
       "Global market context",
       "وضعیت جهانی بازار",
@@ -302,7 +306,21 @@ export const guidedSurfaces = {
       "signal evidence horizon calibration and invalidation",
     ),
   },
+  news: {
+    headlines: item("Latest sourced headlines", "تازه‌ترین خبرهای منبع‌دار", "/news?tab=read", "news"),
+    policy: item("Regulation & policy", "قانون‌گذاری و سیاست", "/news?tab=read&cat=policy", "news"),
+    events: item("Events & catalysts", "رویدادها و محرک‌ها", "/news?tab=read&cat=events", "news"),
+    future: item("Technology & research", "فناوری و پژوهش", "/news?tab=read&cat=future", "news"),
+    bitcoin: item("Bitcoin headlines", "خبرهای بیت‌کوین", "/news?tab=read&cat=bitcoin", "news"),
+  },
+  shop: {
+    catalogue: item("Country catalogue", "کاتالوگ کشور", "/shop", "shopCatalogue"),
+    products: item("Products & redemption", "محصولات و شرایط استفاده", "/shop", "shopProducts"),
+    readiness: item("Payment service readiness", "آمادگی سرویس پرداخت", "/shop", "shopReadiness"),
+  },
   futures: {
+    long: item("Long-side research", "بررسی موقعیت لانگ", "/perp?tab=onchain", "futures"),
+    short: item("Short-side research", "بررسی موقعیت شورت", "/perp?tab=onchain", "futures"),
     terminal: item(
       "Full trading terminal",
       "ترمینال کامل معامله",
@@ -379,6 +397,8 @@ export const surfaceFor = (state) =>
   guidedSurfaces[state.category]?.[state.action] || null;
 export const surfaceSteps = (state) => {
   if (state.category === "stocks" && guidedSurfaces.stocks[state.action]) return ["from"];
+  if (state.category === "futures" && !["positions", "spot"].includes(state.action) && guidedSurfaces.futures[state.action]) return ["from", "budget", "leverage"];
+  if (state.category === "shop" && state.action !== "readiness" && guidedSurfaces.shop[state.action]) return state.action === "products" ? ["country", "from"] : ["country"];
   const reader = surfaceFor(state)?.reader;
   if (["contract", "tokenSecurity"].includes(reader)) return ["chain", "from"];
   if (reader === "approvals") return ["chain"];
@@ -396,6 +416,8 @@ export const surfaceAliases = {
   signals: ["سیگنال", "سیگنال ها", "signals"],
   futures: ["فیوچرز", "فیوجرز", "فیوچرزها", "futures"],
   stocks: ["سهام", "stocks"],
+  news: ["خبر", "اخبار", "news"],
+  shop: ["فروشگاه", "shop", "store"],
 };
 export const surfaceNames = {
   protection: ["Protection", "محافظت"],
@@ -409,4 +431,6 @@ export const surfaceNames = {
   signals: ["Signals", "سیگنال"],
   futures: ["Futures", "فیوچرز"],
   stocks: ["Stocks", "سهام"],
+  news: ["News", "اخبار"],
+  shop: ["Shop", "فروشگاه"],
 };

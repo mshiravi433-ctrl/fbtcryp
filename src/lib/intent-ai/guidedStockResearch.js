@@ -182,6 +182,9 @@ export async function readGuidedStockResearch(state, catalog, options = {}) {
     verdict: fresh && recentHistory && instrument.marketOpen !== false ? 'CONDITIONAL_REVIEW' : 'ABSTAIN',
     forecastProbability: null, canExecute: false,
     scenarios: fresh ? [-5, 0, 5].map(move => ({ move, price: instrument.observedPrice * (1 + move / 100) })) : [] };
+  const { assessSelectedMarketOpportunity } = await import('./guidedOpportunityResearch.js');
+  stock.opportunity = assessSelectedMarketOpportunity({ history, priceFresh: fresh, scope: historyScope, marketOpen: instrument.marketOpen, liquidityUsd: instrument.liquidityUsd });
+  report.reads.push({ name: 'selected-stock-opportunity-risk-engine', status: 'local' });
   report.stockAnalysis = stock;
   report.sources = [...new Set(report.reads.filter(row => row.status === 'observed').map(row => row.name))];
   const { buildGuidedReportModel } = await import('./guidedReportModel.js');

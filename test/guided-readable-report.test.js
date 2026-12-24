@@ -41,14 +41,14 @@ const samples = Array.from({ length: 31 }, (_, i) => ({
   dataProvenance: "live",
 }));
 afterEach(() => vi.unstubAllGlobals());
-it("has different domain-specific methods, risks, missing evidence and next checks for all 17 menus", () => {
-  expect(Object.keys(guidedMenus)).toHaveLength(17);
+it("has different domain-specific methods, risks, missing evidence and next checks for all 19 menus", () => {
+  expect(Object.keys(guidedMenus)).toHaveLength(19);
   expect(Object.keys(guidedReportProfiles).sort()).toEqual(
     Object.keys(guidedMenus).sort(),
   );
   expect(
     new Set(Object.values(guidedReportProfiles).map((p) => p.method[0])).size,
-  ).toBe(17);
+  ).toBe(19);
 });
 it.each(
   Object.keys(guidedMenus).flatMap((category) =>

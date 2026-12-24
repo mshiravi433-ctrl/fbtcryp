@@ -12,6 +12,8 @@ const tokenRows = (rows = []) =>
 export async function guidedCatalog(state, { solanaMarket } = {}) {
   const { category, values: v = {} } = state;
   if (category === "stocks") return (await import('./guidedStockResearch.js')).loadStockResearchCatalog(state);
+  if (category === "futures" && !["positions", "spot"].includes(state.action)) return (await import('./guidedFuturesResearch.js')).loadFuturesResearchCatalog(state);
+  if (category === "shop") return (await import('./guidedDomainResearch.js')).loadShopResearchCatalog(state);
   const evm = EVM_CHAIN_ORDER.map((id) => ({
     id: String(id),
     name: EVM_CHAINS[id].name,

@@ -10,6 +10,9 @@ on:
       - 'server/yields.js'
       - 'src/components/AgentWork*.jsx'
       - 'src/components/IntentAIUnified.jsx'
+      - 'src/components/Guided*.jsx'
+      - 'server/guidedReport*.js'
+      - 'test/guided-*'
       - 'src/lib/brainWorkClient.js'
       - 'src/styles/agent-work*.css'
       - 'test/agent-work*'
@@ -92,6 +95,8 @@ jobs:
         run: node --test test/fbt-cognitive-phase2.test.mjs test/intent-ai/understanding-correctness-regression.test.mjs
       - name: Reproducible foundation training and bilingual educational retrieval (offline)
         run: node --test test/fbt-foundations-training.test.mjs && node scripts/evaluate-fbt-foundations.mjs
+      - name: Domain-specific chat research, selected futures and embedded Lab (fixture-only)
+        run: npm run test:guided-domains
       - name: Versioned cognitive gate (no live model calls)
         run: node scripts/run-fbt-cognitive-benchmark.mjs
       - name: Predictive ledger and point-in-time replay

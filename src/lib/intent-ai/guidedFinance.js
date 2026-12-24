@@ -1,3 +1,4 @@
+import { brandSlug } from '../shopLinks.js';
 import {
   guidedSurfaces,
   surfaceAliases,
@@ -39,6 +40,7 @@ export const guidedMenus = {
   whales: [
     "topWhale",
     "topWallet",
+    "topTrades",
     "topCoin",
     "solanaCoin",
     "macro",
@@ -59,11 +61,11 @@ export function guidedEntry(raw) {
   const aliases = {
     ...surfaceAliases,
     swap: ["swap", "سواپ", "تبدیل ارز"],
-    bridge: ["bridge", "بریج", "پل بین شبکه ای"],
+    bridge: ["bridge", "بریج", "پل", "پل بین شبکه ای"],
     loan: ["loan", "lending", "وام", "وام گرفتن", "وام دادن", "بازپرداخت"],
     farm: ["farm", "farming", "فارم", "ییلد"],
     wallet: ["wallet", "کیف پول"],
-    whales: ["whales", "whale", "نهنگ", "نهنگ ها", "اسمارت مانی"],
+    whales: ["whales", "whale", "نهنگ", "نهنگ ها", "اسمارت مانی", "smart money", "smartmoney"],
   };
   for (const [category, words] of Object.entries(aliases))
     if (words.includes(text))
@@ -176,7 +178,7 @@ export function validateGuidedField(field, value, { state, catalog }) {
     );
   }
   if (["from", "to", "collateral"].includes(field)) {
-    if (state.category === 'stocks' && !v.startsWith(`${state.action}:`)) return false;
+    if (['stocks', 'futures', 'shop'].includes(state.category) && !v.startsWith(`${state.action}:`)) return false;
     const list =
       field === "to" && state.category === "bridge"
         ? catalog?.destinationTokens
@@ -192,6 +194,7 @@ export function validateGuidedField(field, value, { state, catalog }) {
       /^0x[a-fA-F0-9]{40}$/.test(v) ||
       /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v)
     );
+  if (field === 'country') return /^[A-Z]{2}$/.test(v) && !!catalog?.countries?.some(r => r.id === v);
   const n = numeric(v);
   if (n == null) return false;
   if (
@@ -205,6 +208,10 @@ export function validateGuidedField(field, value, { state, catalog }) {
       return false;
   }
 
+  if (field === 'leverage') {
+    const market = catalog?.tokens?.find(t => t.key === values.from);
+    return n >= 1 && n <= Math.min(market?.maxLeverage || 100, 100);
+  }
   if (field === "monthlyReturn") return n <= 100;
   if (field === "days") return n > 0 && n <= 3650;
   if (field === "targetApy") return n > 0 && n <= 1000;
@@ -225,6 +232,7 @@ export function answerGuided(state, value, catalog) {
       "amount",
       "collateralAmount",
       "budget",
+      "leverage",
       "days",
       "targetApy",
       "monthlyReturn",
@@ -255,14 +263,29 @@ export function handoffRoute(state, catalog) {
       )
     )
       return null;
-    const [path, query = ""] = surface.route.split("?"),
-      params = new URLSearchParams(query);
+    let [path, query = ""] = surface.route.split("?");
+    const params = new URLSearchParams(query);
     if (["contract", "tokenSecurity", "approvals"].includes(surface.reader))
       params.set("chain", state.values.chain);
     if (["contract", "tokenSecurity"].includes(surface.reader)) {
       const token = catalog.tokens?.find((t) => t.key === state.values.from);
       if (!token?.address) return null;
       params.set("addr", token.address);
+    }
+    if (state.category === 'futures' && !['positions', 'spot'].includes(state.action) && state.values.from) {
+      const token = catalog.tokens?.find(t => t.key === state.values.from);
+      if (!token) return null;
+      path = token.provider === 'ostium' ? '/ostium' : '/perp';
+      params.delete('ptab');
+      if (token.provider === 'ostium') params.delete('tab');
+      else params.set('tab', token.provider === 'dydx' ? 'dydx' : 'onchain');
+      params.set('market', token.instrumentId); params.set('provider', token.provider);
+      if (['long', 'short'].includes(state.action)) params.set('side', state.action);
+    }
+    if (state.category === 'shop' && state.values.country) {
+      params.set('c', state.values.country);
+      const token = catalog.tokens?.find(t => t.key === state.values.from);
+      if (token?.family) params.set('b', brandSlug(token.family));
     }
     return `${path}${params.size ? "?" + params.toString() : ""}`;
   }

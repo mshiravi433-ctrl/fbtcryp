@@ -14,7 +14,10 @@ import {
 } from "../lib/features.js";
 import GuidedAssetPicker from "./GuidedAssetPicker.jsx";
 import { surfaceFor } from "../lib/intent-ai/guidedSurfaces.js";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
+const GuidedDomainReport = lazy(() => import('./GuidedDomainReport.jsx'));
+const GuidedFuturesReport = lazy(() => import('./GuidedFuturesReport.jsx'));
+const GuidedLabWorkspace = lazy(() => import('./GuidedLabWorkspace.jsx'));
 import {
   answerGuided,
   createGuidedState,
@@ -105,6 +108,7 @@ export default function GuidedFinanceCard({
     solanaAddress,
     state.values.chain,
     state.values.toChain,
+    state.values.country,
     retry,
     disabled,
   ]);
@@ -234,6 +238,7 @@ export default function GuidedFinanceCard({
         name: c.name,
         chainId: String(c.id),
       }));
+  if (field === 'country') options = (catalog?.countries || []).map(c => ({ value: c.id, label: `${c.name} · ${c.id}`, name: c.name }));
   if (["from", "to", "collateral"].includes(field))
     options = (
       field === "to" && state.category === "bridge"
@@ -266,7 +271,7 @@ export default function GuidedFinanceCard({
       );
     return v === "connected" ? text("connected") : v;
   };
-  const fieldLabel = state.category === 'stocks' ? (fa ? 'کدام توکن یا ابزار را تحلیل کنم؟' : 'Which token or instrument should I analyze?') : text(field === "address" ? "addressQuestion" : field);
+  const fieldLabel = field === 'leverage' ? (fa ? 'اهرم فرضی پژوهش (۱ تا سقف بازار)' : 'Hypothetical research leverage (1 to venue maximum)') : state.category === 'shop' && field === 'from' ? (fa ? 'خانوادهٔ کدام محصول را بررسی کنم؟' : 'Which product family should I review?') : field === 'country' ? (fa ? 'کشور مصرف محصول را انتخاب کن' : 'Choose the product redemption country') : state.category === 'futures' && field === 'budget' ? (fa ? 'مارجین فرضی سناریو (دلار)؛ نه سفارش واقعی' : 'Hypothetical scenario margin (USD); not an order') : ['stocks', 'futures', 'shop'].includes(state.category) && field === 'from' ? (fa ? 'کدام توکن یا ابزار را تحلیل کنم؟' : 'Which token or instrument should I analyze?') : text(field === "address" ? "addressQuestion" : field);
   return (
     <section
       className="gfc"
@@ -333,6 +338,8 @@ export default function GuidedFinanceCard({
                         signals: "سیگنال",
                         futures: "فیوچرز",
                         stocks: "سهام",
+                        news: "اخبار",
+                        shop: "فروشگاه",
                       }[k],
                     )
                   }
@@ -498,14 +505,17 @@ export default function GuidedFinanceCard({
             </small>
           )}
           {report.stockAnalysis ? <GuidedStockReport stock={report.stockAnalysis} report={report} locale={locale} /> : state.category === 'stocks' ? <p>{fa ? 'گزارش قدیمی است؛ برای نمودار و تحلیل اختصاصی، دارایی را دوباره انتخاب کن.' : 'This is an old report. Select an instrument again for its chart and focused analysis.'}</p> : report.pairAnalysis ? <GuidedPairReport pair={report.pairAnalysis} report={report} catalog={catalog} locale={locale} /> : <>
-          {report.presentation && (
+          {report.futuresAnalysis && <Suspense fallback={<p>{text('loading')}</p>}><GuidedFuturesReport report={report} locale={locale} /></Suspense>}
+          {report.domainResearch && <Suspense fallback={<p>{text('loading')}</p>}><GuidedDomainReport domain={report.domainResearch} report={report} locale={locale} /></Suspense>}
+          {state.category === 'lab' && venueEnabled && <Suspense fallback={<p>{text('loading')}</p>}><GuidedLabWorkspace action={state.action} locale={locale} disabled={disabled} /></Suspense>}
+          {report.presentation && !report.domainResearch && !report.futuresAnalysis && (
             <GuidedReadableReport
               model={report.presentation}
               locale={locale}
               readAt={report.readAt}
             />
           )}
-          {(!report.presentation || !surfaceFor(state)) && (
+          {!report.domainResearch && !report.futuresAnalysis && (!report.presentation || !surfaceFor(state)) && (
             <dl>
               {report.metrics?.map((row, i) => (
                 <div key={i}>
@@ -515,10 +525,10 @@ export default function GuidedFinanceCard({
               ))}
             </dl>
           )}
-          {report.lines?.map((line, i) => (
+          {!report.domainResearch && !report.futuresAnalysis && report.lines?.map((line, i) => (
             <p key={i}>{line}</p>
           ))}
-          {report.charts?.map((chart, i) => (
+          {!report.domainResearch && !report.futuresAnalysis && report.charts?.map((chart, i) => (
             <GuidedMiniChart
               key={i}
               chart={chart}

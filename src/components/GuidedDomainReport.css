@@ -1,0 +1,7 @@
+
+/* Domain reports remain usable in the narrow conversational surface. */
+.gfc [data-testid="guided-domain-report"] article { padding: .65rem 0; border-bottom: 1px solid rgba(150,170,190,.14); overflow-wrap: anywhere; }
+.gfc [data-testid="guided-domain-report"] p, .gfc [data-testid="guided-futures-report"] p { overflow-wrap: anywhere; }
+.gfc [data-testid="guided-futures-report"] table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.gfc [data-testid="guided-futures-report"] th, .gfc [data-testid="guided-futures-report"] td { padding: .6rem .35rem; text-align: start; border-bottom: 1px solid rgba(150,170,190,.16); }
+.gfc [data-testid="guided-lab-workspace"] { min-width: 0; overflow-x: auto; }
