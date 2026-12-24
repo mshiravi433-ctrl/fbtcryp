@@ -24,6 +24,7 @@ on:
       - 'server/researchSensorRuntime.js'
       - 'server/openQuantum*.js'
       - 'server/app.js'
+      - 'server/guidedReport*.js'
       - 'scripts/check-openquantum.mjs'
       - 'quantum/openquantum.env.example'
       - 'test/openquantum-connection.test.mjs'

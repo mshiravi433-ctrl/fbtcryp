@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import puppeteer from 'puppeteer';
+import { validateGroundedReport } from '../server/guidedReportChat.js';
 const base = new URL(process.env.UI_TEST_BASE_URL || 'http://127.0.0.1:8787');
 if (!['127.0.0.1', 'localhost'].includes(base.hostname)) throw new Error('LOCAL_FIXTURE_TEST_ONLY');
 await mkdir('.scratch/stock-browser', { recursive: true });
@@ -13,6 +14,7 @@ try {
   for (const config of ['tokenized', 'robinhood', 'gold', 'assets', 'tokens', 'ostium', 'derivatives'].flatMap(action => [{ action, lang: 'en', width: 1440, height: 1000 }, { action, lang: 'fa', width: 390, height: 844 }])) {
     const context = await browser.createBrowserContext(), page = await context.newPage();
     const errors = [], forbidden = [];
+    let researchPacket = null;
     const address = `0x${'1'.repeat(40)}`, mint = 'So11111111111111111111111111111111111111112';
     const reference = { id: 'selected-fixture', symbol: 'AAPL', name: 'Selected fixture', price: 100, lastUpdated: Date.now(), change24h: 1, change7d: 2, coingeckoId: 'selected-fixture' };
     const labels = { tokenized: ['Tokenized equities', 'سهام توکنی'], robinhood: ['Robinhood Chain', 'شبکهٔ رابین‌هود'], gold: ['Gold & metals', 'طلا و فلزات'], assets: ['RWA assets', 'دارایی‌های دنیای واقعی'], tokens: ['RWA sector tokens', 'توکن‌های حوزهٔ RWA'], ostium: ['Global horizon', 'افق جهانی'], derivatives: ['Derivatives', 'مشتقات'] };
@@ -28,6 +30,7 @@ try {
       const url = new URL(request.url()), path = url.pathname;
       const json = (data, status = 200) => request.respond({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(data) });
       if (/\/send-transaction|\/sign$|\/execute$/.test(path)) { forbidden.push(path); return json({ error: 'FORBIDDEN_TEST_ACTION' }, 403); }
+      if (path === '/api/health') return json({ ok: true });
       if (url.hostname === 'tokens.uniswap.org') return json({ tokens: [{ chainId: 4663, address, symbol: 'AAPL', name: 'Selected fixture', decimals: 18 }] });
       if (path === '/api/solana/assets') return json({ live: true, lst: [], equities: [{ ...reference, mint, liquidity: 100000, usdPrice: 100, quoteAt: Date.now() }], commodities: [{ ...reference, mint, liquidity: 100000, usdPrice: 100, unit: 'etf', quoteAt: Date.now() }] });
       if (path === '/api/rwa/marketplace') return json({ tokens: [reference] });
@@ -40,6 +43,10 @@ try {
       if (path === '/api/dydx/candles' || path === '/api/v1/futures/candles') {
         const data = { live: true, ticker: 'AAPL-USD', provider: 'ostium', marketId: '0', resolution: path.includes('dydx') ? '1DAY' : '1D', candles: Array.from({ length: 30 }, (_, i) => ({ startedAt: Date.now() - (31 - i) * 86400000, close: 90 + i })) };
         return json(path.includes('dydx') ? data : { ok: true, data });
+      }
+      if (path.endsWith('/gateway/report')) {
+        try { researchPacket = JSON.parse(request.postData() || '{}'); } catch { researchPacket = null; }
+        return json({ ok: false, error: 'FIXTURE_NO_MODEL' }, 503);
       }
       if (/\/gateway\//.test(path)) return json({ ok: false, error: 'FIXTURE_NO_MODEL' }, 503);
       if (path.startsWith('/api/coin/')) {
@@ -74,6 +81,12 @@ try {
       const snapshot = await page.$eval('[data-testid="guided-stock-report"]', el => ({ charts: el.querySelectorAll('svg[role="img"]').length, text: el.textContent, overflow: document.documentElement.scrollWidth > window.innerWidth + 2 }));
       assert.equal(snapshot.charts, 1);
       assert.equal(snapshot.overflow, false);
+      assert.ok(await page.$('[data-testid="guided-research-checklist"]'));
+      assert.ok(researchPacket?.research, 'exact-instrument research must reach the real gateway request');
+      const checked = validateGroundedReport(researchPacket);
+      assert.ok(checked.facts.some(f => f.scope && f.eligible === false));
+      assert.ok(checked.research.limits.includes('SAMPLED_NOT_FORECAST'));
+
       assert.match(snapshot.text, /AAPL/);
       assert.match(snapshot.text, config.lang === 'fa' ? /نتیجه‌گیری برای خرید/ : /purchase conclusion/);
       assert.match(snapshot.text, config.lang === 'fa' ? /تفسیر معتبر مدل خارجی دریافت نشد/ : /No verified external model interpretation/);
@@ -81,7 +94,7 @@ try {
       await page.screenshot({ path: `.scratch/stock-browser/${config.action}-${config.lang}.png`, fullPage: true });
       assert.deepEqual(forbidden, []);
       assert.deepEqual(errors.filter(message => message !== 'Failed to fetch'), []);
-      results.push({ ...config, fixtureBacked: true, charts: snapshot.charts, overflow: snapshot.overflow, errors });
+      results.push({ ...config, fixtureBacked: true, charts: snapshot.charts, overflow: snapshot.overflow, researchEvidence: true, errors });
     } catch (error) {
       await page.screenshot({ path: `.scratch/stock-browser/failure-${config.action}-${config.lang}.png`, fullPage: true });
       throw error;

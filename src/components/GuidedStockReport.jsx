@@ -1,3 +1,4 @@
+import GuidedResearchChecklist from "./GuidedResearchChecklist.jsx";
 import { useEffect, useState } from 'react';
 import { GuidedMiniChart } from './GuidedMiniChart.jsx';
 import './GuidedPairReport.css';
@@ -57,6 +58,7 @@ export default function GuidedStockReport({ stock, report, locale = 'en' }) {
         {quoteFresh && stock.scenarios.length ? <table><thead><tr><th>{say('Assumed move', 'تغییر فرضی')}</th><th>{say('Price per unit', 'قیمت هر واحد')}</th></tr></thead><tbody>{stock.scenarios.map(row => <tr key={row.move}><td>{percent(row.move)}</td><td>{money(row.price)}</td></tr>)}</tbody></table> : <p>{say('No fresh price: no dollar scenario is fabricated.', 'قیمت تازه نداریم؛ سناریوی عددی ساخته نشده است.')}</p>}
       </details>
     </section>
+    <GuidedResearchChecklist brief={report.researchBrief} locale={locale} />
     <section className="gpr-section">
       <h4>{say('Provider interpretation', 'جمع‌بندی ارائه‌دهنده')}</h4>
       {report.advisory?.external === true && !report.advisory.degraded ? <><small>{report.advisory.provider} · {say('One model, not consensus', 'یک مدل، نه اجماع')}</small><p style={{ whiteSpace: 'pre-wrap' }}>{report.advisory.text}</p></> : <p>{say('No verified external model interpretation was received. The conclusion above is FBT’s rule-based reading of this instrument’s evidence, not provider consensus.', 'تفسیر معتبر مدل خارجی دریافت نشد. نتیجهٔ بالا برداشت قاعده‌محور FBT از شواهد همین ابزار است، نه اجماع پروایدرها.')}</p>}

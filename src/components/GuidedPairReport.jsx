@@ -1,3 +1,4 @@
+import GuidedResearchChecklist from "./GuidedResearchChecklist.jsx";
 import { GuidedMiniChart } from './GuidedMiniChart.jsx';
 import './GuidedPairReport.css';
 
@@ -55,6 +56,7 @@ export default function GuidedPairReport({ pair, report, catalog, locale = 'en' 
         <table><thead><tr><th>{say('Destination move', 'تغییر مقصد')}</th><th>{say('Received value', 'ارزش دریافتی')}</th><th>{say('Difference vs input', 'اختلاف با ورودی')}</th></tr></thead><tbody>{pair.scenarios.map(row => <tr key={row.move}><td>{pct(row.move)}</td><td>{usd(row.valueUsd)}</td><td data-direction={Math.sign(row.differenceUsd)}>{usd(row.differenceUsd)}</td></tr>)}</tbody></table>
       </> : <p className="gpr-missing">{say('A valid indicative output and fresh USD prices for both tokens are needed to compute dollar scenarios. No profit amount is invented.', 'برای محاسبهٔ سناریوی دلاری، خروجی تخمینی معتبر و قیمت دلاری تازهٔ هر دو توکن لازم است؛ عدد سود حدس زده نمی‌شود.')}</p>}
     </section>
+    <GuidedResearchChecklist brief={report.researchBrief} locale={locale} />
     <section className="gpr-section">
       <h4>{say('Route/provider conclusion', 'جمع‌بندی مسیر و ارائه‌دهندگان')}</h4>
       {pair.quote ? <><p>{pair.quote.provider} · {say('Indicative output', 'خروجی تخمینی')}: <b>{num(pair.quote.output, 8)} {to.symbol}</b></p><p>{say('Quote time', 'زمان پیش‌فاکتور')}: {time(pair.quote.quoteAt)}{pair.quote.reportedCostUsd != null ? ` · ${say('Reported route cost', 'هزینهٔ گزارش‌شدهٔ مسیر')}: ${usd(pair.quote.reportedCostUsd)}` : ''}</p></> : <p>{say('No valid route quote was received. Provider preference, net output and all-in cost remain unknown.', 'پیش‌فاکتور معتبر مسیر دریافت نشد. برتری ارائه‌دهنده، خروجی خالص و هزینهٔ کل نامشخص‌اند.')}</p>}
