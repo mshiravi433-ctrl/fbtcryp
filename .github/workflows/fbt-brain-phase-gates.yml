@@ -42,6 +42,13 @@ on:
       - 'server/aiIntentReadiness.js'
       - 'server/aiGateway.js'
       - 'server/app.js'
+      - 'scripts/train-fbt-foundations.mjs'
+      - 'scripts/evaluate-fbt-foundations.mjs'
+      - 'training/fbt-foundations-*'
+      - 'server/fbtFoundation*'
+      - 'server/models/fbt-foundations-*'
+      - 'server/aiLocalFirstGate.js'
+      - 'server/aiCollaboration.js'
       - 'scripts/run-fbt-cognitive-benchmark.mjs'
       - 'scripts/run-fbt-predictive-benchmark.mjs'
       - 'scripts/run-fbt-financial-rehearsal.mjs'
@@ -83,6 +90,8 @@ jobs:
           test/mission-control/*.test.mjs
       - name: Cognitive regression and grader integrity
         run: node --test test/fbt-cognitive-phase2.test.mjs test/intent-ai/understanding-correctness-regression.test.mjs
+      - name: Reproducible foundation training and bilingual educational retrieval (offline)
+        run: node --test test/fbt-foundations-training.test.mjs && node scripts/evaluate-fbt-foundations.mjs
       - name: Versioned cognitive gate (no live model calls)
         run: node scripts/run-fbt-cognitive-benchmark.mjs
       - name: Predictive ledger and point-in-time replay
@@ -110,6 +119,7 @@ jobs:
         with:
           name: fbt-brain-offline-reports
           path: |
+            .scratch/base-intelligence/foundations-report.json
             .scratch/brain-phases/cognitive-report.json
             .scratch/predictive-phase3/replay-report.json
             .scratch/financial-phase4/rehearsal-report.json

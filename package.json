@@ -4,6 +4,8 @@
   "version": "1.40.0",
   "type": "module",
   "scripts": {
+    "train:ai-foundations": "node scripts/train-fbt-foundations.mjs",
+    "test:ai-foundations": "node --test test/fbt-foundations-training.test.mjs && node scripts/evaluate-fbt-foundations.mjs",
     "predev": "node scripts/vendor-kamino.mjs --soft && node scripts/gen-whats-new.mjs",
     "dev": "concurrently -n web,api -c cyan,magenta \"VITE_ENABLE_SPOT_TRADE=true VITE_ENABLE_DYDX_TPSL=true VITE_ENABLE_FUTURES_HISTORY=true VITE_ENABLE_SPOT_DEPTH=true vite\" \"node --watch server/index.js\"",
     "dev:web": "VITE_ENABLE_SPOT_TRADE=true VITE_ENABLE_DYDX_TPSL=true VITE_ENABLE_FUTURES_HISTORY=true VITE_ENABLE_SPOT_DEPTH=true vite",

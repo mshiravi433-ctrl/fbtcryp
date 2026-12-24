@@ -1766,6 +1766,10 @@ async function runCollaborativeAnalysisInner({
     reason: localFirst.reason,
     matched: localFirst.evidence?.matched || null,
     score: localFirst.evidence?.score || 0,
+    ...(localFirst.evidence?.modelVersion ? { foundation: {
+      modelVersion: localFirst.evidence.modelVersion, lessonVersion: localFirst.evidence.lessonVersion,
+      source: localFirst.evidence.source, executionAuthority: false, liveData: false
+    } } : {}),
     providerCallsSaved: localFirst.used ? 6 : 0,
     /* The pre-gate's independent verdict, so a turn's routing is auditable:
        "the gate declined because X" and "the pre-gate had already said Y"

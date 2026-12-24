@@ -1,0 +1,295 @@
+{
+  "schema": "fbt.foundations.training.v1",
+  "version": "1.0.0",
+  "provenance": "Hand-authored synthetic bilingual examples. No user conversations, external model outputs, prices or wallet data.",
+  "examples": [
+    {
+      "label": "loss-recovery",
+      "text": "What is percentage loss recovery?"
+    },
+    {
+      "label": "loss-recovery",
+      "text": "Explain the break even gain after a loss"
+    },
+    {
+      "label": "loss-recovery",
+      "text": "Why is a percentage gain after a loss not symmetric?"
+    },
+    {
+      "label": "loss-recovery",
+      "text": "What is drawdown recovery math?"
+    },
+    {
+      "label": "loss-recovery",
+      "text": "Why does a 50 percent loss need 100 percent gain?"
+    },
+    {
+      "label": "loss-recovery",
+      "text": "How does loss recovery percentage work?"
+    },
+    {
+      "label": "loss-recovery",
+      "text": "درصد جبران ضرر چیست؟"
+    },
+    {
+      "label": "loss-recovery",
+      "text": "چرا جبران افت به رشد بیشتری نیاز دارد؟"
+    },
+    {
+      "label": "loss-recovery",
+      "text": "رابطه درصد افت و درصد رشد لازم برای جبران چیست؟"
+    },
+    {
+      "label": "loss-recovery",
+      "text": "ریاضی بازگشت به نقطه سربه سر بعد از زیان چیست؟"
+    },
+    {
+      "label": "loss-recovery",
+      "text": "چرا افت پنجاه درصدی با رشد پنجاه درصدی جبران نمی شود؟"
+    },
+    {
+      "label": "loss-recovery",
+      "text": "درصد رشد برای جبران ضرر را توضیح بده"
+    },
+    {
+      "label": "compound-growth",
+      "text": "What is compound interest?"
+    },
+    {
+      "label": "compound-growth",
+      "text": "Explain simple versus compound growth"
+    },
+    {
+      "label": "compound-growth",
+      "text": "Why does compounding change the final return?"
+    },
+    {
+      "label": "compound-growth",
+      "text": "How does interest on interest work?"
+    },
+    {
+      "label": "compound-growth",
+      "text": "What is the difference between simple and compound interest?"
+    },
+    {
+      "label": "compound-growth",
+      "text": "Explain reinvestment and compounding"
+    },
+    {
+      "label": "compound-growth",
+      "text": "سود مرکب چیست؟"
+    },
+    {
+      "label": "compound-growth",
+      "text": "تفاوت سود ساده و سود مرکب چیست؟"
+    },
+    {
+      "label": "compound-growth",
+      "text": "بهره روی بهره یعنی چه؟"
+    },
+    {
+      "label": "compound-growth",
+      "text": "چرا سرمایه گذاری مجدد باعث رشد مرکب می شود؟"
+    },
+    {
+      "label": "compound-growth",
+      "text": "مفهوم مرکب شدن بازده را توضیح بده"
+    },
+    {
+      "label": "compound-growth",
+      "text": "تفاوت رشد ساده با رشد مرکب را توضیح بده"
+    },
+    {
+      "label": "real-return",
+      "text": "What is inflation adjusted return?"
+    },
+    {
+      "label": "real-return",
+      "text": "Explain nominal versus real return"
+    },
+    {
+      "label": "real-return",
+      "text": "How does purchasing power differ from nominal profit?"
+    },
+    {
+      "label": "real-return",
+      "text": "What is the difference between real and nominal interest?"
+    },
+    {
+      "label": "real-return",
+      "text": "Why does inflation reduce real returns?"
+    },
+    {
+      "label": "real-return",
+      "text": "Explain the purchasing power of a return"
+    },
+    {
+      "label": "real-return",
+      "text": "بازده واقعی پس از تورم چیست؟"
+    },
+    {
+      "label": "real-return",
+      "text": "تفاوت سود اسمی و سود واقعی چیست؟"
+    },
+    {
+      "label": "real-return",
+      "text": "تورم چگونه قدرت خرید سود را کم می کند؟"
+    },
+    {
+      "label": "real-return",
+      "text": "نرخ بهره واقعی و اسمی چه تفاوتی دارند؟"
+    },
+    {
+      "label": "real-return",
+      "text": "بازده تعدیل شده با تورم یعنی چه؟"
+    },
+    {
+      "label": "real-return",
+      "text": "قدرت خرید در برابر سود اسمی را توضیح بده"
+    },
+    {
+      "label": "expected-value",
+      "text": "What is expected value?"
+    },
+    {
+      "label": "expected-value",
+      "text": "Explain probability weighted payoff"
+    },
+    {
+      "label": "expected-value",
+      "text": "How does mathematical expectation work?"
+    },
+    {
+      "label": "expected-value",
+      "text": "Why is expected profit not guaranteed profit?"
+    },
+    {
+      "label": "expected-value",
+      "text": "What does expected return mean in probability?"
+    },
+    {
+      "label": "expected-value",
+      "text": "Explain the expected value of a gamble"
+    },
+    {
+      "label": "expected-value",
+      "text": "امید ریاضی چیست؟"
+    },
+    {
+      "label": "expected-value",
+      "text": "ارزش مورد انتظار یعنی چه؟"
+    },
+    {
+      "label": "expected-value",
+      "text": "چرا سود مورد انتظار تضمین سود نیست؟"
+    },
+    {
+      "label": "expected-value",
+      "text": "میانگین وزنی پیامدها با احتمال را توضیح بده"
+    },
+    {
+      "label": "expected-value",
+      "text": "بازده مورد انتظار در احتمال چیست؟"
+    },
+    {
+      "label": "expected-value",
+      "text": "مفهوم امید ریاضی سود و زیان را توضیح بده"
+    },
+    {
+      "label": "correlation-causation",
+      "text": "What is correlation versus causation?"
+    },
+    {
+      "label": "correlation-causation",
+      "text": "Why does correlation not imply causation?"
+    },
+    {
+      "label": "correlation-causation",
+      "text": "Explain confounding and correlated prices"
+    },
+    {
+      "label": "correlation-causation",
+      "text": "What is a common cause of correlation?"
+    },
+    {
+      "label": "correlation-causation",
+      "text": "Why do two assets moving together not prove causation?"
+    },
+    {
+      "label": "correlation-causation",
+      "text": "Explain the distinction between correlation and causal evidence"
+    },
+    {
+      "label": "correlation-causation",
+      "text": "همبستگی با علیت چه تفاوتی دارد؟"
+    },
+    {
+      "label": "correlation-causation",
+      "text": "چرا همبستگی رابطه علت و معلولی نیست؟"
+    },
+    {
+      "label": "correlation-causation",
+      "text": "عامل مخدوش کننده در همبستگی چیست؟"
+    },
+    {
+      "label": "correlation-causation",
+      "text": "چرا حرکت همزمان دو دارایی دلیل علیت نیست؟"
+    },
+    {
+      "label": "correlation-causation",
+      "text": "رابطه همبستگی و علت مشترک را توضیح بده"
+    },
+    {
+      "label": "correlation-causation",
+      "text": "تفاوت علت و معلول با همبستگی چیست؟"
+    },
+    {
+      "label": "independent-events",
+      "text": "What are independent probability events?"
+    },
+    {
+      "label": "independent-events",
+      "text": "Explain the gamblers fallacy"
+    },
+    {
+      "label": "independent-events",
+      "text": "Why do independent coin flips not remember earlier outcomes?"
+    },
+    {
+      "label": "independent-events",
+      "text": "What is the difference between independent and dependent events?"
+    },
+    {
+      "label": "independent-events",
+      "text": "Does a losing streak change independent odds?"
+    },
+    {
+      "label": "independent-events",
+      "text": "Explain independence in repeated random trials"
+    },
+    {
+      "label": "independent-events",
+      "text": "استقلال رویدادها در احتمال چیست؟"
+    },
+    {
+      "label": "independent-events",
+      "text": "مغالطه قمارباز چیست؟"
+    },
+    {
+      "label": "independent-events",
+      "text": "چرا پرتاب سکه مستقل حافظه ندارد؟"
+    },
+    {
+      "label": "independent-events",
+      "text": "تفاوت رویداد مستقل و وابسته چیست؟"
+    },
+    {
+      "label": "independent-events",
+      "text": "چرا باخت پشت سر هم احتمال مستقل را عوض نمی کند؟"
+    },
+    {
+      "label": "independent-events",
+      "text": "استقلال در آزمایش تصادفی را توضیح بده"
+    }
+  ]
+}
