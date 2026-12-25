@@ -1,3 +1,4 @@
+import { AllocationNotice, SimulationNotice } from './LabOverview';
 /**
  * Compare Portfolios — Portfolio A vs Portfolio B.
  *
@@ -8,7 +9,7 @@
  * single digit.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -25,7 +26,7 @@ import {
   useIsRtl
 } from './Shared';
 import { IconCrown, LabIcon } from './LabIcons';
-import { comparePortfolios } from '../../lib/lab/engine';
+import { comparePortfolios, normalizeLabAllocation } from '../../lib/lab/engine';
 import { useTelegram } from '../../context/TelegramContext';
 import { useStill } from '../AnimatedIcon';
 
@@ -58,10 +59,13 @@ export default function ComparePortfolios({ onBack }) {
   const [b, setB] = useState(PRESET_B);
   const [result, setResult] = useState(null);
 
+  useEffect(() => { setResult(null); }, [a, b, horizon]);
+
   const totalA = Object.values(a).reduce((s, v) => s + v, 0);
   const totalB = Object.values(b).reduce((s, v) => s + v, 0);
 
   const run = () => {
+    if (totalA <= 0 || totalB <= 0 || totalA > 100.00001 || totalB > 100.00001) return;
     haptic?.('success');
     setResult(comparePortfolios(a, b, horizon.days, 7));
   };
@@ -77,6 +81,7 @@ export default function ComparePortfolios({ onBack }) {
 
   return (
     <div className="lab2-screen">
+      <SimulationNotice />
       <LabBack
         onBack={onBack}
         icon="scale"
@@ -115,7 +120,7 @@ export default function ComparePortfolios({ onBack }) {
         className="lab2-btn primary full"
         type="button"
         onClick={run}
-        disabled={totalA === 0 || totalB === 0}
+        disabled={totalA <= 0 || totalB <= 0 || totalA > 100.00001 || totalB > 100.00001}
       >
         <LabIcon name="scale" width={16} height={16} />
         {t('lab2.compare.compare')}
@@ -150,11 +155,11 @@ export default function ComparePortfolios({ onBack }) {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div className="lab2-stack" style={{ gap: 5 }}>
                   <span className="lab2-curve-tag a">A</span>
-                  <Sparkline data={result.series.map((s) => s.price * (1 + result.a.returnPct / 100))} compact />
+                  <Sparkline data={result.a.series} compact />
                 </div>
                 <div className="lab2-stack" style={{ gap: 5 }}>
                   <span className="lab2-curve-tag b">B</span>
-                  <Sparkline data={result.series.map((s) => s.price * (1 + result.b.returnPct / 100))} compact />
+                  <Sparkline data={result.b.series} compact />
                 </div>
               </div>
             </Panel>
@@ -252,6 +257,8 @@ function PortfolioEditor({ title, accent, side, alloc, onAlloc }) {
         <span>{t('lab2.compare.total')}</span>
         <strong style={{ color: total === 100 ? 'var(--up)' : 'var(--rgb-5)' }} className="lab2-num">{total}%</strong>
       </div>
+      <AllocationNotice total={total} />
+      {total > 0 && Math.abs(total - 100) > .00001 && <button type="button" className="lab2-btn ghost full" onClick={() => onAlloc(normalizeLabAllocation(alloc) || alloc)}>{t('lab2.invest.normalise')}</button>}
     </Panel>
   );
 }

@@ -1,3 +1,4 @@
+import { SimulationNotice } from './LabOverview';
 /**
  * DeFi Lab — interactive simulator for the most common DeFi primitives:
  * lending, borrowing, LP (with impermanent loss), farming, staking.
@@ -53,6 +54,7 @@ export default function DeFiSim({ onBack }) {
 
   return (
     <div className="lab2-screen">
+      <SimulationNotice />
       <LabBack
         onBack={onBack}
         icon="bank"
@@ -187,7 +189,8 @@ function BorrowPanel({ onRun, haptic }) {
 /* ─── LP: impermanent loss demo ──────────────────────────────────────────── */
 
 function LpPanel({ onRun, haptic }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const fa = (i18n.resolvedLanguage || i18n.language || '').startsWith('fa');
   const [principal, setPrincipal] = useState(10000);
   const [apy, setApy] = useState(24);
   const [days, setDays] = useState(365);
@@ -212,6 +215,7 @@ function LpPanel({ onRun, haptic }) {
         accent={priceChange >= 0 ? 'mint' : 'rose'}
         display={<span className="lab2-num">{priceChange > 0 ? '+' : ''}{priceChange}%</span>}
       />
+      <SimulationNotice>{fa ? 'استخر ثابت‌حاصل‌ضرب ۵۰/۵۰؛ فقط قیمت یک دارایی تغییر می‌کند. زیان ناپایدار نسبت به نگهداری سنجیده می‌شود، ولی بازده خالص زیر نسبت به اصل سپرده است. هزینهٔ گس، تغییر APR و نقدینگی متمرکز لحاظ نشده‌اند.' : '50/50 constant-product pool with one asset changing price. IL compares with holding; net return below compares with the initial deposit. Gas, changing APR and concentrated liquidity are excluded.'}</SimulationNotice>
       <Row label={t('lab2.defi.impermanentLoss')} value={<span className="lab2-num">{il.toFixed(2)}%</span>} valueClass="neg" />
       <Row label={t('lab2.defi.feesEarned')} value={<span className="lab2-num">+${earnings.toFixed(2)}</span>} valueClass="pos" />
       <Row

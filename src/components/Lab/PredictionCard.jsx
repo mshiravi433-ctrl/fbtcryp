@@ -1,3 +1,4 @@
+import { SimulationNotice } from './LabOverview';
 /**
  * Prediction card — interactive up/down call on a coin.
  *
@@ -70,10 +71,12 @@ export default function PredictionCard({ onBack }) {
     return idx >= 0 ? idx + 1 : '—';
   });
 
-  const [coinId, setCoinId] = useState('bitcoin');
+  const pending = predictions.find(p => !p.settled);
+  const [coinId, setCoinId] = useState(() => pending?.coinId || 'bitcoin');
+  const [quoteCoin, setQuoteCoin] = useState(null);
   const [duration, setDuration] = useState(DURATIONS[0]);
   const [confidence, setConfidence] = useState(60);
-  const [activeId, setActiveId] = useState(null);
+  const [activeId, setActiveId] = useState(() => pending?.id || null);
   const [now, setNow] = useState(Date.now());
   const [livePrice, setLivePrice] = useState(null);
   const [history, setHistory] = useState([]);
@@ -81,11 +84,12 @@ export default function PredictionCard({ onBack }) {
   // Fetch prices + build a 30-tick history for the AI heuristic
   useEffect(() => {
     let alive = true;
+    setLivePrice(null); setQuoteCoin(null);
     (async () => {
       const prices = await getPrices([coinId]);
       if (!alive) return;
       const p = prices[coinId];
-      setLivePrice(p);
+      setLivePrice(p); setQuoteCoin(coinId);
       const h = [];
       for (let i = 0; i < 30; i++) h.push(tickPrice(coinId, p, -i));
       setHistory(h.reverse());
@@ -113,17 +117,17 @@ export default function PredictionCard({ onBack }) {
 
   // Auto-settle when an open round expires
   useEffect(() => {
-    if (!myOpen) return;
+    if (!myOpen || myOpen.coinId !== quoteCoin || !livePrice) return;
     const remaining = myOpen.expiry - now;
     if (remaining <= 0) {
-      const exit = livePrice ?? tickPrice(coinId, myOpen.entryPrice, 99);
+      const exit = livePrice;
       settlePrediction(myOpen.id, exit);
       haptic?.('success');
     }
-  }, [now, myOpen, livePrice, coinId, settlePrediction, haptic]);
+  }, [now, myOpen, livePrice, quoteCoin, settlePrediction, haptic]);
 
   const onPredict = (chosenDir) => {
-    if (!livePrice || activeId) return;
+    if (!livePrice || quoteCoin !== coinId || activeId) return;
     haptic?.('select');
     const id = recordPrediction({
       coinId,
@@ -154,6 +158,7 @@ export default function PredictionCard({ onBack }) {
 
   return (
     <div className="lab2-screen">
+      <SimulationNotice />
       <LabBack
         onBack={onBack}
         icon="flask"
@@ -190,7 +195,7 @@ export default function PredictionCard({ onBack }) {
           value={coinId}
           layoutId="predict-coin"
           accent="amber"
-          onChange={(id) => { setCoinId(id); setActiveId(null); }}
+          onChange={(id) => { setCoinId(id); setActiveId(predictions.find(p => !p.settled && p.coinId === id)?.id || null); }}
         />
       </Panel>
 

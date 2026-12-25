@@ -7,7 +7,7 @@
  * leads with the signed return as a huge gradient figure over the equity curve.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -24,12 +24,11 @@ import {
   Sparkline
 } from './Shared';
 import { LabIcon } from './LabIcons';
-import { runBacktest, generatePriceSeries } from '../../lib/lab/engine';
+import { runBacktest } from '../../lib/lab/engine';
 import { useLabStore } from '../../store/useLabStore';
 import { useTelegram } from '../../context/TelegramContext';
 import { useStill } from '../AnimatedIcon';
-import { TOKENS } from '../../lib/chains';
-import { addOrder, createOrder } from '../../lib/orders';
+import { SimulationNotice } from './LabOverview';
 
 const PRESETS = [
   {
@@ -50,7 +49,8 @@ const PRESETS = [
 ];
 
 export default function StrategyLab({ onBack }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const fa = (i18n.resolvedLanguage || i18n.language || '').startsWith('fa');
   const navigate = useNavigate();
   const { haptic } = useTelegram();
   const still = useStill();
@@ -62,10 +62,14 @@ export default function StrategyLab({ onBack }) {
   const [sizePct, setSizePct] = useState(10);
   const [stopLoss, setStopLoss] = useState(5);
   const [takeProfit, setTakeProfit] = useState(15);
+  const [feeBps, setFeeBps] = useState(10);
+  const [slippageBps, setSlippageBps] = useState(5);
   const [result, setResult] = useState(null);
   const [series, setSeries] = useState(null);
   const [name, setName] = useState('My Strategy');
   const [running, setRunning] = useState(false);
+
+  useEffect(() => { setResult(null); setSeries(null); }, [rsiBelow, priceAboveMa, sizePct, stopLoss, takeProfit, feeBps, slippageBps]);
 
   const run = () => {
     haptic?.('success');
@@ -77,9 +81,8 @@ export default function StrategyLab({ onBack }) {
       stopLoss,
       takeProfit
     };
-    const r = runBacktest(rules, { days: 365, seed: 42, initialCash: 10000 });
-    const s = generatePriceSeries(365, 100, 42);
-    setSeries(s.map((p) => p.price));
+    const r = runBacktest(rules, { days: 365, seed: 42, initialCash: 10000, feeBps, slippageBps });
+    setSeries(r.equity);
     setResult(r);
     saveStrategy({ name, rules, backtest: r });
     setRunning(false);
@@ -95,30 +98,9 @@ export default function StrategyLab({ onBack }) {
     haptic?.('select');
   };
 
-  const deployToAutoOrders = () => {
-    haptic?.('medium');
-    const bscList = TOKENS[56] || [];
-    const usdt = bscList.find((tk) => tk.symbol === 'USDT') || bscList[1];
-    const bnb = bscList.find((tk) => tk.symbol === 'BNB') || bscList[0];
-    if (usdt && bnb) {
-      const refRate = 600;
-      const tpRate = +(refRate * (1 + takeProfit / 100)).toFixed(2);
-      const slRate = +(refRate * Math.max(0.05, 1 - stopLoss / 100)).toFixed(2);
-      const built = createOrder({
-        type: 'bracket',
-        chainId: 56,
-        fromToken: bnb,
-        toToken: usdt,
-        amountIn: String(Math.max(0.05, +(sizePct / 100).toFixed(2))),
-        takeProfitRate: tpRate,
-        stopLossRate: slRate,
-        priceOf: 'from',
-        expiryDays: 7
-      });
-      if (built.order) addOrder(built.order);
-    }
-    navigate('/orders');
-  };
+  // A synthetic backtest is not an executable order. Open the review editor;
+  // never persist a live bracket using a fabricated reference price/asset.
+  const deployToAutoOrders = () => { haptic?.('select'); navigate('/orders'); };
 
   const coachMsg = result
     ? result.sharpe > 1.5
@@ -148,6 +130,7 @@ export default function StrategyLab({ onBack }) {
         sub={t('lab2.screens.strategy.sub')}
       />
 
+      <SimulationNotice>{fa ? 'این آزمون روی مسیر ساختگی با seed ثابت ۴۲ است، نه تاریخچهٔ واقعی بازار. سیگنال کندل قبل در کندل بعد اجرا می‌شود؛ حدود فقط روی قیمت پایانی بررسی می‌شوند.' : 'This test uses a synthetic path with fixed seed 42, not historical market data. Signals from the previous close fill on the next bar; exits use closing prices only.'}</SimulationNotice>
       <Panel title={t('lab2.strategy.strategy')} icon="flask" accent="violet">
         <div>
           <label className="lab2-input-label" htmlFor="strategy-name">{t('lab2.strategy.strategyName')}</label>
@@ -261,7 +244,12 @@ export default function StrategyLab({ onBack }) {
         </div>
       </Panel>
 
+      <Panel title={fa ? 'فرض هزینهٔ هر سمت معامله' : 'Per-side execution cost assumptions'} icon="scale" accent="amber">
+        <LabSlider label={fa ? 'کارمزد (واحد پایه؛ ۱۰۰ = ۱٪)' : 'Fee (basis points; 100 = 1%)'} value={feeBps} onChange={setFeeBps} min={0} max={100} step={1} display={`${feeBps} bps`} />
+        <LabSlider label={fa ? 'لغزش قیمت (واحد پایه)' : 'Slippage (basis points)'} value={slippageBps} onChange={setSlippageBps} min={0} max={100} step={1} display={`${slippageBps} bps`} />
+      </Panel>
       <motion.button
+        disabled={running}
         className="lab2-btn primary full"
         type="button"
         onClick={run}
@@ -291,7 +279,10 @@ export default function StrategyLab({ onBack }) {
               <div className="lab2-stack" style={{ width: '100%', marginTop: 8 }}>
                 <Row label={t('lab2.strategy.winRate')} value={<span className="lab2-num">{result.winRate}%</span>} valueClass={result.winRate >= 50 ? 'pos' : 'neg'} />
                 <Row label={t('lab2.strategy.maxDrawdown')} value={<span className="lab2-num">-{result.maxDrawdown}%</span>} valueClass="neg" />
-                <Row label={t('lab2.strategy.sharpe')} value={<span className="lab2-num">{result.sharpe.toFixed(2)}</span>} valueClass={result.sharpe >= 1 ? 'pos' : ''} />
+                <Row label={t('lab2.strategy.sharpe')} value={<span className="lab2-num">{result.sharpeDefined ? result.sharpe.toFixed(2) : '—'}</span>} valueClass={result.sharpe >= 1 ? 'pos' : ''} />
+                <Row label={fa ? 'بازده نگهداری با همان هزینه‌ها' : 'Buy-and-hold return, same costs'} value={`${result.benchmarkReturnPct}%`} />
+                <Row label={fa ? 'کارمزد کل فرضی' : 'Total assumed fees'} value={`$${result.totalFees}`} />
+                <Row label={fa ? 'روزهای ارزیابی پس از آماده‌سازی اندیکاتور' : 'Evaluated days after indicator warmup'} value={result.evaluatedDays} />
                 <Row label={t('lab2.strategy.finalCash')} value={<span className="lab2-num">${result.finalCash.toLocaleString()}</span>} />
               </div>
             </ResultCard>
@@ -309,7 +300,7 @@ export default function StrategyLab({ onBack }) {
               onClick={deployToAutoOrders}
             >
               <LabIcon name="target" width={15} height={15} />
-              {t('lab2.strategy.deployToOrders', { defaultValue: 'Deploy TP/SL Bracket to Live Auto-Orders' })}
+              {fa ? 'باز کردن ویرایشگر سفارش برای بررسی دستی' : 'Open order editor for manual review'}
             </button>
           </motion.div>
         )}

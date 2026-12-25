@@ -1,3 +1,4 @@
+import { SimulationNotice } from './LabOverview';
 /**
  * Leaderboard — virtual ranking among Lab users.
  * The numbers here are all fake. There is no server, no real user table, no payout.
@@ -33,7 +34,8 @@ const PODIUM_ACCENT = {
 };
 
 export default function Leaderboard({ onBack }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const fa = (i18n.resolvedLanguage || i18n.language || '').startsWith('fa');
   const still = useStill();
   const syncLeaderboard = useLabStore((s) => s.syncLeaderboard);
   const leaderboard = useLabStore((s) => s.leaderboard);
@@ -55,6 +57,7 @@ export default function Leaderboard({ onBack }) {
 
   return (
     <div className="lab2-screen">
+      <SimulationNotice>{fa ? 'این جدول نمایشی و محلی است؛ ردیف‌های دیگر کاربران واقعی یا رتبه‌بندی آنلاین هفتگی نیستند.' : 'This is a local demo ranking. Other rows are fictional, not real users or an online weekly leaderboard.'}</SimulationNotice>
       <LabBack
         onBack={onBack}
         icon="medal"

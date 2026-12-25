@@ -35,7 +35,7 @@
  * render when reduced motion is on — see `useStill()`.
  */
 
-import { useEffect, useState } from 'react';
+import { useState, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -44,6 +44,8 @@ import { useStill } from '../components/AnimatedIcon';
 import PageTransition from '../components/PageTransition';
 import { IconChevronLeft, IconFlask, LabIcon } from '../components/Lab/LabIcons';
 import { LAB_EASE, LabCard, LabHeader } from '../components/Lab/Shared';
+import LabOverview from '../components/Lab/LabOverview';
+import { resolveLabView, labViewParams } from '../lib/lab/navigation';
 import PracticeGroup from '../components/Lab/PracticeGroup';
 import LearnGroup from '../components/Lab/LearnGroup';
 import AdvancedGroup from '../components/Lab/AdvancedGroup';
@@ -79,40 +81,28 @@ export default function Lab() {
   const still = useStill();
   const [params, setParams] = useSearchParams();
 
-  const fromUrlTab = params.get('tab');
-  const fromUrlChild = params.get('child');
-  const fromUrlTool = params.get('tool');
-  const validTab = GROUPS.some((g) => g.id === fromUrlTab);
-  const [tab, setTab] = useState(validTab ? fromUrlTab : GROUPS[0].id);
-  const [child, setChild] = useState(fromUrlChild || null);
-  const [tool, setTool] = useState(fromUrlTool || null);
+  // URL is the only view state. Browser Back/Forward restores child/tool too.
+  const { tab, child, tool } = resolveLabView(params);
   const [moreOpen, setMoreOpen] = useState(false);
-
-  // Sync tab from URL (back button)
-  useEffect(() => {
-    if (validTab && fromUrlTab !== tab) setTab(fromUrlTab);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromUrlTab]);
-
-  const selectTab = (id) => {
-    if (id === tab) return;
+  const tabRefs = useRef({});
+  const openView = (nextTab, nextChild = null, nextTool = null) => {
     haptic?.('select');
-    setTab(id);
-    setChild(null);
-    setTool(null);
-    setParams({ tab: id }, { replace: true });
+    setParams(labViewParams(nextTab, nextChild, nextTool));
   };
-
-  const selectChild = (id) => {
-    haptic?.('select');
-    setChild(id);
-    setParams({ tab, child: id || undefined }, { replace: true });
-  };
-
-  const selectTool = (id) => {
-    haptic?.('select');
-    setTool(id);
-    setParams({ tab, tool: id || undefined }, { replace: true });
+  const selectTab = id => { if (id !== tab || child || tool) openView(id); };
+  const selectChild = id => openView(tab, id);
+  const selectTool = id => openView(tab, null, id);
+  const moveTab = event => {
+    const rtl = (i18n.resolvedLanguage || i18n.language || '').startsWith('fa');
+    let index = GROUPS.findIndex(g => g.id === tab);
+    if (event.key === 'Home') index = 0;
+    else if (event.key === 'End') index = GROUPS.length - 1;
+    else if (event.key === 'ArrowRight') index += rtl ? -1 : 1;
+    else if (event.key === 'ArrowLeft') index += rtl ? 1 : -1;
+    else return;
+    event.preventDefault();
+    const next = GROUPS[(index + GROUPS.length) % GROUPS.length].id;
+    selectTab(next); tabRefs.current[next]?.focus();
   };
 
   const ActiveGroup = GROUPS.find((g) => g.id === tab)?.Group;
@@ -150,6 +140,7 @@ export default function Lab() {
         </div>
 
         <LabHeader />
+        {!tool && !child && <LabOverview onOpen={openView} />}
 
         {/* Main tabs: Practice / Learn / Advanced — a segmented control whose
             active pill physically travels between tabs. */}
@@ -161,6 +152,11 @@ export default function Lab() {
                 key={g.id}
                 type="button"
                 role="tab"
+                id={`lab-tab-${g.id}`}
+                aria-controls="lab-active-panel"
+                tabIndex={tab === g.id ? 0 : -1}
+                ref={node => { tabRefs.current[g.id] = node; }}
+                onKeyDown={moveTab}
                 aria-selected={active}
                 className={`lab2-tab acc-${g.accent} ${active ? 'active' : ''}`}
                 onClick={() => selectTab(g.id)}
@@ -177,6 +173,7 @@ export default function Lab() {
           })}
         </div>
 
+        <div id="lab-active-panel" role={tool ? 'region' : 'tabpanel'} aria-labelledby={tool ? undefined : `lab-tab-${tab}`} aria-label={tool ? t(`lab2.screens.${tool}.title`) : undefined}>
         <AnimatePresence mode="wait">
           {tool === 'compare' && (
             <motion.div
@@ -224,6 +221,7 @@ export default function Lab() {
             </motion.div>
           )}
         </AnimatePresence>
+        </div>
 
         {/* More tools row — wrapped in a collapsible box so the three extra
             tools don't claim the same visual weight as the three primary tabs
