@@ -1,308 +1,281 @@
 #!/usr/bin/env node
-/**
- * TELEGRAM CHANNEL AUTO-POSTER
- * ---------------------------------------------------------------------------
- * Posts a short market update to our Telegram channel on a schedule, with a
- * link back to the app. Run by .github/workflows/channel-post.yml.
- *
- * ─── WHY TELEGRAM AND NOT X ─────────────────────────────────────────────────
- * X killed its free API tier for new developers on 6 February 2026 and moved
- * to pay-per-use. A post costs $0.015 — but a post CONTAINING A URL costs
- * $0.20, and every post we would send has our link in it. Three posts a day
- * would be ~$18/month before a single user arrives, and it needs a foreign
- * card.
- *
- * The Telegram Bot API is free: no subscription, no per-message charge. A bot
- * posting to a channel it administers is effectively unlimited. So this is the
- * one channel where automation genuinely costs nothing.
- *
- * ─── WHY THREE POSTS A DAY, NOT HOURLY ──────────────────────────────────────
- * The owner asked for hourly. I am deliberately not doing that:
- *
- *   • Telegram's own limit for a bot posting into a group/channel is about 20
- *     messages per MINUTE, so hourly is technically fine — the constraint is
- *     not the API.
- *   • The constraint is people. A channel that posts 24 times a day gets muted
- *     within a week, and a muted channel converts nobody. Every unsubscribe is
- *     permanent in a way a skipped post is not.
- *   • Posts that are near-identical are what spam classifiers on every network
- *     look for, and Telegram will limit a channel reported as spam.
- *
- * Three posts a day at spread-out times is the shape that survives. The
- * schedule lives in the workflow, so changing it needs no code change.
- *
- * ─── WHY THE AI IS OPTIONAL ─────────────────────────────────────────────────
- * The market numbers come from our own provider layer and are ALWAYS real. The
- * AI only writes the one-line commentary around them. If Groq is down, out of
- * quota, or unconfigured, the post still goes out with the numbers and a
- * template line — because a channel that silently stops posting is worse than
- * one with plainer wording.
- *
- * Critically: the AI is never allowed to invent a number. It receives the
- * figures and is asked for prose only, and anything it returns that contains a
- * digit we did not give it is rejected. A wrong price in a crypto channel is
- * the fastest way to lose the audience we are trying to build.
- */
+/** Persian channel editor. Live publishing only when explicitly invoked without
+ * --dry-run. No import-time I/O. Existing pure formatting exports stay compatible. */
+import { readFile, writeFile, mkdir, rename, rm } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { fetchMarkets, fetchGlobal } from '../server/providers.js';
+import { fetchNews } from '../server/news.js';
+import {
+  selectSlot,
+  buildEdition,
+  publishEdition,
+  tehranClock,
+  KINDS
+} from './channel-editorial.mjs';
+export {
+  fmtUsd,
+  pct,
+  esc,
+  allowedNumbers,
+  hasInventedNumber,
+  buildPost
+} from './channel-format.mjs';
 
-import { fetchGlobal, fetchMarkets } from '../server/providers.js';
-
-const BOT_TOKEN = String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
-const CHANNEL = process.env.TELEGRAM_CHANNEL_ID || '';
-const APP_URL = process.env.WEBAPP_URL || 'https://fbtswap.ir';
-const GROQ_KEY = process.env.GROQ_API_KEY || '';
-const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
-const DRY_RUN = process.argv.includes('--dry-run');
-
-/* -------------------------------------------------------------------------- */
-/* formatting                                                                 */
-/* -------------------------------------------------------------------------- */
-
-export const fmtUsd = (v) => {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return '—';
-  const abs = Math.abs(n);
-  if (abs >= 1e12) return `$${(n / 1e12).toFixed(2)}T`;
-  if (abs >= 1e9) return `$${(n / 1e9).toFixed(2)}B`;
-  if (abs >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;
-  if (abs >= 1) return `$${n.toFixed(2)}`;
-  return `$${n.toPrecision(4)}`;
-};
-
-export const pct = (v) => {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return '—';
-  return `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
-};
-
-const arrow = (v) => (Number(v) >= 0 ? '🟢' : '🔴');
-
-/**
- * Telegram HTML parse mode understands only a handful of tags, and an
- * unescaped `&` or `<` in a coin name makes the whole sendMessage fail with
- * 400 — the post silently never appears. Coin names come from a third-party
- * API, so they are not ours to trust.
- */
-export const esc = (s) =>
-  String(s ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-
-/* -------------------------------------------------------------------------- */
-/* the AI commentary                                                          */
-/* -------------------------------------------------------------------------- */
-
-/**
- * Every number the post is allowed to contain, as strings.
- *
- * Used to police the model's output: if it emits a figure that is not in this
- * set, it invented it, and we throw the whole line away.
- */
-export function allowedNumbers(facts) {
-  const out = new Set();
-  const add = (v) => {
-    if (v === null || v === undefined) return;
-    const s = String(v);
-    // Digit runs, so "3.42" contributes "3" and "42" as well as "3.42" —
-    // the model may legitimately reformat a figure it was given.
-    for (const m of s.matchAll(/\d+/g)) out.add(m[0]);
-  };
-  add(facts.mcapChange?.toFixed?.(2));
-  add(facts.btcDominance?.toFixed?.(2));
-  for (const c of facts.coins ?? []) {
-    add(c.change24h?.toFixed?.(2));
-    add(c.price);
-    add(Math.round(c.price ?? 0));
-  }
-  return out;
-}
-
-/**
- * Does this sentence contain a number we never supplied?
- *
- * Deliberately strict. The cost of rejecting a good sentence is a plainer
- * post; the cost of publishing an invented price is a channel nobody trusts.
- */
-export function hasInventedNumber(text, allowed) {
-  for (const m of String(text).matchAll(/\d+/g)) {
-    if (!allowed.has(m[0])) return true;
-  }
-  return false;
-}
-
-async function aiComment(facts) {
-  if (!GROQ_KEY) return null;
-
-  const top = (facts.coins ?? [])
-    .slice(0, 5)
-    .map((c) => `${c.symbol} ${pct(c.change24h)}`)
-    .join(', ');
-
-  const system =
-    'You write one sentence of neutral crypto market commentary for a ' +
-    'Telegram channel. Rules: at most 20 words. No price predictions, no ' +
-    'financial advice, no hype words like "moon" or "pump". Never state a ' +
-    'number that was not given to you. Plain text only, no markdown, no ' +
-    'hashtags, no emoji. Do not mention buying or selling.';
-
-  const user =
-    `Total market cap change 24h: ${pct(facts.mcapChange)}. ` +
-    `BTC dominance: ${facts.btcDominance?.toFixed(2)}%. ` +
-    `Top movers: ${top}. Write the sentence.`;
-
-  try {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${GROQ_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        model: GROQ_MODEL,
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: user }
-        ],
-        temperature: 0.7,
-        max_tokens: 80
-      }),
-      signal: AbortSignal.timeout(20000)
+export async function fetchDerivatives({
+  fetchImpl = fetch,
+  now = Date.now()
+} = {}) {
+  const get = async (path) => {
+    const r = await fetchImpl(`https://fapi.binance.com/fapi/v1/${path}`, {
+      signal: AbortSignal.timeout(10000)
     });
-    if (!res.ok) {
-      console.warn(`[ai] ${res.status} — posting without commentary`);
-      return null;
-    }
-    const json = await res.json();
-    const text = json?.choices?.[0]?.message?.content?.trim();
-    if (!text) return null;
-
-    // One sentence, and short. A model that ignores the word limit gets cut
-    // rather than allowed to write a paragraph into the channel.
-    const line = text.split('\n')[0].slice(0, 200).trim();
-    if (line.length < 10) return null;
-
-    if (hasInventedNumber(line, allowedNumbers(facts))) {
-      console.warn('[ai] rejected: contains a number we did not supply');
-      return null;
-    }
-    return line;
-  } catch (e) {
-    console.warn('[ai] failed, posting without commentary:', e.message);
-    return null;
-  }
-}
-
-/* -------------------------------------------------------------------------- */
-/* the post                                                                   */
-/* -------------------------------------------------------------------------- */
-
-/**
- * Build the message. Pure, so the test can check it without a network.
- *
- * The disclaimer is not optional. This channel exists to bring people to a
- * financial app, and a market update with a link that does not say "not
- * advice" is the kind of thing that attracts regulatory attention in exactly
- * the market we operate in.
- */
-export function buildPost({ global: g, coins, comment, appUrl }) {
-  const lines = [];
-
-  lines.push('<b>📊 Market update</b>');
-  lines.push('');
-  lines.push(
-    `Total cap: <b>${fmtUsd(g.mcap)}</b> ${arrow(g.mcapChange)} ${pct(g.mcapChange)}`
+    if (!r.ok) throw new Error('DERIVATIVES_SOURCE_UNAVAILABLE');
+    return r.json();
+  };
+  const settled = await Promise.allSettled(
+    ['BTCUSDT', 'ETHUSDT'].map(async (symbol) => {
+      const [premium, oi, raw] = await Promise.all([
+        get(`premiumIndex?symbol=${symbol}`),
+        get(`openInterest?symbol=${symbol}`),
+        get(`klines?symbol=${symbol}&interval=1h&limit=26`)
+      ]);
+      if (
+        premium.symbol !== symbol ||
+        oi.symbol !== symbol ||
+        !Array.isArray(raw)
+      )
+        throw new Error('INVALID_DERIVATIVES_PAYLOAD');
+      const bars = raw
+        .filter((b) => Array.isArray(b) && Number(b[6]) < now)
+        .slice(-24);
+      // Require continuous, closed hourly candles, not a 24-row gapped sample.
+      if (
+        bars.length !== 24 ||
+        bars.some(
+          (b, i) =>
+            Number(b[6]) - Number(b[0]) !== 3599999 ||
+            (i && Number(b[0]) - Number(bars[i - 1][0]) !== 3600000) ||
+            ![b[2], b[3], b[4]].every(
+              (v) => Number(v) > 0 && Number.isFinite(Number(v))
+            ) ||
+            Number(b[2]) < Number(b[3]) ||
+            Number(b[4]) < Number(b[3]) ||
+            Number(b[4]) > Number(b[2])
+        )
+      )
+        throw new Error('INVALID_CLOSED_HISTORY');
+      return {
+        symbol,
+        mark: Number(premium.markPrice),
+        funding:
+          premium.lastFundingRate == null
+            ? NaN
+            : Number(premium.lastFundingRate),
+        nextFundingAt: Number(premium.nextFundingTime),
+        openInterest: Number(oi.openInterest),
+        high: Math.max(...bars.map((b) => Number(b[2]))),
+        low: Math.min(...bars.map((b) => Number(b[3]))),
+        close: Number(bars.at(-1)[4]),
+        lastCloseAt: Number(bars.at(-1)[6]),
+        at: Math.min(Number(premium.time), Number(oi.time))
+      };
+    })
   );
-  lines.push(`BTC dominance: <b>${g.btcDominance?.toFixed(2)}%</b>`);
-  lines.push('');
-
-  for (const c of coins.slice(0, 5)) {
-    lines.push(
-      `${arrow(c.change24h)} <b>${esc(c.symbol)}</b>  ${fmtUsd(c.price)}  ${pct(c.change24h)}`
-    );
-  }
-
-  if (comment) {
-    lines.push('');
-    lines.push(`<i>${esc(comment)}</i>`);
-  }
-
-  lines.push('');
-  lines.push(`🔄 Swap on 17 networks — you keep your keys: ${appUrl}`);
-  lines.push('');
-  lines.push('<i>Market data only. Not financial advice.</i>');
-
-  return lines.join('\n');
+  return settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
 }
 
-async function send(text) {
-  const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      chat_id: CHANNEL,
-      text,
-      parse_mode: 'HTML',
-      // The preview would show our own site's OG image on every single post,
-      // which makes the channel look like an advert wall.
-      link_preview_options: { is_disabled: true }
-    }),
-    signal: AbortSignal.timeout(20000)
-  });
-
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || !json.ok) {
-    // Telegram's error text is genuinely useful ("chat not found", "bot is not
-    // a member of the channel"), so surface it rather than a generic failure.
-    throw new Error(`Telegram ${res.status}: ${json.description ?? 'unknown error'}`);
+/** Request only the desk's inputs. An outage skips that edition, never emits
+ * a synthetic fallback disguised as market analysis. Providers are read-only. */
+export async function loadInputs(
+  kind,
+  {
+    markets = fetchMarkets,
+    global = fetchGlobal,
+    news = fetchNews,
+    derivatives = fetchDerivatives,
+    now = Date.now()
+  } = {}
+) {
+  if (kind === 'news') return { news: (await news({ now })).items };
+  if (kind === 'futures') return { futures: await derivatives({ now }) };
+  if (['education', 'promo'].includes(kind)) return {};
+  const received = await markets({ perPage: 100 });
+  // CoinLore supplies no per-ticker update time. Preserve that uncertainty;
+  // receipt time is labelled explicitly and never called a source timestamp.
+  const coins = received.map((c) =>
+    c.marketProvider === 'coinlore' && c.lastUpdated == null
+      ? { ...c, observedAt: now, timestampBasis: 'receipt' }
+      : c
+  );
+  const g = ['market', 'recap'].includes(kind)
+    ? await global().catch(() => null)
+    : null;
+  return { coins, global: g };
+}
+export async function sendTelegram(
+  text,
+  { token, channel, fetchImpl = fetch }
+) {
+  if (!token || !channel || text.length > 4096)
+    throw new Error('INVALID_TELEGRAM_CONFIGURATION');
+  let response;
+  try {
+    response = await fetchImpl(
+      `https://api.telegram.org/bot${token}/sendMessage`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: channel,
+          text,
+          parse_mode: 'HTML',
+          link_preview_options: { is_disabled: true }
+        }),
+        signal: AbortSignal.timeout(20000)
+      }
+    );
+  } catch {
+    throw new Error('TELEGRAM_TRANSPORT_UNCONFIRMED');
   }
+  const json = await response.json().catch(() => ({}));
+  // Do not print Telegram descriptions or fetch errors: they can contain the
+  // token-bearing request URL. No automatic retry after an ambiguous send.
+  if (
+    !response.ok ||
+    !json.ok ||
+    !Number.isSafeInteger(json.result?.message_id)
+  )
+    throw new Error(`TELEGRAM_REJECTED_${response.status}`);
   return json.result;
 }
-
-/* -------------------------------------------------------------------------- */
-
-async function main() {
-  if (!DRY_RUN && (!BOT_TOKEN || !CHANNEL)) {
-    console.error(
-      '✗ TELEGRAM_BOT_TOKEN and TELEGRAM_CHANNEL_ID must be set.\n' +
-        '  Add them under Settings > Secrets and variables > Actions.'
-    );
-    process.exit(1);
+export function parseOptions(args) {
+  const out = { dryRun: false, kind: 'auto', fixture: null };
+  for (const arg of args) {
+    if (arg === '--dry-run') out.dryRun = true;
+    else if (arg.startsWith('--kind=')) out.kind = arg.slice(7);
+    else if (arg.startsWith('--fixture=')) out.fixture = arg.slice(10);
+    else throw new Error('UNKNOWN_ARGUMENT');
   }
-
-  const [g, coins] = await Promise.all([
-    fetchGlobal(),
-    fetchMarkets({ perPage: 10 })
-  ]);
-
-  // Sort by absolute 24h move: the interesting coins are the ones that moved,
-  // in either direction, not the ones with the largest market cap.
-  const movers = [...coins].sort(
-    (a, b) => Math.abs(b.change24h ?? 0) - Math.abs(a.change24h ?? 0)
-  );
-
-  const comment = await aiComment({
-    mcapChange: g.mcapChange,
-    btcDominance: g.btcDominance,
-    coins: movers
+  if (!['auto', ...KINDS].includes(out.kind))
+    throw new Error('INVALID_POST_KIND');
+  if (out.fixture && !out.dryRun) throw new Error('FIXTURES_REQUIRE_DRY_RUN');
+  return out;
+}
+export async function readLedger(path) {
+  try {
+    const state = JSON.parse(await readFile(path, 'utf8'));
+    if (
+      state.version !== 2 ||
+      !state.posts ||
+      typeof state.posts !== 'object' ||
+      Array.isArray(state.posts) ||
+      !Object.values(state.posts).every(
+        (p) =>
+          p &&
+          Number.isFinite(p.at) &&
+          ['sending', 'sent', 'unknown'].includes(p.status)
+      ) ||
+      !Array.isArray(state.news) ||
+      !state.news.every((k) => typeof k === 'string')
+    )
+      throw new Error('INVALID_CHANNEL_LEDGER');
+    return state;
+  } catch (error) {
+    if (error.code === 'ENOENT') return { version: 2, posts: {}, news: [] };
+    throw new Error('INVALID_CHANNEL_LEDGER'); // Fail closed; don't erase dedupe.
+  }
+}
+export async function saveLedger(path, state) {
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(`${path}.tmp`, JSON.stringify(state, null, 2), {
+    mode: 0o600
   });
-
-  const text = buildPost({ global: g, coins: movers, comment, appUrl: APP_URL });
-
-  if (DRY_RUN) {
-    console.log('─── dry run, nothing sent ───\n');
-    console.log(text);
-    console.log(`\n─── ${text.length} chars (Telegram limit 4096) ───`);
+  await rename(`${path}.tmp`, path);
+}
+async function main() {
+  const options = parseOptions(process.argv.slice(2));
+  const now = Date.now();
+  const fixture = options.fixture
+    ? JSON.parse(await readFile(resolve(options.fixture), 'utf8'))
+    : null;
+  const clock = fixture?.now ?? now;
+  const slot = selectSlot({
+    now: clock,
+    schedule: options.kind === 'auto' ? process.env.CHANNEL_SCHEDULE || '' : '',
+    kind: options.kind
+  });
+  if (!slot) {
+    console.log('SKIPPED: OUTSIDE_EDITORIAL_WINDOW');
     return;
   }
-
-  const sent = await send(text);
-  console.log(`✓ posted to ${CHANNEL} (message ${sent.message_id})`);
+  const channel = String(process.env.TELEGRAM_CHANNEL_ID || '').trim();
+  const token = String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+  if (
+    !options.dryRun &&
+    (!token || !/^(@[A-Za-z][A-Za-z0-9_]{4,}|-100\d+)$/.test(channel))
+  )
+    throw new Error('TELEGRAM_CONFIGURATION_REQUIRED');
+  const path = resolve(
+    process.env.CHANNEL_STATE_PATH || '.channel-state/state.json'
+  );
+  const lock = `${path}.lock`;
+  if (!options.dryRun) {
+    await mkdir(dirname(path), { recursive: true });
+    try {
+      await mkdir(lock);
+    } catch {
+      throw new Error('CHANNEL_LOCKED: verify previous process has stopped');
+    }
+  }
+  try {
+    const state = await readLedger(path);
+    const key = `${channel}|${tehranClock(clock).day}|${slot.id}`;
+    if (!options.dryRun && state.posts[key]) {
+      console.log('SKIPPED: SLOT_ALREADY_ATTEMPTED');
+      return;
+    }
+    let inputs;
+    try {
+      inputs = fixture?.inputs || (await loadInputs(slot.kind, { now: clock }));
+    } catch {
+      throw new Error(
+        `${slot.kind.toUpperCase()}_SOURCE_UNAVAILABLE: no post sent`
+      );
+    }
+    const edition = buildEdition({
+      ...inputs,
+      slot,
+      now: clock,
+      seenNews: state.news,
+      appUrl: process.env.WEBAPP_URL || 'https://fbtswap.ir'
+    });
+    if (edition.skip && edition.skip !== 'NO_FRESH_UNSEEN_NEWS')
+      throw new Error(`${edition.skip}: no post sent`);
+    if (fixture && edition.text)
+      edition.text = `🧪 پیش‌نمایش با دادهٔ آزمایشی — قابل انتشار نیست\n\n${edition.text}`;
+    const result = await publishEdition({
+      edition,
+      slot,
+      channel,
+      state,
+      now: clock,
+      dryRun: options.dryRun,
+      save: (s) => saveLedger(path, s),
+      send: (text) => sendTelegram(text, { token, channel })
+    });
+    if (result.status === 'preview') console.log(result.text);
+    else console.log(JSON.stringify(result));
+  } finally {
+    if (!options.dryRun) await rm(lock, { recursive: true, force: true });
+  }
 }
-
-// Only run when invoked directly, so the test can import the pure helpers.
-if (import.meta.url === `file://${process.argv[1]}`) {
-  main().catch((e) => {
-    console.error('✗', e.message);
-    process.exit(1);
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
+) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
   });
 }

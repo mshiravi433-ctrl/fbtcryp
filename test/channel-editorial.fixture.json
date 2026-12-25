@@ -1,0 +1,96 @@
+{
+  "now": 1796371200000,
+  "inputs": {
+    "coins": [
+      {
+        "id": "bitcoin",
+        "name": "bitcoin",
+        "symbol": "BTC",
+        "price": 97000,
+        "change24h": 2,
+        "rank": 1,
+        "mcap": 10000000000,
+        "volume": 2000000000,
+        "lastUpdated": 1796371190000,
+        "marketProvider": "coingecko"
+      },
+      {
+        "id": "ethereum",
+        "name": "ethereum",
+        "symbol": "ETH",
+        "price": 3000,
+        "change24h": 3,
+        "rank": 2,
+        "mcap": 10000000000,
+        "volume": 2000000000,
+        "lastUpdated": 1796371190000,
+        "marketProvider": "coingecko"
+      },
+      {
+        "id": "solana",
+        "name": "solana",
+        "symbol": "SOL",
+        "price": 200,
+        "change24h": 4,
+        "rank": 6,
+        "mcap": 10000000000,
+        "volume": 2000000000,
+        "lastUpdated": 1796371190000,
+        "marketProvider": "coingecko"
+      },
+      {
+        "id": "tether",
+        "name": "tether",
+        "symbol": "USDT",
+        "price": 1,
+        "change24h": 0.01,
+        "rank": 3,
+        "mcap": 10000000000,
+        "volume": 2000000000,
+        "lastUpdated": 1796371190000,
+        "marketProvider": "coingecko"
+      },
+      {
+        "id": "ripple",
+        "name": "ripple",
+        "symbol": "XRP",
+        "price": 2,
+        "change24h": -3,
+        "rank": 5,
+        "mcap": 10000000000,
+        "volume": 2000000000,
+        "lastUpdated": 1796371190000,
+        "marketProvider": "coingecko"
+      }
+    ],
+    "global": {
+      "source": "coingecko",
+      "mcap": 3000000000000,
+      "mcapChange": 1.2,
+      "btcDominance": 55
+    },
+    "news": [
+      {
+        "title": "نمونهٔ آزمایشی خبر بازار؛ این خبر واقعی نیست",
+        "url": "https://example.com/fixture-story",
+        "source": "fixture",
+        "at": 1796371140000,
+        "lang": "fa"
+      }
+    ],
+    "futures": [
+      {
+        "symbol": "BTCUSDT",
+        "mark": 97000,
+        "funding": 0.0001,
+        "nextFundingAt": 1796385600000,
+        "openInterest": 90000,
+        "high": 98000,
+        "low": 95000,
+        "close": 96800,
+        "lastCloseAt": 1796371199000,
+        "at": 1796371190000
+      }
+    ]
+  }
+}

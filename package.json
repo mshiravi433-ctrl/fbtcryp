@@ -462,7 +462,8 @@
     "test:kronos-server": "node --test --test-force-exit test/kronos-server-onnx.test.mjs",
     "test:ai-cron-readings": "node test/ai-cron-readings.test.mjs",
     "test:phase-closure": "node test/phase-closure-probe.mjs",
-    "test:phase217-quality": "node test/intent-ai/phase217-answer-quality-probe.mjs"
+    "test:phase217-quality": "node test/intent-ai/phase217-answer-quality-probe.mjs",
+    "test:channel": "node --test test/channel-editorial.test.mjs"
   },
   "dependencies": {
     "@capacitor/browser": "^6.0.6",
