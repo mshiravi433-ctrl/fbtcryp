@@ -2006,6 +2006,8 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
         valueUsd: finitePortfolioNumber(r.value),
         priceUsd: finitePortfolioNumber(r.price),
         priceProvenance: r.priceProvenance || 'unavailable',
+        priceObservedAt: r.priceObservedAt ?? null,
+        balanceObservedAt: multi?.updatedAt || null,
         balanceFreshness,
         decimals: r.decimals ?? null,
         dataStatus: 'client'
@@ -2024,6 +2026,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       valueUsd: finitePortfolioNumber(r.valueUsd),
       priceUsd: finitePortfolioNumber(r.priceUsd),
       priceProvenance: r.priceDataStatus || 'unavailable',
+      balanceObservedAt: solanaRead.fetchedAt || null,
       balanceFreshness: solanaRead.failed ? 'stale' : solanaRead.partial ? 'partial' : 'live',
       decimals: r.decimals ?? null,
       unread: r.unread === true,
@@ -2042,6 +2045,8 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       amount: r.amount,
       priceUsd: r.priceUsd,
       priceProvenance: r.priceProvenance,
+      priceObservedAt: r.priceObservedAt ?? null,
+      balanceObservedAt: r.balanceObservedAt ?? null,
       balanceFreshness: r.balanceFreshness,
       decimals: r.decimals,
       unread: r.unread === true,
@@ -2444,10 +2449,12 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       setThinkingState('connecting');
       try {
         const { runFinancialReview, financialAutonomySnapshot } = await import('../lib/intent-ai/financialReviewRuntime.js');
-        const report = await runFinancialReview({ context: aiContext, locale, cortexTick: guidedContext.cortexTick, runtimeState: { autonomy: financialAutonomySnapshot(autonomyEngineRef.current), getReadProvider: wallet?.getReadProvider, walletPermissions: (await import('../lib/intent-ai/financialWalletPermissions.js')).walletPermissionEvidence(wallet) }, request: message, previous: [...(messagesRef.current || [])].reverse().find(m => m.financialReview)?.financialReview || null });
+        const { awaitPortfolioContext } = await import('../lib/intent-ai/portfolioResearch.js');
+        const freshContext = await awaitPortfolioContext({ getContext: () => aiContextRef.current || aiContext, refresh: () => multi?.refresh?.() });
+        const report = await runFinancialReview({ context: freshContext, locale, cortexTick: guidedContext.cortexTick, runtimeState: { autonomy: financialAutonomySnapshot(autonomyEngineRef.current), getReadProvider: wallet?.getReadProvider, walletPermissions: (await import('../lib/intent-ai/financialWalletPermissions.js')).walletPermissionEvidence(wallet) }, request: message, previous: [...(messagesRef.current || [])].reverse().find(m => m.financialReview)?.financialReview || null });
         if (seasonIdRef.current === season) setMessages(prev => prev.map(m => m.id === id ? { ...m, financialReview: report, financialReviewBusy: false } : m));
-      } catch {
-        if (seasonIdRef.current === season) setMessages(prev => prev.map(m => m.id === id ? { ...m, financialReviewBusy: false, financialReviewError: 'UNIFIED_REVIEW_UNAVAILABLE' } : m));
+      } catch (error) {
+        if (seasonIdRef.current === season) setMessages(prev => prev.map(m => m.id === id ? { ...m, financialReviewBusy: false, financialReviewError: error?.message === 'PORTFOLIO_ACCOUNT_CHANGED' ? 'PORTFOLIO_ACCOUNT_CHANGED' : 'UNIFIED_REVIEW_UNAVAILABLE' } : m));
       } finally { busyRef.current = false; setThinkingState('idle'); }
       return { handled: true, financialReview: true };
     }

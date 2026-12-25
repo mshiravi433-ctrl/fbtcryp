@@ -21,6 +21,7 @@ export function isFinancialReviewRequest(raw = "", { followup = false } = {}) {
   const s = String(raw)
     .normalize("NFKC")
     .replace(/[\u200c\u200f]/g, " ")
+    .replace(/مرتفوی|پورتفوی|پورتفو/g, "پرتفوی")
     .toLowerCase()
     .trim();
   if (
@@ -92,10 +93,15 @@ export function normalizeFinancialPortfolio(
         quoteAt <= now + 60000 &&
         now - quoteAt <= maxAgeMs &&
         (!quote || ["live", "live-bff"].includes(quote.dataProvenance));
+      const chainRead = (snapshot.chains || []).find(c => String(c.chainId) === String(r.chainId ?? r.chain));
+      const balanceAt = timestamp(r.balanceObservedAt ?? chainRead?.fetchedAt ?? at);
+      const balanceFresh = !snapshot.fromSnapshot && !chainRead?.failed && !chainRead?.stale &&
+        !['stale', 'error', 'unavailable'].includes(String(snapshot.dataStatus).toLowerCase()) &&
+        balanceAt != null && balanceAt <= now + 60000 && now - balanceAt <= maxAgeMs && r.balanceFreshness === 'live';
       const valid =
-        fresh &&
+        balanceFresh &&
         priceFresh &&
-        snapshot.priceDataStatus === "live" &&
+        ["live", "partial"].includes(snapshot.priceDataStatus) &&
         amount != null &&
         amount >= 0 &&
         (amount === 0 || price > 0) &&
@@ -105,7 +111,7 @@ export function normalizeFinancialPortfolio(
       const value =
         valid && observed != null && observed >= 0
           ? observed
-          : amount === 0 && !r.unread && fresh && r.balanceFreshness === "live"
+          : amount === 0 && !r.unread && balanceFresh
             ? 0
             : null;
       const cost =

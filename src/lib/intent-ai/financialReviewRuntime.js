@@ -1,3 +1,4 @@
+import { observePortfolioValue, buildPortfolioActions } from './portfolioResearch.js';
 import { financialCapabilityAudit } from "./financialCapabilityAudit.js";
 import { runFinancialIntelligence } from "./financialIntelligenceBridge.js";
 import { verifiedSignals } from "../smartMoneyEvidence.js";
@@ -134,7 +135,7 @@ export async function runFinancialReview({
   const sources = [
     source(
       "wallet-portfolio",
-      portfolio.fresh ? "observed" : "unavailable",
+      portfolio.complete ? "observed" : portfolio.rows.some(r => r.valueUsd != null) ? "unverified" : "unavailable",
       now,
       portfolio.at,
       portfolio.complete ? null : "INCOMPLETE_OR_UNPRICED",
@@ -461,7 +462,10 @@ export async function runFinancialReview({
   );
   const performance = buildPerformance({
     rows: holdings,
-    markets: riskMarkets,
+    markets,
+    // The same identified asset on several chains is not a ticker collision.
+    // Match each holding by provider ID; never fall back to another same-symbol asset.
+    exactIdsOnly: true,
   });
   const correlation = history.pairs.length
     ? {
@@ -677,6 +681,8 @@ export async function runFinancialReview({
     scope: "connected wallet observed balances; not all financial accounts",
     expiresAt: now + 300000,
   };
+  report.observedValues = observePortfolioValue({ account: report.accountScope, portfolio, now: completedAt });
+  report.localActions = buildPortfolioActions(report);
   report.capabilityAudit = financialCapabilityAudit(report, completedAt);
   report.comparison = compareFinancialReviews(previous, report);
   return report;

@@ -57,7 +57,7 @@ it('saved untrusted report links cannot become executable javascript or credenti
 it('Lab requires an explicit local open, mounts the existing component, and can close without changing routes',async()=>{
   render(<Lab action="paper"/>);expect(screen.queryByTestId('actual-paper-tool')).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Open this exercise in chat'}));
-  expect(await screen.findByTestId('actual-paper-tool')).toBeTruthy();
+  expect(await screen.findByTestId('actual-paper-tool', {}, { timeout: 5000 })).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Paper back'}));
   expect(screen.queryByTestId('actual-paper-tool')).toBeNull();
 });

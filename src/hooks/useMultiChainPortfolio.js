@@ -1,3 +1,4 @@
+import { portfolioPriceStatus } from '../lib/portfolioQuoteQuality.js';
 /**
  * Multi-chain portfolio aggregation for the Wallet page.
  *
@@ -179,7 +180,7 @@ function priceRow(row, priceMap) {
     return { price: null, value: 0, priceProvenance: 'zero-balance' };
   }
   return { price: numeric, value: numeric == null ? null : row.amount * numeric,
-    priceProvenance: quote?.dataProvenance || 'unavailable' };
+    priceProvenance: quote?.dataProvenance || 'unavailable', priceObservedAt: quote?.priceObservedAt ?? null };
 }
 
 export function useMultiChainPortfolio(wallet) {
@@ -189,7 +190,7 @@ export function useMultiChainPortfolio(wallet) {
   const { data: markets, loading: marketsLoading } = useMarkets(250);
   const priceMap = useMemo(() => {
     const m = {};
-    (markets ?? []).forEach((c) => { m[c.id] = { price: c.price, dataProvenance: c.dataProvenance }; });
+    (markets ?? []).forEach((c) => { m[c.id] = { price: c.price, dataProvenance: c.dataProvenance, priceObservedAt: c.lastUpdated ?? c.last_updated ?? c.updatedAt }; });
     return m;
   }, [markets]);
 
@@ -345,12 +346,12 @@ export function useMultiChainPortfolio(wallet) {
       let totalValue = 0;
       let pricedCount = 0;
       const rows = chain.rows.map((row) => {
-        const { price, value, priceProvenance } = priceRow(row, priceMap);
+        const { price, value, priceProvenance, priceObservedAt } = priceRow(row, priceMap);
         if (value != null) {
           totalValue += value;
           pricedCount += 1;
         }
-        return { ...row, price, value, priceProvenance };
+        return { ...row, price, value, priceProvenance, priceObservedAt };
       });
       rows.sort((a, b) => {
         if (a.value == null && b.value == null) return b.amount - a.amount;
@@ -369,8 +370,7 @@ export function useMultiChainPortfolio(wallet) {
     // The market screen intentionally displays offline/stale snapshots. A
     // wallet USD total derived from them remains useful for browsing but can
     // never be a fresh capital check for an executable strategy.
-    const priceDataStatus = !markets?.length ? 'unavailable'
-      : markets.every((c) => c.dataProvenance === 'live') ? 'live' : 'stale';
+    const priceDataStatus = portfolioPriceStatus(byChain.flatMap(c => c.rows), Boolean(markets?.length));
     // Flatten rows across all chains for "All networks"
     const allRows = byChain.flatMap((c) => c.rows);
     allRows.sort((a, b) => {

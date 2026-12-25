@@ -50,7 +50,17 @@ export const guidedMenus = {
     "hundred",
   ],
 };
+export function guidedNewsEntry(raw) {
+  const s = String(raw || '').normalize('NFKC').replace(/[\u200c\u200f]/g, ' ').trim().toLowerCase().replace(/[؟?!.,،]+$/g, '');
+  if (['اخبار', 'خبر', 'news'].includes(s)) return null;
+  if (/^(?:اخبار|خبرهای|تازه ترین اخبار|آخرین اخبار|(?:latest |today.s |today )?(?:crypto |cryptocurrency )?news)\b/u.test(s) === false && !/^(?:اخبار|خبرهای|آخرین اخبار|تازه ترین اخبار)(?:\s|$)/u.test(s)) return null;
+  const topic = s.replace(/^(?:اخبار|خبرهای|آخرین اخبار|تازه ترین اخبار|(?:latest |today.s |today )?(?:crypto |cryptocurrency )?news)\s*/u, '').replace(/\b(?:today|latest|crypto|cryptocurrency|news|the|of|on)\b/g, '').replace(/امروز|تازه|جدید|کریپتو|ارزهای دیجیتال|رمزارزها|رمز ارزها/g, '').trim();
+  const action = !topic ? 'headlines' : /^(?:بیت ?کوین|bitcoin|btc)$/.test(topic) ? 'bitcoin' : /^(?:قانون گذاری|قانونگذاری|مقررات|policy|regulation)$/.test(topic) ? 'policy' : null;
+  return action ? { category: 'news', action } : null;
+}
 export function guidedEntry(raw) {
+  const news = guidedNewsEntry(raw);
+  if (news) return news;
   const text = String(raw || "")
     .normalize("NFKC")
     .replace(/[\u200c\u200f]/g, " ")

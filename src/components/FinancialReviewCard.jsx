@@ -1,3 +1,4 @@
+import PortfolioResearchSummary from './PortfolioResearchSummary.jsx';
 import FinancialAccountPanel from "./FinancialAccountPanel.jsx";
 import { useMemo, useState } from "react";
 import {
@@ -142,10 +143,7 @@ export default function FinancialReviewCard({
     return (
       <section className="frc" data-testid="financial-review">
         <p role="alert">
-          {t(
-            "اتصال برقرار نیست؛ گزارش ساخته نشد. هیچ اقدامی اجرا نشده است.",
-            "Connection unavailable; report could not be built. Nothing executed.",
-          )}
+          {error === 'PORTFOLIO_ACCOUNT_CHANGED' ? t('حساب کیف پول هنگام خواندن تغییر کرد؛ برای حساب فعلی دوباره تحلیل بگیر. هیچ اقدامی اجرا نشد.', 'The wallet account changed during the read. Review the current account again; nothing executed.') : t('گزارش تکمیل نشد؛ برای خواندن دوباره تلاش کن. این خطا به معنی صفر بودن موجودی نیست و هیچ اقدامی اجرا نشده است.', 'The review did not complete. Retry the read; this does not mean zero balances. Nothing executed.')}
         </p>
         <button onClick={onRefresh}>{t("تلاش مجدد", "Retry")}</button>
       </section>
@@ -293,6 +291,8 @@ export default function FinancialReviewCard({
           "Scope: observed connected-wallet balances, not every financial account. Read-only: no trade executed or signed.",
         )}
       </p>
+      <PortfolioResearchSummary key={r.id} report={r} locale={locale} />
+      <details className="frc-advanced"><summary>{t('گزارش پیشرفته، حساب‌ها، سناریوها و وضعیت منابع', 'Full evidence, accounts, scenarios and source diagnostics')}</summary>
       <h4>{t("۱ · سرمایه و کیفیت داده", "1 · Capital and data quality")}</h4>
       <dl>
         <dt>{t("ارزش کل تأییدپذیر", "Verified total")}</dt>
@@ -1090,6 +1090,7 @@ export default function FinancialReviewCard({
           "No key or seed is supplied to the analyzer. This report cannot sign. Confirmation above creates only a monitor; trades need fresh preflight and separate wallet approval. Not advice or a return guarantee.",
         )}
       </p>
+      </details>
     </section>
   );
 }

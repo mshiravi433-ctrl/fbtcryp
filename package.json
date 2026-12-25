@@ -4,7 +4,7 @@
   "version": "1.40.0",
   "type": "module",
   "scripts": {
-    "test:guided-domains": "vitest run test/guided-domain-rewrite.test.js test/guided-domain-workspace.test.jsx --maxWorkers=1 --no-file-parallelism",
+    "test:guided-domains": "vitest run test/portfolio-news-rewrite.test.js test/portfolio-research-summary.test.jsx test/guided-domain-rewrite.test.js test/guided-domain-workspace.test.jsx --maxWorkers=1 --no-file-parallelism",
     "train:ai-foundations": "node scripts/train-fbt-foundations.mjs",
     "test:ai-foundations": "node --test test/fbt-foundations-training.test.mjs && node scripts/evaluate-fbt-foundations.mjs",
     "predev": "node scripts/vendor-kamino.mjs --soft && node scripts/gen-whats-new.mjs",
