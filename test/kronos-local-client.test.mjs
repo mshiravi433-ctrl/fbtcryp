@@ -76,6 +76,7 @@ class FakeWorker {
         : { type: 'ready', id: message.id, backend: 'wasm', adapter: null };
     } else if (message.type === 'predict') {
       predictAttempts += 1;
+      if (predictMode === 'pending') return;
       /* The REAL worker protocol (kronos.worker.js `predict`): the forecast
          rides INSIDE an envelope — `{type:'result', id, result}`. Faking a
          flat message here is exactly how the 2026-11-03 crash shipped: the
@@ -187,6 +188,52 @@ test('normalizeForecastResult is the one shape gate', () => {
   assert.equal(client.normalizeForecastResult({ candles: [] }), null);
   assert.equal(client.normalizeForecastResult(null), null);
   assert.equal(client.normalizeForecastResult(undefined), null);
+});
+
+test('cache identity covers historical OHLCV, sampling seed and tiny price revisions', async () => {
+  const src = payload(117);
+  const base = client.forecastSignature(src);
+  assert.equal(base, client.forecastSignature(structuredClone(src), { seed: 42 }));
+  for (const field of ['o', 'h', 'l', 'c', 'v', 't']) {
+    const changed = structuredClone(src); changed[10][field] += .000000001;
+    if (field === 't') changed[10].t += 1000;
+    assert.notEqual(base, client.forecastSignature(changed), field);
+  }
+  assert.notEqual(base, client.forecastSignature(src, { seed: 43 }));
+  const before = predictAttempts;
+  await client.runForecast(src, { horizon: 2, seed: 1 });
+  await client.runForecast(src, { horizon: 2, seed: 1 });
+  assert.equal(predictAttempts, before + 1);
+  await client.runForecast(src, { horizon: 2, seed: 2 });
+  assert.equal(predictAttempts, before + 2);
+  const revised = structuredClone(src); revised[8].v = 900;
+  await client.runForecast(revised, { horizon: 2, seed: 2 });
+  assert.equal(predictAttempts, before + 3);
+  await client.runForecast(revised, { horizon: 2, seed: 2, useCache: false });
+  assert.equal(predictAttempts, before + 4, 'manual refresh really runs inference');
+});
+
+test('already-aborted requests cannot be answered from cache or dispatch a worker job', async () => {
+  const controller = new AbortController(); controller.abort();
+  const before = predictAttempts;
+  await assert.rejects(client.runForecast(payload(), { horizon: 2, signal: controller.signal }), { code: 'WORKER_CANCELLED' });
+  assert.equal(predictAttempts, before);
+});
+
+test('concurrent evaluation/projection fails BUSY without dispatching into a terminated worker', async () => {
+  predictMode = 'pending';
+  const controller = new AbortController();
+  const before = predictAttempts;
+  const first = client.runForecast(payload(888), { horizon: 2, useCache: false, signal: controller.signal });
+  const rejected = assert.rejects(first, { code: 'WORKER_CANCELLED' });
+  await new Promise(resolve => setImmediate(resolve));
+  await assert.rejects(client.runForecast(payload(889), { horizon: 2, useCache: false }), { code: 'BUSY' });
+  assert.equal(predictAttempts, before + 1);
+  controller.abort();
+  await rejected;
+  predictMode = 'ok';
+  await client.prepareModel();
+  assert.equal((await client.runForecast(payload(889), { horizon: 2, useCache: false })).candles.length, 2);
 });
 
 test('cleanup resets globals for this isolated test process', async () => {

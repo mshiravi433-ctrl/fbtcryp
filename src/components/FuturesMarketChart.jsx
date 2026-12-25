@@ -5,6 +5,8 @@ import { getDydxCandles } from '../lib/dydx';
 import { getOhlc } from '../lib/api';
 import { fmtPrice } from '../lib/format';
 import '../styles/futures-ai.css';
+import { inspectForecastInput, forecastResearch, forecastTimestamp, forecastInputIssue } from '../lib/kronosLocal/forecastResearch.js';
+const KronosResearchPanel = lazy(() => import('./KronosResearchPanel'));
 
 /**
  * FUTURESMARKETCHART — the TradingView candlestick for a leveraged market.
@@ -48,7 +50,11 @@ const SPOT_DAYS = { '15': 1, '60': 2, '240': 14, '1D': 90 };
    Loaded dynamically: the futures chunk must not pay for the model plumbing
    until a reader actually asks for a prediction. */
 const loadKronos = () => import('../lib/kronosLocal/client.js');
-const loadKronosInfer = () => import('../lib/kronosLocal/infer.js');
+const evaluateLocalForecast = async (candles, options) => {
+  const client = await loadKronos();
+  await client.prepareModel({ signal: options.signal });
+  return client.runForecast(candles, options);
+};
 const HORIZONS = ['auto', '12', '24', '48'];
 const AI_ERROR_KEY = {
   DEVICE_UNSUPPORTED: 'deviceUnsupported',
@@ -70,6 +76,9 @@ const AI_ERROR_KEY = {
   WORKER_CANCELLED: 'cancelled',
   INSUFFICIENT_CANDLES: 'shortHistory',
   CONTEXT_TOO_LARGE: 'shortHistory',
+  INVALID_HISTORY: 'invalidOutput',
+  CONFLICTING_CANDLES: 'invalidOutput',
+  IRREGULAR_HISTORY: 'shortHistory',
   INVALID_PROJECTION: 'invalidOutput',
   INVALID_TIME_AXIS: 'invalidOutput',
   FORECAST_FAILED: 'unavailable'
@@ -107,8 +116,10 @@ export default function FuturesMarketChart({
   provider, market, symbol, height = 250, testId = 'futures-market-chart', spotId = null,
   chartLevels = null, onChartLevelsChange = null
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [resolution, setResolution] = useState('60');
+  const dataViewKey = `${provider}:${market}:${resolution}:${spotId ?? ''}`;
+  const [candlesKey, setCandlesKey] = useState('');
   const [candles, setCandles] = useState([]);
   const [loading, setLoading] = useState(false);
   const [source, setSource] = useState(null);
@@ -119,7 +130,7 @@ export default function FuturesMarketChart({
   const [spot, setSpot] = useState(false);
 
   /* ─── THE AI PROJECTION STATE ───────────────────────────────────────────
-     `forecastKey` binds the answer to coin+resolution+last bar+horizon, so a
+     `forecastKey` binds the answer to coin+source+resolution+closed OHLCV+horizon, so a
      late answer for another pair can never paint this chart. */
   const [aiOn, setAiOn] = useState(false);
   const [aiHorizon, setAiHorizon] = useState('auto');
@@ -127,7 +138,8 @@ export default function FuturesMarketChart({
   const [aiError, setAiError] = useState('');
   const [aiProgress, setAiProgress] = useState(null);
   const [aiEstimate, setAiEstimate] = useState(null);
-  const [aiBars, setAiBars] = useState(null);
+  const [aiResult, setAiResult] = useState(null);
+  const forceAiRefresh = useRef(false);
   const [aiNonce, setAiNonce] = useState(0);
   const aiAbortRef = useRef(null);
 
@@ -147,7 +159,7 @@ export default function FuturesMarketChart({
         const r = await readCandles({ provider, market, resolution });
         if (!alive) return;
         if (r.rows.length > 1) {
-          setCandles(r.rows);
+          setCandles(r.rows); setCandlesKey(dataViewKey);
           setSource(r.symbol);
           setLoading(false);
           return;
@@ -159,7 +171,7 @@ export default function FuturesMarketChart({
         try {
           const r = await readCandles({ provider: 'spot', market: spotId, resolution });
           if (!alive) return;
-          if (r.rows.length > 1) { setCandles(r.rows); setSource(null); setSpot(true); setLoading(false); return; }
+          if (r.rows.length > 1) { setCandles(r.rows); setCandlesKey(dataViewKey); setSource(null); setSpot(true); setLoading(false); return; }
         } catch { /* the honest empty state below */ }
         if (!alive) return;
       }
@@ -175,10 +187,10 @@ export default function FuturesMarketChart({
      undefined is passed as absent, never as zero, because zero volume is a
      fact about the market and undefined is a fact about the reader. */
   const data = useMemo(
-    () => candles.map((c) => {
+    () => (candlesKey === dataViewKey ? candles : []).map((c) => {
       const v = Number(c.volume);
       return {
-        t: Number(c.startedAt),
+        t: forecastTimestamp(c.startedAt),
         o: Number(c.open),
         h: Number(c.high),
         l: Number(c.low),
@@ -186,19 +198,20 @@ export default function FuturesMarketChart({
         ...(Number.isFinite(v) && v > 0 ? { v } : {})
       };
     }),
-    [candles]
+    [candles, candlesKey, dataViewKey]
   );
   /* How many of the bars carry volume. The chart uses it to label the volume
      features as "not in this feed" instead of leaving an empty panel. */
   const barsWithVolume = data.filter((d) => Number.isFinite(d.v)).length;
 
-  const candlesRef = useRef(data);
-  candlesRef.current = data;
-  const lastAnchor = data.length ? data[data.length - 1].t : 0;
+  const forecastInput = inspectForecastInput(data);
+  const forecastInputRef = useRef(forecastInput);
+  forecastInputRef.current = forecastInput;
   const predLen = aiHorizon === 'auto'
-    ? Math.max(12, Math.min(48, Math.round(data.length / 8)))
+    ? 12
     : Number(aiHorizon);
-  const forecastKey = `${provider}:${market}:${resolution}:${lastAnchor}:${predLen}`;
+  const forecastKey = `${provider}:${market}:${resolution}:${spot ? `spot:${spotId}` : 'venue'}:${forecastInput.key}:${predLen}`;
+  const aiBars = aiResult?.key === forecastKey ? aiResult.research.candles : null;
 
   const stopAiWork = useRef(null);
   stopAiWork.current = () => {
@@ -213,20 +226,16 @@ export default function FuturesMarketChart({
     }
     const code = error?.code || String(error?.message || 'FORECAST_FAILED');
     setAiError(code);
-    setAiPhase(code === 'INSUFFICIENT_CANDLES' ? 'needs-history' : 'error');
+    setAiPhase(['INSUFFICIENT_CANDLES', 'IRREGULAR_HISTORY'].includes(code) ? 'needs-history' : 'error');
   };
 
   const computeAi = async (controller, { prepared = false } = {}) => {
-    const { MIN_CANDLES } = await loadKronosInfer();
-    const bars = candlesRef.current;
-    if (bars.length < MIN_CANDLES) {
-      setAiError('INSUFFICIENT_CANDLES');
-      setAiPhase('needs-history');
-      return;
-    }
+    const snapshot = forecastInputRef.current;
     const client = await loadKronos();
     setAiPhase('preparing');
     try {
+      if (snapshot.error) throw snapshot.error;
+      const input = snapshot.input;
       if (!prepared) {
         await client.prepareModel({
           signal: controller.signal,
@@ -237,10 +246,10 @@ export default function FuturesMarketChart({
       if (controller.signal.aborted) return;
       setAiProgress(null);
       setAiPhase('running');
-      const payload = bars.slice(-520).map((c) => ({
-        t: Number(c.t), o: Number(c.o), h: Number(c.h), l: Number(c.l), c: Number(c.c), v: Number.isFinite(Number(c.v)) ? Number(c.v) : 0
-      }));
-      const result = await client.runForecast(payload, { horizon: predLen, signal: controller.signal });
+      const payload = input.candles.map(c => ({ ...c, v: c.v ?? 0 }));
+      const useCache = !forceAiRefresh.current;
+      forceAiRefresh.current = false;
+      const result = await client.runForecast(payload, { horizon: predLen, seed: 42, useCache, signal: controller.signal });
       if (controller.signal.aborted) return;
       /* The client already guarantees the flat shape; this second gate is the
          one that keeps a poisoned worker answer from reaching the chart. */
@@ -249,7 +258,8 @@ export default function FuturesMarketChart({
         failAi({ code: 'INVALID_PROJECTION' });
         return;
       }
-      setAiBars(projected.candles.map((c) => ({ t: Number(c.t), o: Number(c.o), h: Number(c.h), l: Number(c.l), c: Number(c.c) })));
+      const research = forecastResearch(input, projected, predLen);
+      setAiResult({ key: forecastKey, research });
       setAiError('');
       setAiPhase('ready');
     } catch (error) {
@@ -260,7 +270,7 @@ export default function FuturesMarketChart({
   useEffect(() => {
     if (!aiOn) {
       stopAiWork.current?.();
-      setAiBars(null);
+      setAiResult(null);
       setAiPhase('idle');
       setAiError('');
       setAiProgress(null);
@@ -271,6 +281,7 @@ export default function FuturesMarketChart({
     aiAbortRef.current = controller;
     (async () => {
       try {
+        if (forecastInputRef.current.error) throw forecastInputRef.current.error;
         const client = await loadKronos();
         const support = client.deviceSupport();
         if (!alive) return;
@@ -291,7 +302,7 @@ export default function FuturesMarketChart({
       }
     })();
     return () => { alive = false; controller.abort(); };
-    /* forecastKey covers market+resolution+last bar+horizon: any change
+    /* forecastKey covers market+source+resolution+closed OHLCV content+horizon: any change
        re-checks rather than painting another view's projection. */
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aiOn, forecastKey, aiNonce]);
@@ -340,7 +351,7 @@ export default function FuturesMarketChart({
      promise». */
   const aiSummary = (() => {
     if (!has || !Array.isArray(aiBars) || !aiBars.length) return null;
-    const last = Number(data[data.length - 1]?.c);
+    const last = aiResult?.research.input.anchor.c;
     const proj = aiBars[aiBars.length - 1];
     const end = Number(proj?.c);
     if (!(last > 0) || !Number.isFinite(end)) return null;
@@ -452,14 +463,15 @@ export default function FuturesMarketChart({
                   </button>
                 ))}
               </span>
-              <button type="button" className="futures-ai-btn" data-testid="futures-chart-ai-refresh" onClick={() => setAiNonce((n) => n + 1)} aria-label={t('futures.ai.recompute', { defaultValue: 'Recompute projection' })}>
+              <button type="button" className="futures-ai-btn" data-testid="futures-chart-ai-refresh" onClick={() => { forceAiRefresh.current = true; setAiNonce((n) => n + 1); }} aria-label={t('futures.ai.recompute', { defaultValue: 'Recompute projection' })}>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.3L21 8" /><path d="M21 3v5h-5" /></svg>
               </button>
             </div>
           )}
+          {aiPhase === 'ready' && aiBars && <Suspense fallback={null}><KronosResearchPanel key={forecastKey} research={aiResult.research} predict={evaluateLocalForecast} /></Suspense>}
           {aiPhase === 'error' && (
             <div className="futures-ai-row is-error">
-              <span className="futures-ai-copy">{t(`futures.ai.err.${aiErrKey}`, { defaultValue: 'The AI forecast could not run. Try again.' })}</span>
+              <span className="futures-ai-copy">{forecastInputIssue(aiError, i18n?.language) || t(`futures.ai.err.${aiErrKey}`, { defaultValue: 'The AI forecast could not run. Try again.' })}</span>
               <button type="button" className="futures-ai-btn is-primary" data-testid="futures-chart-ai-retry" onClick={() => setAiNonce((n) => n + 1)}>
                 {t('common.retry', { defaultValue: 'Retry' })}
               </button>
@@ -467,7 +479,7 @@ export default function FuturesMarketChart({
           )}
           {aiPhase === 'needs-history' && (
             <div className="futures-ai-row is-error">
-              <span className="futures-ai-copy">{t('futures.ai.err.shortHistory', { defaultValue: 'Not enough candles yet for the AI model (at least 40).' })}</span>
+              <span className="futures-ai-copy">{forecastInputIssue(aiError, i18n?.language) || t('futures.ai.err.shortHistory', { defaultValue: 'Not enough candles yet for the AI model (at least 40).' })}</span>
             </div>
           )}
           {aiPhase === 'unsupported' && (

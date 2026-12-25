@@ -223,6 +223,38 @@ describe('on-device forecast', () => {
     expect(payload[79].c).toBeCloseTo(candles[79].c);
     expect(payload[0]).toHaveProperty('v');
     expect(opts.horizon).toBe(12);
+    expect(screen.getByTestId('token-chart').textContent).toContain('1d');
+    expect(screen.getByTestId('token-chart').textContent).not.toContain('0m');
+  });
+
+  it('recomputes same-time history revisions and manual refresh bypasses cache with a fixed seed', async () => {
+    const ui = mount();
+    fireEvent.click(screen.getByRole('button', { name: 'coin.pro.forecast' }));
+    await screen.findByTestId('forecast-badge');
+    expect(client.runForecast.mock.calls[0][1]).toMatchObject({ seed: 42, useCache: true });
+    const revised = candles.map((c, i) => i === 10 ? { ...c, v: 123 } : c);
+    ui.rerender(<TokenChart data={revised} symbol="ETH" coinId="ethereum" coin={{ id: 'ethereum', symbol: 'ETH' }} range={RANGES[1]} ranges={RANGES} height={300} />);
+    await waitFor(() => expect(client.runForecast).toHaveBeenCalledTimes(2));
+    expect(client.runForecast.mock.calls[1][0][10].v).toBe(123);
+    await screen.findByTestId('forecast-badge');
+    fireEvent.click(screen.getByTestId('forecast-refresh'));
+    await waitFor(() => expect(client.runForecast).toHaveBeenCalledTimes(3));
+    expect(client.runForecast.mock.calls[2][1]).toMatchObject({ seed: 42, useCache: false });
+  });
+
+  it('excludes the forming candle and anchors the projection to the last closed candle', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(candles.at(-1).t + DAY / 2);
+    try {
+      const result = forecastResult(12);
+      result.candles = result.candles.map(c => ({ ...c, t: c.t - DAY }));
+      client.runForecast.mockResolvedValue(result);
+      mount();
+      fireEvent.click(screen.getByRole('button', { name: 'coin.pro.forecast' }));
+      await screen.findByTestId('forecast-badge');
+      expect(client.runForecast.mock.calls[0][0]).toHaveLength(79);
+      expect(client.runForecast.mock.calls[0][0].at(-1).t).toBe(candles.at(-2).t);
+      expect(screen.getByTestId('kronos-research').textContent).toContain('Unclosed/future candles excluded:');
+    } finally { clock.mockRestore(); }
   });
 
   it('cancel during download stops the work and changes nothing else', async () => {

@@ -107,15 +107,11 @@ export function toCandles(raw) {
  * almost always the same bars. Keying the chart's rebuild on the array
  * identity would throw away the user's zoom and pan once a minute — the exact
  * "it keeps resetting" feel that makes a chart unusable. The signature
- * changes only when the shape changes or the latest close moves, so a poll
+ * changes only when actual candle content changes, so a poll
  * that brings nothing new costs nothing.
  */
 export function candleSignature(raw) {
-  const rows = Array.isArray(raw) ? raw : [];
-  if (!rows.length) return '0';
-  const first = rows[0];
-  const last = rows[rows.length - 1];
-  return [rows.length, first?.t, last?.t, last?.c].join(':');
+  return JSON.stringify((Array.isArray(raw) ? raw : []).map(c => [c?.t, c?.o, c?.h, c?.l, c?.c, c?.v ?? null]));
 }
 
 /** Simple moving average, emitted only once a full window exists. */

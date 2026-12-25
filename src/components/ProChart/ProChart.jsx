@@ -408,6 +408,7 @@ function applyForecast(api, forecast, reveal = false) {
   try {
     if (!rows.length) { clearForecast(api); return; }
     const lastReal = api.candles?.length ? api.candles[api.candles.length - 1].time : 0;
+    const seen = new Set();
     const bars = rows
       .filter((c) => Number.isFinite(c?.t) && Math.floor(c.t / 1000) > lastReal
         && [c.o, c.h, c.l, c.c].every((n) => Number.isFinite(n) && n > 0)
@@ -418,7 +419,9 @@ function applyForecast(api, forecast, reveal = false) {
         high: c.h,
         low: c.l,
         close: c.c
-      }));
+      }))
+      .filter(c => seen.has(c.time) ? false : (seen.add(c.time), true))
+      .sort((a, b) => a.time - b.time);
     if (!bars.length) { clearForecast(api); return; }
     const wasVisible = Boolean(api.forecastBars?.length);
     const horizonChanged = api.forecastHorizon !== bars.length;

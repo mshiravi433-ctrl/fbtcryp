@@ -16,6 +16,8 @@ import {
   runForecast,
   rememberForecastRead
 } from '../../lib/kronosLocal/client.js';
+import KronosResearchPanel from '../KronosResearchPanel';
+import { inspectForecastInput, forecastResearch, forecastInputIssue } from '../../lib/kronosLocal/forecastResearch.js';
 import { MIN_CANDLES } from '../../lib/kronosLocal/infer.js';
 import {
   alignVolumeToCandles,
@@ -30,6 +32,13 @@ import {
 } from '../../lib/proChartMath';
 import { fmtCompact, fmtPrice } from '../../lib/format';
 import '../../styles/pro-chart.css';
+
+async function evaluateLocalForecast(candles, options) {
+  // Cancellation terminates the worker, so a later explicit evaluation must
+  // recreate its sessions before dispatching. The downloaded model is reused.
+  await prepareModel({ signal: options.signal });
+  return runForecast(candles, options);
+}
 
 /**
  * TOKENCHART — the professional candlestick terminal on the coin page.
@@ -153,6 +162,9 @@ const FORECAST_ERROR_MESSAGES = {
   WORKER_CANCELLED: 'coin.pro.forecastCancelled',
   INSUFFICIENT_CANDLES: 'coin.pro.forecastShortHistory',
   CONTEXT_TOO_LARGE: 'coin.pro.forecastShortHistory',
+  INVALID_HISTORY: 'coin.pro.forecastInvalidOutput',
+  CONFLICTING_CANDLES: 'coin.pro.forecastInvalidOutput',
+  IRREGULAR_HISTORY: 'coin.pro.forecastShortHistory',
   INVALID_PROJECTION: 'coin.pro.forecastInvalidOutput',
   INVALID_TIME_AXIS: 'coin.pro.forecastInvalidOutput',
   FORECAST_FAILED: 'coin.pro.forecastUnavailable'
@@ -524,14 +536,15 @@ export default function TokenChart({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const candles = useMemo(() => toCandles(data), [signature]);
   const spacing = useMemo(() => candleSpacingMs(candles), [candles]);
-  const interval = intervalLabel(spacing);
-  const candlesRef = useRef(candles);
-  candlesRef.current = candles;
-  const forecastAnchor = candles[candles.length - 1]?.time ?? 0;
+  // lightweight-charts uses seconds; intervalLabel expects milliseconds.
+  const interval = intervalLabel(spacing * 1000);
+  const forecastInput = inspectForecastInput(data);
+  const forecastInputRef = useRef(forecastInput);
+  forecastInputRef.current = forecastInput;
   const predLen = forecastHorizon === 'auto'
-    ? Math.max(12, Math.min(48, Math.round(candles.length / 8)))
+    ? 12
     : Number(forecastHorizon);
-  const forecastKey = `${coinId}:${range?.days ?? range?.key ?? ''}:${forecastAnchor}:${predLen}`;
+  const forecastKey = `${coinId}:${range?.days ?? range?.key ?? ''}:${forecastInput.key}:${predLen}`;
   /*
    * The shape is PROVEN here, before render can touch it. The badge below
    * reads `forecast.candles.length`; when the worker client once handed back
@@ -650,18 +663,15 @@ export default function TokenChart({
     }
     const code = error?.code || String(error?.message || 'FORECAST_FAILED');
     setForecastError(code);
-    setForecastPhase(code === 'INSUFFICIENT_CANDLES' ? 'needs-history' : 'error');
+    setForecastPhase(['INSUFFICIENT_CANDLES', 'IRREGULAR_HISTORY'].includes(code) ? 'needs-history' : 'error');
   }, []);
 
   const computeForecast = useCallback(async (controller, key, { prepared = false } = {}) => {
-    const bars = candlesRef.current;
-    if (bars.length < MIN_CANDLES) {
-      setForecastError('INSUFFICIENT_CANDLES');
-      setForecastPhase('needs-history');
-      return;
-    }
+    const snapshot = forecastInputRef.current;
     setForecastPhase('preparing');
     try {
+      if (snapshot.error) throw snapshot.error;
+      const input = snapshot.input;
       if (!prepared) await prepareModel({
         signal: controller.signal,
         onPhase: (phase) => { if (!controller.signal.aborted && phase !== 'engine') setForecastPhase(phase === 'download' ? 'downloading' : 'preparing'); },
@@ -670,11 +680,10 @@ export default function TokenChart({
       if (controller.signal.aborted) return;
       setForecastProgress(null);
       setForecastPhase('running');
-      const payload = bars.slice(-520).map((c) => ({
-        t: c.time * 1000, o: c.open, h: c.high, l: c.low, c: c.close, v: Number.isFinite(c.volume) ? c.volume : 0
-      }));
+      const payload = input.candles.map(c => ({ ...c, v: c.v ?? 0 }));
       const result = await runForecast(payload, {
-        horizon: predLen,
+        horizon: predLen, seed: 42,
+        useCache: forecastRefresh.key !== key,
         signal: controller.signal
       });
       if (controller.signal.aborted) return;
@@ -692,6 +701,7 @@ export default function TokenChart({
         failForecast({ code: 'INVALID_PROJECTION' });
         return;
       }
+      const research = forecastResearch(input, data, predLen);
       setForecastMeta({
         backend: data.backend,
         ms: data.timing?.totalMs ?? 0,
@@ -699,7 +709,7 @@ export default function TokenChart({
         cached: Boolean(data.cached),
         window: data.options?.window ?? payload.length
       });
-      setForecastResult({ key, data });
+      setForecastResult({ key, data: { ...data, candles: research.candles, research } });
       setForecastPhase('ready');
       setForecastError('');
       /*
@@ -712,8 +722,8 @@ export default function TokenChart({
        */
       try {
         rememberForecastRead({
-          assetId: coinId || null,
-          pct: forecastChangePct(data, lastBar?.close),
+          assetId: input.stale ? null : (coinId || null),
+          pct: forecastChangePct(data, input.anchor.c),
           horizon: predLen,
           backend: data?.backend ?? null
         });
@@ -721,7 +731,7 @@ export default function TokenChart({
     } catch (error) {
       if (!controller.signal.aborted) failForecast(error);
     }
-  }, [failForecast, predLen]);
+  }, [failForecast, predLen, forecastRefresh.key]);
 
   useEffect(() => {
     if (!forecastOn) {
@@ -734,6 +744,7 @@ export default function TokenChart({
     const controller = new AbortController();
     forecastAbortRef.current = controller;
     (async () => {
+      if (forecastInputRef.current.error) throw forecastInputRef.current.error;
       const support = deviceSupport();
       setForecastSupport(support);
       if (!support.ok) {
@@ -757,7 +768,7 @@ export default function TokenChart({
       controller.abort();
       stopForecastWork();
     };
-    // `forecastKey` covers coin + range + last bar + horizon: changing any of
+    // `forecastKey` covers coin + range + closed OHLCV content + horizon: changing any of
     // them re-checks (and re-runs) rather than showing another series' bars.
   }, [forecastOn, forecastKey, forecastRefresh, computeForecast, failForecast, stopForecastWork]);
 
@@ -1211,7 +1222,7 @@ export default function TokenChart({
      never the page. */
   const forecastCandles = Array.isArray(forecast?.candles) ? forecast.candles : [];
   const forecastLast = forecastCandles[forecastCandles.length - 1];
-  const forecastChange = forecastLast && lastBar?.close > 0 ? (forecastLast.c / lastBar.close - 1) * 100 : null;
+  const forecastChange = forecast?.research?.changePct ?? null;
   const estimateTotal = forecastEstimate?.totalBytes ?? 0;
   const progressPercent = forecastProgress?.percent ?? 0;
   const telegramHint = forecastSupport?.telegram ? (
@@ -1329,13 +1340,13 @@ export default function TokenChart({
         <div className={`pc-fc pc-fc--setup${peekClass}`} dir="auto" role="status" data-testid="forecast-error">
           <FcHead tag={t('coin.pro.forecastLocalTag')} {...peekToggle(isPeek)} />
           <div className={`pc-fc-note${forecastPhase === 'cancelled' ? '' : ' is-error'}`}>
-            {forecastPhase === 'cancelled'
+            {forecastInputIssue(forecastError, i18n.language) || (forecastPhase === 'cancelled'
               ? t('coin.pro.forecastCancelled')
               : forecastPhase === 'unsupported'
                 ? t('coin.pro.forecastUnsupported')
                 : forecastPhase === 'needs-history'
                   ? t('coin.pro.forecastShortHistory', { count: MIN_CANDLES })
-                  : t(forecastErrorKey)}
+                  : t(forecastErrorKey))}
           </div>
           {telegramHint}
           {forecastPhase === 'unsupported' ? <div className="pc-fc-warning">{t('coin.pro.forecastLocalNote')}</div> : null}
@@ -1383,6 +1394,7 @@ export default function TokenChart({
           {forecastMeta?.repaired ? (
             <div className="pc-fc-warning">{t('coin.pro.forecastRepaired', { count: forecastMeta.repaired })}</div>
           ) : null}
+          {!forecastBusy && <KronosResearchPanel key={forecastKey} research={forecast.research} predict={evaluateLocalForecast} />}
           <div className="pc-fc-warning">{t('coin.pro.forecastOnDeviceNote')}</div>
           <div className="pc-fc-foot">
             <div className="pc-fc-actions">
