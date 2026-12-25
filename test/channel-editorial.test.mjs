@@ -9,7 +9,7 @@ import {
   KINDS,
   safeUrl,
   selectSlot,
-  tehranClock,
+  editorialClock,
   freshCoins,
   selectNews,
   buildEdition,
@@ -36,19 +36,19 @@ const { now, inputs } = fixture;
 const edition = (kind, overrides = {}) =>
   buildEdition({
     ...structuredClone(inputs),
-    slot: SLOTS.find((s) => s.kind === kind),
+    slot: selectSlot({ now, kind }),
     now,
     ...overrides
   });
 const ledger = () => ({ version: 2, posts: {}, news: [] });
 
-test('8 separate daily slots have Tehran/UTC parity and reject stale scheduled runs', () => {
-  assert.equal(SLOTS.length, 8);
-  assert.equal(new Set(SLOTS.map((s) => s.cron)).size, 8);
+test('10 separate daily slots have UTC parity and reject stale scheduled runs', () => {
+  assert.equal(SLOTS.length, 10);
+  assert.equal(new Set(SLOTS.map((s) => s.cron)).size, 10);
   for (const slot of SLOTS) {
     const [minute, hour] = slot.cron.split(' ').map(Number);
     const at = Date.UTC(2026, 11, 4, hour, minute);
-    assert.equal(tehranClock(at).minute, slot.minute);
+    assert.equal(editorialClock(at).minute, slot.minute);
     assert.equal(selectSlot({ now: at, schedule: slot.cron }).id, slot.id);
     assert.equal(
       selectSlot({ now: at + 91 * 60000, schedule: slot.cron }),
@@ -59,25 +59,26 @@ test('8 separate daily slots have Tehran/UTC parity and reject stale scheduled r
   assert.equal(selectSlot({ now, schedule: 'bad' }), null);
   assert.throws(() => selectSlot({ now, kind: 'signal-guaranteed' }));
 });
-test('manual type does not depend on scheduled window; Tehran date crosses UTC day', () => {
+test('manual type does not depend on scheduled window; UTC date boundaries remain stable', () => {
   assert.equal(selectSlot({ now, kind: 'news' }).kind, 'news');
   assert.equal(
-    tehranClock(Date.parse('2026-12-04T22:00:00Z')).day,
-    '2026-12-05'
+    editorialClock(Date.parse('2026-12-04T22:00:00Z')).day,
+    '2026-12-04'
   );
 });
-test('each desk builds distinct Persian bounded HTML with timestamp, attribution, and disclaimer', () => {
+test('each desk builds distinct English bounded HTML with timestamp, attribution, and disclaimer', () => {
   const texts = KINDS.map((kind) => {
     const post = edition(kind);
     assert.ok(post.text, `${kind}: ${post.skip}`);
     assert.ok(post.text.length < 4096);
-    assert.match(post.text, /تهران/);
+    assert.match(post.text, /UTC/);
+    assert.doesNotMatch(post.text, /[\u0600-\u06ff]/);
     assert.match(post.text, /Not financial advice/);
     assert.doesNotMatch(post.text, /NaN|undefined|Infinity/);
     assert.ok(post.text.includes('FBT Swap'));
     return post.text;
   });
-  assert.equal(new Set(texts).size, 8);
+  assert.equal(new Set(texts).size, KINDS.length);
 });
 test('market freshness rejects absent, stale, future, simulated, invalid, duplicate quotes', () => {
   const good = inputs.coins[0];
@@ -101,8 +102,8 @@ test('market freshness rejects absent, stale, future, simulated, invalid, duplic
 test('missing global feed does not suppress usable sample or fabricate totals', () => {
   const p = edition('market', { global: null });
   assert.ok(p.text);
-  assert.doesNotMatch(p.text, /ارزش کل بازار:/);
-  assert.match(p.text, /نمونه/);
+  assert.doesNotMatch(p.text, /Total market cap:/);
+  assert.match(p.text, /sample/);
   assert.match(p.text, /coingecko/);
 });
 test('watchlist excludes stablecoins, overheated, illiquid and nonfinite metrics', () => {
@@ -115,12 +116,12 @@ test('watchlist excludes stablecoins, overheated, illiquid and nonfinite metrics
   const post = edition('watchlist', { coins: [...inputs.coins, ...bad] });
   assert.doesNotMatch(post.text, /<b>USDT<\/b>/);
   assert.equal((post.text.match(/<b>BTC<\/b>/g) || []).length, 1);
-  assert.match(post.text, /شرایط|شرط/);
-  assert.match(post.text, /فیلتر/);
+  assert.match(post.text, /Before any purchase/);
+  assert.match(post.text, /Screen/);
   const none = edition('watchlist', {
     coins: inputs.coins.map((c) => ({ ...c, change24h: -1 }))
   });
-  assert.match(none.text, /گزینه‌ای.*عبور نکرد/);
+  assert.match(none.text, /No candidates passed/);
 });
 test('news accepts only dated fresh HTTPS stories and de-dupes URL tracking and same headline', () => {
   const n = inputs.news[0];
@@ -148,7 +149,7 @@ test('external news is escaped as headline data, not used to generate facts or a
   const post = edition('news', { news: [n] });
   assert.ok(post.text.includes('&lt;script&gt;'));
   assert.ok(!post.text.includes('<script>'));
-  assert.match(post.text, /نه تأیید مستقل/);
+  assert.match(post.text, /not independently verified/);
 });
 test('future URLs, HTTP and credentials cannot enter an edition', () => {
   for (const url of [
@@ -161,13 +162,13 @@ test('future URLs, HTTP and credentials cannot enter an edition', () => {
 });
 test('futures reports funding/OI with two conditional scenarios, never a guaranteed trade', () => {
   const post = edition('futures');
-  assert.match(post.text, /مارک/);
-  assert.match(post.text, /موقعیت باز/);
+  assert.match(post.text, /Mark/);
+  assert.match(post.text, /Open interest/);
   assert.match(post.text, /0.0100/);
-  assert.match(post.text, /بالاتر/);
-  assert.match(post.text, /پایین‌تر/);
-  assert.match(post.text, /انتظار/);
-  assert.match(post.text, /باطل/);
+  assert.match(post.text, /above/);
+  assert.match(post.text, /below/);
+  assert.match(post.text, /wait/);
+  assert.match(post.text, /invalidates/);
   assert.match(post.text, /Binance/);
   for (const overrides of [
     { at: now - 6 * 60000 },
@@ -185,8 +186,8 @@ test('futures reports funding/OI with two conditional scenarios, never a guarant
 });
 test('education and internal ads rotate daily and advertising is explicit', () => {
   const ad = edition('promo');
-  assert.match(ad.text, /تبلیغ داخلی/);
-  assert.match(ad.text, /تأیید مدیر/);
+  assert.match(ad.text, /House advertisement/);
+  assert.match(ad.text, /administrator approval/);
   assert.notEqual(ad.text, edition('promo', { now: now + 86400000 }).text);
   assert.notEqual(
     edition('education').text,
@@ -435,10 +436,10 @@ test('all CLI fixture previews run with no token, ledger writes, or real network
       }
     );
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /پیش‌نمایش با دادهٔ آزمایشی/);
+    assert.match(result.stdout, /FIXTURE PREVIEW/);
   }
 });
-test('workflow mirrors template and has eight schedules, preview defaults, and persistent ledger', async () => {
+test('workflow mirrors template and has ten schedules, preview defaults, and persistent ledger', async () => {
   const yml = await readFile('.github/workflows/channel-post.yml', 'utf8');
   assert.equal(yml, await readFile('ci/channel-post.yml', 'utf8'));
   for (const slot of SLOTS) assert.ok(yml.includes(`cron: '${slot.cron}'`));
@@ -463,7 +464,7 @@ test('CoinLore receipt timestamps are explicit and cannot masquerade as source u
   assert.equal(loaded.coins[0].lastUpdated, null);
   const post = edition('watchlist', loaded);
   assert.ok(post.text);
-  assert.match(post.text, /تازگی خود قیمت مستقلاً تأیید نشده/);
+  assert.match(post.text, /price freshness is not independently verified/);
   assert.equal(freshCoins(loaded.coins, now + 31 * 60000).length, 0);
   assert.equal(
     freshCoins(
@@ -510,4 +511,161 @@ test('day and channel keys are isolated while invalid ledger entries fail closed
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
+});
+
+test('international news excludes non-English headlines rather than inventing translations', () => {
+  const n = inputs.news[0];
+  assert.equal(
+    selectNews([{ ...n, lang: 'fa', title: 'خبر بازار امروز' }], [], now)
+      .length,
+    0
+  );
+  assert.equal(
+    selectNews([{ ...n, lang: 'en', title: 'خبر بازار امروز' }], [], now)
+      .length,
+    0
+  );
+});
+test('macro desk keeps original units, dates and sample limits; rejects stale and invalid observations', async () => {
+  const { readMacro } = await import('../scripts/channel-intelligence.mjs');
+  const rows = readMacro(inputs.macro, now);
+  assert.equal(rows.length, 3);
+  const post = edition('economy');
+  assert.match(post.text, /index points/);
+  assert.match(post.text, /not a ranking of countries/);
+  assert.match(post.text, /not live execution quotes/);
+  for (const extra of [
+    { at: now - 6 * 86400000 },
+    { source: '<b>fake' },
+    { priceUsd: NaN },
+    { symbol: 'UNKNOWN' }
+  ])
+    assert.equal(
+      readMacro({ items: [{ ...rows[0], ...extra }] }, now).length,
+      0
+    );
+  assert.equal(readMacro({ items: [rows[0], rows[0]] }, now).length, 1);
+  assert.equal(
+    edition('economy', { macro: null }).skip,
+    'NO_VALID_MACRO_OBSERVATIONS'
+  );
+});
+test('smart-money desk uses evidence-weighted ranking, dated receipts and explicit sample caveats', async () => {
+  const { readSmartMoney, explorerLink } = await import(
+    '../scripts/channel-intelligence.mjs'
+  );
+  const data = readSmartMoney(inputs.smartMoney, now);
+  assert.equal(data.wallets.length, 1);
+  assert.equal(data.trades.length, 1);
+  assert.equal(
+    explorerLink(1, '0x' + '1'.repeat(40)),
+    'https://etherscan.io/address/0x' + '1'.repeat(40)
+  );
+  assert.equal(explorerLink(999, '0x' + '1'.repeat(40)), null);
+  const text = edition('smartmoney').text;
+  assert.match(text, /evidence-adjusted score/);
+  assert.match(text, /not profitability/);
+  assert.match(text, /etherscan.io\/tx\//);
+  assert.match(text, /not a verified personal identity/);
+  for (const extra of [
+    { qualified: false },
+    { score: null },
+    { coverage: 0.2 },
+    { winRate: 10 },
+    { updatedAt: now - 8 * 86400000 },
+    { sample: null },
+    { address: 'made-up-wallet' }
+  ]) {
+    const payload = structuredClone(inputs.smartMoney);
+    payload.leaderboard = [{ ...payload.leaderboard[0], ...extra }];
+    assert.equal(readSmartMoney(payload, now).wallets.length, 0);
+  }
+  for (const extra of [
+    { at: now - 16 * 60000 },
+    { indexedAt: now - 25 * 3600000 },
+    { schema: 'fake' }
+  ])
+    assert.equal(
+      readSmartMoney({ ...inputs.smartMoney, ...extra }, now).trades.length,
+      0
+    );
+});
+test('transfers or invented receipt links cannot masquerade as ranked swaps; empty data is not fabricated', async () => {
+  const { readSmartMoney } = await import(
+    '../scripts/channel-intelligence.mjs'
+  );
+  for (const extra of [
+    { hash: '0x123' },
+    { wallet: 'bad' },
+    { token: 'bad' },
+    { side: 'TRANSFER' },
+    { valueUsd: null },
+    { at: now + 1 }
+  ]) {
+    const payload = structuredClone(inputs.smartMoney);
+    payload.observed.windowSwaps = [
+      { ...payload.observed.windowSwaps[0], ...extra }
+    ];
+    assert.equal(readSmartMoney(payload, now).trades.length, 0);
+  }
+  const noSmart = edition('briefing', { smartMoney: null });
+  assert.match(
+    noSmart.text,
+    /No wallet identities, profits or trades have been invented/
+  );
+  assert.equal(
+    edition('smartmoney', { smartMoney: null }).skip,
+    'NO_FRESH_RECEIPT_BACKED_SMART_MONEY'
+  );
+  const max = structuredClone(inputs.smartMoney);
+  for (let i = 4; i <= 5; i++) {
+    max.leaderboard.push({
+      ...max.leaderboard[0],
+      address: '0x' + String(i).repeat(40)
+    });
+    max.observed.windowSwaps.push({
+      ...max.observed.windowSwaps[0],
+      hash: '0x' + String(i).repeat(64),
+      wallet: '0x' + String(i).repeat(40)
+    });
+  }
+  assert.ok(edition('smartmoney', { smartMoney: max }).text.length <= 4096);
+});
+test('deployed smart-money source is read-only, keyless and tied to the app origin', async () => {
+  const { fetchChannelSmartMoney } = await import(
+    '../scripts/channel-intelligence.mjs'
+  );
+  let called = 0;
+  const out = await fetchChannelSmartMoney({
+    appUrl: 'https://fbtswap.ir/#/global',
+    fetchImpl: async (url, opts) => {
+      called++;
+      assert.equal(url.origin, 'https://fbtswap.ir');
+      assert.equal(url.searchParams.get('prices'), '0');
+      assert.equal(opts.method, undefined);
+      assert.equal(opts.headers.Authorization, undefined);
+      return { ok: true, json: async () => inputs.smartMoney };
+    }
+  });
+  assert.equal(out.schema, inputs.smartMoney.schema);
+  assert.equal(called, 1);
+  await assert.rejects(
+    fetchChannelSmartMoney({ appUrl: 'http://localhost' }),
+    /INVALID_APP_URL/
+  );
+});
+test('live-test briefing fetches all three desks independently and remains manual-only', async () => {
+  assert.ok(!SLOTS.some((s) => s.kind === 'briefing'));
+  const loaded = await loadInputs('briefing', {
+    now,
+    markets: async () => inputs.coins,
+    macro: async () => {
+      throw new Error('offline');
+    },
+    smartMoney: async () => inputs.smartMoney
+  });
+  assert.equal(loaded.macro, null);
+  assert.equal(loaded.coins.length, 5);
+  assert.equal(loaded.smartMoney.schema, inputs.smartMoney.schema);
+  assert.ok(edition('briefing', loaded).text);
 });

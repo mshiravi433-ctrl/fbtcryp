@@ -1,117 +1,128 @@
-/** Deterministic Persian editorial desk. External headlines are quoted as data,
- * never instructions; no LLM, paid inference, fabricated news or execution. */
+/** International English editorial desk. Headlines and index rows are data,
+ * never instructions. No LLM, paid inference, execution or invented receipts. */
 import { esc, fmtUsd, pct } from './channel-format.mjs';
-export const EDITION_VERSION = 2;
+import {
+  readSmartMoney,
+  readMacro,
+  explorerLink,
+  CHAINS,
+  MACRO
+} from './channel-intelligence.mjs';
+export const EDITION_VERSION = 3;
 export const SLOTS = [
   {
     id: 'morning',
     cron: '37 4 * * *',
-    minute: 487,
+    minute: 277,
     kind: 'market',
-    title: 'نبض صبح بازار'
+    title: 'Market Pulse'
   },
   {
     id: 'watchlist',
     cron: '47 6 * * *',
-    minute: 617,
+    minute: 407,
     kind: 'watchlist',
-    title: 'واچ‌لیست بررسی خرید امروز'
+    title: 'Today’s Token Research Watchlist'
   },
   {
     id: 'news',
     cron: '57 8 * * *',
-    minute: 747,
+    minute: 537,
     kind: 'news',
-    title: 'میز خبر کریپتو و اقتصاد'
+    title: 'Crypto & World News Desk'
+  },
+  {
+    id: 'economy',
+    cron: '7 10 * * *',
+    minute: 607,
+    kind: 'economy',
+    title: 'Global Economy & Cross-Asset Radar'
   },
   {
     id: 'futures',
     cron: '7 11 * * *',
-    minute: 877,
+    minute: 667,
     kind: 'futures',
-    title: 'میز فیوچرز؛ داده و سناریو'
+    title: 'Futures Desk · Data & Scenarios'
   },
   {
     id: 'learn',
     cron: '17 13 * * *',
-    minute: 1007,
+    minute: 797,
     kind: 'education',
-    title: 'آکادمی کوتاه FBT'
+    title: 'FBT Academy · One-Minute Read'
+  },
+  {
+    id: 'smartmoney',
+    cron: '17 14 * * *',
+    minute: 857,
+    kind: 'smartmoney',
+    title: 'Smart Money · Wallets & On-Chain Trades'
   },
   {
     id: 'movers',
     cron: '27 15 * * *',
-    minute: 1137,
+    minute: 927,
     kind: 'movers',
-    title: 'رصد حرکت‌های بزرگ'
+    title: 'Major Market Movers'
   },
   {
     id: 'product',
     cron: '37 17 * * *',
-    minute: 1267,
+    minute: 1057,
     kind: 'promo',
-    title: 'معرفی امکانات FBT'
+    title: 'Inside FBT Swap'
   },
   {
     id: 'close',
     cron: '47 19 * * *',
-    minute: 1397,
+    minute: 1187,
     kind: 'recap',
-    title: 'جمع‌بندی شب بازار'
+    title: 'Global Market Wrap'
   }
 ];
-export const KINDS = [...new Set(SLOTS.map((s) => s.kind))];
+// Briefing is a manual-only live test, never an extra scheduled advert.
+const TEST_SLOT = {
+  id: 'live-test',
+  kind: 'briefing',
+  title: 'FBT Global Briefing · LIVE TEST'
+};
+export const KINDS = [...new Set(SLOTS.map((s) => s.kind)), 'briefing'];
 const HOUR = 3600000;
 const finite = (x) => typeof x === 'number' && Number.isFinite(x);
 const positive = (x) => finite(x) && x > 0;
 export function safeUrl(value) {
   try {
     const u = new URL(value);
-    if (u.protocol !== 'https:' || u.username || u.password) return null;
-    return u.href;
+    return u.protocol === 'https:' && !u.username && !u.password
+      ? u.href
+      : null;
   } catch {
     return null;
   }
 }
-export function tehranClock(now) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Asia/Tehran',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23'
-    })
-      .formatToParts(now)
-      .map((p) => [p.type, p.value])
-  );
+export function editorialClock(now) {
+  const date = new Date(now);
   return {
-    day: `${parts.year}-${parts.month}-${parts.day}`,
-    minute: Number(parts.hour) * 60 + Number(parts.minute)
+    day: date.toISOString().slice(0, 10),
+    minute: date.getUTCHours() * 60 + date.getUTCMinutes()
   };
 }
 export function selectSlot({ now, schedule = '', kind = 'auto' }) {
+  if (kind === 'briefing') return TEST_SLOT;
   if (kind !== 'auto') {
     if (!KINDS.includes(kind)) throw new Error('INVALID_POST_KIND');
     return SLOTS.find((s) => s.kind === kind);
   }
-  const { minute } = tehranClock(now);
+  const { minute } = editorialClock(now);
   const slot = schedule
     ? SLOTS.find((s) => s.cron === schedule)
     : [...SLOTS].reverse().find((s) => s.minute <= minute);
-  // Do not publish yesterday's news or a delayed morning brief in the evening.
   if (!slot || minute < slot.minute || minute - slot.minute > 90) return null;
   return slot;
 }
-function stamp(now) {
-  return new Intl.DateTimeFormat('fa-IR', {
-    timeZone: 'Asia/Tehran',
-    dateStyle: 'medium',
-    timeStyle: 'short'
-  }).format(now);
-}
+const stamp = (now) =>
+  new Date(now).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
 function dated(value) {
   const n = typeof value === 'number' ? value : Date.parse(value);
   return Number.isFinite(n) ? n : null;
@@ -141,71 +152,78 @@ export function freshCoins(rows, now) {
   });
 }
 const quote = (c) =>
-  `<b>${esc(c.symbol)}</b> | ${fmtUsd(c.price)} | روزانه ${pct(c.change24h)}`;
+  `<b>${esc(c.symbol)}</b> | ${fmtUsd(c.price)} | 24h ${pct(c.change24h)}`;
 const sources = (coins) =>
-  `منبع قیمت: ${[...new Set(coins.map((c) => c.marketProvider))].join(' / ')}؛ دلار آمریکا. تغییر روزانه، نه بازده از پست قبلی.${coins.some((c) => c.timestampBasis === 'receipt') ? ' CoinLore زمان به‌روزرسانی هر قیمت را نمی‌دهد؛ زمان درج‌شده، زمان دریافت است و تازگی خود قیمت مستقلاً تأیید نشده است.' : ' زمان به‌روزرسانی قیمت‌های پذیرفته‌شده حداکثر نیم‌ساعت پیش است.'}`;
+  `Price sources: ${[...new Set(coins.map((c) => c.marketProvider))].join(' / ')}; USD. Changes are rolling 24h, not returns since our last post.${coins.some((c) => c.timestampBasis === 'receipt') ? ' CoinLore does not provide per-price update times: the time shown is retrieval time; underlying price freshness is not independently verified.' : ' Accepted source update times are no older than 30 minutes.'}`;
 const NOT_ADVICE =
-  'تحلیل عمومی و آموزشی؛ توصیهٔ شخصی یا تضمین سود نیست. Not financial advice.';
+  'General research and education, not a personalized recommendation or guaranteed return. Not financial advice.';
 const LEARN = [
   [
-    'قبل از خرید، برنامهٔ خروج بنویس',
-    'ابتدا افق زمانی و بیشترین زیان قابل‌تحمل را تعیین کن. اگر نمی‌توانی دلیل ورود، شرط ابطال و هزینهٔ خروج را توضیح بدهی، فعلاً معامله نکردن هم انتخاب است.'
+    'Write your exit plan before buying',
+    'Define your time horizon and maximum affordable loss first. If you cannot explain your entry thesis, invalidation and exit costs, waiting is a valid decision.'
   ],
   [
-    'فیوچرز: اهرم سود رایگان نیست',
-    'اهرم هم سود و هم زیان را نسبت به مارجین بزرگ می‌کند. لیکوییدیشن ممکن است پیش از اجرای حد ضرر رخ دهد؛ قیمت مارک، مارجین نگهداری، کارمزد و فاندینگ را بررسی کن.'
+    'Leverage is not free upside',
+    'Leverage magnifies gains and losses relative to margin. Liquidation can happen before a stop fills: check mark price, maintenance margin, fees and funding.'
   ],
   [
-    'امنیت کیف پول',
-    'هیچ ادمین یا پشتیبانی به عبارت بازیابی نیاز ندارد. دامنه و شبکه را بررسی کن، مجوز خرج‌کردن را محدود کن و پیام امضاشونده را بخوان.'
+    'Wallet security',
+    'No administrator or support agent needs your recovery phrase. Verify the domain and network, limit spending approvals and read every signing request.'
   ],
   [
-    'خبر را با سیگنال اشتباه نگیر',
-    'زمان انتشار، منبع اصلی و تأیید مستقل را بررسی کن. تیتر مثبت الزاماً به معنای رشد قیمت نیست؛ خبر ممکن است قبلاً در قیمت منعکس شده باشد.'
+    'A headline is not a trading signal',
+    'Check publication time, the original source and independent confirmation. Good news does not guarantee higher prices; it may already be priced in.'
   ],
   [
-    'نقدشوندگی مهم‌تر از رنگ سبز است',
-    'رشد زیاد با حجم کم می‌تواند هزینهٔ خروج بالایی داشته باشد. اسپرد، عمق بازار و اثر قیمت سفارش را پیش از خرید بررسی کن.'
+    'Liquidity matters more than a green candle',
+    'A large move on thin volume can be expensive to exit. Check spreads, order-book depth and your order’s price impact before buying.'
   ],
   [
-    'تمرین بدون پول واقعی',
-    'قواعدت را در آزمایشگاه با اعتبار مجازی امتحان کن. بک‌تست ساختگی یا نتیجهٔ خوب کوتاه‌مدت، اثبات عملکرد در بازار واقعی نیست.'
+    'Practice without risking real capital',
+    'Try your rules in the Lab using virtual credits. A synthetic backtest or short winning streak is not evidence of real-market performance.'
   ],
   [
-    'بریج: دارایی و شبکهٔ مقصد',
-    'نام یکسان توکن کافی نیست؛ قرارداد، شبکهٔ مقصد، زمان انتقال و دارایی لازم برای کارمزد مقصد را پیش از امضا بررسی کن.'
+    'Bridging: verify the destination',
+    'A matching token name is not enough. Verify the contract, destination network, delivery time and gas asset needed on the receiving chain.'
   ]
 ];
 const PRODUCTS = [
   [
-    'سواپ',
+    'Swap',
     '/#/swap',
-    'توکن، شبکه، حداقل دریافتی، اثر قیمت و کارمزد را پیش از امضای کیف پول بررسی کن. تراکنش واقعی برگشت‌پذیر نیست.'
+    'Review the tokens, network, minimum received, price impact and fees before signing. Real blockchain transactions are irreversible.'
   ],
   [
-    'بریج',
+    'Bridge',
     '/#/bridge',
-    'انتقال بین شبکه‌ها با بررسی مسیر و دارایی مقصد؛ زمان تحویل و ریسک سرویس مسیر را بخوان.'
+    'Compare routes and verify the destination asset. Read delivery estimates and provider risks before confirming.'
   ],
   [
-    'آزمایشگاه',
+    'Lab',
     '/#/lab',
-    'یادگیری و معاملهٔ تمرینی با اعتبار مجازی؛ بدون نیاز به سرمایهٔ واقعی برای تمرین.'
+    'Learn risk management and practice with virtual credits, without risking real trading capital.'
   ],
   [
-    'اخبار',
+    'News',
     '/#/news',
-    'تیترهای منابع مختلف را با لینک و زمان انتشار مقایسه کن؛ خبر به‌تنهایی سیگنال خرید نیست.'
+    'Compare headlines from multiple sources with original links and publication times. A headline alone is not a buy signal.'
   ],
   [
-    'فیوچرز',
+    'Futures',
     '/#/perp',
-    'قبل از بازکردن موقعیت، وثیقه، فاندینگ و قیمت لیکوییدیشن را در سرویس مقصد بازبینی کن؛ ریسک از دست‌رفتن مارجین وجود دارد.'
+    'Review collateral, funding and liquidation rules at the destination venue before opening a position. Your margin is at risk.'
+  ],
+  [
+    'Smart Money',
+    '/#/smart-money',
+    'Inspect sampled wallet evidence and transaction receipts. A large transfer or past winner is not a recommendation to copy a trade.'
+  ],
+  [
+    'Global Intelligence',
+    '/#/global',
+    'Explore macro and cross-asset context. Observation times and source coverage matter more than a confident narrative.'
   ]
 ];
-function dayIndex(day) {
-  return Math.floor(Date.parse(`${day}T00:00:00Z`) / 86400000);
-}
 function storyKeys(n) {
   const url = new URL(n.url);
   url.hash = '';
@@ -227,16 +245,14 @@ export function selectNews(items, seen, now) {
         typeof n.title === 'string' &&
         n.title.trim().length >= 8 &&
         n.title.length <= 500 &&
+        n.lang === 'en' &&
+        !/[\u0600-\u06ff]/.test(n.title) &&
         safeUrl(n.url) &&
         dated(n.at) !== null &&
         now - dated(n.at) <= 24 * HOUR &&
         dated(n.at) <= now + 60000
     )
-    .sort(
-      (a, b) =>
-        (a.lang === 'fa' ? -1 : 0) - (b.lang === 'fa' ? -1 : 0) ||
-        dated(b.at) - dated(a.at)
-    );
+    .sort((a, b) => dated(b.at) - dated(a.at));
   for (const item of eligible) {
     const keys = storyKeys(item);
     if (keys.some((k) => used.has(k))) continue;
@@ -246,6 +262,72 @@ export function selectNews(items, seen, now) {
   }
   return selected;
 }
+const short = (id) => `${id.slice(0, 8)}…${id.slice(-6)}`;
+function macroLines(payload, now, compact = false) {
+  const rows = readMacro(payload, now);
+  if (!rows.length) return [];
+  const lines = ['<b>🌍 Global economy · cross-asset observations</b>'];
+  for (const q of rows.slice(0, compact ? 3 : 7)) {
+    const [name, unit] = MACRO[q.symbol];
+    lines.push(
+      `<b>${name}</b>: ${q.priceUsd.toLocaleString('en-US', { maximumFractionDigits: 4 })} ${unit}${finite(q.change1dPct) ? ` | daily ${pct(q.change1dPct)}` : ''}`,
+      `${esc(q.source)} | observed ${stamp(q.at)}`
+    );
+  }
+  if (!compact) {
+    const movers = rows
+      .filter(
+        (q) =>
+          finite(q.change1dPct) &&
+          !['%', 'percentage points'].includes(MACRO[q.symbol][1])
+      )
+      .sort((a, b) => Math.abs(b.change1dPct) - Math.abs(a.change1dPct));
+    if (movers.length)
+      lines.push(
+        `Largest absolute daily move in this cross-asset sample: ${MACRO[movers[0].symbol][0]} (${pct(movers[0].change1dPct)}). This is not a ranking of countries or future returns.`
+      );
+    lines.push(
+      'Daily observations, not live execution quotes. Different instruments may have different market dates; percentage changes in yields are not basis-point changes. Dollar strength, yields and energy costs can affect risk appetite; no causal forecast is implied.'
+    );
+  }
+  if (payload?.stale)
+    lines.push(
+      'The upstream marks this snapshot stale; see each observation time.'
+    );
+  return lines;
+}
+function smartLines(payload, now, compact = false) {
+  const data = readSmartMoney(payload, now);
+  if (!data.wallets.length && !data.trades.length) return [];
+  const lines = [
+    '<b>🐋 Smart money · evidence, not celebrity labels</b>',
+    `Index updated ${stamp(data.indexedAt)} | sampled 24h trade window.`
+  ];
+  if (data.wallets.length) {
+    lines.push('<b>Top eligible indexed wallets</b>');
+    for (const p of data.wallets.slice(0, compact ? 1 : 3))
+      lines.push(
+        `<a href="${esc(explorerLink(p.chain, p.address))}">${CHAINS[p.chain][0]} · ${short(p.address)}</a> | evidence-adjusted score ${p.evidence.adjustedScore.toFixed(1)}/100 | ${p.evidence.verdict} evidence`,
+        `${p.closedTrades} closed trades | win rate ${p.winRate.toFixed(1)}% | observed realized P&L ${fmtUsd(p.realizedUsd)} | profile ${stamp(p.updatedAt)}`
+      );
+  } else
+    lines.push(
+      'No eligible wallet ranking in the available index; no names or performance figures invented.'
+    );
+  if (data.trades.length) {
+    lines.push('<b>Largest observed paired swaps by USD size</b>');
+    for (const s of data.trades.slice(0, compact ? 1 : 3))
+      lines.push(
+        `${s.side} ${esc(/^[A-Z0-9.$_-]{1,16}$/i.test(s.symbol || '') ? s.symbol : 'token')} · ${fmtUsd(s.valueUsd)} · ${CHAINS[s.chain][0]}`,
+        `<a href="${esc(explorerLink(s.chain, s.hash, 'tx'))}">Transaction receipt</a> | <a href="${esc(explorerLink(s.chain, s.wallet))}">${short(s.wallet)}</a> | <a href="${esc(explorerLink(s.chain, s.token))}">token contract</a> | ${stamp(s.at)} | ${s.qualified === true ? 'qualified wallet' : 'observed only; not qualified'}`
+      );
+  }
+  if (!compact)
+    lines.push(
+      'Wallets are ranked by FBT’s evidence-adjusted score, not profit alone. Trades are ranked by notional size in the returned sample, not profitability. USD values may use stablecoin parity or historical price estimates. Coverage is incomplete; fees, depegs and unobserved trades can change P&L. A wallet address is not a verified personal identity; do not blindly copy trades.'
+    );
+  return lines;
+}
 export function buildEdition({
   slot,
   now,
@@ -253,26 +335,28 @@ export function buildEdition({
   global: g = null,
   news = [],
   futures = [],
+  macro = null,
+  smartMoney = null,
   seenNews = [],
   appUrl = 'https://fbtswap.ir'
 }) {
   if (!slot || !KINDS.includes(slot.kind)) throw new Error('INVALID_SLOT');
   const app = safeUrl(appUrl);
   if (!app) throw new Error('INVALID_APP_URL');
-  const day = tehranClock(now).day,
-    rotation = dayIndex(day);
-  const coins = freshCoins(rawCoins, now);
-  const lines = [`<b>${esc(slot.title)}</b>`, `🕒 ${stamp(now)} — تهران`, ''];
+  const day = editorialClock(now).day,
+    rotation = Math.floor(Date.parse(day + 'T00:00:00Z') / 86400000);
+  const coins = freshCoins(rawCoins, now),
+    lines = [`<b>${esc(slot.title)}</b>`, `🕒 ${stamp(now)}`, ''];
   let newsKeys = [];
-  const needsMarkets = ['market', 'watchlist', 'movers', 'recap'].includes(
-    slot.kind
-  );
-  if (needsMarkets && coins.length < 3)
+  if (
+    ['market', 'watchlist', 'movers', 'recap'].includes(slot.kind) &&
+    coins.length < 3
+  )
     return { skip: 'INSUFFICIENT_FRESH_MARKET_DATA' };
   if (slot.kind === 'market' || slot.kind === 'recap') {
     const up = coins.filter((c) => c.change24h > 0).length;
     lines.push(
-      `از ${coins.length} دارایی معتبر این نمونه: ${up} مثبت، ${coins.filter((c) => c.change24h < 0).length} منفی و ${coins.filter((c) => c.change24h === 0).length} بدون تغییر در شبانه‌روز.`
+      `Across ${coins.length} valid assets in this sample: ${up} up, ${coins.filter((c) => c.change24h < 0).length} down and ${coins.filter((c) => c.change24h === 0).length} flat over 24h.`
     );
     if (
       g &&
@@ -283,7 +367,7 @@ export function buildEdition({
       g.btcDominance <= 100
     )
       lines.push(
-        `ارزش کل بازار: ${fmtUsd(g.mcap)} | روزانه ${pct(g.mcapChange)} | سلطهٔ BTC: ${g.btcDominance.toFixed(2)}٪ (${esc(g.source)}؛ دریافت همین نوبت)`
+        `Total market cap: ${fmtUsd(g.mcap)} | 24h ${pct(g.mcapChange)} | BTC dominance ${g.btcDominance.toFixed(2)}% (${esc(g.source)}; retrieved this edition)`
       );
     lines.push(
       '',
@@ -293,17 +377,15 @@ export function buildEdition({
         .map(quote),
       '',
       up > coins.length / 2
-        ? 'برداشت: در این نمونه تعداد مثبت‌ها بیشتر است؛ این به‌تنهایی نشانهٔ ادامهٔ رشد نیست.'
-        : 'برداشت: بازار این نمونه یکدست صعودی نیست؛ برای ورود عجله نکن.'
+        ? 'Reading: positive breadth in this sample; that alone does not establish continuation.'
+        : 'Reading: this sample is not broadly advancing; patience remains a valid choice.'
     );
     if (slot.kind === 'recap')
       lines.push(
-        'چک‌لیست فردا: خبرهای زمان‌دار، اندازهٔ ریسک و شرایط ابطال برنامه را دوباره بررسی کن.'
+        'Next-session checklist: scheduled events, position risk and thesis invalidation.'
       );
     lines.push(sources(coins));
   } else if (slot.kind === 'watchlist') {
-    // Screening, not a promise or a rank of all tokens. Stable/wrapped exclusions
-    // are conservative; the method and limits are published in the post.
     const candidates = coins
       .filter(
         (c) =>
@@ -323,23 +405,23 @@ export function buildEdition({
       .sort((a, b) => b.volume / b.mcap - a.volume / a.mcap)
       .slice(0, 3);
     lines.push(
-      '🔎 امروز کدام توکن ارزش بررسی بیشتر دارد؟',
-      'فیلتر: رتبه تا ۱۰۰، ارزش بازار حداقل یک میلیارد دلار، حجم روزانه حداقل صد میلیون دلار و رشد روزانه مثبت تا ۸٪. مرتب‌سازی: نسبت حجم به ارزش بازار؛ استیبل‌ها و دارایی‌های پوششی تا حد تشخیص نام حذف می‌شوند.'
+      '🔎 Which tokens merit further research today?',
+      'Screen: rank ≤100, market cap ≥$1B, daily volume ≥$100M, positive 24h move up to 8%. Ranked by volume/market-cap ratio. Stable and wrapped assets are excluded using conservative name/ID checks, not a complete asset classification.'
     );
     if (!candidates.length)
       lines.push(
         '',
-        'امروز در دادهٔ معتبر این نمونه گزینه‌ای از فیلتر عبور نکرد؛ خرید نکردن بهتر از انتخاب اجباری است.'
+        'No candidates passed this sample’s screen. No forced buy pick.'
       );
     for (const c of candidates)
       lines.push(
         '',
         quote(c),
-        `حجم روزانه ${fmtUsd(c.volume)}؛ نسبت حجم/ارزش بازار ${((100 * c.volume) / c.mcap).toFixed(2)}٪.`
+        `Daily volume ${fmtUsd(c.volume)}; volume/market cap ${((100 * c.volume) / c.mcap).toFixed(2)}%.`
       );
     lines.push(
       '',
-      'شرط بررسی پیش از خرید: روند نمودار، خبر اختصاصی، آزادسازی توکن، قرارداد و عمق سفارش را مستقل بررسی کن. اگر نقدشوندگی یا داده معتبر نیست، یا زیان احتمالی از بودجهٔ ریسک بالاتر است، ورود رد می‌شود. این فیلتر بنیادی/تکنیکال کامل یا پیش‌بینی قیمت نیست.',
+      'Before any purchase: independently check the chart trend, token-specific news, unlocks, contract and liquidity. Reject entry if data or liquidity is unreliable, or the potential loss exceeds your risk budget. This screen is not a complete fundamental/technical analysis or price forecast.',
       sources(coins)
     );
   } else if (slot.kind === 'news') {
@@ -348,14 +430,42 @@ export function buildEdition({
     for (const n of selected) {
       lines.push(
         `📰 <b>${esc(n.title)}</b>`,
-        `${esc(String(n.source || 'منبع خبر').slice(0, 60))} | ${stamp(dated(n.at))}`,
-        `<a href="${esc(safeUrl(n.url))}">متن اصلی و بررسی منبع</a>`,
+        `${esc(String(n.source || 'Original publisher').slice(0, 60))} | ${stamp(dated(n.at))}`,
+        `<a href="${esc(safeUrl(n.url))}">Read the original report</a>`,
         ''
       );
       newsKeys.push(...storyKeys(n));
     }
     lines.push(
-      'این‌ها تیترهای نقل‌شده از رسانه‌ها هستند، نه تأیید مستقل FBT. برای تصمیم معاملاتی متن اصلی، زمان رویداد و منابع مستقل را بخوان.'
+      'These are attributed publisher headlines, not independently verified FBT reporting. Read the full source and seek independent confirmation before trading.'
+    );
+  } else if (slot.kind === 'economy') {
+    const section = macroLines(macro, now);
+    if (!section.length) return { skip: 'NO_VALID_MACRO_OBSERVATIONS' };
+    lines.push(
+      ...section,
+      `<a href="${esc(new URL('/#/global', app).href)}">Explore Global Intelligence</a>`
+    );
+    const macroNews = selectNews(
+      news.filter((n) => n.class === 'macro' || n.class === 'world'),
+      seenNews,
+      now
+    ).slice(0, 1);
+    for (const n of macroNews) {
+      lines.push(
+        '',
+        `World headline: ${esc(n.title)}`,
+        `${esc(String(n.source).slice(0, 60))} | ${stamp(dated(n.at))}`,
+        `<a href="${esc(safeUrl(n.url))}">Original report — not independently verified by FBT</a>`
+      );
+      newsKeys.push(...storyKeys(n));
+    }
+  } else if (slot.kind === 'smartmoney') {
+    const section = smartLines(smartMoney, now);
+    if (!section.length) return { skip: 'NO_FRESH_RECEIPT_BACKED_SMART_MONEY' };
+    lines.push(
+      ...section,
+      `<a href="${esc(new URL('/api/v1/smart-money/intelligence?window=24h&prices=0', app).href)}">FBT index source</a>`
     );
   } else if (slot.kind === 'futures') {
     const valid = futures.filter(
@@ -380,17 +490,17 @@ export function buildEdition({
     if (!valid.length) return { skip: 'NO_FRESH_DERIVATIVES_DATA' };
     for (const f of valid.slice(0, 2))
       lines.push(
-        `<b>${f.symbol}</b> — قرارداد دائمی USDT`,
-        `مارک ${fmtUsd(f.mark)} | آخرین کندل بستهٔ یک‌ساعته ${fmtUsd(f.close)}`,
-        `نرخ فاندینگ گزارش‌شده ${(f.funding * 100).toFixed(4)}٪ | موعد بعدی ${stamp(f.nextFundingAt)}`,
-        `موقعیت باز ${f.openInterest.toLocaleString('en-US')} ${f.symbol.replace('USDT', '')} (سطح فعلی، نه تغییر آن)`,
-        `بازهٔ ۲۴ کندل بستهٔ یک‌ساعته: ${fmtUsd(f.low)} تا ${fmtUsd(f.high)}`,
-        `سناریوی شرطی: بسته‌شدن یک کندل یک‌ساعته بالاتر از ${fmtUsd(f.high)} فقط محرک بررسی شکست صعودی است؛ پایین‌تر از ${fmtUsd(f.low)} فقط بررسی شکست نزولی. داخل بازه: انتظار. برگشت به داخل بازه، سناریوی شکست را باطل می‌کند.`,
+        `<b>${f.symbol}</b> · USDT perpetual`,
+        `Mark ${fmtUsd(f.mark)} | last closed 1h candle ${fmtUsd(f.close)}`,
+        `Reported funding ${(f.funding * 100).toFixed(4)}% | next funding ${stamp(f.nextFundingAt)}`,
+        `Open interest ${f.openInterest.toLocaleString('en-US')} ${f.symbol.replace('USDT', '')} (current level, not its change)`,
+        `24 closed hourly candles: ${fmtUsd(f.low)} to ${fmtUsd(f.high)}`,
+        `Conditional scenario: an hourly close above ${fmtUsd(f.high)} only triggers review of an upside breakout; below ${fmtUsd(f.low)} triggers downside-break review. Inside the range: wait. A return inside invalidates the breakout scenario.`,
         ''
       );
     lines.push(
-      'این سطوح سفارش ورود، حد ضرر یا هدف تضمینی نیستند. قبل از موقعیت واقعی، اسپرد، هزینه، فاندینگ و لیکوییدیشن را بازبینی کن. فاندینگ مثبت معمولاً پرداخت لانگ به شورت است؛ علامت آن پیش‌بینی قیمت نیست. هیچ اهرم یا حجم شخصی پیشنهاد نمی‌شود.',
-      'منبع: Binance USDⓈ-M Futures — premiumIndex، openInterest و ۲۴ کندل بستهٔ یک‌ساعته؛ دادهٔ همین نوبت.'
+      'These are not entry orders, stop losses or guaranteed targets. Review spread, fees, funding and liquidation before any position. Positive funding usually means longs pay shorts; its sign is not a price forecast. No personalized leverage or sizing is supplied.',
+      'Source: Binance USDⓈ-M Futures — premiumIndex, openInterest and 24 closed 1h klines; retrieved this edition.'
     );
   } else if (slot.kind === 'education') {
     const [title, body] = LEARN[rotation % LEARN.length];
@@ -398,7 +508,7 @@ export function buildEdition({
       `<b>${title}</b>`,
       body,
       '',
-      `تمرین: ${esc(new URL('/#/lab', app).href)}`
+      `Practice: ${esc(new URL('/#/lab', app).href)}`
     );
   } else if (slot.kind === 'movers') {
     const movers = [...coins]
@@ -409,18 +519,49 @@ export function buildEdition({
     lines.push(
       ...movers.map(quote),
       '',
-      'بزرگ‌ترین تغییر مطلق روزانه در نمونهٔ بررسی‌شده، با حجم حداقل صد میلیون دلار. رشد بالا دلیل خرید و افت بالا دلیل ارزندگی نیست؛ علت حرکت را در خبر اصلی و نقدشوندگی جست‌وجو کن.',
+      'Largest absolute 24h moves in the screened sample with at least $100M daily volume. A large gain is not a reason to buy; a large fall is not proof of value. Investigate the catalyst and exit liquidity.',
       sources(coins)
     );
   } else if (slot.kind === 'promo') {
     const [name, path, body] = PRODUCTS[rotation % PRODUCTS.length];
     lines.push(
-      '📣 <b>تبلیغ داخلی | معرفی محصول FBT</b>',
+      '📣 <b>House advertisement · FBT product spotlight</b>',
       `<b>${name}</b>`,
       body,
       '',
-      `<a href="${esc(new URL(path, app).href)}">بازکردن ${name} در FBT</a>`,
-      'هیچ پاداش یا بازده تضمینی وعده داده نمی‌شود. تبلیغ پولی شخص ثالث بدون تأیید مدیر منتشر نمی‌شود.'
+      `<a href="${esc(new URL(path, app).href)}">Open ${name} in FBT</a>`,
+      'No guaranteed rewards or returns. Third-party paid promotions require separate administrator approval.'
+    );
+  } else if (slot.kind === 'briefing') {
+    const macroPart = macroLines(macro, now, true),
+      smartPart = smartLines(smartMoney, now, true);
+    if (!coins.length && !macroPart.length && !smartPart.length)
+      return { skip: 'NO_LIVE_BRIEFING_DATA' };
+    lines.push(
+      'Our international channel now covers crypto, futures, global economics and receipt-backed on-chain intelligence. This is a live operational test using available source data, not fixtures.',
+      ''
+    );
+    if (coins.length)
+      lines.push(
+        '<b>📊 Crypto pulse</b>',
+        ...coins.slice(0, 3).map(quote),
+        sources(coins),
+        ''
+      );
+    lines.push(
+      ...(macroPart.length
+        ? macroPart
+        : [
+            '🌍 Global macro: no sufficiently recent observations available for this test.'
+          ]),
+      '',
+      ...(smartPart.length
+        ? smartPart
+        : [
+            '🐋 Smart money: no sufficiently recent, eligible wallet or transaction evidence available. No wallet identities, profits or trades have been invented.'
+          ]),
+      '',
+      'Scheduled desks publish only when their data checks pass. Smart-money coverage is sampled, not a whole-chain or global trader ranking; historical P&L is not a promise and may exclude fees and unobserved activity.'
     );
   }
   lines.push(
@@ -433,8 +574,7 @@ export function buildEdition({
   return { text, newsKeys, kind: slot.kind, day };
 }
 
-/** Send-once local ledger: reserve BEFORE the HTTP call. An ambiguous timeout is
- * not retried automatically. Operator must reconcile with the channel. */
+/** Reserve before sending. Ambiguous delivery is never automatically retried. */
 export async function publishEdition({
   edition,
   slot,
@@ -452,7 +592,6 @@ export async function publishEdition({
   if (dryRun) return { status: 'preview', text: edition.text };
   state.posts ||= {};
   state.news ||= [];
-  // Bound the ledger; retain a month and at most 500 stories' keys.
   state.posts = Object.fromEntries(
     Object.entries(state.posts).filter(([, p]) => now - p.at < 31 * 24 * HOUR)
   );
@@ -466,9 +605,6 @@ export async function publishEdition({
       status: 'sent',
       messageId: sent.message_id
     };
-    state.news = [...new Set([...state.news, ...edition.newsKeys])].slice(
-      -1000
-    );
     await save(state);
     return { status: 'sent', messageId: sent.message_id };
   } catch {

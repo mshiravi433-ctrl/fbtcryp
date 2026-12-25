@@ -3,14 +3,16 @@
 name: Telegram channel post
 on:
   schedule:
-    - cron: '37 4 * * *' # 08:07 Tehran — market
-    - cron: '47 6 * * *' # 10:17 — watchlist
-    - cron: '57 8 * * *' # 12:27 — news
-    - cron: '7 11 * * *' # 14:37 — futures
-    - cron: '17 13 * * *' # 16:47 — education
-    - cron: '27 15 * * *' # 18:57 — movers
-    - cron: '37 17 * * *' # 21:07 — internal promotion
-    - cron: '47 19 * * *' # 23:17 — recap
+    - cron: '37 4 * * *' # 04:37 UTC — market
+    - cron: '47 6 * * *' # 06:47 — watchlist
+    - cron: '57 8 * * *' # 08:57 — news
+    - cron: '7 10 * * *' # 10:07 — global economy
+    - cron: '7 11 * * *' # 11:07 — futures
+    - cron: '17 13 * * *' # 13:17 — education
+    - cron: '17 14 * * *' # 14:17 — smart money
+    - cron: '27 15 * * *' # 15:27 — movers
+    - cron: '37 17 * * *' # 17:37 — internal promotion
+    - cron: '47 19 * * *' # 19:47 — recap
   workflow_dispatch:
     inputs:
       dry_run:
@@ -27,11 +29,14 @@ on:
             market,
             watchlist,
             news,
+            economy,
+            smartmoney,
             futures,
             education,
             movers,
             promo,
-            recap
+            recap,
+            briefing
           ]
 permissions:
   contents: read

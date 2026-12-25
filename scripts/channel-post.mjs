@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Persian channel editor. Live publishing only when explicitly invoked without
+/** International English channel editor. Live publishing only when explicitly invoked without
  * --dry-run. No import-time I/O. Existing pure formatting exports stay compatible. */
 import { readFile, writeFile, mkdir, rename, rm } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
@@ -10,9 +10,13 @@ import {
   selectSlot,
   buildEdition,
   publishEdition,
-  tehranClock,
+  editorialClock,
   KINDS
 } from './channel-editorial.mjs';
+import {
+  fetchChannelMacro,
+  fetchChannelSmartMoney
+} from './channel-intelligence.mjs';
 export {
   fmtUsd,
   pct,
@@ -85,6 +89,14 @@ export async function fetchDerivatives({
   return settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
 }
 
+function stampReceipts(rows, now) {
+  return rows.map((c) =>
+    c.marketProvider === 'coinlore' && c.lastUpdated == null
+      ? { ...c, observedAt: now, timestampBasis: 'receipt' }
+      : c
+  );
+}
+
 /** Request only the desk's inputs. An outage skips that edition, never emits
  * a synthetic fallback disguised as market analysis. Providers are read-only. */
 export async function loadInputs(
@@ -94,20 +106,46 @@ export async function loadInputs(
     global = fetchGlobal,
     news = fetchNews,
     derivatives = fetchDerivatives,
+    macro = fetchChannelMacro,
+    smartMoney = fetchChannelSmartMoney,
+    appUrl = process.env.WEBAPP_URL || 'https://fbtswap.ir',
     now = Date.now()
   } = {}
 ) {
+  if (kind === 'economy') {
+    const [quotes, headlines] = await Promise.allSettled([
+      macro(),
+      news({ now })
+    ]);
+    if (quotes.status !== 'fulfilled')
+      throw new Error('MACRO_SOURCE_UNAVAILABLE');
+    return {
+      macro: quotes.value,
+      news: headlines.status === 'fulfilled' ? headlines.value.items : []
+    };
+  }
+  if (kind === 'smartmoney')
+    return { smartMoney: await smartMoney({ appUrl }) };
+  if (kind === 'briefing') {
+    const [market, quotes, smart] = await Promise.allSettled([
+      markets({ perPage: 10 }),
+      macro(),
+      smartMoney({ appUrl })
+    ]);
+    return {
+      coins:
+        market.status === 'fulfilled' ? stampReceipts(market.value, now) : [],
+      macro: quotes.status === 'fulfilled' ? quotes.value : null,
+      smartMoney: smart.status === 'fulfilled' ? smart.value : null
+    };
+  }
   if (kind === 'news') return { news: (await news({ now })).items };
   if (kind === 'futures') return { futures: await derivatives({ now }) };
   if (['education', 'promo'].includes(kind)) return {};
   const received = await markets({ perPage: 100 });
   // CoinLore supplies no per-ticker update time. Preserve that uncertainty;
   // receipt time is labelled explicitly and never called a source timestamp.
-  const coins = received.map((c) =>
-    c.marketProvider === 'coinlore' && c.lastUpdated == null
-      ? { ...c, observedAt: now, timestampBasis: 'receipt' }
-      : c
-  );
+  const coins = stampReceipts(received, now);
   const g = ['market', 'recap'].includes(kind)
     ? await global().catch(() => null)
     : null;
@@ -230,7 +268,7 @@ async function main() {
   }
   try {
     const state = await readLedger(path);
-    const key = `${channel}|${tehranClock(clock).day}|${slot.id}`;
+    const key = `${channel}|${editorialClock(clock).day}|${slot.id}`;
     if (!options.dryRun && state.posts[key]) {
       console.log('SKIPPED: SLOT_ALREADY_ATTEMPTED');
       return;
@@ -253,7 +291,7 @@ async function main() {
     if (edition.skip && edition.skip !== 'NO_FRESH_UNSEEN_NEWS')
       throw new Error(`${edition.skip}: no post sent`);
     if (fixture && edition.text)
-      edition.text = `🧪 پیش‌نمایش با دادهٔ آزمایشی — قابل انتشار نیست\n\n${edition.text}`;
+      edition.text = `🧪 FIXTURE PREVIEW — NOT FOR PUBLICATION\n\n${edition.text}`;
     const result = await publishEdition({
       edition,
       slot,
@@ -265,7 +303,15 @@ async function main() {
       send: (text) => sendTelegram(text, { token, channel })
     });
     if (result.status === 'preview') console.log(result.text);
-    else console.log(JSON.stringify(result));
+    else {
+      if (result.status === 'sent') {
+        result.channel = channel;
+        result.messageUrl = channel.startsWith('@')
+          ? `https://t.me/${channel.slice(1)}/${result.messageId}`
+          : null;
+      }
+      console.log(JSON.stringify(result));
+    }
   } finally {
     if (!options.dryRun) await rm(lock, { recursive: true, force: true });
   }
