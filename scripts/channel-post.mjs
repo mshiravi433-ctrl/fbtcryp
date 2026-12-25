@@ -231,6 +231,14 @@ export async function saveLedger(path, state) {
   });
   await rename(`${path}.tmp`, path);
 }
+export function workflowNotice(title, message) {
+  if (process.env.GITHUB_ACTIONS !== 'true') return;
+  const encoded = String(message)
+    .replace(/%/g, '%25')
+    .replace(/\r/g, '%0D')
+    .replace(/\n/g, '%0A');
+  console.log(`::notice title=${title}::${encoded}`);
+}
 async function main() {
   const options = parseOptions(process.argv.slice(2));
   const now = Date.now();
@@ -302,8 +310,10 @@ async function main() {
       save: (s) => saveLedger(path, s),
       send: (text) => sendTelegram(text, { token, channel })
     });
-    if (result.status === 'preview') console.log(result.text);
-    else {
+    if (result.status === 'preview') {
+      console.log(result.text);
+      workflowNotice('Channel preview', result.text);
+    } else {
       if (result.status === 'sent') {
         result.channel = channel;
         result.messageUrl = channel.startsWith('@')
@@ -311,6 +321,7 @@ async function main() {
           : null;
       }
       console.log(JSON.stringify(result));
+      workflowNotice('Channel publication', JSON.stringify(result));
     }
   } finally {
     if (!options.dryRun) await rm(lock, { recursive: true, force: true });
