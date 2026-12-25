@@ -40,7 +40,7 @@ export function readSmartMoney(payload, now) {
     now - payload.indexedAt > 24 * HOUR ||
     payload.indexedAt > now + 60000
   )
-    return empty;
+    return readPoolSample(payload?.publicPoolSample, now) || empty;
   const candidates = (
     Array.isArray(payload.leaderboard) ? payload.leaderboard : []
   ).filter(
@@ -103,28 +103,146 @@ export function readSmartMoney(payload, now) {
     })
     .sort((a, b) => b.valueUsd - a.valueUsd)
     .slice(0, 3);
+  if (!wallets.length && !trades.length)
+    return (
+      readPoolSample(payload?.publicPoolSample, now) || {
+        ...empty,
+        at: payload.at,
+        indexedAt: payload.indexedAt
+      }
+    );
   return { wallets, trades, at: payload.at, indexedAt: payload.indexedAt };
+}
+function readPoolSample(sample, now) {
+  if (
+    sample?.source !== 'geckoterminal' ||
+    !finite(sample.at) ||
+    sample.at > now + 60000 ||
+    now - sample.at > 15 * 60000
+  )
+    return null;
+  const seen = new Set();
+  const trades = (Array.isArray(sample.trades) ? sample.trades : [])
+    .filter((s) => {
+      const key =
+        `${s.chain}:${s.hash}:${s.wallet}:${s.token}:${s.side}`.toLowerCase();
+      if (
+        seen.has(key) ||
+        s.chain !== 1 ||
+        !explorerLink(1, s.pool) ||
+        !explorerLink(1, s.hash, 'tx') ||
+        !explorerLink(1, s.wallet) ||
+        !explorerLink(1, s.token) ||
+        !['BUY', 'SELL'].includes(s.side) ||
+        !finite(s.at) ||
+        s.at > now ||
+        now - s.at > 24 * HOUR ||
+        !finite(s.valueUsd) ||
+        s.valueUsd <= 0
+      )
+        return false;
+      seen.add(key);
+      return true;
+    })
+    .sort((a, b) => b.valueUsd - a.valueUsd)
+    .slice(0, 3)
+    .map((s) => ({ ...s, qualified: false }));
+  return trades.length
+    ? { wallets: [], trades, at: sample.at, indexedAt: null, poolSample: true }
+    : null;
+}
+export async function fetchPublicPoolSample({
+  fetchImpl = fetch,
+  now = Date.now()
+} = {}) {
+  const get = async (path) => {
+    const r = await fetchImpl(`https://api.geckoterminal.com/api/v2/${path}`, {
+      signal: AbortSignal.timeout(10000),
+      headers: { accept: 'application/json' }
+    });
+    if (!r.ok) throw new Error('PUBLIC_POOL_SOURCE_UNAVAILABLE');
+    return r.json();
+  };
+  const top = await get('networks/eth/pools?include=base_token&page=1');
+  const symbols = new Map(
+    (top.included || [])
+      .filter((t) => t.type === 'token')
+      .map((t) => [t.id, t.attributes?.symbol])
+  );
+  const pools = (top.data || [])
+    .filter(
+      (p) =>
+        evm.test(p.attributes?.address || '') &&
+        /^eth_0x[a-f0-9]{40}$/i.test(
+          p.relationships?.base_token?.data?.id || ''
+        )
+    )
+    .slice(0, 2);
+  const sets = await Promise.allSettled(
+    pools.map(async (p) => {
+      const id = p.relationships.base_token.data.id,
+        token = id.slice(4),
+        pool = p.attributes.address;
+      const raw = await get(`networks/eth/pools/${pool}/trades`);
+      return (Array.isArray(raw.data) ? raw.data : [])
+        .slice(0, 100)
+        .flatMap((row) => {
+          const a = row.attributes || {};
+          if (!['buy', 'sell'].includes(a.kind) || a.volume_in_usd == null)
+            return [];
+          return [
+            {
+              chain: 1,
+              pool,
+              token,
+              symbol: symbols.get(id) || 'token',
+              wallet: a.tx_from_address,
+              hash: a.tx_hash,
+              side: a.kind.toUpperCase(),
+              valueUsd: Number(a.volume_in_usd),
+              at: Date.parse(a.block_timestamp),
+              qualified: false
+            }
+          ];
+        });
+    })
+  );
+  return {
+    source: 'geckoterminal',
+    at: now,
+    trades: sets.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
+  };
 }
 export async function fetchChannelSmartMoney({
   appUrl = 'https://fbtswap.ir',
-  fetchImpl = fetch
+  fetchImpl = fetch,
+  now = Date.now()
 } = {}) {
   const origin = new URL(appUrl);
   if (origin.protocol !== 'https:' || origin.username || origin.password)
     throw new Error('INVALID_APP_URL');
-  // Read the deployed index, not a new empty index in each Actions runner.
-  const r = await fetchImpl(
-    new URL('/api/v1/smart-money/intelligence?window=24h&prices=0', origin),
-    {
-      signal: AbortSignal.timeout(45000),
-      headers: { accept: 'application/json' }
-    }
-  );
-  if (!r.ok) throw new Error('SMART_MONEY_SOURCE_UNAVAILABLE');
-  const data = await r.json();
-  if (data?.schema !== 'fbt.smart-money-intelligence.v1')
-    throw new Error('INVALID_SMART_MONEY_SOURCE');
-  return data;
+  let data = null;
+  try {
+    const r = await fetchImpl(
+      new URL('/api/v1/smart-money/intelligence?window=24h&prices=0', origin),
+      {
+        signal: AbortSignal.timeout(25000),
+        headers: { accept: 'application/json' }
+      }
+    );
+    if (!r.ok) throw new Error('SMART_MONEY_SOURCE_UNAVAILABLE');
+    data = await r.json();
+    if (data?.schema !== 'fbt.smart-money-intelligence.v1') data = null;
+  } catch {
+    /* public pool observations are explicitly NOT qualified wallets */
+  }
+  const indexed = readSmartMoney(data, now);
+  if (indexed.wallets.length || indexed.trades.length) return data;
+  const publicPoolSample = await fetchPublicPoolSample({
+    fetchImpl,
+    now
+  }).catch(() => null);
+  return { ...(data || {}), publicPoolSample };
 }
 export const MACRO = {
   DXY: ['US Dollar Index', 'index points'],

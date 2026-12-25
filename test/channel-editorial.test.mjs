@@ -638,6 +638,7 @@ test('deployed smart-money source is read-only, keyless and tied to the app orig
   let called = 0;
   const out = await fetchChannelSmartMoney({
     appUrl: 'https://fbtswap.ir/#/global',
+    now,
     fetchImpl: async (url, opts) => {
       called++;
       assert.equal(url.origin, 'https://fbtswap.ir');
@@ -668,4 +669,105 @@ test('live-test briefing fetches all three desks independently and remains manua
   assert.equal(loaded.coins.length, 5);
   assert.equal(loaded.smartMoney.schema, inputs.smartMoney.schema);
   assert.ok(edition('briefing', loaded).text);
+});
+
+test('public pool fallback exposes receipts as unqualified observations, never invents a wallet ranking', async () => {
+  const { fetchChannelSmartMoney, readSmartMoney } = await import(
+    '../scripts/channel-intelligence.mjs'
+  );
+  const p = '0x' + '4'.repeat(40),
+    token = '0x' + '2'.repeat(40),
+    wallet = '0x' + '1'.repeat(40),
+    hash = '0x' + '3'.repeat(64);
+  const calls = [];
+  const payload = await fetchChannelSmartMoney({
+    now,
+    fetchImpl: async (url) => {
+      const u = new URL(url);
+      calls.push(u.href);
+      if (u.hostname === 'fbtswap.ir') return { ok: false };
+      if (u.pathname.endsWith('/trades'))
+        return {
+          ok: true,
+          json: async () => ({
+            data: [
+              {
+                attributes: {
+                  kind: 'buy',
+                  volume_in_usd: '100000',
+                  tx_from_address: wallet,
+                  tx_hash: hash,
+                  block_timestamp: new Date(now - 1000).toISOString()
+                }
+              },
+              { attributes: { kind: 'transfer', volume_in_usd: '999999' } }
+            ]
+          })
+        };
+      return {
+        ok: true,
+        json: async () => ({
+          included: [
+            {
+              type: 'token',
+              id: 'eth_' + token,
+              attributes: { symbol: 'TEST' }
+            }
+          ],
+          data: [
+            {
+              attributes: { address: p },
+              relationships: { base_token: { data: { id: 'eth_' + token } } }
+            }
+          ]
+        })
+      };
+    }
+  });
+  assert.equal(calls.length, 3);
+  const data = readSmartMoney(payload, now);
+  assert.equal(data.poolSample, true);
+  assert.equal(data.wallets.length, 0);
+  assert.equal(data.trades[0].qualified, false);
+  const post = edition('smartmoney', { smartMoney: payload });
+  assert.match(post.text, /GeckoTerminal/);
+  assert.match(post.text, /not the FBT qualified-wallet index/);
+  assert.match(post.text, /No eligible wallet ranking/);
+  assert.doesNotMatch(post.text, /1970/);
+});
+test('pool fallback still rejects invalid proofs, stale snapshots and forged qualification flags', async () => {
+  const { readSmartMoney } = await import(
+    '../scripts/channel-intelligence.mjs'
+  );
+  const base = {
+    ...inputs.smartMoney.observed.windowSwaps[0],
+    pool: '0x' + '4'.repeat(40),
+    qualified: true
+  };
+  const sample = { source: 'geckoterminal', at: now, trades: [base] };
+  assert.equal(
+    readSmartMoney({ publicPoolSample: sample }, now).trades[0].qualified,
+    false
+  );
+  for (const extra of [
+    { hash: 'fake' },
+    { pool: 'fake' },
+    { side: 'TRANSFER' },
+    { valueUsd: 0 },
+    { at: now - 25 * 3600000 }
+  ])
+    assert.equal(
+      readSmartMoney(
+        { publicPoolSample: { ...sample, trades: [{ ...base, ...extra }] } },
+        now
+      ).trades.length,
+      0
+    );
+  assert.equal(
+    readSmartMoney(
+      { publicPoolSample: { ...sample, at: now - 16 * 60000 } },
+      now
+    ).trades.length,
+    0
+  );
 });

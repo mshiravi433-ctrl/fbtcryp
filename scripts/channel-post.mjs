@@ -125,12 +125,12 @@ export async function loadInputs(
     };
   }
   if (kind === 'smartmoney')
-    return { smartMoney: await smartMoney({ appUrl }) };
+    return { smartMoney: await smartMoney({ appUrl, now }) };
   if (kind === 'briefing') {
     const [market, quotes, smart] = await Promise.allSettled([
       markets({ perPage: 10 }),
       macro(),
-      smartMoney({ appUrl })
+      smartMoney({ appUrl, now })
     ]);
     return {
       coins:

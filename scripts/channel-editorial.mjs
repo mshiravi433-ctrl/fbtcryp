@@ -301,7 +301,9 @@ function smartLines(payload, now, compact = false) {
   if (!data.wallets.length && !data.trades.length) return [];
   const lines = [
     '<b>🐋 Smart money · evidence, not celebrity labels</b>',
-    `Index updated ${stamp(data.indexedAt)} | sampled 24h trade window.`
+    data.poolSample
+      ? `Public pool snapshot retrieved ${stamp(data.at)} | sampled 24h trade window.`
+      : `Index updated ${stamp(data.indexedAt)} | sampled 24h trade window.`
   ];
   if (data.wallets.length) {
     lines.push('<b>Top eligible indexed wallets</b>');
@@ -315,13 +317,17 @@ function smartLines(payload, now, compact = false) {
       'No eligible wallet ranking in the available index; no names or performance figures invented.'
     );
   if (data.trades.length) {
-    lines.push('<b>Largest observed paired swaps by USD size</b>');
+    lines.push('<b>Largest observed swaps by USD size</b>');
     for (const s of data.trades.slice(0, compact ? 1 : 3))
       lines.push(
         `${s.side} ${esc(/^[A-Z0-9.$_-]{1,16}$/i.test(s.symbol || '') ? s.symbol : 'token')} · ${fmtUsd(s.valueUsd)} · ${CHAINS[s.chain][0]}`,
         `<a href="${esc(explorerLink(s.chain, s.hash, 'tx'))}">Transaction receipt</a> | <a href="${esc(explorerLink(s.chain, s.wallet))}">${short(s.wallet)}</a> | <a href="${esc(explorerLink(s.chain, s.token))}">token contract</a> | ${stamp(s.at)} | ${s.qualified === true ? 'qualified wallet' : 'observed only; not qualified'}`
       );
   }
+  if (data.poolSample)
+    lines.push(
+      'Source: GeckoTerminal public trades from two returned Ethereum pools, not the FBT qualified-wallet index. Buy/sell is relative to each pool’s base token. These observed swaps do not prove skill, profit or smart-money status.'
+    );
   if (!compact)
     lines.push(
       'Wallets are ranked by FBT’s evidence-adjusted score, not profit alone. Trades are ranked by notional size in the returned sample, not profitability. USD values may use stablecoin parity or historical price estimates. Coverage is incomplete; fees, depegs and unobserved trades can change P&L. A wallet address is not a verified personal identity; do not blindly copy trades.'
