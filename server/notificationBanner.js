@@ -17,14 +17,13 @@
  *   · the big number ('+12.4%', '65,240', 'POSTPONED')
  *   · the pair / label line
  *   · a progress rail — the one way a push can show "this order is 3 of 4"
- *   · a ring gauge on the right when progress is known
+ *   · a small ring gauge only when progress is known
  *
  * ─── WHY IT IS HAND-DRAWN, NOT A TEMPLATE IMAGE ─────────────────────────────
  * The number is the whole point of the card and it changes per notification, so
  * a static PNG would either lie or need a text layer the platforms do not have.
  * A dependency-free rasteriser keeps the result deterministic without a native
- * image library: a compact, embedded subset of the app font and an abstract
- * ambient texture provide the detail, while validated event data stays dynamic.
+ * image library: a compact, embedded subset of the app font provides legibility, while validated event data stays dynamic.
  *
  * ─── WHY IT IS A ROUTE, NOT A BUILD STEP ────────────────────────────────────
  * The value is only known when the alert fires. The device fetches the artwork
@@ -41,7 +40,7 @@
 
 import { deflateSync, inflateSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
-import { CAP_HEIGHT, GLYPHS, FONT_DATA, TEXTURE_DATA } from './notificationArtworkAssets.js';
+import { CAP_HEIGHT, GLYPHS, FONT_DATA } from './notificationArtworkAssets.js';
 import {
   parseBannerParams,
   toneSpec,
@@ -63,7 +62,6 @@ export const BANNER_HEIGHT = 512;
  * runtime filesystem dependency. The generator and the mask are checked in.
  */
 const FONT = inflateSync(Buffer.from(FONT_DATA, 'base64'));
-const TEXTURE = inflateSync(Buffer.from(TEXTURE_DATA, 'base64'));
 const TRACKING = 0.035;
 
 /** Advance width of one line, in pixels. `size` is the capital height. */
@@ -295,12 +293,10 @@ function paintBackground(c, tone) {
       const gb = db > 0.95 ? 0 : (1 - db / 0.95) ** 2.4;
       /* A monochrome light-field, tinted from the same palette as the card.
          It is decorative, not a chart or a claim about the market. */
-      const texture = TEXTURE[(y >> 1) * 512 + (x >> 1)] / 255;
       const vignette = 1 - Math.min(0.42, Math.hypot((nx - 0.5) * 1.4, (ny - 0.5) * 1.4) * 0.24);
       const i = (y * c.w + x) * 3;
       for (let k = 0; k < 3; k += 1) {
-        const light = from[k] * gb * 0.60 + to[k] * ga * 0.52
-          + (from[k] * (1 - nx) + to[k] * nx) * texture * 0.38;
+        const light = from[k] * gb * 0.14 + to[k] * ga * 0.14;
         c.px[i + k] = Math.min(255, (base[k] + light) * vignette);
       }
     }
@@ -325,28 +321,17 @@ export function renderBannerPng(params = {}) {
   const right = c.w - PAD;
   const kicker = p.kicker || spec.label.en;
 
-  /*
-   * Brand badge and wordmark: the exact mark used by the Android small icon,
-   * presented as the same GLASS ORB the regenerated notification icons use
-   * (see scripts/gen-notification-icons.mjs). A flat dark square next to a
-   * glassy status-bar icon made the artwork look like it came from an older
-   * build of the app; the badge now gets the tone's bloom, a bright specular
-   * top edge and a hairline ring, so artwork and icon are one object.
-   */
-  disc(c, PAD + 34, 73, 46, accent, 0.10);
-  roundedRect(c, PAD, 39, 68, 68, 22, accent, 0.34);
-  roundedRect(c, PAD + 1, 40, 66, 66, 21, [6, 13, 24], 0.92);
-  roundedRect(c, PAD + 5, 44, 58, 26, 13, WHITE, 0.055);
-  brandMark(c, PAD + 34, 73, 48, accent, 1);
-  text(c, 'FBT SWAP', { x: PAD + 86, y: 49, size: 25, rgb: WHITE, alpha: 0.98, tracking: 0.06 });
-  text(c, 'NOTIFICATIONS', { x: PAD + 87, y: 83, size: 12, rgb: WHITE, alpha: 0.60, tracking: 0.08 });
+  // Quiet brand lockup. The event, not decorative chrome, is the hero.
+  roundedRect(c, PAD, 47, 52, 52, 16, accent, 0.12);
+  brandMark(c, PAD + 26, 73, 36, accent, 1);
+  text(c, 'FBT SWAP', { x: PAD + 68, y: 62, size: 20, rgb: WHITE, alpha: 0.80, tracking: 0.06 });
 
   /* A compact, tone-coloured status chip. */
   const kickSize = fitText(kicker, 18, 265);
   const kickWidth = textWidth(kicker, kickSize);
   const chipWidth = kickWidth + 57;
-  roundedRect(c, right - chipWidth, 48, chipWidth, 50, 25, accent, 0.20);
-  roundedRect(c, right - chipWidth + 1, 49, chipWidth - 2, 48, 24, [7, 13, 24], 0.76);
+  roundedRect(c, right - chipWidth, 48, chipWidth, 50, 12, accent, 0.12);
+  roundedRect(c, right - chipWidth + 1, 49, chipWidth - 2, 48, 11, [7, 13, 24], 0.76);
   disc(c, right - chipWidth + 22, 73, 4, accent, 1);
   text(c, kicker, { x: right - chipWidth + 37, y: 64, size: kickSize, rgb: WHITE, alpha: 0.94 });
 
@@ -354,7 +339,7 @@ export function renderBannerPng(params = {}) {
      cannot run into it; no value is truncated to make the design look tidy. */
   const hasValue = Boolean(p.value);
   const gauge = p.progress != null;
-  const maxValueWidth = 685;
+  const maxValueWidth = gauge ? 685 : c.w - PAD * 2;
   if (hasValue) {
     const size = fitText(p.value, 128, maxValueWidth);
     text(c, p.value, { x: PAD, y: 160, size, rgb: WHITE, alpha: 1, tracking: 0.015 });
@@ -369,37 +354,28 @@ export function renderBannerPng(params = {}) {
     text(c, label, { x: PAD, y: 260, size, rgb: WHITE, alpha: 0.98 });
   }
 
-  /* A real progress ring only when the event actually provided a percentage.
-     Otherwise it is a decorative brand orbit, never a made-up price chart. */
-  const cx = right - 93;
-  const cy = 254;
-  disc(c, cx, cy, 104, accent, 0.04);
-  arc(c, cx, cy, 103, 1, accent, 0.16);
-  arc(c, cx, cy, 88, 1, WHITE, 0.09);
+  // Only draw a gauge for actual progress. No decorative rings or fake data.
   if (gauge) {
-    arc(c, cx, cy, 70, 5, WHITE, 0.14);
+    const cx = right - 78, cy = 254;
+    arc(c, cx, cy, 56, 3, WHITE, 0.10);
     if (p.progress > 0) {
       const start = -Math.PI / 2;
-      arc(c, cx, cy, 70, 5, accent, 0.98, start, start + Math.PI * 2 * p.progress / 100);
+      arc(c, cx, cy, 56, 3, accent, 0.98, start, start + Math.PI * 2 * p.progress / 100);
     }
-    text(c, `${p.progress}%`, { x: cx, y: cy - 18, size: 36, rgb: WHITE, align: 'center' });
-  } else {
-    brandMark(c, cx, cy, 99, accent, 0.84);
+    text(c, `${p.progress}%`, { x: cx, y: cy - 12, size: 25, rgb: WHITE, align: 'center' });
   }
-  disc(c, cx + 84, cy - 58, 3.5, accent, 0.8);
 
   /* A progress bar must never suggest progress for an event without it. */
-  text(c, gauge ? 'PROGRESS' : 'FBT NOTIFICATIONS', {
+  text(c, gauge ? 'PROGRESS' : 'FBT SWAP', {
     x: PAD, y: 403, size: 13, rgb: WHITE, alpha: 0.55, tracking: 0.07
   });
   const railY = 441;
   const railW = c.w - PAD * 2;
   if (gauge) {
-    roundedRect(c, PAD, railY, railW, 9, 4.5, WHITE, 0.16);
+    roundedRect(c, PAD, railY, railW, 5, 2.5, WHITE, 0.12);
     if (p.progress > 0) {
       const filled = railW * p.progress / 100;
-      roundedRect(c, PAD, railY, filled, 9, 4.5, accent, 0.95);
-      disc(c, PAD + filled, railY + 4.5, 5, WHITE, 0.72);
+      roundedRect(c, PAD, railY, filled, 5, 2.5, accent, 0.95);
     }
   } else {
     roundedRect(c, PAD, railY, railW, 3, 1.5, accent, 0.42);

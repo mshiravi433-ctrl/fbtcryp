@@ -62,7 +62,7 @@
     "test:smart-money-phase7-8": "node test/smart-money-phase7-8-probe.mjs",
     "notify:verify": "node scripts/notify-verify.mjs",
     "test:price-watch": "node test/price-watch-push-probe.mjs",
-    "test:notifications": "node test/notification-design-probe.mjs && node test/notification-sound-probe.mjs && node test/native-notify-probe.mjs && node test/watch-push-probe.mjs && node test/price-watch-push-probe.mjs && vitest run test/notification-bar.test.jsx test/notification-foreground.test.jsx",
+    "test:notifications": "node test/notification-design-probe.mjs && node test/notification-sound-probe.mjs && node test/native-notify-probe.mjs && node test/watch-push-probe.mjs && node test/price-watch-push-probe.mjs && vitest run test/notification-bar.test.jsx test/notification-foreground.test.jsx test/browser-guide-sheet.test.jsx test/signals-notification-delivery.test.jsx",
     "test:boot": "vitest run test/app-boot.test.jsx",
     "test:pro-chart": "vitest run test/pro-chart-math.test.js test/pro-chart-ui.test.jsx test/pro-chart-engine.test.jsx test/pro-chart-theme.test.jsx test/pro-chart-prefs.test.jsx test/pro-chart-forecast.test.jsx",
     "test:forecast": "node --test --test-force-exit test/kronos-forecast.test.mjs && vitest run test/pro-chart-forecast.test.jsx test/kronos-research-panel.test.jsx test/kronos-futures-chart.test.jsx test/kronos-trading-chart.test.jsx --maxWorkers=1 --no-file-parallelism && python3 -m unittest forecast.test_worker && node --test test/kronos-local-math.test.mjs test/kronos-local-storage.test.mjs test/kronos-local-client.test.mjs test/kronos-forecast-research.test.mjs && node --test --test-force-exit test/kronos-local-model.test.mjs",

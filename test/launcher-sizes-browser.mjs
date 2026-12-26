@@ -34,11 +34,12 @@ try {
       const r = document.querySelector('.browser-guide-dialog').getBoundingClientRect();
       const foot = document.querySelector('.browser-guide-dialog .guide-foot').getBoundingClientRect();
       const scroll = document.querySelector('.browser-guide-dialog .guide-scroll').getBoundingClientRect();
-      return { height: r.height, top: r.top, bottom: r.bottom, footBottom: foot.bottom, scrollHeight: scroll.height };
+      return { width: r.width, center: r.x + r.width / 2, height: r.height, top: r.top, bottom: r.bottom, footBottom: foot.bottom, scrollHeight: scroll.height };
     });
     assert(guide.height >= config.height * .5 && guide.height <= config.height * .91, JSON.stringify({ config, guide }));
     assert(guide.top >= 0 && guide.bottom <= config.height + 1 && guide.footBottom <= config.height + 1, JSON.stringify(guide));
     assert(guide.scrollHeight > 20, JSON.stringify(guide));
+    assert(guide.width <= 480 && Math.abs(guide.center - config.width / 2) <= 1 && guide.top <= 24, JSON.stringify(guide));
     assert.equal(await page.$('.welcome-stage, .splash'), null);
     // Complete the real lessons; the popup must stay dismissed after reload.
     for (let i = 2; i <= 4; i++) await page.click(`.guide-rail-item:nth-child(${i})`);

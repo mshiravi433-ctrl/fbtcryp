@@ -310,7 +310,7 @@ export function parseBannerParams(input) {
  */
 export const BANNER_PATH = `${apiBase()}/notif/banner.png`;
 /* Bump when the artwork changes: the CDN caches each image URL for a year. */
-export const BANNER_DESIGN_VERSION = '2';
+export const BANNER_DESIGN_VERSION = '3';
 
 /**
  * The artwork URL for one notification.

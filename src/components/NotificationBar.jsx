@@ -24,9 +24,8 @@
  * Everything is driven by `tone` from src/lib/notificationDesign.js, which is the
  * SAME table the server uses to paint the artwork in the OS shade. Profit is
  * mint, loss is crimson, pending amber, ready green, alert pink, info blue — and
- * the background of this card is the same two-colour aurora that the pushed
- * artwork uses, so an alert looks identical whether the user sees it in the app
- * or on the lock screen. That is the "هم‌گام با سود و ضرر رنگش تغییر کند" part.
+ * both surfaces now use a restrained neutral canvas with a tone accent.
+ * The OS still controls the lock-screen frame. That is the "هم‌گام با سود و ضرر رنگش تغییر کند" part.
  *
  * ─── WHY IT IS NOT A TOAST ─────────────────────────────────────────────────
  * `<Toasts>` already exists and is the right thing for "saved" / "copied". This
@@ -35,9 +34,8 @@
  * the two separate is what lets each one be right at its job.
  *
  * ─── PERFORMANCE ───────────────────────────────────────────────────────────
- * No canvas, no image, no timers per card. One CSS gradient (composited), one
- * animated rail (transform only), and a single `setInterval` for the clock that
- * runs only while a card is visible. Motion is disabled wholesale under
+ * No canvas or image downloads. The progress rail animates its transform;
+ * non-sticky cards own one pausable auto-dismiss timeout. Motion is disabled wholesale under
  * `prefers-reduced-motion` — see the stylesheet.
  */
 
@@ -161,10 +159,6 @@ function Card({ item, lang, onClose, onCloseAll, onOpen, total = 1, preview = fa
       onFocusCapture={() => setPaused(true)}
       onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false); }}
     >
-      <span className="nbar__aurora" aria-hidden="true" />
-      <span className="nbar__grid" aria-hidden="true" />
-      <span className="nbar__orbit" aria-hidden="true" />
-      <span className="nbar__sheen" aria-hidden="true" />
       {preview ? null : (
         <button
           type="button"
@@ -181,7 +175,6 @@ function Card({ item, lang, onClose, onCloseAll, onOpen, total = 1, preview = fa
         <BrandMark color={spec.accent} />
         <span className="nbar__brand-lockup" dir="ltr">
           <span className="nbar__brand">FBT SWAP</span>
-          <span className="nbar__brand-sub">NOTIFICATIONS</span>
         </span>
         <span className="nbar__chip" style={{ color: spec.accent, borderColor: `${spec.accent}55` }}>
           <span className="nbar__chip-dot" aria-hidden="true" />

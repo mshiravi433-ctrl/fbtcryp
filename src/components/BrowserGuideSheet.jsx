@@ -5,7 +5,7 @@ import Guide from '../pages/Guide';
 import { lockBodyScroll } from '../lib/scrollLock';
 import '../styles/browser-guide-sheet.css';
 
-/** The same safety lessons as the app, in a half-screen browser dialog.
+/** The same safety lessons as the app, in a compact, top-centred browser dialog.
  * Never mounts welcome, a wallet form or a promotional carousel. */
 export default function BrowserGuideSheet() {
   const { t } = useTranslation();
@@ -30,7 +30,6 @@ export default function BrowserGuideSheet() {
   };
   return createPortal(<div className="browser-guide-backdrop">
     <section className="browser-guide-dialog" ref={ref} role="dialog" aria-modal="true" aria-label={t('guide.title')} tabIndex={-1} onKeyDown={trapFocus}>
-      <div className="browser-guide-handle" aria-hidden="true" />
       <Guide presentation="sheet" />
     </section>
   </div>, document.body);
