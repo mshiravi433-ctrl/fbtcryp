@@ -303,3 +303,11 @@
 :root[data-theme="light"] .fbt-fr-falsifier {
   color: #1e293b;
 }
+
+/* Selected from the chart workspace: readable content, not a second accordion. */
+.fbt-forecast-read.is-workspace .fbt-fr-head { flex-direction: column; align-items: stretch; gap: 16px; }
+.fbt-forecast-read.is-workspace .fbt-fr-toggle { cursor: default; padding: 0; align-items: flex-start; }
+.fbt-forecast-read.is-workspace .fbt-fr-mark { width: 30px; height: 30px; border-radius: 10px; }
+.fbt-forecast-read.is-workspace .fbt-fr-title { font-size: 13px; line-height: 1.8; }
+.fbt-forecast-read.is-workspace .fbt-fr-sub { line-height: 1.9; }
+.fbt-forecast-read.is-workspace .fbt-fr-run { display: flex; gap: 10px; align-items: center; justify-content: center; width: 100%; min-height: 46px; height: auto; padding: 10px; font: inherit; font-size: 12px; }

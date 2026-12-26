@@ -14,14 +14,15 @@ const FIXTURES = vi.hoisted(() => {
     high24h: 2450, low24h: 2350, athChange: -25
   };
   const series = Array.from({ length: 90 }, (_, i) => ({ t: 1_700_000_000_000 + i * 86_400_000, p: 2100 + i * 4 + Math.sin(i) * 35 }));
-  return { coin, series };
+  return { coin, series, unsupported: false, peer: null };
 });
 
+vi.mock('../src/i18n/index', () => ({ default: { addResourceBundle: vi.fn() } }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key) => key, i18n: { language: 'en', resolvedLanguage: 'en' } })
 }));
 vi.mock('../src/hooks/useMarket', () => ({
-  useCoin: () => ({ data: FIXTURES.coin, loading: false, refresh: vi.fn() }),
+  useCoin: (id) => ({ data: id === 'bitcoin' && FIXTURES.peer ? FIXTURES.peer : FIXTURES.coin, loading: false, refresh: vi.fn() }),
   useMarkets: () => ({ data: [FIXTURES.coin], loading: false }),
   useChart: () => ({ data: FIXTURES.series, loading: false }),
   useOhlc: () => ({ data: [], loading: false }),
@@ -34,7 +35,7 @@ vi.mock('../src/hooks/useMarket', () => ({
   })
 }));
 vi.mock('../src/lib/coinToSwap', () => ({
-  swapTargetFor: () => ({
+  swapTargetFor: () => FIXTURES.unsupported ? { kind: 'thor', chainName: 'Bitcoin', token: { symbol: 'BTC' } } : ({
     kind: 'evm', chainId: 1, chainName: 'Ethereum',
     token: { symbol: 'ETH', address: '0x1111111111111111111111111111111111111111' }
   }),
@@ -70,7 +71,7 @@ vi.mock('recharts', () => ({
 
 import CoinDetail from '../src/pages/CoinDetail.jsx';
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); FIXTURES.unsupported = false; FIXTURES.peer = null; });
 
 function mount() {
   return render(
@@ -96,7 +97,34 @@ describe('coin detail tabs', () => {
     expect(screen.getByRole('tab', { name: 'coin.detailTabs.trade' }).getAttribute('aria-selected')).toBe('true');
     expect(container.querySelector('[data-testid="swap-dock"]').getAttribute('data-always-visible')).toBe('true');
     expect(container.querySelectorAll('.coin-trade-btn')).toHaveLength(2);
-    expect(screen.getByTestId('risk-card').getAttribute('data-collapsible')).toBe('true');
+    expect(screen.queryByTestId('risk-card')).toBeNull();
+    expect(screen.queryByTestId('forecast-reading')).toBeNull();
+  });
+
+  it('replaces chart content with forecast and risk, without duplicate cards', () => {
+    const { container } = mount();
+    const workspace = () => container.querySelector('#coin-workspace-content');
+    expect(container.querySelectorAll('.coin-workspace-rail button')).toHaveLength(4);
+    fireEvent.click(screen.getByRole('button', { name: 'tokenDetail:workspace.forecast' }));
+    expect(workspace().querySelector('[data-testid="forecast-reading"]')).toBeTruthy();
+    expect(workspace().querySelector('.chart-wrap')).toBeNull();
+    expect(screen.queryByTestId('risk-card')).toBeNull();
+    expect(container.querySelectorAll('[data-testid="forecast-reading"]')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'tokenDetail:workspace.risk' }));
+    expect(screen.queryByTestId('forecast-reading')).toBeNull();
+    expect(workspace().querySelector('[data-testid="risk-card"]')).toBeTruthy();
+    expect(screen.getByTestId('risk-card').getAttribute('data-collapsible')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'coin.chartLine' }));
+    expect(workspace().querySelector('.chart-wrap')).toBeTruthy();
+    expect(screen.queryByTestId('risk-card')).toBeNull();
+  });
+
+  it('explains unsupported security coverage without a fake safe reading', () => {
+    FIXTURES.unsupported = true;
+    const { container } = mount();
+    fireEvent.click(screen.getByRole('button', { name: 'tokenDetail:workspace.risk' }));
+    expect(screen.getByRole('status').textContent).toBe('tokenDetail:workspace.riskUnavailable');
+    expect(container.querySelector('[data-testid="risk-card"]')).toBeNull();
   });
 
   it('shows history expanded without a disclosure button', () => {
@@ -107,6 +135,9 @@ describe('coin detail tabs', () => {
     expect(history.getAttribute('data-open')).toBe('true');
     expect(history.querySelector('.hist-head').tagName).toBe('DIV');
     expect(history.querySelector('.hist-chev')).toBeNull();
+    expect(screen.getByTestId('history-session-summary')).toBeTruthy();
+    expect(screen.getByTestId('history-dates').querySelectorAll('time')).toHaveLength(2);
+    expect(container.querySelectorAll('.coin-history-ranges button')).toHaveLength(4);
   });
 
   it('loads comparison inside the tab without nesting a page wrapper', async () => {
@@ -119,6 +150,25 @@ describe('coin detail tabs', () => {
     expect(compare.closest('.coin-detail-panel')).toBe(panel);
     expect(panel.querySelector('.page')).toBeNull();
     expect(container.querySelectorAll('main.page')).toHaveLength(1);
+    expect(screen.getByTestId('compare-readout')).toBeTruthy();
+    expect(compare.querySelectorAll('.cmp-metric')).toHaveLength(11);
+    fireEvent.click(screen.getByRole('button', { name: 'tokenDetail:compare.market' }));
+    expect(compare.querySelectorAll('.cmp-metric')).toHaveLength(5);
+    fireEvent.click(screen.getByRole('button', { name: 'tokenDetail:compare.movement' }));
+    expect(compare.querySelectorAll('.cmp-metric')).toHaveLength(6);
+  });
+
+  it('does not score missing rank, volume or turnover as real zeroes', async () => {
+    FIXTURES.peer = { ...FIXTURES.coin, id: 'bitcoin', rank: null, volume: null };
+    const { container } = mount();
+    fireEvent.click(screen.getByRole('tab', { name: 'coin.detailTabs.compare' }));
+    await waitFor(() => expect(container.querySelector('.cmp-embedded')).toBeTruthy());
+    expect(container.querySelector('.cmp-score')).toBeNull();
+    for (const key of ['rank', 'volume', 'liq']) {
+      const row = screen.getByText(`compare.m.${key}`).closest('.cmp-metric');
+      expect(row.querySelector('.cmp-crown')).toBeNull();
+      expect(row.textContent).toContain('—');
+    }
   });
 
   it('opens smart-money content and keeps its panel non-collapsible', async () => {
@@ -193,5 +243,7 @@ describe('coin detail tabs', () => {
        own documentation. */
     const decls = strip.replace(/\/\*[\s\S]*?\*\//g, '');
     expect(decls).not.toMatch(/backdrop-filter\s*:/);
+    expect(decls).toMatch(/position:\s*static/);
+    expect(decls).not.toMatch(/position:\s*(sticky|fixed)|\btop\s*:/);
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiBase } from '../lib/apiBase';
 import '../styles/forecast-reading.css';
@@ -87,17 +87,26 @@ function writeCache(coinId, lang, data) {
   } catch { /* private mode — the in-memory state still holds for this visit */ }
 }
 
-export default function ForecastReadingCard({ coinId, symbol }) {
+export default function ForecastReadingCard({ coinId, symbol, workspace = false }) {
   const { i18n } = useTranslation();
   const lang = String(i18n?.language || 'fa').slice(0, 2);
   const L = COPY[lang] || COPY.en;
 
   const [phase, setPhase] = useState('idle'); // idle | loading | done | error
   const [result, setResult] = useState(null);
-  const [expanded, setExpanded] = useState(false);
+  const [expandedState, setExpanded] = useState(false);
+  const expanded = workspace || expandedState;
+  const Head = workspace ? 'div' : 'button';
+  const request = useRef(null);
+  useEffect(() => {
+    setResult(null);
+    setPhase('idle');
+    setExpanded(false);
+    return () => { request.current?.abort(); request.current = null; };
+  }, [coinId, lang]);
 
   const run = useCallback(async () => {
-    if (!coinId || phase === 'loading') return;
+    if (!coinId || phase === 'loading' || request.current) return;
     setExpanded(true);
     const cached = readCache(coinId, lang);
     if (cached) {
@@ -106,30 +115,39 @@ export default function ForecastReadingCard({ coinId, symbol }) {
       return;
     }
     setPhase('loading');
+    const ctrl = new AbortController();
+    request.current = ctrl;
+    const timer = setTimeout(() => ctrl.abort(), 40_000);
     try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 40_000);
       const res = await fetch(`${apiBase()}/forecast/${encodeURIComponent(coinId)}?days=30&lang=${lang}`, {
         signal: ctrl.signal,
         headers: { accept: 'application/json' }
       });
-      clearTimeout(timer);
       if (!res.ok) throw new Error(`HTTP_${res.status}`);
       const body = await res.json();
+      if (request.current !== ctrl) return;
+      if (ctrl.signal.aborted) throw new Error('FORECAST_ABORTED');
       if (!body?.ok) throw new Error(body?.error || 'FORECAST_NOT_OK');
       setResult(body);
       writeCache(coinId, lang, body);
       setPhase('done');
     } catch {
+      if (request.current !== ctrl) {
+        // An unmounted workspace must not paint a late response.
+        return;
+      }
       setResult(null);
       setPhase('error');
+    } finally {
+      clearTimeout(timer);
+      if (request.current === ctrl) request.current = null;
     }
   }, [coinId, lang, phase]);
 
   const view = useMemo(() => {
     const reading = result?.reading || null;
     const provider = result?.provider || null;
-    const conf = Number(reading?.confidence);
+    const conf = reading?.confidence == null ? NaN : Number(reading.confidence);
     return {
       reading,
       provider,
@@ -137,8 +155,8 @@ export default function ForecastReadingCard({ coinId, symbol }) {
       modelLabel: provider === 'baseline' ? L.baseline : (result?.model || L.kronos),
       bias: reading?.bias ? L.bias[reading.bias] : L.dash,
       confidence: Number.isFinite(conf) ? `${Math.round(conf * 100)}%` : L.dash,
-      band: Number.isFinite(Number(reading?.bandPct)) ? `${Number(reading.bandPct).toFixed(2)}%` : L.dash,
-      move: Number.isFinite(Number(reading?.netPct)) ? `${Number(reading.netPct) >= 0 ? '+' : ''}${Number(reading.netPct).toFixed(2)}%` : L.dash,
+      band: reading?.bandPct != null && Number.isFinite(Number(reading.bandPct)) ? `${Number(reading.bandPct).toFixed(2)}%` : L.dash,
+      move: reading?.netPct != null && Number.isFinite(Number(reading.netPct)) ? `${Number(reading.netPct) >= 0 ? '+' : ''}${Number(reading.netPct).toFixed(2)}%` : L.dash,
       falsifier: Array.isArray(reading?.falsifiers) && reading.falsifiers.length ? reading.falsifiers[0] : L.dash,
       summary: reading?.summary || null
     };
@@ -148,17 +166,17 @@ export default function ForecastReadingCard({ coinId, symbol }) {
 
   return (
     <section
-      className={`card fbt-forecast-read${expanded ? ' is-open' : ''}`}
+      className={`card fbt-forecast-read${expanded ? ' is-open' : ''}${workspace ? ' is-workspace' : ''}`}
       data-testid="forecast-reading"
       data-open={expanded ? 'true' : 'false'}
       aria-live="polite"
     >
       <header className="fbt-fr-head">
-        <button
-          type="button"
+        <Head
+          type={workspace ? undefined : 'button'}
           className="fbt-fr-toggle"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={workspace ? undefined : expanded}
+          onClick={workspace ? undefined : () => setExpanded((v) => !v)}
         >
           <span className="fbt-fr-mark" aria-hidden="true">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
@@ -180,12 +198,12 @@ export default function ForecastReadingCard({ coinId, symbol }) {
             <span className="fbt-fr-sub">{L.sub}</span>
           </span>
 
-          <span className={`fbt-fr-chev${expanded ? ' is-open' : ''}`} aria-hidden="true">
+          {!workspace && <span className={`fbt-fr-chev${expanded ? ' is-open' : ''}`} aria-hidden="true">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <path d="m6 9 6 6 6-6" />
             </svg>
-          </span>
-        </button>
+          </span>}
+        </Head>
 
         <button
           type="button"
@@ -202,7 +220,7 @@ export default function ForecastReadingCard({ coinId, symbol }) {
             <path d="M3 12a9 9 0 0 0 15.5 6.36L21 16" />
             <path d="M16 16h5v5" />
           </svg>
-          <span className="fbt-fr-sr">{actionLabel}</span>
+          <span className={workspace ? undefined : 'fbt-fr-sr'}>{actionLabel}</span>
         </button>
       </header>
 

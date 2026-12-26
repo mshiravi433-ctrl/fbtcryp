@@ -198,3 +198,12 @@
 /* Range selection is conveyed by color and aria-pressed, without a tick. */
 .cmp-range.segmented button.active::before { content: none; }
 .cmp-token:disabled { cursor: default; opacity: 1; }
+
+.cmp-readout { display: grid; grid-template-columns: 1fr 1.2fr 1fr; padding: 16px 8px; border: 1px solid var(--line); border-radius: 18px; background: var(--bg-raised); gap: 8px; }
+.cmp-readout > div { display: flex; flex-direction: column; gap: 8px; text-align: center; min-width: 0; }
+.cmp-readout span { font-size: 10px; color: var(--muted, var(--text-2)); }
+.cmp-readout strong { font-size: 14px; overflow-wrap: anywhere; unicode-bidi: plaintext; }
+.cmp-method { font-size: 11px; line-height: 1.9; margin: 0; }
+.cmp-dates { font-size: 10px; text-align: center; }
+.cmp-groups button { min-height: 44px; }
+.cmp-embedded .cmp-token { backdrop-filter: none; -webkit-backdrop-filter: none; }

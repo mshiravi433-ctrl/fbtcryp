@@ -33,6 +33,18 @@ describe('Token identity profile', () => {
     expect(description.querySelector('script,b')).toBeNull();
     expect(description.closest('details').open).toBe(true);
   });
+  it('shows a source-backed market snapshot and keeps unavailable values as dashes', async () => {
+    render(<TokenIdentity coin={{ ...coin, mcap: 1000, volume: 100, supply: null, athChange: null }} />);
+    const snapshot = screen.getByTestId('identity-market-snapshot');
+    expect(snapshot.querySelectorAll('dd')[2].textContent).toBe('—');
+    expect(snapshot.querySelectorAll('dd')[3].textContent).toBe('—');
+    expect(snapshot.querySelectorAll('dd')[4].textContent).toBe('10.00%');
+    await waitFor(() => expect(getTokenProfile).toHaveBeenCalledTimes(1));
+  });
+  it('explains an absent project description instead of leaving a blank dossier', async () => {
+    render(<TokenIdentity coin={{ id: 'unknown-token', name: 'Unknown', symbol: 'UNK' }} />);
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('did not send a description'));
+  });
   it('uses the requested translation when provided', async () => {
     state.language = 'fa';
     state.profile = { id: 'bitcoin', descriptions: { fa: 'متن فارسی', en: 'English text' } };

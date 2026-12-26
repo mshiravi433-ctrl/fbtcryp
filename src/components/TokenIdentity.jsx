@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { fmtCompact, fmtNum, fmtPct } from '../lib/format';
+import { useReducedMotion } from 'framer-motion';
 import { getTokenProfile } from '../lib/tokenProfile';
 
 function safeHref(url) {
@@ -74,9 +76,10 @@ export default function TokenIdentity({ coin }) {
   const descriptionLanguage = localized ? language : 'en';
   const lines = useMemo(() => splitIntoLines(description), [description]);
   const [activeLine, setActiveLine] = useState(0);
+  const still = useReducedMotion();
 
   useEffect(() => {
-    if (lines.length <= 1) {
+    if (still || lines.length <= 1) {
       setActiveLine(lines.length);
       return undefined;
     }
@@ -91,10 +94,11 @@ export default function TokenIdentity({ coin }) {
       });
     }, 520);
     return () => clearInterval(timer);
-  }, [lines]);
+  }, [lines, still]);
 
   const homepage = safeHref(detail?.homepage || coin?.homepage);
   const whitepaper = safeHref(detail?.whitepaper);
+  const turnover = Number.isFinite(coin?.volume) && coin.volume >= 0 && coin?.mcap > 0 ? coin.volume / coin.mcap : null;
   const facts = useMemo(() => [
     detail?.genesisDate && [t('coin.identity.genesisDate'), detail.genesisDate],
     detail?.categories?.length && [t('coin.identity.categories'), detail.categories.join(' · ')],
@@ -118,6 +122,18 @@ export default function TokenIdentity({ coin }) {
         </div>
         {detail && <span className="coin-id-source coin-id-rank-pill" data-testid="coin-identity-source">CoinGecko</span>}
       </header>
+
+      <dl className="coin-id-market-snapshot" data-testid="identity-market-snapshot">
+        {[
+          [t('coin.mcap'), fmtCompact(coin?.mcap)],
+          [t('coin.volume'), fmtCompact(coin?.volume)],
+          [t('coin.identity.circulating'), fmtNum(coin?.supply)],
+          [t('coin.identity.fromAth'), fmtPct(coin?.athChange)],
+          [t('coin.identity.turnover'), Number.isFinite(turnover * 100) && turnover != null ? `${(turnover * 100).toFixed(2)}%` : '—']
+        ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd className="mono" dir="ltr">{value}</dd></div>)}
+      </dl>
+      <p className="coin-evidence-note">{t('coin.identity.turnoverHint')} · {t('coin.identity.missingData')}</p>
+      {!loading && !description && <p className="coin-id-note" role="status">{t('coin.identity.noDescription')}</p>}
 
       {loading && !description && <p className="coin-id-note" role="status">{t('common.loading')}</p>}
 

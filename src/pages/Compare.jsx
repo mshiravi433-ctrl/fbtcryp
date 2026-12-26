@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
+import '../i18n/tokenDetail';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import PageTransition, { riseIn, stagger } from '../components/PageTransition';
@@ -11,6 +12,7 @@ import { useChart, useCoin, useCoinSearch, useMarkets } from '../hooks/useMarket
 import { fmtCompact, fmtNum, fmtPct, fmtPrice } from '../lib/format';
 import { useTelegram } from '../context/TelegramContext';
 import '../styles/compare.css';
+import { alignDailyPerformance, DAY_MS } from '../lib/tokenDetailInsights';
 
 /**
  * COMPARE — two tokens, side by side, on everything measurable.
@@ -39,6 +41,7 @@ const A_COLOR = '#00e5ff';
 const B_COLOR = '#ff2d95';
 
 function num(v) {
+  if (v == null || v === '') return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
 }
@@ -55,12 +58,6 @@ function volatility(series) {
   const mean = rets.reduce((s, r) => s + r, 0) / rets.length;
   const variance = rets.reduce((s, r) => s + (r - mean) ** 2, 0) / rets.length;
   return Math.sqrt(variance) * 100;
-}
-
-function windowPerf(series) {
-  const pts = (series ?? []).map((d) => d.p).filter((p) => Number.isFinite(p) && p > 0);
-  if (pts.length < 2) return null;
-  return ((pts[pts.length - 1] - pts[0]) / pts[0]) * 100;
 }
 
 function PerfTip({ active, payload, label, aSym, bSym, t }) {
@@ -206,7 +203,7 @@ function TokenCard({ coin, color, side, onChange, t, locked = false }) {
           <span className="cmp-tsub">{coin.name}</span>
           <span className="cmp-tprice mono">${fmtPrice(coin.price)}</span>
           <span className={`mono ${up ? 'up' : 'down'}`} style={{ fontSize: 11.5, fontWeight: 700 }}>
-            {fmtPct(coin.change24h ?? 0, 2)}
+            {fmtPct(coin.change24h, 2)}
           </span>
         </>
       ) : (
@@ -220,7 +217,7 @@ function TokenCard({ coin, color, side, onChange, t, locked = false }) {
   );
 }
 
-function MetricRow({ label, hint, a, b, aText, bText, winner, t }) {
+function MetricRow({ label, hint, a, b, aText, bText, winner, t, still = false }) {
   /* Share bars from absolute magnitude; a missing value concedes the bar. */
   const aa = Math.abs(num(a) ?? NaN);
   const bb = Math.abs(num(b) ?? NaN);
@@ -247,17 +244,17 @@ function MetricRow({ label, hint, a, b, aText, bText, winner, t }) {
         <div className="cmp-bar-l">
           <motion.div
             className="cmp-fill-l"
-            initial={{ width: 0 }}
+            initial={still ? false : { width: 0 }}
             animate={{ width: `${wa}%` }}
-            transition={{ duration: 0.7, ease: 'easeOut' }}
+            transition={{ duration: still ? 0 : 0.7, ease: 'easeOut' }}
           />
         </div>
         <div className="cmp-bar-r">
           <motion.div
             className="cmp-fill-r"
-            initial={{ width: 0 }}
+            initial={still ? false : { width: 0 }}
             animate={{ width: `${wb}%` }}
-            transition={{ duration: 0.7, ease: 'easeOut' }}
+            transition={{ duration: still ? 0 : 0.7, ease: 'easeOut' }}
           />
         </div>
       </div>
@@ -267,6 +264,7 @@ function MetricRow({ label, hint, a, b, aText, bText, winner, t }) {
 
 export default function Compare({ embedded = false, initialA = 'bitcoin', initialB = 'ethereum' } = {}) {
   const { t } = useTranslation();
+  const still = useReducedMotion();
   const navigate = useNavigate();
   const { haptic } = useTelegram();
   const [params, setParams] = useSearchParams();
@@ -278,6 +276,7 @@ export default function Compare({ embedded = false, initialA = 'bitcoin', initia
   const bId = embedded ? embeddedPair.b : params.get('b') || 'ethereum';
 
   const [range, setRange] = useState(RANGES[1]);
+  const [metricGroup, setMetricGroup] = useState('all');
   const [picker, setPicker] = useState(null); // 'a' | 'b' | null
 
   const { data: coins } = useMarkets(250);
@@ -297,42 +296,27 @@ export default function Compare({ embedded = false, initialA = 'bitcoin', initia
     setPicker(null);
   };
 
-  /* Both legs rebased to 100 at the window start — see the file header. */
-  const perf = useMemo(() => {
-    const pa = (seriesA ?? []).map((d) => d.p).filter((p) => Number.isFinite(p) && p > 0);
-    const pb = (seriesB ?? []).map((d) => d.p).filter((p) => Number.isFinite(p) && p > 0);
-    const ta = (seriesA ?? []).map((d) => d.t);
-    if (pa.length < 2 || pb.length < 2) return [];
-    /* Same provider, same window → same cadence; align by index on the tail. */
-    const n = Math.min(pa.length, pb.length);
-    const aa = pa.slice(-n);
-    const bb = pb.slice(-n);
-    const tt = ta.slice(-n);
-    return aa.map((p, i) => ({
-      i,
-      t: tt[i],
-      a: (p / aa[0]) * 100,
-      b: (bb[i] / bb[0]) * 100,
-      aPa: p,
-      bPa: bb[i]
-    }));
-  }, [seriesA, seriesB]);
-
-  const perfA = perf.length ? perf[perf.length - 1].a - 100 : null;
-  const perfB = perf.length ? perf[perf.length - 1].b - 100 : null;
-  const volA = useMemo(() => volatility(seriesA), [seriesA]);
-  const volB = useMemo(() => volatility(seriesB), [seriesB]);
+  // Use only shared UTC dates. Missing observations are never interpolated.
+  const perf = useMemo(() => alignDailyPerformance(seriesA, seriesB), [seriesA, seriesB]);
+  const perfPlot = useMemo(() => perf.flatMap((row, i) => i > 0 && row.t - perf[i - 1].t > DAY_MS
+    ? [{ t: perf[i - 1].t + DAY_MS, a: null, b: null }, row] : [row]), [perf]);
+  const perfA = perf.length ? perf.at(-1).a - 100 : null;
+  const perfB = perf.length ? perf.at(-1).b - 100 : null;
+  // A gap is not a one-day return. Do not score daily volatility across gaps.
+  const contiguous = perf.every((row, i) => i === 0 || row.t - perf[i - 1].t === DAY_MS);
+  const volA = useMemo(() => contiguous ? volatility(perf.map((r) => ({ p: r.aPa }))) : null, [perf, contiguous]);
+  const volB = useMemo(() => contiguous ? volatility(perf.map((r) => ({ p: r.bPa }))) : null, [perf, contiguous]);
 
   /* ─── THE ROUNDS ──────────────────────────────────────────────────────────
      `dir`: 'high' wins with the bigger number, 'low' with the smaller,
      null means "shown, never scored" (a price is not a contest). */
   const rounds = useMemo(() => {
     const R = (key, labelKey, a, b, aText, bText, dir, hintKey = null) => ({ key, labelKey, a, b, aText, bText, dir, hintKey });
-    const liqA = ca && ca.mcap > 0 ? (ca.volume ?? 0) / ca.mcap : null;
-    const liqB = cb && cb.mcap > 0 ? (cb.volume ?? 0) / cb.mcap : null;
+    const liqA = ca?.mcap > 0 && Number.isFinite(ca?.volume) ? ca.volume / ca.mcap : null;
+    const liqB = cb?.mcap > 0 && Number.isFinite(cb?.volume) ? cb.volume / cb.mcap : null;
     return [
       R('price', 'compare.m.price', ca?.price, cb?.price,
-        ca ? `$${fmtPrice(ca.price)}` : '—', cb ? `$${fmtPrice(cb.price)}` : '—', null),
+        num(ca?.price) != null ? `$${fmtPrice(ca.price)}` : '—', num(cb?.price) != null ? `$${fmtPrice(cb.price)}` : '—', null),
       R('ch1h', 'compare.m.ch1h', ca?.change1h, cb?.change1h,
         fmtPct(ca?.change1h ?? NaN), fmtPct(cb?.change1h ?? NaN), 'high'),
       R('ch24h', 'compare.m.ch24h', ca?.change24h, cb?.change24h,
@@ -348,7 +332,7 @@ export default function Compare({ embedded = false, initialA = 'bitcoin', initia
       R('ath', 'compare.m.ath', ca?.athChange, cb?.athChange,
         fmtPct(ca?.athChange ?? NaN, 1), fmtPct(cb?.athChange ?? NaN, 1), 'high', 'compare.h.ath'),
       R('liq', 'compare.m.liq', liqA, liqB,
-        liqA != null ? `${(liqA * 100).toFixed(1)}%` : '—', liqB != null ? `${(liqB * 100).toFixed(1)}%` : '—',
+        Number.isFinite(liqA) ? `${(liqA * 100).toFixed(1)}%` : '—', Number.isFinite(liqB) ? `${(liqB * 100).toFixed(1)}%` : '—',
         'high', 'compare.h.liq'),
       R('window', 'compare.m.window', perfA, perfB,
         perfA != null ? fmtPct(perfA, 1) : '—', perfB != null ? fmtPct(perfB, 1) : '—', 'high', 'compare.h.window'),
@@ -375,7 +359,7 @@ export default function Compare({ embedded = false, initialA = 'bitcoin', initia
     <>
       {!embedded && (
         <>
-      <motion.div className="row" style={{ gap: 10 }} variants={riseIn} initial="hidden" animate="show">
+      <motion.div className="row" style={{ gap: 10 }} variants={riseIn} initial={still ? false : 'hidden'} animate="show">
         <button className="icon-btn" onClick={() => navigate(-1)} aria-label={t('common.back')}>
           <IconChevronLeft width={18} height={18} />
         </button>
@@ -386,7 +370,7 @@ export default function Compare({ embedded = false, initialA = 'bitcoin', initia
       )}
 
       {/* ── the two contenders ── */}
-      <motion.div className="cmp-duel" variants={stagger} initial="hidden" animate="show">
+      <motion.div className="cmp-duel" variants={stagger} initial={still ? false : 'hidden'} animate="show">
         <TokenCard coin={ca} color={A_COLOR} side="a" onChange={() => setPicker('a')} t={t} locked={embedded} />
         <div className="cmp-mid">
           <span className="cmp-vs">VS</span>
@@ -405,7 +389,7 @@ export default function Compare({ embedded = false, initialA = 'bitcoin', initia
 
       {/* ── scoreboard ── */}
       {total > 0 && (
-        <motion.section className="card card-rgb cmp-score" variants={riseIn} initial="hidden" animate="show">
+        <motion.section className="card card-rgb cmp-score" variants={riseIn} initial={still ? false : 'hidden'} animate="show">
           <div className="sheen" />
           <div className="row-between">
             <span className="mono cmp-score-n" style={{ color: A_COLOR }}>{ca?.symbol ?? '—'} · {winsA}</span>
@@ -415,15 +399,15 @@ export default function Compare({ embedded = false, initialA = 'bitcoin', initia
           <div className="cmp-scorebar" aria-hidden="true">
             <motion.div
               className="cmp-score-a"
-              initial={{ width: 0 }}
+              initial={still ? false : { width: 0 }}
               animate={{ width: `${(winsA / total) * 100}%` }}
-              transition={{ duration: 0.8, ease: 'easeOut' }}
+              transition={{ duration: still ? 0 : 0.8, ease: 'easeOut' }}
             />
             <motion.div
               className="cmp-score-b"
-              initial={{ width: 0 }}
+              initial={still ? false : { width: 0 }}
               animate={{ width: `${(winsB / total) * 100}%` }}
-              transition={{ duration: 0.8, ease: 'easeOut' }}
+              transition={{ duration: still ? 0 : 0.8, ease: 'easeOut' }}
             />
           </div>
           <p className="faint" style={{ fontSize: 11, margin: '8px 0 0', lineHeight: 1.7 }}>
@@ -436,7 +420,7 @@ export default function Compare({ embedded = false, initialA = 'bitcoin', initia
       )}
 
       {/* ── rebased performance ── */}
-      <motion.section className="card card-rgb" variants={riseIn} initial="hidden" animate="show">
+      <motion.section className="card card-rgb" variants={riseIn} initial={still ? false : 'hidden'} animate="show">
         <div className="sheen" />
         <div className="row-between" style={{ marginBottom: 8 }}>
           <div style={{ fontWeight: 700, fontSize: 13.5 }}>{t('compare.perfTitle')}</div>
@@ -464,16 +448,16 @@ export default function Compare({ embedded = false, initialA = 'bitcoin', initia
             <div className="skel" style={{ height: '100%' }} />
           ) : perf.length >= 2 ? (
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={perf} margin={{ top: 8, right: 4, bottom: 0, left: 4 }}>
-                <XAxis dataKey="i" hide />
+              <LineChart data={perfPlot} margin={{ top: 8, right: 4, bottom: 0, left: 4 }}>
+                <XAxis dataKey="t" type="number" domain={['dataMin', 'dataMax']} hide />
                 <YAxis domain={['auto', 'auto']} hide />
                 <Tooltip
                   content={<PerfTip aSym={ca?.symbol} bSym={cb?.symbol} t={t} />}
                   cursor={{ stroke: 'rgba(255,255,255,.2)' }}
                 />
                 <ReferenceLine y={100} stroke="rgba(255,255,255,.25)" strokeDasharray="4 4" />
-                <Line type="monotone" dataKey="a" stroke={A_COLOR} strokeWidth={2} dot={false} isAnimationActive animationDuration={800} />
-                <Line type="monotone" dataKey="b" stroke={B_COLOR} strokeWidth={2} dot={false} isAnimationActive animationDuration={800} />
+                <Line type="monotone" dataKey="a" stroke={A_COLOR} strokeWidth={2} dot={false} isAnimationActive={!still} animationDuration={800} />
+                <Line type="monotone" dataKey="b" stroke={B_COLOR} strokeWidth={2} dot={false} isAnimationActive={!still} animationDuration={800} />
               </LineChart>
             </ResponsiveContainer>
           ) : (
@@ -484,15 +468,26 @@ export default function Compare({ embedded = false, initialA = 'bitcoin', initia
           )}
         </div>
         <p className="faint" style={{ fontSize: 11, margin: '8px 0 0', lineHeight: 1.7 }}>
-          {t('compare.rebasedNote', { days: range.days })}
+          {t('tokenDetail:compare.rebasedNote')}
         </p>
       </motion.section>
 
+      <div className="cmp-readout" data-testid="compare-readout">
+        <div><span>{ca?.symbol || 'A'}</span><strong>{fmtPct(perfA, 1)}</strong></div>
+        <div><span>{t('tokenDetail:compare.spread')}</span><strong>{perfA != null && perfB != null ? t('tokenDetail:compare.pp', { value: (Math.round((perfA - perfB) * 10) / 10).toFixed(1) }) : '—'}</strong></div>
+        <div><span>{cb?.symbol || 'B'}</span><strong>{fmtPct(perfB, 1)}</strong></div>
+      </div>
+      <p className="faint cmp-method" data-testid="compare-alignment-note">{t('tokenDetail:compare.method', { count: perf.length })}</p>
+      {perf.length > 1 && <div className="cmp-dates mono" dir="ltr">{new Date(perf[0].t).toISOString().slice(0, 10)} → {new Date(perf.at(-1).t).toISOString().slice(0, 10)} · UTC</div>}
+      <div className="segmented cmp-groups" role="group" aria-label={t('tokenDetail:compare.metrics')}>
+        {['all', 'market', 'movement'].map((group) => <button type="button" key={group} className={metricGroup === group ? 'active' : ''} aria-pressed={metricGroup === group} onClick={() => setMetricGroup(group)}>{t(`tokenDetail:compare.${group}`)}</button>)}
+      </div>
       {/* ── round by round ── */}
-      <motion.div className="stack" style={{ gap: 8 }} variants={stagger} initial="hidden" animate="show">
-        {scored.map((r) => (
+      <motion.div className="stack" style={{ gap: 8 }} variants={stagger} initial={still ? false : 'hidden'} animate="show">
+        {scored.filter((r) => metricGroup === 'all' || (metricGroup === 'market' ? ['price', 'mcap', 'volume', 'rank', 'liq'] : ['ch1h', 'ch24h', 'ch7d', 'ath', 'window', 'vol']).includes(r.key)).map((r) => (
           <MetricRow
             key={r.key}
+            still={still}
             label={t(r.labelKey)}
             hint={r.hintKey ? t(r.hintKey) : null}
             a={r.a}
@@ -505,7 +500,7 @@ export default function Compare({ embedded = false, initialA = 'bitcoin', initia
         ))}
       </motion.div>
 
-      <motion.div className="row" style={{ gap: 10 }} variants={riseIn} initial="hidden" animate="show">
+      <motion.div className="row" style={{ gap: 10 }} variants={riseIn} initial={still ? false : 'hidden'} animate="show">
         <button className="btn btn-ghost btn-sm" onClick={() => ca && navigate(`/coin/${ca.id}`)} disabled={!ca}>
           {t('compare.viewCoin', { symbol: ca?.symbol ?? '' })}
         </button>
