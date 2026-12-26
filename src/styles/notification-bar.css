@@ -10,7 +10,7 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: calc(env(safe-area-inset-top, 0px) + 14px) max(18px, env(safe-area-inset-right, 0px)) 0 max(18px, env(safe-area-inset-left, 0px));
+  padding: calc(env(safe-area-inset-top, 0px) + 14px) max(36px, env(safe-area-inset-right, 0px)) 0 max(36px, env(safe-area-inset-left, 0px));
   pointer-events: none;
 }
 .nbar__card {
@@ -18,7 +18,7 @@
   isolation: isolate;
   overflow: hidden;
   width: 100%;
-  max-width: 392px;
+  max-width: 352px;
   margin-inline: auto;
   padding: 10px 14px 14px;
   border: 1px solid rgba(255, 255, 255, .12);
@@ -110,7 +110,7 @@
 .nbar--inline .nbar__card { cursor: default; }
 html[data-theme='light'] .nbar__card { box-shadow: 0 16px 44px -18px #17203366, 0 3px 10px #17203322; }
 @media (max-width: 359px) {
-  .nbar { padding-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px)); }
+  .nbar { padding-inline: max(24px, env(safe-area-inset-left, 0px)) max(24px, env(safe-area-inset-right, 0px)); }
   .nbar__card { padding-inline: 10px; border-radius: 18px; }
   .nbar__head { gap: 5px; }
   .nbar__brand { font-size: 8px; letter-spacing: .03em; }

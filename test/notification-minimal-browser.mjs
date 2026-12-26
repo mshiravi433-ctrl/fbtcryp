@@ -70,7 +70,7 @@ try {
         return { x: r.x, y: r.y, w: r.width, h: r.height, bottom: r.bottom, overflow: el.scrollWidth > el.clientWidth + 1, pageOverflow: document.documentElement.scrollWidth > innerWidth + 1, closeW: close.width, closeH: close.height };
       });
       const card = await measure();
-      assert.ok(card.w <= 392 && card.w <= config.width - 24, JSON.stringify(card));
+      assert.ok(card.w <= 352 && card.w <= config.width - 24, JSON.stringify(card));
       assert.ok(Math.abs(card.x + card.w / 2 - config.width / 2) <= 1, JSON.stringify(card));
       assert.ok(card.y >= 12 && card.y <= 24 && card.bottom < config.height, JSON.stringify(card));
       assert.equal(card.overflow, false); assert.equal(card.pageOverflow, false);

@@ -445,7 +445,7 @@ const ok = (name, condition) => {
 
   ok('notification geometry is owned by one stylesheet, not overridden after Market loads',
     !/^\.nbar/m.test(read('src/styles/market-2026-redesign.css')));
-  ok('the floating card has a compact desktop width cap', /max-width: 392px/.test(css));
+  ok('the floating card has a compact desktop width cap', /max-width: 352px/.test(css));
   ok('the notification host is centred on every screen size', /align-items: center/.test(css) && !/align-items: flex-end/.test(css));
   ok('the close control retains a 44px touch target', /width: 44px;/.test(css) && /height: 44px;/.test(css));
   const guideCss = read('src/styles/browser-guide-sheet.css');
