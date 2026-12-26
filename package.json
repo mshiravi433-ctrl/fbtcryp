@@ -464,7 +464,8 @@
     "test:phase-closure": "node test/phase-closure-probe.mjs",
     "test:phase217-quality": "node test/intent-ai/phase217-answer-quality-probe.mjs",
     "test:channel": "node --test test/channel-editorial.test.mjs",
-    "test:telegram-tools": "node --test test/bot-upgrade.test.mjs && node test/bot-help-probe.mjs"
+    "test:telegram-tools": "node --test test/bot-upgrade.test.mjs test/bot-market-tools.test.mjs && node test/bot-help-probe.mjs",
+    "start:telegram": "node server/telegramBotRunner.js"
   },
   "dependencies": {
     "@capacitor/browser": "^6.0.6",

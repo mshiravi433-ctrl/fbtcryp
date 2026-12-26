@@ -1,6 +1,14 @@
 import { Telegraf } from 'telegraf';
 import { fmtUsd, pct } from '../scripts/channel-format.mjs';
 import {
+  readBotMarkets,
+  usableMarkets,
+  priceCard,
+  searchCard,
+  compareCard,
+  convertCard
+} from './botMarkets.js';
+import {
   TOOL_COMMANDS,
   RESEARCH_DESKS,
   dashboardKeyboard,
@@ -140,6 +148,18 @@ function apiBaseUrl(webAppUrl) {
  */
 export const BOT_COMMANDS = [
   ...TOOL_COMMANDS,
+  {
+    command: 'search',
+    description: 'Search assets and choose an exact coin ID'
+  },
+  {
+    command: 'compare',
+    description: 'Compare 2–4 assets: /compare btc eth sol'
+  },
+  {
+    command: 'convert',
+    description: 'Indicative conversion: /convert 2 btc eth'
+  },
   { command: 'app', description: 'Open the FBT Swap Mini App' },
   {
     command: 'help',
@@ -182,34 +202,53 @@ export const BOT_COMMANDS = [
  * scope in a serverless function: a cold start must not depend on an outbound
  * call to api.telegram.org succeeding.
  */
-export function buildBot({ token, webAppUrl, toolLoader }) {
+export function buildBot({ token, webAppUrl, toolLoader, marketReader }) {
   const bot = new Telegraf(token);
-  registerHandlers(bot, { webAppUrl, toolLoader });
+  registerHandlers(bot, { webAppUrl, toolLoader, marketReader });
   return bot;
 }
 
-export async function startBot({ token, webAppUrl }) {
-  const bot = new Telegraf(token);
-
-  /*
-   * The command menu is English-only on purpose: it is the developer-facing
-   * surface of the product, while the Mini App itself is translated into
-   * twelve languages. Descriptions say what the command DOES rather than
-   * naming it twice ("Help — help"), because this list is the only
-   * documentation a user sees before they type anything.
-   */
-  await bot.telegram
-    .setMyCommands(BOT_COMMANDS)
-    .catch((err) => console.warn('setMyCommands failed:', err?.message ?? err));
-
-  registerHandlers(bot, { webAppUrl });
-
-  await bot.launch();
-  console.log('▸ Telegram bot started (long polling)');
-
-  process.once('SIGINT', () => bot.stop('SIGINT'));
-  process.once('SIGTERM', () => bot.stop('SIGTERM'));
-
+export async function startBot({
+  token,
+  webAppUrl,
+  expectedUsername = process.env.TELEGRAM_BOT_USERNAME || 'Fbtcryptobot'
+}) {
+  const bot = buildBot({ token, webAppUrl });
+  const [me, hook] = await Promise.all([
+    bot.telegram.getMe(),
+    bot.telegram.getWebhookInfo()
+  ]);
+  if (
+    String(me.username || '').toLowerCase() !==
+    expectedUsername.replace(/^@/, '').toLowerCase()
+  )
+    throw new Error('BOT_IDENTITY_MISMATCH');
+  if (hook.url)
+    throw new Error('WEBHOOK_PRESENT: refusing to change delivery mode');
+  bot.botInfo = me;
+  await bot.telegram.setMyCommands(BOT_COMMANDS);
+  // Telegraf.launch() deletes the webhook implicitly. Start only its polling
+  // loop after the read-only check above: a concurrent webhook activation must
+  // cause a conflict, never be silently removed. Pending updates are retained.
+  const loop = bot.startPolling(['message', 'callback_query', 'inline_query']);
+  const stop = (signal) => {
+    try {
+      bot.stop(signal);
+    } catch {}
+  };
+  const onInt = () => stop('SIGINT'),
+    onTerm = () => stop('SIGTERM');
+  process.once('SIGINT', onInt);
+  process.once('SIGTERM', onTerm);
+  console.log(
+    'Telegram bot identity verified; polling loop initialized (no webhook changed).'
+  );
+  try {
+    await loop;
+  } finally {
+    process.removeListener('SIGINT', onInt);
+    process.removeListener('SIGTERM', onTerm);
+  }
   return bot;
 }
 
@@ -220,7 +259,7 @@ export async function startBot({ token, webAppUrl }) {
  * polling or by webhook, so the deployed bot cannot answer differently from
  * the one tested locally.
  */
-function registerHandlers(bot, { webAppUrl, toolLoader }) {
+function registerHandlers(bot, { webAppUrl, toolLoader, marketReader }) {
   const allowTool = createToolThrottle();
   const keyboard = (ctx) =>
     dashboardKeyboard(webAppUrl, ctx.chat?.type === 'private');
@@ -495,41 +534,46 @@ function registerHandlers(bot, { webAppUrl, toolLoader }) {
     }
   });
 
-  bot.command('price', async (ctx) => {
-    const query = ctx.message.text
-      .split(/\s+/)
-      .slice(1)
-      .join(' ')
-      .trim()
-      .toLowerCase();
-    if (!query) return ctx.reply('Usage: /price btc');
+  const marketTool = async (ctx, tool, raw) => {
+    if (!allowTool(`${ctx.chat?.id}:${ctx.from?.id}:market:${tool}`))
+      return ctx.reply(
+        'Please wait a few seconds before requesting another research tool.'
+      );
     try {
-      const { value: coins } = await withCache('markets:usd:1:250', 30000, () =>
-        fetchMarkets({ perPage: 250 })
-      );
-      const coin =
-        coins.find((c) => c.symbol.toLowerCase() === query) ||
-        coins.find((c) => c.id === query) ||
-        coins.find((c) => c.name.toLowerCase() === query);
-
-      if (!coin)
-        return ctx.reply(
-          'No exact symbol, name or coin ID matched in this market sample. Try /price bitcoin or /menu.'
+      const rows = usableMarkets(await (marketReader || readBotMarkets)());
+      if (!rows.length) throw new Error('NO_MARKET_DATA');
+      if (tool === 'search') {
+        const out = searchCard(rows, raw),
+          options = keyboard(ctx);
+        options.reply_markup.inline_keyboard.unshift(
+          ...out.buttons.map((button) => [button])
         );
-
-      return ctx.replyWithHTML(
-        `<b>${html(coin.name)} (${html(coin.symbol)})</b>  #${coin.rank}\n\n` +
-          `Price: <b>${fmtUsd(coin.price)}</b>\n` +
-          `1h: ${arrow(coin.change1h)} ${pct(coin.change1h)}\n` +
-          `24h: ${arrow(coin.change24h)} ${pct(coin.change24h)}\n` +
-          `7d: ${arrow(coin.change7d)} ${pct(coin.change7d)}\n` +
-          `Cap: ${fmtUsd(coin.mcap)} · Vol: ${fmtUsd(coin.volume)}\n\n` +
-          `<i>Not financial advice.</i>`,
-        launchKeyboard(webAppUrl, '', ctx.chat?.type)
-      );
+        return await ctx.replyWithHTML(out.text, options);
+      }
+      const format = {
+        price: priceCard,
+        compare: compareCard,
+        convert: convertCard
+      }[tool];
+      return await ctx.replyWithHTML(format(rows, raw), keyboard(ctx));
     } catch {
-      return ctx.reply('Price lookup failed. Try again shortly.');
+      return ctx.reply(
+        'Market data is temporarily unavailable. No price or conversion was invented. Try again later.',
+        keyboard(ctx)
+      );
     }
+  };
+  for (const command of ['price', 'search', 'compare', 'convert'])
+    bot.command(command, (ctx) =>
+      marketTool(ctx, command, ctx.message.text.split(/\s+/).slice(1).join(' '))
+    );
+  bot.on('callback_query', async (ctx, next) => {
+    const data = ctx.callbackQuery?.data || '';
+    if (!data.startsWith('asset:')) return next();
+    const id = data.slice(6);
+    await ctx.answerCbQuery().catch(() => {});
+    if (!/^[a-z0-9][a-z0-9._-]{0,57}$/i.test(id)) return;
+    return marketTool(ctx, 'price', id);
   });
 
   bot.on('inline_query', async (ctx) => {

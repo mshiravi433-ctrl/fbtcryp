@@ -63,7 +63,7 @@ export function dashboardKeyboard(webAppUrl, privateChat = true) {
   return { reply_markup: { inline_keyboard: rows } };
 }
 export function dashboardText() {
-  return '<b>FBT Swap · Research Dashboard</b>\n\nChoose a desk below for source-linked research, or use /price btc, /top and /global.\n\nNews, futures, global economics and on-chain observations are read-only. Data can be delayed, sampled or unavailable. A watchlist is not a buy instruction.\n\n🧮 /risk 1000 1 3 2 — capital, risk %, stop distance %, reward/risk.\n\n🛡 Never send a recovery phrase, private key or deposit to this bot. Real trades require your wallet’s own approval in the app.\n\n/help · /about · /channel';
+  return '<b>FBT Swap · Research Dashboard</b>\n\nChoose a desk below for source-linked research, or use /search bitcoin, /price btc, /compare btc eth, /convert 2 btc eth, /top and /global.\n\nNews, futures, global economics and on-chain observations are read-only. Data can be delayed, sampled or unavailable. A watchlist is not a buy instruction.\n\n🧮 /risk 1000 1 3 2 — capital, risk %, stop distance %, reward/risk.\n\n🛡 Never send a recovery phrase, private key or deposit to this bot. Real trades require your wallet’s own approval in the app.\n\n/help · /about · /channel';
 }
 export function riskReply(args) {
   const values = String(args || '')
