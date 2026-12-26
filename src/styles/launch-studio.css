@@ -32,3 +32,55 @@
 :root[data-theme='light'] .launch-emblem-core { background: linear-gradient(145deg, #44415f, #242438); }
 @media (max-height: 700px) { .launch-emblem { margin-top: 18px; width: 134px; height: 134px; } .launch-emblem--small { width: 94px; height: 94px; margin-top: 4px; } .splash .splash-name { margin-top: 12px; } .launch-capabilities { margin-top: 18px; } .welcome-stage .welcome-head { padding-top: max(14px, env(safe-area-inset-top)); } }
 @media (prefers-reduced-motion: reduce) { .launch-emblem *, .splash-center *, .welcome-head * { animation: none !important; transition: none !important; } }
+
+/* A single quiet brand reveal, only when explicitly requested by Start.
+   No GIF/video, timers, loop, or extra GPU context. Welcome stays still. */
+.launch-emblem--animated .launch-emblem-core {
+  overflow: hidden;
+  animation: launch-brand-settle 900ms cubic-bezier(.16, 1, .3, 1) both;
+}
+.launch-emblem--animated .launch-emblem-plane.back {
+  animation: launch-brand-back 1000ms cubic-bezier(.16, 1, .3, 1) both;
+}
+.launch-emblem--animated .launch-emblem-plane.mid {
+  animation: launch-brand-mid 1000ms cubic-bezier(.16, 1, .3, 1) both;
+}
+.launch-emblem--animated .launch-emblem-glyph {
+  animation: launch-brand-glyph 900ms cubic-bezier(.16, 1, .3, 1) both;
+}
+.launch-emblem--animated .launch-emblem-core::after {
+  content: '';
+  position: absolute;
+  inset: -35%;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 38%, #d5fff224 49%, #ffffff30 51%, transparent 62%);
+  animation: launch-brand-light 1100ms ease-out both;
+}
+@keyframes launch-brand-settle {
+  from { opacity: .35; transform: rotate(-16deg) scale(.90); }
+  to { opacity: 1; transform: rotate(-4deg) scale(1); }
+}
+@keyframes launch-brand-back {
+  from { opacity: .15; transform: rotate(-36deg) translate(-5px, 3px) scale(.92); }
+  to { opacity: 1; transform: rotate(-24deg) translate(-10px, 6px) scale(1); }
+}
+@keyframes launch-brand-mid {
+  from { opacity: .15; transform: rotate(27deg) translate(4px, -2px) scale(.92); }
+  to { opacity: 1; transform: rotate(17deg) translate(8px, -4px) scale(1); }
+}
+@keyframes launch-brand-glyph {
+  from { opacity: .45; transform: rotate(-10deg) scale(.96); }
+  to { opacity: 1; transform: rotate(0) scale(1); }
+}
+@keyframes launch-brand-light {
+  0% { opacity: 0; transform: translateX(-80%); }
+  25% { opacity: .8; }
+  100% { opacity: 0; transform: translateX(80%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .launch-emblem--animated *, .launch-emblem--animated .launch-emblem-core::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .launch-emblem--animated .launch-emblem-core::after { display: none; }
+}

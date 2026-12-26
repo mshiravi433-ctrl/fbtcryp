@@ -7,6 +7,12 @@ on:
       - 'src/components/QuickAccess.jsx'
       - 'src/components/FluidVoiceOrb.jsx'
       - 'src/components/BrowserGuideSheet.jsx'
+      - 'src/components/LaunchEmblem.jsx'
+      - 'src/pages/Splash.jsx'
+      - 'src/styles/launch-studio.css'
+      - 'android/app/src/main/res/drawable-v31/**'
+      - 'android/app/src/main/res/values-v31/**'
+      - 'test/launch-*'
       - 'src/styles/quick-access.css'
       - 'src/styles/browser-guide-sheet.css'
       - 'src/index.css'
@@ -34,3 +40,4 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run test:launcher-layout
+      - run: npm run test:launch-animation
