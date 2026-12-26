@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import '../../i18n/tokenDetail';
 import ProChart from './ProChart';
 import CoinLogo from '../CoinLogo';
 import { useVolumeSeries } from '../../hooks/useMarket';
@@ -103,7 +104,7 @@ const DEFAULT_PREFS = {
   chartType: 'candles',
   overlays: { ma: { 7: true, 25: true, 99: false }, ema: { 21: false, 55: false }, bb: false, fib: false },
   panes: { volume: true, rsi: false, macd: false },
-  settings: { log: false, grid: true }
+  settings: { log: false, grid: true, hollowCandles: false }
 };
 
 const storage = {
@@ -228,7 +229,8 @@ function loadPrefs() {
     },
     settings: {
       log: bool(settingPrefs.log, DEFAULT_PREFS.settings.log),
-      grid: bool(settingPrefs.grid, DEFAULT_PREFS.settings.grid)
+      grid: bool(settingPrefs.grid, DEFAULT_PREFS.settings.grid),
+      hollowCandles: bool(settingPrefs.hollowCandles, false)
     }
   };
 }
@@ -1455,6 +1457,7 @@ export default function TokenChart({
       </div>
       <div className="pc-toolgroup">
         <Chip active={settings.log} onClick={() => toggleSetting('log')} title={t('coin.pro.logHint')}>{settings.log ? t('coin.pro.log') : t('coin.pro.linear')}</Chip>
+        {chartType === 'candles' && <button type="button" className="pc-candle-style" aria-pressed={settings.hollowCandles} aria-label={t('tokenDetail:studio.hollow')} title={t('tokenDetail:studio.hollowHint')} onClick={() => toggleSetting('hollowCandles')} data-testid="candle-style-toggle"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M7 2v5m0 10v5M17 2v8m0 7v5" /><rect x="4" y="7" width="6" height="10" rx="1" /><rect x="14" y="10" width="6" height="7" rx="1" fill="currentColor" /></svg><span>{t(settings.hollowCandles ? 'tokenDetail:studio.hollow' : 'tokenDetail:studio.filled')}</span></button>}
         <Chip active={settings.grid} onClick={() => toggleSetting('grid')}>{t('coin.pro.grid')}</Chip>
       </div>
       <div className="pc-toolgroup pc-toolgroup--forecast">
@@ -1648,6 +1651,7 @@ export default function TokenChart({
             {forecastBusy ? <span className="pc-spinner" aria-hidden="true" /> : null}
             {t('coin.pro.forecast')}
           </Chip> : null}
+          {!expanded && chartType === 'candles' && <button type="button" className="pc-candle-style" aria-pressed={settings.hollowCandles} aria-label={t('tokenDetail:studio.hollow')} title={t('tokenDetail:studio.hollowHint')} onClick={() => toggleSetting('hollowCandles')} data-testid="candle-style-toggle"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M7 2v5m0 10v5M17 2v8m0 7v5" /><rect x="4" y="7" width="6" height="10" rx="1" /><rect x="14" y="10" width="6" height="7" rx="1" fill="currentColor" /></svg><span>{t(settings.hollowCandles ? 'tokenDetail:studio.hollow' : 'tokenDetail:studio.filled')}</span></button>}
           {liveBadge}
           <span className="pc-inline-updated" aria-hidden="true">{interval}</span>
           <button

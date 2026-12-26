@@ -99,6 +99,8 @@ describe('coin detail tabs', () => {
     expect(container.querySelectorAll('.coin-trade-btn')).toHaveLength(2);
     expect(screen.queryByTestId('risk-card')).toBeNull();
     expect(screen.queryByTestId('forecast-reading')).toBeNull();
+    expect(screen.getByRole('meter', { name: 'coin.identity.dayPosition' }).getAttribute('aria-valuenow')).toBe('50');
+    expect(screen.getByTestId('coin-pane-intro')).toBeTruthy();
   });
 
   it('replaces chart content with forecast and risk, without duplicate cards', () => {

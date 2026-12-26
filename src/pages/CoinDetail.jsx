@@ -5,7 +5,7 @@ import '../i18n/tokenDetail';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import PageTransition, { riseIn, stagger } from '../components/PageTransition';
-import InfoBox from '../components/InfoBox';
+import TokenTradeNotice from '../components/TokenTradeNotice';
 import AnimatedNumber from '../components/AnimatedNumber';
 import { useChart, useCoin, useMarkets } from '../hooks/useMarket';
 import { EVM_CHAINS } from '../lib/chains';
@@ -21,6 +21,7 @@ import { useAppStore } from '../store/useAppStore';
 import { useTelegram } from '../context/TelegramContext';
 import HistoryPanel from '../components/HistoryPanel';
 import { contiguousDailyHistory } from '../lib/tokenDetailInsights';
+import { dayPosition } from '../lib/tokenIdentity';
 import { goplusChainId } from '../lib/tokenRisk';
 import { coinKey, invalidate, lastFetchFailed } from '../lib/api';
 import TokenRiskCard from '../components/TokenRiskCard';
@@ -121,7 +122,7 @@ function TradeActionIcon({ side }) {
 
 function Metric({ label, value, tone }) {
   return (
-    <motion.div className="card card-tight" variants={riseIn}>
+    <motion.div className="card card-tight coin-market-metric" variants={riseIn}>
       <div className="faint">{label}</div>
       <div className={`mono ${tone ?? ''}`} style={{ fontSize: 13, fontWeight: 600, marginTop: 3 }}>
         {value}
@@ -320,6 +321,7 @@ export default function CoinDetail() {
   );
 
   const chartData = series ?? [];
+  const dayRangePosition = dayPosition(coin);
   const historyDays = useMemo(() => contiguousDailyHistory(series), [series]);
   const riskAddress = realSwap?.kind !== 'thor' ? (realSwap?.token?.address || resolvedRoute?.address) : null;
   const riskChain = realSwap?.token?.address ? realSwap.chainId : resolvedRoute?.chainId;
@@ -479,17 +481,22 @@ export default function CoinDetail() {
 
       <div
         id="coin-detail-panel"
-        className="coin-detail-panel"
+        className="coin-detail-panel coin-studio"
         role="tabpanel"
         aria-labelledby={`coin-detail-tab-${detailTab}`}
         data-testid="coin-detail-panel"
       >
+        <header className="coin-pane-intro" data-testid="coin-pane-intro">
+          <span className="coin-pane-intro-mark" aria-hidden="true"><DetailTabIcon name={detailTab} /></span>
+          <div className="coin-pane-intro-copy"><span className="coin-studio-eyebrow">{t('tokenDetail:studio.eyebrow')} · <bdi>{coin?.symbol}</bdi></span><h2>{t(`coin.detailTabs.${detailTab}`)}</h2><p>{t(`tokenDetail:studio.${detailTab}`)}</p></div>
+          <span className="coin-pane-index mono" aria-hidden="true">0{DETAIL_TABS.indexOf(detailTab) + 1}<small>/05</small></span>
+        </header>
         {detailTab === 'trade' && (
           <>
       {/* ---------- price + chart ---------- */}
-      <motion.section className="card card-rgb" variants={riseIn} initial="hidden" animate="show">
+      <motion.section className="card card-rgb coin-chart-surface" variants={riseIn} initial="hidden" animate="show">
         <div className="sheen" />
-        <div className="row-between">
+        <div className="row-between coin-price-overview">
           <div>
             <div className="stat-value">
               <AnimatedNumber value={coin?.price ?? last} format={(v) => `$${fmtPrice(v)}`} />
@@ -499,13 +506,18 @@ export default function CoinDetail() {
               <span className="faint">{range.key}</span>
             </div>
           </div>
-          <div style={{ textAlign: 'end' }}>
+          <div className="coin-price-extremes" style={{ textAlign: 'end' }}>
             <div className="faint">{t('coin.high24h')}</div>
             <div className="mono" style={{ fontSize: 12 }}>{coin?.high24h > 0 ? fmtUsd(coin.high24h) : '—'}</div>
             <div className="faint" style={{ marginTop: 4 }}>{t('coin.low24h')}</div>
             <div className="mono" style={{ fontSize: 12 }}>{coin?.low24h > 0 ? fmtUsd(coin.low24h) : '—'}</div>
           </div>
         </div>
+
+        {dayRangePosition != null && <div className="coin-session-range" role="meter" aria-label={t('coin.identity.dayPosition')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(dayRangePosition * 100)} aria-valuetext={t('coin.identity.dayPositionValue', { pct: Math.round(dayRangePosition * 100) })}>
+          <div><span>{t('coin.identity.dayPosition')}</span><b className="mono">{Math.round(dayRangePosition * 100)}%</b></div>
+          <div className="coin-session-track" aria-hidden="true"><span style={{ left: `${dayRangePosition * 100}%` }} /></div>
+        </div>}
 
         {/*
           ─── LINE OR CANDLES ────────────────────────────────────────────────
@@ -659,9 +671,7 @@ export default function CoinDetail() {
 
       {detailTab === 'trade' && (
         <>
-          <InfoBox title={t('common.notAdviceTitle')} tone="warn" id="coin-notadvice">
-            <p>{t('common.notAdvice')}</p>
-          </InfoBox>
+          <TokenTradeNotice />
 
       {/*
         ─── THESE BUTTONS USED TO OPEN THE SIMULATOR ─────────────────────────
@@ -765,7 +775,6 @@ export default function CoinDetail() {
 
         {detailTab === 'compare' && (
           <div className="coin-compare-tab">
-            <h2 className="coin-detail-pane-title">{t('coin.detailTabs.compare')}</h2>
             <Suspense fallback={<div className="card" style={{ minHeight: 220, display: 'grid', placeItems: 'center' }}><div className="spinner" /></div>}>
               <LazyCompare embedded initialA={id} initialB={id === 'ethereum' ? 'bitcoin' : 'ethereum'} />
             </Suspense>

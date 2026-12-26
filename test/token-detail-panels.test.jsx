@@ -16,11 +16,21 @@ import { fetchToken } from '../src/lib/smartMoneyClient';
 import TokenSmartMoney from '../src/components/TokenSmartMoney';
 import ForecastReadingCard from '../src/components/ForecastReadingCard';
 import HistoryPanel from '../src/components/HistoryPanel';
+import TokenTradeNotice from '../src/components/TokenTradeNotice';
 
 const props = { chainId: 1, address: '0x1111111111111111111111111111111111111111', collapsible: false };
 afterEach(() => { cleanup(); sessionStorage.clear(); vi.restoreAllMocks(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
 describe('token research panels', () => {
+  it('keeps the safety message visible and offers an in-place preflight checklist', () => {
+    const { container } = render(<TokenTradeNotice />);
+    expect(screen.getByText(en.common.notAdvice)).toBeTruthy();
+    const details = container.querySelector('details');
+    expect(details.open).toBe(false);
+    expect(details.querySelectorAll('li')).toHaveLength(3);
+    expect(details.querySelector('summary').textContent).toContain('Three checks');
+    expect(container.querySelector('a,button,input')).toBeNull();
+  });
   it('shows measured short-window moves without inventing long-history facts', () => {
     render(<HistoryPanel series={[100, 101, 100, 102, 101, 103, 104, 105]} days={7} collapsible={false} enhanced emptyMessage="Not enough history" />);
     expect(screen.getByTestId('history-session-summary').textContent).toContain('7 consecutive moves');

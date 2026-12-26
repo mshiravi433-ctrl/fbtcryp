@@ -10,6 +10,12 @@ on:
       - 'src/components/TokenIdentity.jsx'
       - 'src/components/TokenSmartMoney.jsx'
       - 'src/components/TokenRiskCard.jsx'
+      - 'src/components/TokenTradeNotice.jsx'
+      - 'src/components/CandleChart.jsx'
+      - 'src/components/ProChart/**'
+      - 'src/lib/proChartAppearance.js'
+      - 'src/styles/pro-chart.css'
+      - 'test/pro-chart-*.test.jsx'
       - 'src/i18n/tokenDetail.js'
       - 'src/lib/tokenDetailInsights.js'
       - 'src/styles/coin-detail-tabs.css'
@@ -42,4 +48,4 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: npm run test:token-detail
+      - run: npm run test:token-studio
