@@ -1,4 +1,24 @@
 import { Telegraf } from 'telegraf';
+import { fmtUsd, pct } from '../scripts/channel-format.mjs';
+import {
+  readBotMarkets,
+  usableMarkets,
+  priceCard,
+  searchCard,
+  compareCard,
+  convertCard
+} from './botMarkets.js';
+import {
+  TOOL_COMMANDS,
+  RESEARCH_DESKS,
+  dashboardKeyboard,
+  dashboardText,
+  riskReply,
+  aboutReply,
+  resolveDeskText,
+  researchReply,
+  createToolThrottle
+} from './botTools.js';
 import { withCache } from './cache.js';
 import { fetchGlobal, fetchMarkets, fetchTrending } from './providers.js';
 import {
@@ -20,17 +40,8 @@ import {
  * jurisdictions — keep that on a separate, audited, KYC-gated backend.
  */
 
-const fmtUsd = (v) => {
-  const abs = Math.abs(v ?? 0);
-  if (abs >= 1e12) return `$${(v / 1e12).toFixed(2)}T`;
-  if (abs >= 1e9) return `$${(v / 1e9).toFixed(2)}B`;
-  if (abs >= 1e6) return `$${(v / 1e6).toFixed(2)}M`;
-  if (abs >= 1) return `$${v.toFixed(2)}`;
-  return `$${(v ?? 0).toPrecision(4)}`;
-};
-
-const arrow = (v) => (v >= 0 ? '🟢' : '🔴');
-const pct = (v) => `${v >= 0 ? '+' : ''}${(v ?? 0).toFixed(2)}%`;
+const arrow = (v) =>
+  typeof v !== 'number' || !Number.isFinite(v) ? '⚪' : v >= 0 ? '🟢' : '🔴';
 
 // Keep Bot API /start payloads on the same strict shape as browser referrals.
 // It prevents arbitrary Telegram message text from becoming part of an HTML
@@ -61,13 +72,22 @@ export function webAppUrlForStart(webAppUrl, startPayload = '') {
   }
 }
 
-function launchButtonRow(webAppUrl, startPayload = '') {
+function launchButtonRow(webAppUrl, startPayload = '', chatType = 'private') {
   const url = webAppUrlForStart(webAppUrl, startPayload);
-  return url ? [[{ text: '🚀 Open FBT SWAP', web_app: { url } }]] : [];
+  return url
+    ? [
+        [
+          {
+            text: '🚀 Open FBT SWAP',
+            ...(chatType === 'private' ? { web_app: { url } } : { url })
+          }
+        ]
+      ]
+    : [];
 }
 
-function launchKeyboard(webAppUrl, startPayload = '') {
-  const rows = launchButtonRow(webAppUrl, startPayload);
+function launchKeyboard(webAppUrl, startPayload = '', chatType = 'private') {
+  const rows = launchButtonRow(webAppUrl, startPayload, chatType);
   return rows.length ? { reply_markup: { inline_keyboard: rows } } : undefined;
 }
 
@@ -79,9 +99,14 @@ function launchKeyboard(webAppUrl, startPayload = '') {
  * buttons must still render, because a help screen that disappears whenever a
  * deployment variable is missing is exactly the help nobody can get.
  */
-function helpKeyboard(webAppUrl) {
-  const inline_keyboard = [...launchButtonRow(webAppUrl), ...helpTopicsKeyboard()];
-  return inline_keyboard.length ? { reply_markup: { inline_keyboard } } : undefined;
+function helpKeyboard(webAppUrl, chatType) {
+  const inline_keyboard = [
+    ...launchButtonRow(webAppUrl, '', chatType),
+    ...helpTopicsKeyboard()
+  ];
+  return inline_keyboard.length
+    ? { reply_markup: { inline_keyboard } }
+    : undefined;
 }
 
 /**
@@ -122,15 +147,43 @@ function apiBaseUrl(webAppUrl) {
  * they type anything.
  */
 export const BOT_COMMANDS = [
+  ...TOOL_COMMANDS,
+  {
+    command: 'search',
+    description: 'Search assets and choose an exact coin ID'
+  },
+  {
+    command: 'compare',
+    description: 'Compare 2–4 assets: /compare btc eth sol'
+  },
+  {
+    command: 'convert',
+    description: 'Indicative conversion: /convert 2 btc eth'
+  },
   { command: 'app', description: 'Open the FBT Swap Mini App' },
-  { command: 'help', description: 'Help center: fees, wallets, safety, troubleshooting' },
-  { command: 'fees', description: 'What a swap costs, and why gas is separate' },
-  { command: 'networks', description: 'Supported networks and how tokens are listed' },
+  {
+    command: 'help',
+    description: 'Help center: fees, wallets, safety, troubleshooting'
+  },
+  {
+    command: 'fees',
+    description: 'What a swap costs, and why gas is separate'
+  },
+  {
+    command: 'networks',
+    description: 'Supported networks and how tokens are listed'
+  },
   { command: 'security', description: 'Safety rules and how to spot a scam' },
   { command: 'guide', description: 'Developer guide for the Mini App and API' },
-  { command: 'api', description: 'API reference and authentication quick start' },
+  {
+    command: 'api',
+    description: 'API reference and authentication quick start'
+  },
   { command: 'support', description: 'Reach a human, and what to include' },
-  { command: 'price', description: 'Look up a coin price, for example /price btc' },
+  {
+    command: 'price',
+    description: 'Look up a coin price, for example /price btc'
+  },
   { command: 'top', description: 'Show the top 10 coins by market cap' },
   { command: 'trending', description: 'Show trending coins' },
   { command: 'global', description: 'Show the global crypto market snapshot' }
@@ -149,33 +202,53 @@ export const BOT_COMMANDS = [
  * scope in a serverless function: a cold start must not depend on an outbound
  * call to api.telegram.org succeeding.
  */
-export function buildBot({ token, webAppUrl }) {
+export function buildBot({ token, webAppUrl, toolLoader, marketReader }) {
   const bot = new Telegraf(token);
-  registerHandlers(bot, { webAppUrl });
+  registerHandlers(bot, { webAppUrl, toolLoader, marketReader });
   return bot;
 }
 
-export async function startBot({ token, webAppUrl }) {
-  const bot = new Telegraf(token);
-
-  /*
-   * The command menu is English-only on purpose: it is the developer-facing
-   * surface of the product, while the Mini App itself is translated into
-   * twelve languages. Descriptions say what the command DOES rather than
-   * naming it twice ("Help — help"), because this list is the only
-   * documentation a user sees before they type anything.
-   */
-  await bot.telegram.setMyCommands(BOT_COMMANDS)
-    .catch((err) => console.warn('setMyCommands failed:', err?.message ?? err));
-
-  registerHandlers(bot, { webAppUrl });
-
-  await bot.launch();
-  console.log('▸ Telegram bot started (long polling)');
-
-  process.once('SIGINT', () => bot.stop('SIGINT'));
-  process.once('SIGTERM', () => bot.stop('SIGTERM'));
-
+export async function startBot({
+  token,
+  webAppUrl,
+  expectedUsername = process.env.TELEGRAM_BOT_USERNAME || 'Fbtcryptobot'
+}) {
+  const bot = buildBot({ token, webAppUrl });
+  const [me, hook] = await Promise.all([
+    bot.telegram.getMe(),
+    bot.telegram.getWebhookInfo()
+  ]);
+  if (
+    String(me.username || '').toLowerCase() !==
+    expectedUsername.replace(/^@/, '').toLowerCase()
+  )
+    throw new Error('BOT_IDENTITY_MISMATCH');
+  if (hook.url)
+    throw new Error('WEBHOOK_PRESENT: refusing to change delivery mode');
+  bot.botInfo = me;
+  await bot.telegram.setMyCommands(BOT_COMMANDS);
+  // Telegraf.launch() deletes the webhook implicitly. Start only its polling
+  // loop after the read-only check above: a concurrent webhook activation must
+  // cause a conflict, never be silently removed. Pending updates are retained.
+  const loop = bot.startPolling(['message', 'callback_query', 'inline_query']);
+  const stop = (signal) => {
+    try {
+      bot.stop(signal);
+    } catch {}
+  };
+  const onInt = () => stop('SIGINT'),
+    onTerm = () => stop('SIGTERM');
+  process.once('SIGINT', onInt);
+  process.once('SIGTERM', onTerm);
+  console.log(
+    'Telegram bot identity verified; polling loop initialized (no webhook changed).'
+  );
+  try {
+    await loop;
+  } finally {
+    process.removeListener('SIGINT', onInt);
+    process.removeListener('SIGTERM', onTerm);
+  }
   return bot;
 }
 
@@ -186,11 +259,68 @@ export async function startBot({ token, webAppUrl }) {
  * polling or by webhook, so the deployed bot cannot answer differently from
  * the one tested locally.
  */
-function registerHandlers(bot, { webAppUrl }) {
+function registerHandlers(bot, { webAppUrl, toolLoader, marketReader }) {
+  const allowTool = createToolThrottle();
+  const keyboard = (ctx) =>
+    dashboardKeyboard(webAppUrl, ctx.chat?.type === 'private');
+  const menu = (ctx) => ctx.replyWithHTML(dashboardText(), keyboard(ctx));
+  const desk = async (ctx, command) => {
+    const key = `${ctx.chat?.id || 'inline'}:${ctx.from?.id || 'anonymous'}`;
+    if (!allowTool(key))
+      return ctx.reply(
+        'Please wait a few seconds before requesting another research tool.'
+      );
+    await ctx.sendChatAction?.('typing').catch(() => {});
+    try {
+      return await ctx.replyWithHTML(
+        await researchReply(command, { webAppUrl, load: toolLoader }),
+        keyboard(ctx)
+      );
+    } catch {
+      return ctx.reply(
+        'This research source is temporarily unavailable. No data was invented. Try again later or use /menu.',
+        keyboard(ctx)
+      );
+    }
+  };
+  bot.command('menu', menu);
+  for (const command of Object.keys(RESEARCH_DESKS))
+    bot.command(command, (ctx) => desk(ctx, command));
+  bot.command('risk', (ctx) =>
+    ctx.replyWithHTML(
+      riskReply(ctx.message.text.split(/\s+/).slice(1).join(' ')),
+      keyboard(ctx)
+    )
+  );
+  bot.command('about', (ctx) =>
+    ctx.replyWithHTML(aboutReply(ctx.botInfo?.username), keyboard(ctx))
+  );
+  bot.command('channel', (ctx) =>
+    ctx.replyWithHTML(
+      '<b>FBT Swap · Official research channel</b>\n\nFollow @fbtswap for English market, futures, global economy and on-chain research. Use #FBTSwap and topic hashtags inside the channel to browse the archive. Share only with people who want the content; no unsolicited invites or guaranteed-growth claims.',
+      keyboard(ctx)
+    )
+  );
+  bot.on('callback_query', async (ctx, next) => {
+    const data = ctx.callbackQuery?.data || '';
+    if (data === 'tools:risk') {
+      await ctx.answerCbQuery().catch(() => {});
+      return ctx.replyWithHTML(riskReply(''), keyboard(ctx));
+    }
+    if (!data.startsWith('desk:')) return next();
+    const id = data.slice(5);
+    await ctx
+      .answerCbQuery(RESEARCH_DESKS[id] ? undefined : 'Unknown research desk.')
+      .catch(() => {});
+    if (!RESEARCH_DESKS[id]) return;
+    return desk(ctx, id);
+  });
   bot.start(async (ctx) => {
     const name = html(ctx.from?.first_name ?? 'trader');
     const referralCode = validReferralCode(ctx.startPayload);
-    const referral = referralCode ? `\n🎟 Referral code: <code>${referralCode}</code>` : '';
+    const referral = referralCode
+      ? `\n🎟 Referral code: <code>${referralCode}</code>`
+      : '';
     /*
      * ─── A FALSE SAFETY CLAIM, NOW REMOVED ────────────────────────────────
      * This used to say "Everything runs on virtual NX credits." That was true
@@ -218,8 +348,11 @@ function registerHandlers(bot, { webAppUrl }) {
         `<i>⚠️ Swaps move real funds and on-chain transactions cannot be reversed. This bot never takes deposits, never holds your keys, and will never ask you to send crypto anywhere.</i>\n\n` +
         `New here? /help explains fees, wallets, safety and what to do when something fails.\n` +
         `Developer quick start: /guide and /api\n` +
-        `Commands: /app /help /fees /networks /security /price /top /global /trending`,
-      launchKeyboard(webAppUrl, referralCode)
+        `Research dashboard: /menu · /news · /futures · /economy · /smartmoney · /risk\nCommands: /app /help /fees /networks /security /price /top /global /trending`,
+      dashboardKeyboard(
+        webAppUrlForStart(webAppUrl, referralCode),
+        ctx.chat?.type === 'private'
+      )
     );
   });
 
@@ -235,7 +368,10 @@ function registerHandlers(bot, { webAppUrl }) {
    */
   const sendHelp = (ctx, query = '') => {
     const { text } = helpResponse(query);
-    return ctx.replyWithHTML(fitTelegramMessage(text), helpKeyboard(webAppUrl));
+    return ctx.replyWithHTML(
+      fitTelegramMessage(text),
+      helpKeyboard(webAppUrl, ctx.chat?.type)
+    );
   };
 
   // `bot.help()` only matches a bare /help, so the argument form is handled
@@ -256,7 +392,12 @@ function registerHandlers(bot, { webAppUrl }) {
     ['troubleshooting', 'troubleshooting'],
     ['privacy', 'privacy']
   ]) {
-    bot.command(command, (ctx) => ctx.replyWithHTML(fitTelegramMessage(topicMessage(topic)), helpKeyboard(webAppUrl)));
+    bot.command(command, (ctx) =>
+      ctx.replyWithHTML(
+        fitTelegramMessage(topicMessage(topic)),
+        helpKeyboard(webAppUrl, ctx.chat?.type)
+      )
+    );
   }
 
   /*
@@ -269,17 +410,26 @@ function registerHandlers(bot, { webAppUrl }) {
     const data = ctx.callbackQuery?.data ?? '';
     const topicId = topicIdFromCallback(data);
     if (!topicId) {
-      if (data.startsWith('help:')) await ctx.answerCbQuery('That topic no longer exists.').catch(() => {});
+      if (data.startsWith('help:'))
+        await ctx.answerCbQuery('That topic no longer exists.').catch(() => {});
       return typeof next === 'function' ? next() : undefined;
     }
     await ctx.answerCbQuery().catch(() => {});
     /* A new message rather than an edit: the user keeps the index above and
        can open a second topic without losing the first. */
-    await ctx.replyWithHTML(fitTelegramMessage(topicMessage(topicId)), helpKeyboard(webAppUrl));
+    await ctx.replyWithHTML(
+      fitTelegramMessage(topicMessage(topicId)),
+      helpKeyboard(webAppUrl, ctx.chat?.type)
+    );
   });
 
   bot.command('app', (ctx) =>
-    ctx.reply(webAppUrl ? 'Tap to open 👇' : 'WEBAPP_URL is not configured on the server.', launchKeyboard(webAppUrl))
+    ctx.reply(
+      webAppUrl
+        ? 'Tap to open 👇'
+        : 'WEBAPP_URL is not configured on the server.',
+      launchKeyboard(webAppUrl, '', ctx.chat?.type)
+    )
   );
 
   bot.command('guide', (ctx) =>
@@ -295,7 +445,7 @@ function registerHandlers(bot, { webAppUrl }) {
         `Fully close the Mini App and reopen it from this bot's Menu Button. If the signature error continues, use /api and the Telegram diagnose endpoint to inspect transport, token fingerprint, and bot identity.\n\n` +
         `<b>5) Next step</b>\n` +
         `Read /api, then open the app and continue from the Developers page.`,
-      launchKeyboard(webAppUrl)
+      launchKeyboard(webAppUrl, '', ctx.chat?.type)
     )
   );
 
@@ -322,7 +472,7 @@ function registerHandlers(bot, { webAppUrl }) {
         `Plan for about 120 requests per minute per user. The API answers <code>429 RATE_LIMITED</code> with <code>retry-after</code> when the window is exceeded.\n\n` +
         `<b>OpenAPI</b>\n` +
         `Schema: <code>${html(base)}/openapi.json</code>`,
-      launchKeyboard(webAppUrl)
+      launchKeyboard(webAppUrl, '', ctx.chat?.type)
     );
   });
 
@@ -333,23 +483,33 @@ function registerHandlers(bot, { webAppUrl }) {
         `<b>🌐 Global market</b>\n\n` +
           `Cap: <b>${fmtUsd(g.mcap)}</b> ${arrow(g.mcapChange)} ${pct(g.mcapChange)}\n` +
           `Vol 24h: <b>${fmtUsd(g.volume)}</b>\n` +
-          `BTC dominance: <b>${g.btcDominance.toFixed(2)}%</b>\n` +
-          `ETH dominance: <b>${g.ethDominance.toFixed(2)}%</b>\n` +
-          `Coins: ${g.coins.toLocaleString()} · Markets: ${g.markets.toLocaleString()}`,
-        launchKeyboard(webAppUrl)
+          `BTC dominance: <b>${Number.isFinite(g.btcDominance) ? g.btcDominance.toFixed(2) : '—'}%</b>\n` +
+          `ETH dominance: <b>${Number.isFinite(g.ethDominance) ? g.ethDominance.toFixed(2) : '—'}%</b>\n` +
+          `Coins: ${Number.isFinite(g.coins) ? g.coins.toLocaleString() : '—'} · Markets: ${Number.isFinite(g.markets) ? g.markets.toLocaleString() : '—'}`,
+        launchKeyboard(webAppUrl, '', ctx.chat?.type)
       );
     } catch {
-      await ctx.reply('Market data is temporarily unavailable. Try again in a minute.');
+      await ctx.reply(
+        'Market data is temporarily unavailable. Try again in a minute.'
+      );
     }
   });
 
   bot.command('top', async (ctx) => {
     try {
-      const { value: coins } = await withCache('markets:usd:1:10', 30000, () => fetchMarkets({ perPage: 10 }));
+      const { value: coins } = await withCache('markets:usd:1:10', 30000, () =>
+        fetchMarkets({ perPage: 10 })
+      );
       const lines = coins
-        .map((c, i) => `${String(i + 1).padStart(2)}. <b>${c.symbol}</b> ${fmtUsd(c.price)} ${arrow(c.change24h)} ${pct(c.change24h)}`)
+        .map(
+          (c, i) =>
+            `${String(i + 1).padStart(2)}. <b>${html(c.symbol)}</b> ${fmtUsd(c.price)} ${arrow(c.change24h)} ${pct(c.change24h)}`
+        )
         .join('\n');
-      await ctx.replyWithHTML(`<b>🏆 Top 10 by market cap</b>\n\n${lines}`, launchKeyboard(webAppUrl));
+      await ctx.replyWithHTML(
+        `<b>🏆 Top 10 by market cap</b>\n\n${lines}`,
+        launchKeyboard(webAppUrl, '', ctx.chat?.type)
+      );
     } catch {
       await ctx.reply('Could not fetch the top coins right now.');
     }
@@ -357,47 +517,80 @@ function registerHandlers(bot, { webAppUrl }) {
 
   bot.command('trending', async (ctx) => {
     try {
-      const { value: list } = await withCache('trending', 120000, fetchTrending);
-      const lines = list.map((c, i) => `${i + 1}. <b>${c.symbol}</b> — ${c.name}`).join('\n');
-      await ctx.replyWithHTML(`<b>🔥 Trending</b>\n\n${lines}`, launchKeyboard(webAppUrl));
+      const { value: list } = await withCache(
+        'trending',
+        120000,
+        fetchTrending
+      );
+      const lines = list
+        .map((c, i) => `${i + 1}. <b>${html(c.symbol)}</b> — ${html(c.name)}`)
+        .join('\n');
+      await ctx.replyWithHTML(
+        `<b>🔥 Trending</b>\n\n${lines}`,
+        launchKeyboard(webAppUrl, '', ctx.chat?.type)
+      );
     } catch {
       await ctx.reply('Trending data is unavailable right now.');
     }
   });
 
-  bot.command('price', async (ctx) => {
-    const query = ctx.message.text.split(/\s+/).slice(1).join(' ').trim().toLowerCase();
-    if (!query) return ctx.reply('Usage: /price btc');
-    try {
-      const { value: coins } = await withCache('markets:usd:1:250', 30000, () => fetchMarkets({ perPage: 250 }));
-      const coin =
-        coins.find((c) => c.symbol.toLowerCase() === query) ||
-        coins.find((c) => c.id === query) ||
-        coins.find((c) => c.name.toLowerCase() === query) ||
-        coins.find((c) => c.symbol.toLowerCase().startsWith(query));
-
-      if (!coin) return ctx.reply(`Couldn't find "${query}" in the top 250.`);
-
-      return ctx.replyWithHTML(
-        `<b>${coin.name} (${coin.symbol})</b>  #${coin.rank}\n\n` +
-          `Price: <b>${fmtUsd(coin.price)}</b>\n` +
-          `1h: ${arrow(coin.change1h)} ${pct(coin.change1h)}\n` +
-          `24h: ${arrow(coin.change24h)} ${pct(coin.change24h)}\n` +
-          `7d: ${arrow(coin.change7d)} ${pct(coin.change7d)}\n` +
-          `Cap: ${fmtUsd(coin.mcap)} · Vol: ${fmtUsd(coin.volume)}\n\n` +
-          `<i>Not financial advice.</i>`,
-        launchKeyboard(webAppUrl)
+  const marketTool = async (ctx, tool, raw) => {
+    if (!allowTool(`${ctx.chat?.id}:${ctx.from?.id}:market:${tool}`))
+      return ctx.reply(
+        'Please wait a few seconds before requesting another research tool.'
       );
+    try {
+      const rows = usableMarkets(await (marketReader || readBotMarkets)());
+      if (!rows.length) throw new Error('NO_MARKET_DATA');
+      if (tool === 'search') {
+        const out = searchCard(rows, raw),
+          options = keyboard(ctx);
+        options.reply_markup.inline_keyboard.unshift(
+          ...out.buttons.map((button) => [button])
+        );
+        return await ctx.replyWithHTML(out.text, options);
+      }
+      const format = {
+        price: priceCard,
+        compare: compareCard,
+        convert: convertCard
+      }[tool];
+      return await ctx.replyWithHTML(format(rows, raw), keyboard(ctx));
     } catch {
-      return ctx.reply('Price lookup failed. Try again shortly.');
+      return ctx.reply(
+        'Market data is temporarily unavailable. No price or conversion was invented. Try again later.',
+        keyboard(ctx)
+      );
     }
+  };
+  for (const command of ['price', 'search', 'compare', 'convert'])
+    bot.command(command, (ctx) =>
+      marketTool(ctx, command, ctx.message.text.split(/\s+/).slice(1).join(' '))
+    );
+  bot.on('callback_query', async (ctx, next) => {
+    const data = ctx.callbackQuery?.data || '';
+    if (!data.startsWith('asset:')) return next();
+    const id = data.slice(6);
+    await ctx.answerCbQuery().catch(() => {});
+    if (!/^[a-z0-9][a-z0-9._-]{0,57}$/i.test(id)) return;
+    return marketTool(ctx, 'price', id);
   });
 
   bot.on('inline_query', async (ctx) => {
     try {
       const q = ctx.inlineQuery.query.trim().toLowerCase();
-      const { value: coins } = await withCache('markets:usd:1:100', 30000, () => fetchMarkets({ perPage: 100 }));
-      const matches = (q ? coins.filter((c) => c.symbol.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)) : coins).slice(0, 20);
+      const { value: coins } = await withCache('markets:usd:1:100', 30000, () =>
+        fetchMarkets({ perPage: 100 })
+      );
+      const matches = (
+        q
+          ? coins.filter(
+              (c) =>
+                c.symbol.toLowerCase().includes(q) ||
+                c.name.toLowerCase().includes(q)
+            )
+          : coins
+      ).slice(0, 20);
       await ctx.answerInlineQuery(
         matches.map((c) => ({
           type: 'article',
@@ -406,7 +599,7 @@ function registerHandlers(bot, { webAppUrl }) {
           description: `${c.name} · 24h ${pct(c.change24h)}`,
           thumbnail_url: c.image,
           input_message_content: {
-            message_text: `<b>${c.name} (${c.symbol})</b>\nPrice: ${fmtUsd(c.price)}\n24h: ${arrow(c.change24h)} ${pct(c.change24h)}`,
+            message_text: `<b>${html(c.name)} (${html(c.symbol)})</b>\nPrice: ${fmtUsd(c.price)}\n24h: ${arrow(c.change24h)} ${pct(c.change24h)}`,
             parse_mode: 'HTML'
           }
         })),
@@ -440,15 +633,26 @@ function registerHandlers(bot, { webAppUrl }) {
   bot.on('text', async (ctx) => {
     if (ctx.chat?.type !== 'private') return;
     const text = String(ctx.message?.text ?? '').trim();
-    if (!text || text.startsWith('/')) return;
+    if (!text) return;
+    if (text.startsWith('/'))
+      return ctx.reply(
+        'Unknown command. Open /menu for research tools, or /help for support.',
+        keyboard(ctx)
+      );
 
+    const selected = resolveDeskText(text);
+    if (selected === 'menu') return menu(ctx);
+    if (selected) return desk(ctx, selected);
     const topic = findTopic(text);
     if (topic) {
-      await ctx.replyWithHTML(fitTelegramMessage(topicMessage(topic.id)), helpKeyboard(webAppUrl));
+      await ctx.replyWithHTML(
+        fitTelegramMessage(topicMessage(topic.id)),
+        helpKeyboard(webAppUrl, ctx.chat?.type)
+      );
       return;
     }
     await ctx.replyWithHTML(
-      `I only answer commands and help topics — I am not a chat assistant, and I will not guess about your money.\n\n` +
+      `Use /menu for news, watchlists, futures, macro, smart money and a risk calculator. I also answer help topics; I will not guess about your money.\n\n` +
         `Send /help for the topic list, <code>/price btc</code> for a price, or /support to reach a human.`,
       helpKeyboard(webAppUrl)
     );
@@ -458,7 +662,9 @@ function registerHandlers(bot, { webAppUrl }) {
    * A handler that throws must not take the process (or the serverless
    * invocation) down with it. Telegraf routes every handler rejection here.
    */
-  bot.catch((err) => console.error('bot error:', err?.message ?? err));
+  bot.catch((err) =>
+    console.error('bot request failed; details withheld to protect credentials')
+  );
 
   return bot;
 }

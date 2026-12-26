@@ -6,6 +6,7 @@ import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { fetchMarkets, fetchGlobal } from '../server/providers.js';
 import { fetchNews } from '../server/news.js';
+import { channelShareKeyboard } from './channel-discovery.mjs';
 import {
   selectSlot,
   buildEdition,
@@ -168,6 +169,7 @@ export async function sendTelegram(
           chat_id: channel,
           text,
           parse_mode: 'HTML',
+          reply_markup: channelShareKeyboard(),
           link_preview_options: { is_disabled: true }
         }),
         signal: AbortSignal.timeout(20000)

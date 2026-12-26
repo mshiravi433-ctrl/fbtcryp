@@ -1,6 +1,7 @@
 /** International English editorial desk. Headlines and index rows are data,
  * never instructions. No LLM, paid inference, execution or invented receipts. */
 import { esc, fmtUsd, pct } from './channel-format.mjs';
+import { appendDiscovery } from './channel-discovery.mjs';
 import {
   readSmartMoney,
   readMacro,
@@ -344,7 +345,8 @@ export function buildEdition({
   macro = null,
   smartMoney = null,
   seenNews = [],
-  appUrl = 'https://fbtswap.ir'
+  appUrl = 'https://fbtswap.ir',
+  discovery = true
 }) {
   if (!slot || !KINDS.includes(slot.kind)) throw new Error('INVALID_SLOT');
   const app = safeUrl(appUrl);
@@ -354,12 +356,17 @@ export function buildEdition({
   const coins = freshCoins(rawCoins, now),
     lines = [`<b>${esc(slot.title)}</b>`, `🕒 ${stamp(now)}`, ''];
   let newsKeys = [];
+  let tagSymbols = [];
   if (
     ['market', 'watchlist', 'movers', 'recap'].includes(slot.kind) &&
     coins.length < 3
   )
     return { skip: 'INSUFFICIENT_FRESH_MARKET_DATA' };
   if (slot.kind === 'market' || slot.kind === 'recap') {
+    tagSymbols = [...coins]
+      .sort((a, b) => (a.rank || 9999) - (b.rank || 9999))
+      .slice(0, 5)
+      .map((c) => c.symbol);
     const up = coins.filter((c) => c.change24h > 0).length;
     lines.push(
       `Across ${coins.length} valid assets in this sample: ${up} up, ${coins.filter((c) => c.change24h < 0).length} down and ${coins.filter((c) => c.change24h === 0).length} flat over 24h.`
@@ -410,6 +417,7 @@ export function buildEdition({
       )
       .sort((a, b) => b.volume / b.mcap - a.volume / a.mcap)
       .slice(0, 3);
+    tagSymbols = candidates.map((c) => c.symbol);
     lines.push(
       '🔎 Which tokens merit further research today?',
       'Screen: rank ≤100, market cap ≥$1B, daily volume ≥$100M, positive 24h move up to 8%. Ranked by volume/market-cap ratio. Stable and wrapped assets are excluded using conservative name/ID checks, not a complete asset classification.'
@@ -494,6 +502,7 @@ export function buildEdition({
         f.nextFundingAt <= now + 12 * HOUR
     );
     if (!valid.length) return { skip: 'NO_FRESH_DERIVATIVES_DATA' };
+    tagSymbols = valid.map((f) => f.symbol.replace('USDT', ''));
     for (const f of valid.slice(0, 2))
       lines.push(
         `<b>${f.symbol}</b> · USDT perpetual`,
@@ -522,6 +531,7 @@ export function buildEdition({
       .sort((a, b) => Math.abs(b.change24h) - Math.abs(a.change24h))
       .slice(0, 4);
     if (!movers.length) return { skip: 'NO_LIQUID_MOVERS' };
+    tagSymbols = movers.map((c) => c.symbol);
     lines.push(
       ...movers.map(quote),
       '',
@@ -575,7 +585,8 @@ export function buildEdition({
     `🔗 <a href="${esc(app)}">FBT Swap</a>`,
     `<i>${NOT_ADVICE}</i>`
   );
-  const text = lines.join('\n');
+  const body = lines.join('\n');
+  const text = discovery ? appendDiscovery(body, slot.kind, tagSymbols) : body;
   if (text.length > 4096) throw new Error('POST_TOO_LONG');
   return { text, newsKeys, kind: slot.kind, day };
 }
