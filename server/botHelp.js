@@ -110,7 +110,7 @@ export const HELP_TOPICS = [
       `/trending — what is trending now\n` +
       `/global — total cap, volume, BTC and ETH dominance\n\n` +
       `<b>Inline</b>\n` +
-      `Type <code>@fbtco_bot btc</code> in any chat to share a price card.\n\n` +
+      `Type <code>@Fbtcryptobot btc</code> in any chat to share a price card.\n\n` +
       `No command here moves money, takes a deposit or places an order for you.`
   },
   {
@@ -208,7 +208,7 @@ export const HELP_TOPICS = [
       `· We never take deposits and will never ask you to send crypto anywhere to unlock, verify, upgrade or rescue anything.\n` +
       `· There is no giveaway, no doubling, no guaranteed return, and no account that needs topping up.\n\n` +
       `<b>Check you are in the right place</b>\n` +
-      `The official bot is <code>@fbtco_bot</code>. Open the Mini App from the Menu Button in THIS chat — a link copied from another bot or channel can point anywhere, and a cloned interface looks identical. The official website is ${SITE}.\n\n` +
+      `The official bot is <code>@Fbtcryptobot</code>. Open the Mini App from the Menu Button in THIS chat — a link copied from another bot or channel can point anywhere, and a cloned interface looks identical. The official website is ${SITE}.\n\n` +
       `<b>Before you sign anything</b>\n` +
       `Read what the wallet is actually asking. An unlimited approval to an unknown contract can drain a token later, long after the screen that asked for it is closed. Revoke approvals you no longer need.\n\n` +
       `<b>Reality check</b>\n` +

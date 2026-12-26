@@ -36,7 +36,8 @@ on:
             movers,
             promo,
             recap,
-            briefing
+            briefing,
+            botcheck
           ]
 permissions:
   contents: read
@@ -63,6 +64,10 @@ jobs:
             channel-editorial-v2-${{ github.ref_name }}-
       - name: Compose or publish
         run: |
+          if [ "$POST_KIND" = "botcheck" ]; then
+            node scripts/telegram-bot-inspect.mjs
+            exit $?
+          fi
           args=("--kind=${POST_KIND:-auto}")
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           node scripts/channel-post.mjs "${args[@]}"
