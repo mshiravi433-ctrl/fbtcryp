@@ -83,6 +83,30 @@ it.each(cases)(
       expect(handoffRoute(state, selectedCatalog)).toBe(spec.route);
       return;
     }
+    if (category === 'futures' && !['positions', 'spot'].includes(action)) {
+      const { loadFuturesResearchCatalog } = await import('../src/lib/intent-ai/guidedFuturesResearch.js');
+      const futuresCatalog = vi.fn(async () => ({ markets: [{ marketId: '7', symbol: 'TEST/USD', mid: 23, maxLeverage: 10, priceAt: Date.now(), isMarketOpen: true }] }));
+      const selectedCatalog = await loadFuturesResearchCatalog({ category, action }, { loaders: { futuresCatalog } });
+      const state = review(category, action, { from: selectedCatalog.tokens[0].key, budget: '100', leverage: '2' });
+      const report = await readGuidedSurface(state, selectedCatalog, { loaders: { futuresCatalog, futuresHistory: async () => null } });
+      expect(report.futuresAnalysis.instrument.symbol).toBe('TEST/USD');
+      expect(report.futuresAnalysis.instrument.price).toBe(23);
+      expect(new URL(handoffRoute(state, selectedCatalog), 'https://app.invalid').pathname).toBe('/perp');
+      return;
+    }
+    if (['news', 'shop'].includes(category)) {
+      const read = vi.fn(async () => category === 'news'
+        ? { items: [{ title: 'Bitcoin sourced headline', source: 'test-desk', at: Date.now(), url: 'https://example.com/report', cats: [action] }] }
+        : action === 'readiness' ? { whitelabelConfigured: true } : { live: true, rows: [{ family: 'TEST', name: 'TEST', country: 'NL' }] });
+      const selectedCatalog = { ...catalog, countries: [{ id: 'NL', name: 'Netherlands' }], tokens: [{ key: `${action}:NL:TEST`, family: 'TEST', symbol: 'TEST' }] };
+      const state = review(category, action, { country: 'NL', from: selectedCatalog.tokens[0].key });
+      const report = await readGuidedSurface(state, selectedCatalog, { loaders: { [spec.reader]: read } });
+      expect(read).toHaveBeenCalledOnce();
+      expect(report.domainResearch.sections[0].entries.length).toBeGreaterThan(0);
+      const route = new URL(handoffRoute(state, selectedCatalog), 'https://app.invalid');
+      expect(route.pathname).toBe(category === 'shop' ? '/shop' : '/news');
+      return;
+    }
     const read = vi.fn(async () => ({
       status: "ACTIVE",
       name: spec.en,
@@ -225,7 +249,8 @@ it("reads the actual global console endpoint, not crypto dominance as a national
   const r = await readGuidedSurface(review("global", "macro"), catalog, {
     loaders: { "verified-product-knowledge": knowledge },
   });
-  expect(fetch.mock.calls[0][0]).toContain("/ai/global/cross-asset?lang=en");
+  expect(fetch.mock.calls.some(([url]) => url.includes("/ai/global/cross-asset?lang=en"))).toBe(true);
+  expect(fetch.mock.calls.some(([url]) => url.includes("/ai/global/intelligence?lang=en"))).toBe(true);
   expect(r.metrics[0].value).toContain("Observed global");
 });
 it("keeps measured data when the external gateway fails and exposes the failure", async () => {

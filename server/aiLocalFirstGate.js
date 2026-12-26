@@ -63,6 +63,7 @@
 
 import { synthesizeInternalAnswer } from './aiInternalReasoner.js';
 import { classifyQuestionShape } from './aiQuestionShape.js';
+import { answerFoundationQuestion } from './fbtFoundationTutor.js';
 
 /** The environment switch. `0` turns the gate off entirely. */
 export function localFirstGateEnabled(env = process.env) {
@@ -436,6 +437,15 @@ export function evaluateLocalFirst({
     evidence.reason = 'needs-web-research';
     evidence.skippedFor = 'needsWeb';
     return { answer: null, reason: evidence.reason, used: false, evidence };
+  }
+
+  // Learned paraphrase retrieval is limited to authored educational notes.
+  // All existing safety/judgement/freshness gates above still take precedence.
+  const foundation = answerFoundationQuestion({ message: text, locale, socialRead, emotionRead });
+  if (foundation.used) {
+    return { used: true, answer: foundation.answer, reason: 'answered-from-foundation-lesson',
+      evidence: { ...evidence, ...foundation.evidence, reason: 'answered-from-foundation-lesson',
+        internalSynthesis: true, knowledgeUsed: true, answerChars: foundation.answer.length } };
   }
 
   /* RULE 1 — without a strong, verified hit there is nothing to answer with. */

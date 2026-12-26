@@ -1,0 +1,61 @@
+.kronos-research {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #a78bfa38;
+  border-radius: 10px;
+  padding: 10px;
+  color: inherit;
+  font-size: 11px;
+  line-height: 1.65;
+}
+.kronos-research-meta {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.kronos-research-meta b {
+  color: #a78bfa;
+}
+.kronos-research-time {
+  opacity: 0.8;
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+.kronos-research-path {
+  display: block;
+  width: 100%;
+  max-height: 110px;
+  color: #a78bfa;
+}
+.kronos-research p {
+  margin: 6px 0;
+}
+.kronos-research .kronos-research-warning {
+  color: #c78a28;
+}
+.kronos-research summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.kronos-research button {
+  border: 1px solid #a78bfa66;
+  border-radius: 7px;
+  background: #a78bfa15;
+  color: inherit;
+  font: inherit;
+  padding: 6px 10px;
+  margin: 4px 0;
+  cursor: pointer;
+}
+.kronos-research button + button {
+  margin-inline-start: 8px;
+}
+.kronos-research button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.pc-fc--peek .kronos-research {
+  display: none;
+}

@@ -16,7 +16,7 @@
 export const rand = (seed) => {
   // Deterministic pseudo-random for reproducible backtests (so a Strategy Lab
   // re-run gives the same result the user saw yesterday).
-  let s = (seed | 0) || 1;
+  let s = seed | 0 || 1;
   return () => {
     s = (s * 1664525 + 1013904223) | 0;
     return ((s >>> 0) % 100000) / 100000;
@@ -30,7 +30,12 @@ export const pct = (n) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
    a seeded random walk so re-running a strategy gives the same numbers
    (deterministic, which is what a "Backtest" panel has to be). */
 
-export function generatePriceSeries(days = 365, startPrice = 100, seed = 42, vol = 0.03) {
+export function generatePriceSeries(
+  days = 365,
+  startPrice = 100,
+  seed = 42,
+  vol = 0.03
+) {
   const r = rand(seed);
   const out = [{ t: 0, price: startPrice }];
   for (let i = 1; i <= days; i++) {
@@ -51,7 +56,7 @@ export function rsi(series, period = 14) {
     if (diff >= 0) gains += diff;
     else losses -= diff;
   }
-  if (losses === 0) return 100;
+  if (losses === 0) return gains === 0 ? 50 : 100;
   const rs = gains / losses;
   return 100 - 100 / (1 + rs);
 }
@@ -73,12 +78,14 @@ export function maxDrawdown(equity) {
   return maxDd * 100; // %
 }
 
-export function sharpeRatio(returns, rf = 0) {
+export function sharpeRatio(returns, rf = 0, periodsPerYear = 365) {
   if (returns.length === 0) return 0;
   const mean = returns.reduce((s, r) => s + r, 0) / returns.length;
-  const variance = returns.reduce((s, r) => s + (r - mean) ** 2, 0) / returns.length;
-  const std = Math.sqrt(variance) || 1;
-  return ((mean - rf) / std) * Math.sqrt(252); // annualised
+  const variance =
+    returns.reduce((s, r) => s + (r - mean) ** 2, 0) / returns.length;
+  const std = Math.sqrt(variance);
+  if (!std) return 0;
+  return ((mean - rf) / std) * Math.sqrt(periodsPerYear); // annualised
 }
 
 /**
@@ -92,125 +99,193 @@ export function runBacktest(rules, opts = {}) {
     days = 365,
     startPrice = 100,
     seed = 42,
-    initialCash = 10000
+    initialCash = 10000,
+    feeBps = 10,
+    slippageBps = 5
   } = opts;
-
-  const series = generatePriceSeries(days, startPrice, seed);
-  let cash = initialCash;
-  let position = 0; // units held
-  let entry = 0;
-  const trades = [];
-  const equity = [];
-
-  for (let i = 30; i < series.length; i++) {
-    const window = series.slice(0, i + 1);
-    const r = rsi(window);
-    const ma = sma(window, 200);
-    const price = series[i].price;
-
-    // Entry
-    if (position === 0) {
-      const rsiOk = !rules.rsiBelow || r < rules.rsiBelow;
-      const maOk = !rules.priceAboveMa || price > ma;
-      if (rsiOk && maOk) {
-        const stake = cash * (rules.sizePct / 100);
-        if (stake > 0) {
-          position = stake / price;
-          entry = price;
-          cash -= stake;
-        }
-      }
-    } else {
-      // Exit conditions
-      const change = (price - entry) / entry;
-      if (change <= -(rules.stopLoss / 100) || change >= rules.takeProfit / 100) {
-        const proceeds = position * price;
-        cash += proceeds;
-        trades.push({ entry, exit: price, pnl: proceeds - position * entry, pnlPct: change * 100 });
-        position = 0;
-        entry = 0;
-      }
-    }
-    equity.push(cash + position * price);
-  }
-
-  // Close any open position at the end so the equity line is "realised".
-  if (position > 0) {
-    const proceeds = position * series[series.length - 1].price;
+  const valid = [
+    days,
+    startPrice,
+    initialCash,
+    feeBps,
+    slippageBps,
+    rules?.sizePct,
+    rules?.stopLoss,
+    rules?.takeProfit
+  ].every(Number.isFinite);
+  if (
+    !valid ||
+    days < 1 ||
+    days > 3650 ||
+    startPrice <= 0 ||
+    initialCash <= 0 ||
+    feeBps < 0 ||
+    feeBps > 1000 ||
+    slippageBps < 0 ||
+    slippageBps > 1000 ||
+    rules.sizePct <= 0 ||
+    rules.sizePct > 100 ||
+    rules.stopLoss <= 0 ||
+    rules.takeProfit <= 0
+  )
+    throw new Error('INVALID_SIMULATION_INPUT');
+  const series = generatePriceSeries(Math.floor(days), startPrice, seed);
+  const warmup = rules.priceAboveMa ? 200 : rules.rsiBelow ? 15 : 1;
+  const fee = feeBps / 10000,
+    slip = slippageBps / 10000;
+  let cash = initialCash,
+    position = 0,
+    entry = 0,
+    cost = 0,
+    entryAt = null,
+    totalFees = 0;
+  const trades = [],
+    equity = [initialCash];
+  const close = (price, time) => {
+    const fill = price * (1 - slip),
+      gross = position * fill,
+      exitFee = gross * fee;
+    const proceeds = gross - exitFee;
+    totalFees += exitFee;
     cash += proceeds;
     trades.push({
       entry,
-      exit: series[series.length - 1].price,
-      pnl: proceeds - position * entry,
-      pnlPct: ((series[series.length - 1].price - entry) / entry) * 100
+      exit: fill,
+      entryAt,
+      exitAt: time,
+      pnl: proceeds - cost,
+      pnlPct: (proceeds / cost - 1) * 100
     });
     position = 0;
+  };
+  for (let i = warmup; i < series.length; i++) {
+    // Signals use only the PREVIOUS close; never fill at a close used to decide.
+    const history = series.slice(0, i),
+      price = series[i].price;
+    if (!position) {
+      if (
+        (!rules.rsiBelow || rsi(history) < rules.rsiBelow) &&
+        (!rules.priceAboveMa || history.at(-1).price > sma(history, 200))
+      ) {
+        cost = (cash * rules.sizePct) / 100;
+        entry = price * (1 + slip);
+        entryAt = series[i].t;
+        position = cost / (entry * (1 + fee));
+        totalFees += position * entry * fee;
+        cash -= cost;
+      }
+    } else {
+      const change = (price / entry - 1) * 100;
+      if (change <= -rules.stopLoss || change >= rules.takeProfit)
+        close(price, series[i].t);
+    }
+    equity.push(cash + position * price);
   }
-
-  const wins = trades.filter((t) => t.pnl > 0).length;
-  const totalReturn = ((cash - initialCash) / initialCash) * 100;
-  const dd = maxDrawdown(equity);
-  const dailyReturns = [];
-  for (let i = 1; i < equity.length; i++) {
-    dailyReturns.push((equity[i] - equity[i - 1]) / equity[i - 1]);
+  if (position) {
+    close(series.at(-1).price, series.at(-1).t);
+    equity[equity.length - 1] = cash;
   }
-  const sharpe = sharpeRatio(dailyReturns);
-
+  const returns = equity.slice(1).map((v, i) => v / equity[i] - 1);
+  const benchmarkStart = series[warmup]?.price;
+  const benchmarkReturnPct = benchmarkStart
+    ? ((series.at(-1).price * (1 - slip) * (1 - fee)) /
+        (benchmarkStart * (1 + slip) * (1 + fee)) -
+        1) *
+      100
+    : 0;
   return {
-    periodDays: days,
+    source: 'synthetic',
+    seed,
+    feeBps,
+    slippageBps,
+    totalFees: +totalFees.toFixed(2),
+    warmup,
+    periodDays: Math.floor(days),
+    evaluatedDays: Math.max(0, series.length - warmup),
     startPrice,
-    endPrice: series[series.length - 1].price,
+    endPrice: series.at(-1).price,
     initialCash,
     finalCash: +cash.toFixed(2),
-    returnPct: +totalReturn.toFixed(2),
-    winRate: trades.length ? Math.round((wins / trades.length) * 100) : 0,
+    returnPct: +((cash / initialCash - 1) * 100).toFixed(2),
+    winRate: trades.length
+      ? Math.round(
+          (trades.filter((t) => t.pnl > 0).length / trades.length) * 100
+        )
+      : 0,
     trades: trades.length,
-    maxDrawdown: +dd.toFixed(2),
-    sharpe: +sharpe.toFixed(2),
+    maxDrawdown: +maxDrawdown(equity).toFixed(2),
+    sharpe: +sharpeRatio(returns).toFixed(2),
+    sharpeDefined: returns.length > 1 && new Set(returns).size > 1,
+    benchmarkReturnPct: +benchmarkReturnPct.toFixed(2),
+    equity,
     tradesList: trades.slice(0, 10)
   };
 }
 
-/* ─── portfolio compare ───────────────────────────────────────────────────── */
-
-export function comparePortfolios(allocationsA, allocationsB, days = 180, seed = 7) {
-  // Both portfolios get the SAME price series so the only difference is the mix.
-  const series = generatePriceSeries(days, 100, seed);
-  const start = 10000;
-  const valueA = walkPortfolio(allocationsA, series, start);
-  const valueB = walkPortfolio(allocationsB, series, start);
-  return {
-    a: {
-      allocations: allocationsA,
-      final: +valueA.toFixed(2),
-      returnPct: +(((valueA - start) / start) * 100).toFixed(2),
-      drawdown: +randomDrawdownFor(seed + 1).toFixed(2)
-    },
-    b: {
-      allocations: allocationsB,
-      final: +valueB.toFixed(2),
-      returnPct: +(((valueB - start) / start) * 100).toFixed(2),
-      drawdown: +randomDrawdownFor(seed + 2).toFixed(2)
-    },
-    series
+/* Same seeded path per asset across A/B; full weights, no hidden 50% cash.
+ * Drawdown is measured on each portfolio's own equity, never randomised. */
+export function comparePortfolios(
+  allocationsA,
+  allocationsB,
+  days = 180,
+  seed = 7,
+  initialCash = 10000
+) {
+  if (!Number.isFinite(initialCash) || initialCash <= 0)
+    throw new Error('INVALID_SIMULATION_INPUT');
+  if (!Number.isInteger(days) || days < 1 || days > 3650)
+    throw new Error('INVALID_SIMULATION_INPUT');
+  const assets = [
+    ...new Set([...Object.keys(allocationsA), ...Object.keys(allocationsB)])
+  ];
+  const paths = Object.fromEntries(
+    assets.map((asset) => [
+      asset,
+      ['USDC', 'USDT', 'USD', 'CASH'].includes(asset.toUpperCase())
+        ? Array.from({ length: days + 1 }, (_, t) => ({ t, price: 100 }))
+        : generatePriceSeries(
+            days,
+            100,
+            hashSeed(`${seed}:${asset}`),
+            asset === 'GOLD' ? 0.012 : asset === 'STOCKS' ? 0.018 : 0.04
+          )
+    ])
+  );
+  const walk = (allocations) => {
+    const weights = Object.values(allocations);
+    const sum = weights.reduce((a, b) => a + b, 0);
+    if (!weights.every((w) => Number.isFinite(w) && w >= 0) || sum > 100.00001)
+      throw new Error('INVALID_ALLOCATION');
+    const series = Array.from(
+      { length: days + 1 },
+      (_, i) =>
+        initialCash *
+        ((100 - sum) / 100 +
+          Object.entries(allocations).reduce(
+            (v, [asset, w]) =>
+              v + ((w / 100) * paths[asset][i].price) / paths[asset][0].price,
+            0
+          ))
+    );
+    const final = series.at(-1);
+    return {
+      allocations,
+      final: +final.toFixed(2),
+      returnPct: +((final / initialCash - 1) * 100).toFixed(2),
+      drawdown: +maxDrawdown(series).toFixed(2),
+      cashWeight: 100 - sum,
+      series
+    };
   };
-}
-
-function walkPortfolio(allocations, series, start) {
-  // Each coin gets its own offset price series (so BTC and ETH don't track the
-  // same line — they would, if they shared a seed, and a 50/50 BTC/ETH
-  // portfolio would look like a single-asset one).
-  const coins = Object.keys(allocations);
-  if (coins.length === 0) return start;
-  const perCoin = start * 0.5; // 50% always in cash, 50% in coins
-  let value = perCoin; // cash
-  let held = {};
-  for (const c of coins) {
-    const sub = generatePriceSeries(series.length - 1, 100, hashSeed(c), 0.04);
-    held[c] = { units: ((start - perCoin) * (allocations[c] / 100)) / sub[0].price, endPrice: sub[sub.length - 1].price };
-  }
-  // Approximate the portfolio value at the END of the series.
-  return perCoin + coins.reduce((s, c) => s + held[c].units * held[c].endPrice, 0);
+  const a = walk(allocationsA),
+    b = walk(allocationsB);
+  return {
+    a,
+    b,
+    source: 'synthetic',
+    seed,
+    series: a.series.map((price, t) => ({ t, price }))
+  };
 }
 
 function hashSeed(s) {
@@ -219,25 +294,45 @@ function hashSeed(s) {
   return Math.abs(h) || 1;
 }
 
-function randomDrawdownFor(seed) {
-  const r = rand(seed);
-  return 10 + r() * 35; // 10–45%
-}
-
 /* ─── risk / reward ────────────────────────────────────────────────────────── */
 
-export function calcPositionSize({ capital, riskPct, stopLossPct, entryPrice }) {
+export function calcPositionSize({
+  capital,
+  riskPct,
+  stopLossPct,
+  entryPrice,
+  takeProfitPct = stopLossPct * 3
+}) {
+  if (
+    ![capital, riskPct, stopLossPct, entryPrice, takeProfitPct].every(
+      Number.isFinite
+    ) ||
+    capital <= 0 ||
+    riskPct <= 0 ||
+    stopLossPct <= 0 ||
+    entryPrice <= 0 ||
+    takeProfitPct < 0
+  )
+    return {
+      qty: 0,
+      positionValue: 0,
+      potentialLoss: 0,
+      potentialProfit: 0,
+      rrRatio: 0,
+      valid: false
+    };
   const riskAmount = capital * (riskPct / 100);
   const positionValue = riskAmount / (stopLossPct / 100);
   const qty = positionValue / entryPrice;
   const potentialLoss = riskAmount;
-  const potentialProfit = (positionValue * (riskPct * 3)) / riskPct; // assumes 3:1 reward
+  const potentialProfit = (positionValue * takeProfitPct) / 100;
   return {
     qty: +qty.toFixed(6),
     positionValue: +positionValue.toFixed(2),
     potentialLoss: +potentialLoss.toFixed(2),
     potentialProfit: +potentialProfit.toFixed(2),
-    rrRatio: 3
+    rrRatio: takeProfitPct / stopLossPct,
+    valid: true
   };
 }
 
@@ -257,8 +352,13 @@ export function calcLpImpermanentLoss(priceChangePct) {
 
 export function calcLpNetReturn(principal, apyPct, days, priceChangePct) {
   const earnings = calcLendingEarnings(principal, apyPct, days);
-  const il = calcLpImpermanentLoss(priceChangePct);
-  return +(earnings + (principal * il) / 100).toFixed(2);
+  // Constant-product 50/50 pool: one asset changes, the other stays in USD.
+  // IL is relative to holding, not an extra source of profit. Net is vs deposit.
+  return +(
+    earnings +
+    principal * Math.sqrt(1 + priceChangePct / 100) -
+    principal
+  ).toFixed(2);
 }
 
 /* ─── what-if impact ────────────────────────────────────────────────────────
@@ -276,4 +376,23 @@ export function applyWhatIf(portfolio, shocks) {
     details.push({ coin, allocPct, pct, impact });
   }
   return { totalImpact: +totalImpact.toFixed(2), details };
+}
+
+/** Largest remainder rounding to tenths: normalisation always totals 100.0%. */
+export function normalizeLabAllocation(allocations) {
+  const entries = Object.entries(allocations);
+  const total = entries.reduce((sum, [, v]) => sum + v, 0);
+  if (!entries.every(([, v]) => Number.isFinite(v) && v >= 0) || total <= 0)
+    return null;
+  const rows = entries.map(([key, v]) => ({
+    key,
+    exact: (v / total) * 1000,
+    units: Math.floor((v / total) * 1000)
+  }));
+  let remaining = 1000 - rows.reduce((sum, r) => sum + r.units, 0);
+  const ranked = [...rows].sort(
+    (a, b) => b.exact - b.units - (a.exact - a.units)
+  );
+  for (let i = 0; i < remaining; i++) ranked[i % ranked.length].units++;
+  return Object.fromEntries(rows.map((r) => [r.key, r.units / 10]));
 }

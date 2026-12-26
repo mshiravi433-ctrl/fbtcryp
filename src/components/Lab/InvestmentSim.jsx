@@ -1,3 +1,4 @@
+import { AllocationNotice, SimulationNotice } from './LabOverview';
 /**
  * Investment Simulator — pick a portfolio mix, watch it run for 1d / 1w / 1m / 3m / 1y.
  *
@@ -7,7 +8,7 @@
  * tile and its filled track all agree with the slice they control.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   AICoach,
@@ -25,7 +26,7 @@ import {
   useIsRtl
 } from './Shared';
 import { LabIcon } from './LabIcons';
-import { comparePortfolios } from '../../lib/lab/engine';
+import { comparePortfolios, normalizeLabAllocation } from '../../lib/lab/engine';
 import { useLabStore } from '../../store/useLabStore';
 import { useTelegram } from '../../context/TelegramContext';
 
@@ -65,6 +66,8 @@ export default function InvestmentSim({ onBack }) {
   const [name, setName] = useState('My Portfolio');
   const rtl = useIsRtl();
 
+  useEffect(() => { setResult(null); }, [allocations, horizon, balance]);
+
   const total = Object.values(allocations).reduce((s, v) => s + v, 0);
 
   const updateAlloc = (key, val) => {
@@ -74,24 +77,21 @@ export default function InvestmentSim({ onBack }) {
 
   const normalize = () => {
     if (total === 0) return;
-    const factor = 100 / total;
-    const next = {};
-    for (const k of Object.keys(allocations)) next[k] = +(allocations[k] * factor).toFixed(1);
-    setAllocations(next);
+    setAllocations(normalizeLabAllocation(allocations) || allocations);
     haptic?.('select');
   };
 
   const run = () => {
-    if (total === 0) return;
+    if (total <= 0 || total > 100.00001 || balance <= 0) return;
     haptic?.('success');
-    openPortfolio({ name, allocations: { ...allocations }, seed: Date.now() % 1000 });
+    openPortfolio({ name, allocations: { ...allocations }, seed: 7, source: 'synthetic' });
     // Use comparePortfolios so the result has the "Portfolio value" line.
-    const cp = comparePortfolios(allocations, { BTC: 100 }, horizon.days, 7);
+    const cp = comparePortfolios(allocations, { BTC: 100 }, horizon.days, 7, balance);
     setResult({
       returnPct: cp.a.returnPct,
       drawdown: cp.a.drawdown,
-      finalValue: (10000 * (1 + cp.a.returnPct / 100)).toFixed(2),
-      series: cp.series.map((p) => p.price),
+      finalValue: cp.a.final.toFixed(2),
+      series: cp.a.series,
       bench: cp.b.returnPct
     });
   };
@@ -109,6 +109,7 @@ export default function InvestmentSim({ onBack }) {
 
   return (
     <div className="lab2-screen">
+      <SimulationNotice />
       <LabBack
         onBack={onBack}
         icon="wallet"
@@ -171,7 +172,6 @@ export default function InvestmentSim({ onBack }) {
           <span>{t('lab2.invest.total')}</span>
           <strong style={{ color: total === 100 ? 'var(--up)' : 'var(--rgb-5)' }}>
             <span className="lab2-num">{total.toFixed(0)}%</span>{' '}
-            {total !== 100 && `(${t('lab2.invest.tapRunToNormalise')})`}
           </strong>
         </div>
         {total !== 100 && (
@@ -192,7 +192,8 @@ export default function InvestmentSim({ onBack }) {
         />
       </Panel>
 
-      <button className="lab2-btn primary full" type="button" onClick={run} disabled={total === 0}>
+      <AllocationNotice total={total} />
+      <button className="lab2-btn primary full" type="button" onClick={run} disabled={total <= 0 || total > 100.00001 || balance <= 0}>
         <LabIcon name="play" width={15} height={15} />
         {t('lab2.invest.runSimulation')}
       </button>

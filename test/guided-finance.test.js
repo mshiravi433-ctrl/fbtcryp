@@ -70,7 +70,8 @@ it("covers every requested action family", () => {
   expect(guidedMenus.loan).toEqual(["borrow", "supply", "repay", "position"]);
   expect(guidedMenus.farm).toContain("tokenNeeds");
   expect(guidedMenus.wallet).toContain("counterfactual");
-  expect(guidedMenus.whales).toHaveLength(9);
+  expect(guidedMenus.whales).toHaveLength(10);
+  expect(guidedMenus.whales).toContain("topTrades");
 });
 it.each(["۰٫۲۵", "٠٫٢٥", "0.25"])("accepts exact decimal input %s", (v) =>
   expect(numeric(v)).toBe(0.25),

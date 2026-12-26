@@ -26,8 +26,8 @@ export default function RiskTrainer({ onBack }) {
   const [entry, setEntry] = useState(100);
 
   const sizing = useMemo(
-    () => calcPositionSize({ capital, riskPct, stopLossPct, entryPrice: entry }),
-    [capital, riskPct, stopLossPct, entry]
+    () => calcPositionSize({ capital, riskPct, stopLossPct, entryPrice: entry, takeProfitPct }),
+    [capital, riskPct, stopLossPct, entry, takeProfitPct]
   );
 
   const rr = stopLossPct > 0 ? takeProfitPct / stopLossPct : 0;
@@ -135,7 +135,7 @@ export default function RiskTrainer({ onBack }) {
         <Row label={t('lab2.risk.potentialLoss')} value={<span className="lab2-num">${sizing.potentialLoss.toFixed(2)}</span>} valueClass="neg" />
         <Row
           label={t('lab2.risk.potentialProfit')}
-          value={<span className="lab2-num">${((sizing.positionValue * takeProfitPct) / stopLossPct).toFixed(2)}</span>}
+          value={<span className="lab2-num">${sizing.potentialProfit.toFixed(2)}</span>}
           valueClass="pos"
         />
       </Panel>

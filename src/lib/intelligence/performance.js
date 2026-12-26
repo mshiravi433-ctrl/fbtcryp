@@ -75,10 +75,11 @@ export function marketIndexOf(markets = []) {
   return { byId, bySymbol };
 }
 
-function quoteFor(row, index) {
+function quoteFor(row, index, exactIdsOnly = false) {
   const id = row?.coingeckoId ? String(row.coingeckoId).toLowerCase() : null;
   const byId = id ? index.byId.get(id) : null;
   if (byId) return byId;
+  if (exactIdsOnly) return null;
   const sym = String(row?.symbol || '').toUpperCase();
   return sym ? index.bySymbol.get(sym) || null : null;
 }
@@ -90,7 +91,7 @@ function quoteFor(row, index) {
  * @param {Array}  markets  the same /api/markets feed the rest of the app polls
  * @returns {object} performance block (see the header for the honesty rules)
  */
-export function buildPerformance({ rows = [], markets = [] } = {}) {
+export function buildPerformance({ rows = [], markets = [], exactIdsOnly = false } = {}) {
   const index = marketIndexOf(markets);
   const list = (Array.isArray(rows) ? rows : []).filter((r) => r && r.symbol);
   const total = list.reduce((s, r) => s + (num(r.value) ?? 0), 0);
@@ -98,7 +99,7 @@ export function buildPerformance({ rows = [], markets = [] } = {}) {
   const priced = list.filter((r) => isNum(num(r.value)) && Number(r.value) > 0);
   const missing = [];
   const attribution = priced.map((r) => {
-    const q = quoteFor(r, index);
+    const q = quoteFor(r, index, exactIdsOnly);
     const value = Number(r.value);
     const weight = total > 0 ? (value / total) * 100 : (num(r.weight) ?? null);
     const ch1 = num(q?.change24h);

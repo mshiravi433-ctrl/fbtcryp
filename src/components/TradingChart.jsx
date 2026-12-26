@@ -273,6 +273,19 @@ export default function TradingChart({ data, symbol = '', height = 280, barsWith
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [heikin]);
 
+  // Polls can revise OHLCV without changing timestamps or bar count. Update
+  // the existing series rather than leaving the real anchor behind the model.
+  useEffect(() => {
+    if (!ready) return;
+    const api = apiRef.current;
+    try {
+      api?.candle?.setData(drawn);
+      api?.ma7?.setData(ma(drawn, 7));
+      api?.ma25?.setData(ma(drawn, 25));
+      api?.vwap?.setData(vwap);
+    } catch { /* a disposed chart is harmless */ }
+  }, [ready, drawn, vwap]);
+
   /*
    * ─── THE AI PROJECTION, FED TO THE SAME CHART ─────────────────────────────
    * `forecastBars` arrive from the Kronos pipeline in FuturesMarketChart.
@@ -282,7 +295,7 @@ export default function TradingChart({ data, symbol = '', height = 280, barsWith
    * engine uses: finite numbers, real OHLC shape, unique ordered times.
    */
   const forecastSignature = useMemo(
-    () => (Array.isArray(forecastBars) ? forecastBars.map((b) => Math.floor(Number(b?.t) / 1000)).join(',') : ''),
+    () => (Array.isArray(forecastBars) ? JSON.stringify(forecastBars.map((b) => [b?.t, b?.o, b?.h, b?.l, b?.c])) : ''),
     [forecastBars]
   );
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -298,7 +311,8 @@ export default function TradingChart({ data, symbol = '', height = 280, barsWith
         open: Number(b?.o), high: Number(b?.h), low: Number(b?.l), close: Number(b?.c)
       }))
       .filter((b) => [b.time, b.open, b.high, b.low, b.close].every(Number.isFinite)
-        && b.high >= b.low && b.time > lastReal)
+        && [b.open, b.high, b.low, b.close].every(n => n > 0)
+        && b.high >= Math.max(b.open, b.close) && b.low <= Math.min(b.open, b.close) && b.time > lastReal)
       .filter((b) => (seen.has(b.time) ? false : (seen.add(b.time), true)))
       .sort((a, b) => a.time - b.time);
     try {
@@ -311,7 +325,7 @@ export default function TradingChart({ data, symbol = '', height = 280, barsWith
     } catch { /* a rejected setData must not take the printed candles down */ }
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, forecastSignature]);
+  }, [ready, forecastSignature, data, heikin]);
 
   /* MA toggles ride on the live series — no rebuild, no refetch. */
   useEffect(() => {

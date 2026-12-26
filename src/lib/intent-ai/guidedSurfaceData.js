@@ -49,6 +49,8 @@ export async function readGuidedSurface(
   { locale = "en", wallet = null, solanaAddress = null, loaders = {} } = {},
 ) {
   if (state.category === 'stocks' && state.values?.from) return (await import('./guidedStockResearch.js')).readGuidedStockResearch(state, catalog, { locale, wallet, solanaAddress, loaders });
+  if (state.category === 'futures' && String(state.values?.from || '').startsWith(`${state.action}:`)) return (await import('./guidedFuturesResearch.js')).readGuidedFuturesResearch(state, catalog, { locale, wallet, solanaAddress, loaders });
+  if (['news', 'shop'].includes(state.category)) return (await import('./guidedDomainResearch.js')).readGuidedDomainResearch(state, catalog, { locale, loaders });
   const spec = surfaceFor(state),
     fa = locale.startsWith("fa");
   const report = {
@@ -324,7 +326,6 @@ export async function readGuidedSurface(
                 clearTimeout(timer);
               }
             };
-            if (state.action === "macro") return request("cross-asset");
             // Same two read-only endpoints as the world console. A failed desk
             // cannot hide a successful one or be silently counted as healthy.
             const paths = ["intelligence", "cross-asset"];
@@ -409,6 +410,10 @@ export async function readGuidedSurface(
     // Diagnostics belong in the technical drawer, not the readable evidence tree.
     const { venueReads, ...readableData } = data;
     data = readableData;
+  }
+  if (['global', 'security', 'protection'].includes(state.category)) {
+    const { buildDomainResearch } = await import('./guidedDomainResearch.js');
+    report.domainResearch = buildDomainResearch(state, data, { locale });
   }
   await enrichGuidedInstrumentHistory(data, report, {
     reader: spec.reader,

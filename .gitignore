@@ -110,3 +110,6 @@ quantum/fbt-quantum-out.json
 
 # Open Quantum credentials for local operator CLI only.
 .env.openquantum
+
+# Telegram editorial send ledger (runtime state; no credentials).
+.channel-state/

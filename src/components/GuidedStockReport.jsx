@@ -45,6 +45,12 @@ export default function GuidedStockReport({ stock, report, locale = 'en' }) {
       {stock.historyScope === 'reference' && <p>{say('Reference daily / weekly moves', 'تغییر روزانه / هفتگی مرجع')}: {percent(stock.referenceChange24h)} / {percent(stock.referenceChange7d)}. {say('Not the selected contract’s return.', 'بازده قرارداد انتخابی نیست.')}</p>}
       <p><small>{say('Quote time', 'زمان قیمت')}: {time(asset.quoteAt)} · {asset.source || say('Source unavailable', 'منبع نامشخص')}</small></p>
     </section>
+    {stock.opportunity && <section className="gpr-section" data-testid="stock-opportunity-engine">
+      <h4>{say('Local opportunity & risk engine', 'موتور فرصت و ریسک محلی')}</h4>
+      <p>{say('Sample volatility per observation', 'نوسان نمونه به ازای هر مشاهده')}: {percent(stock.opportunity.sampleVolatilityPct)} · {say('Sampled downside', 'افت نمونه')}: {percent(stock.opportunity.drawdownPct)}</p>
+      <p>{say('Descriptive sample statistics, not annualized volatility, a win probability or expected profit. Reference history does not verify the selected token.', 'آمار توصیفی نمونه؛ نه نوسان سالانه، احتمال برد یا سود مورد انتظار. تاریخچهٔ مرجع خود توکن انتخابی را تأیید نمی‌کند.')}</p>
+      <p>{say('Research only: confirm executable exit liquidity, all-in costs, backing and redemption before considering purchase.', 'فقط پژوهش: پیش از فکرکردن به خرید، نقدینگی قابل‌اجرای خروج، تمام هزینه‌ها، پشتوانه و بازخرید را تأیید کن.')}</p>
+    </section>}
     <section className="gpr-section">
       <h4>{say('Downside exposure & purchase conclusion', 'ریسک افت و نتیجه‌گیری برای خرید')}</h4>
       <small>{chartScope}</small>

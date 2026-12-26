@@ -24,6 +24,8 @@ import {
   Row,
   Sparkline
 } from './Shared';
+import { SimulationNotice } from './LabOverview';
+import { validatePaperTicket } from '../../lib/lab/paperTrading';
 import { LabIcon } from './LabIcons';
 import { COINS, getPrices, tickPrice } from '../../lib/lab/marketData';
 import { useLabStore } from '../../store/useLabStore';
@@ -31,7 +33,8 @@ import { useTelegram } from '../../context/TelegramContext';
 import { pollWhileVisible } from '../../lib/visibilityPoll';
 
 export default function PaperTrade({ onBack }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const fa = (i18n.resolvedLanguage || i18n.language || '').startsWith('fa');
   const { haptic } = useTelegram();
   const balance = useLabStore((s) => s.balance);
   const openTrade = useLabStore((s) => s.openPaperTrade);
@@ -39,7 +42,10 @@ export default function PaperTrade({ onBack }) {
   const trades = useLabStore((s) => s.paperTrades);
   const winRateFn = useLabStore((s) => s.winRate);
 
-  const [coinId, setCoinId] = useState('bitcoin');
+  const open = trades.find(x => !x.closed);
+  const [coinId, setCoinId] = useState(() => open?.symbol || 'bitcoin');
+  const activeCoin = open?.symbol || coinId;
+  const [quoteCoin, setQuoteCoin] = useState(null);
   const [side, setSide] = useState('buy');
   const [leverage, setLeverage] = useState(1);
   const [entry, setEntry] = useState(null);
@@ -53,58 +59,69 @@ export default function PaperTrade({ onBack }) {
   // Fetch + tick
   useEffect(() => {
     let alive = true;
+    setLivePrice(null); setEntry(null); setQuoteCoin(null);
     (async () => {
-      const p = await getPrices([coinId]);
+      const p = await getPrices([activeCoin]);
       if (!alive) return;
-      const px = p[coinId];
+      const px = p[activeCoin];
+      setQuoteCoin(activeCoin);
       setLivePrice(px);
       setEntry(px);
       // Default stop/tp around entry
-      setStop((px * 0.97).toFixed(px < 1 ? 5 : 2));
-      setTp((px * 1.08).toFixed(px < 1 ? 5 : 2));
       const h = [];
-      for (let i = 0; i < 30; i++) h.push(tickPrice(coinId, px, -i));
+      for (let i = 0; i < 30; i++) h.push(tickPrice(activeCoin, px, -i));
       setHistory(h.reverse());
     })();
     return () => { alive = false; };
-  }, [coinId]);
+  }, [activeCoin]);
 
   useEffect(() => {
     /* A paper position's mark moves on a hidden tab too — but there is nobody
        watching it and the stop/TP checks below run on the same tick, so the
        interval is gated exactly like a live one. */
     const off = pollWhileVisible(() => {
-      setLivePrice((prev) => (prev ? tickPrice(coinId, prev, 0) : prev));
+      setLivePrice((prev) => (prev ? tickPrice(activeCoin, prev, 0) : prev));
     }, 3000);
     return () => off();
-  }, [coinId]);
+  }, [activeCoin]);
 
-  const open = trades.filter((x) => !x.closed)[0];
+  useEffect(() => {
+    if (!livePrice) return;
+    if (!open) setEntry(livePrice);
+    setHistory(rows => [...rows.slice(-29), livePrice]);
+  }, [livePrice, open]);
+  useEffect(() => {
+    if (!livePrice || quoteCoin !== activeCoin || open) return;
+    setStop((livePrice * (side === 'buy' ? .97 : 1.03)).toFixed(livePrice < 1 ? 5 : 2));
+    setTp((livePrice * (side === 'buy' ? 1.08 : .92)).toFixed(livePrice < 1 ? 5 : 2));
+    // Defaults reset only on asset/direction, never while editing or on ticks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [side, quoteCoin, activeCoin]);
   const closed = trades.filter((x) => x.closed).slice(0, 5);
 
   // Auto-close when SL/TP/Liquidation hit (paper-trade simulator)
   useEffect(() => {
-    if (!open || !livePrice) return;
+    if (!open || !livePrice || quoteCoin !== open.symbol) return;
     if (open.liqPrice && ((open.side === 'buy' && livePrice <= open.liqPrice) || (open.side === 'sell' && livePrice >= open.liqPrice))) {
-      closeTrade(open.id, open.liqPrice);
+      closeTrade(open.id, open.liqPrice, { symbol: quoteCoin });
       setResult({ reason: 'stop' });
       haptic?.('warning');
     } else if (open.stop && ((open.side === 'buy' && livePrice <= open.stop) || (open.side === 'sell' && livePrice >= open.stop))) {
-      closeTrade(open.id, open.stop);
+      closeTrade(open.id, livePrice, { symbol: quoteCoin });
       setResult({ reason: 'stop' });
       haptic?.('warning');
     } else if (open.tp && ((open.side === 'buy' && livePrice >= open.tp) || (open.side === 'sell' && livePrice <= open.tp))) {
-      closeTrade(open.id, open.tp);
+      closeTrade(open.id, livePrice, { symbol: quoteCoin });
       setResult({ reason: 'tp' });
       haptic?.('success');
     }
-  }, [livePrice, open, closeTrade, haptic]);
+  }, [livePrice, quoteCoin, open, closeTrade, haptic]);
 
   const submit = () => {
-    if (!entry) return;
+    if (!livePrice || quoteCoin !== activeCoin) return;
     if (open) {
       // Close at current
-      closeTrade(open.id, livePrice ?? entry);
+      closeTrade(open.id, livePrice, { symbol: quoteCoin });
       setResult({ reason: 'manual' });
       haptic?.('select');
       return;
@@ -112,12 +129,12 @@ export default function PaperTrade({ onBack }) {
     const stopN = Number(stop) || 0;
     const tpN = Number(tp) || 0;
     const lev = Math.max(1, Math.min(50, Number(leverage) || 1));
-    const entryN = Number(entry);
+    const entryN = Number(livePrice);
     const liqN = lev > 1
       ? +(side === 'buy' ? entryN * (1 - 0.9 / lev) : entryN * (1 + 0.9 / lev)).toFixed(entryN < 1 ? 5 : 2)
       : null;
-    openTrade({
-      symbol: coinId,
+    const id = openTrade({
+      symbol: activeCoin,
       side,
       qty: (Number(qty) || 0) * lev,
       leverage: lev,
@@ -126,7 +143,7 @@ export default function PaperTrade({ onBack }) {
       stop: stopN || null,
       tp: tpN || null
     });
-    haptic?.('success');
+    if (id) { setResult(null); haptic?.('success'); }
   };
 
   const riskPctEntry = useMemo(() => {
@@ -143,6 +160,12 @@ export default function PaperTrade({ onBack }) {
   const levNum = Math.max(1, Math.min(50, Number(leverage) || 1));
   const marginValue = (Number(qty) || 0) * (entry || 0);
   const positionValue = marginValue * levNum;
+  const checked = validatePaperTicket({ symbol: activeCoin, side, entry: Number(livePrice), qty: Number(qty) * levNum, leverage: levNum, stop: stop === '' ? null : Number(stop), tp: tp === '' ? null : Number(tp) }, balance, trades);
+  const ticketError = checked.code === 'STOP_AFTER_LIQUIDATION'
+    ? (fa ? 'حد ضرر باید پیش از قیمت لیکوییدشدن تخمینی باشد؛ اهرم یا فاصلهٔ حد را کم کنید.' : 'The stop must precede estimated liquidation. Reduce leverage or tighten the stop.')
+    : checked.code === 'INSUFFICIENT_BALANCE'
+    ? (fa ? 'حجم معامله از اعتبار مجازی آزاد بیشتر است یا بسیار کوچک است.' : 'Trade size exceeds available virtual credits or is too small.')
+    : (fa ? 'مقدار مثبت و حدهای درست برای جهت خرید/فروش وارد کنید.' : 'Enter a positive size and valid stop/target levels for this direction.');
   const estLiqPrice = entry && levNum > 1
     ? (side === 'buy' ? entry * (1 - 0.9 / levNum) : entry * (1 + 0.9 / levNum))
     : null;
@@ -194,12 +217,7 @@ export default function PaperTrade({ onBack }) {
         { label: t('lab2.paper.reward'), value: `$${potentialProfit.toFixed(2)}`, tone: potentialProfit > 0 ? 'up' : undefined }
       ];
 
-  if (result && !open) {
-    const last = trades.find((x) => x.closed);
-    if (last && !result.closed) {
-      result.closed = last;
-    }
-  }
+  const closedResult = result && !open ? trades.find(x => x.closed) : null;
 
   const reasonLabel = result?.reason === 'stop'
     ? t('lab2.paper.stopLossHit')
@@ -207,7 +225,7 @@ export default function PaperTrade({ onBack }) {
     ? t('lab2.paper.takeProfitHit')
     : t('lab2.paper.closedManually');
 
-  const symbol = COINS.find((c) => c.id === coinId)?.symbol;
+  const symbol = COINS.find((c) => c.id === activeCoin)?.symbol;
   const coinChips = COINS.slice(0, 6).map((c) => ({
     id: c.id,
     label: c.symbol,
@@ -225,14 +243,15 @@ export default function PaperTrade({ onBack }) {
         sub={t('lab2.screens.paper.sub')}
       />
 
-      <Panel title={`${symbol} · ${t('lab2.paper.livePrice')}`} icon="activity" accent="cyan">
+      <SimulationNotice>{fa ? 'قیمت نشان‌داده‌شده یک مسیر تمرینی شبیه‌سازی‌شده است، حتی اگر قیمت شروع از بازار دریافت شود. حدها فقط هنگام باز بودن صفحه بررسی می‌شوند؛ کارمزد و فاندینگ لحاظ نشده‌اند.' : 'The displayed mark follows a simulated training path, even when seeded from a market quote. Triggers run only while this view is active; fees and funding are excluded.'}</SimulationNotice>
+      <Panel title={`${symbol} · ${fa ? 'قیمت تمرینی' : 'Simulated mark'}`} icon="activity" accent="cyan">
         <PriceBlock price={livePrice} loading={livePrice == null} />
         <Sparkline data={history} />
       </Panel>
 
-      <Panel title={t('lab2.paper.coin')} icon="coins" accent="amber">
+      {!open && <Panel title={t('lab2.paper.coin')} icon="coins" accent="amber">
         <LabChips items={coinChips} value={coinId} layoutId="paper-coin" accent="amber" onChange={setCoinId} />
-      </Panel>
+      </Panel>}
 
       {!open ? (
         <>
@@ -342,38 +361,39 @@ export default function PaperTrade({ onBack }) {
             <Row label={t('lab2.paper.rr')} value={<span className="lab2-num">1 : {rr.toFixed(2)}</span>} valueClass={rr >= 3 ? 'pos' : rr >= 1.5 ? '' : 'neg'} />
           </Panel>
 
-          <button type="button" className={`lab2-btn ${side === 'buy' ? 'buy' : 'sell'} full`} onClick={submit}>
+          {!checked.ok && livePrice && <div role="status" className="lab-upgrade-notice">{ticketError}</div>}
+          <button disabled={!checked.ok || quoteCoin !== activeCoin} type="button" className={`lab2-btn ${side === 'buy' ? 'buy' : 'sell'} full`} onClick={submit}>
             <LabIcon name="play" width={15} height={15} />
             {t('lab2.paper.execute', { action: side === 'buy' ? t('lab2.paper.buy') : t('lab2.paper.sell') })}
           </button>
         </>
       ) : (
-        <OpenPosition open={open} livePrice={livePrice} onClose={submit} />
+        <OpenPosition open={open} livePrice={quoteCoin === open.symbol ? livePrice : null} onClose={submit} />
       )}
 
       <AICoach tone={coachTone} message={coachMsg} chips={coachChips} />
 
-      {result && !open && result.closed && (
+      {result && !open && closedResult && (
         <ResultCard
-          kind={result.closed.pnl >= 0 ? 'win' : 'loss'}
-          icon={result.closed.pnl >= 0 ? 'trophy' : 'shield'}
+          kind={closedResult.pnl >= 0 ? 'win' : 'loss'}
+          icon={closedResult.pnl >= 0 ? 'trophy' : 'shield'}
           title={`${t('lab2.paper.positionClosed')} · ${reasonLabel}`}
-          sub={result.closed.pnl >= 0 ? t('lab2.paper.disciplinePays') : t('lab2.paper.lossGoodTrade')}
+          sub={closedResult.pnl >= 0 ? t('lab2.paper.disciplinePays') : t('lab2.paper.lossGoodTrade')}
         >
           <div className="lab2-stack" style={{ width: '100%', marginTop: 8 }}>
-            <Row label={t('lab2.paper.entry')} value={<span className="lab2-num">${result.closed.entry.toFixed(2)}</span>} />
-            <Row label={t('lab2.paper.exit')} value={<span className="lab2-num">${result.closed.exit.toFixed(2)}</span>} />
+            <Row label={t('lab2.paper.entry')} value={<span className="lab2-num">${closedResult.entry.toFixed(2)}</span>} />
+            <Row label={t('lab2.paper.exit')} value={<span className="lab2-num">${closedResult.exit.toFixed(2)}</span>} />
             <Row
               label={t('lab2.paper.pnl')}
-              value={<span className="lab2-num">{result.closed.pnl >= 0 ? '+' : ''}${result.closed.pnl.toFixed(2)} ({result.closed.pnlPct.toFixed(2)}%)</span>}
-              valueClass={result.closed.pnl >= 0 ? 'pos' : 'neg'}
+              value={<span className="lab2-num">{closedResult.pnl >= 0 ? '+' : ''}${closedResult.pnl.toFixed(2)} ({closedResult.pnlPct.toFixed(2)}%)</span>}
+              valueClass={closedResult.pnl >= 0 ? 'pos' : 'neg'}
             />
             <Row
               label={t('lab2.paper.riskMgmtScore')}
-              value={<span className="lab2-num">{result.closed.riskScore}/100</span>}
-              valueClass={result.closed.riskScore >= 80 ? 'pos' : result.closed.riskScore >= 50 ? '' : 'neg'}
+              value={<span className="lab2-num">{closedResult.riskScore}/100</span>}
+              valueClass={closedResult.riskScore >= 80 ? 'pos' : closedResult.riskScore >= 50 ? '' : 'neg'}
             />
-            <Meter value={result.closed.riskScore} accent={result.closed.riskScore >= 80 ? 'mint' : result.closed.riskScore >= 50 ? 'amber' : 'rose'} />
+            <Meter value={closedResult.riskScore} accent={closedResult.riskScore >= 80 ? 'mint' : closedResult.riskScore >= 50 ? 'amber' : 'rose'} />
           </div>
         </ResultCard>
       )}
@@ -398,7 +418,7 @@ export default function PaperTrade({ onBack }) {
         <Row label={t('lab2.paper.totalTrades')} value={<span className="lab2-num">{trades.filter((x) => x.closed).length}</span>} />
         <Row label={t('lab2.paper.winRate')} value={<span className="lab2-num">{winRateFn()}%</span>} />
         <Row
-          label={t('lab2.paper.balance')}
+          label={fa ? 'اعتبار مجازی آزاد' : 'Available virtual credits'}
           value={<AnimatedNumber value={balance} prefix="$" />}
         />
       </Panel>
@@ -408,7 +428,7 @@ export default function PaperTrade({ onBack }) {
 
 function OpenPosition({ open, livePrice, onClose }) {
   const { t } = useTranslation();
-  const pnl = open.side === 'buy' ? (livePrice - open.entry) * open.qty : (open.entry - livePrice) * open.qty;
+  const pnl = !(livePrice > 0) ? NaN : open.side === 'buy' ? (livePrice - open.entry) * open.qty : (open.entry - livePrice) * open.qty;
   const pnlPct = (pnl / (open.entry * open.qty)) * 100;
   const winning = Number.isFinite(pnl) && pnl >= 0;
 
@@ -427,6 +447,7 @@ function OpenPosition({ open, livePrice, onClose }) {
           </span>
         }
       />
+      {open.reservedMargin != null && <Row label={t('lab2.paper.margin', { defaultValue: 'Reserved virtual margin' })} value={<span className="lab2-num">${open.reservedMargin.toFixed(2)}</span>} />}
       <Row label={t('lab2.paper.entry')} value={<span className="lab2-num">${open.entry.toFixed(2)}</span>} />
       <Row label={t('lab2.paper.quantity')} value={<span className="lab2-num">{open.qty}{open.leverage > 1 ? ` (${open.leverage}x)` : ''}</span>} />
       {open.liqPrice != null && (

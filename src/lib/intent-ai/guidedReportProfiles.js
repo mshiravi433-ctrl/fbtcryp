@@ -1,7 +1,17 @@
 /* Static explanations are labelled as method, never passed off as live findings.
- * All seventeen entry menus have a domain-specific contract even without an LLM. */
+ * All nineteen entry menus have a domain-specific contract even without an LLM. */
 const p = (method, risks, missing, next) => ({ method, risks, missing, next });
 export const guidedReportProfiles = {
+  news: p(
+    ['خبر را با منبع و زمان انتشار بخوان؛ زمان دریافت جای زمان انتشار نیست و خلاصهٔ تولیدشده نیز گزارش خبرنگار محسوب نمی‌شود.', 'Read news with source and publication time; retrieval time is not publication time.'],
+    ['تیتر، شایعه یا همزمانی خبر با قیمت اثبات علت نیست؛ اصل گزارش و مستقل‌بودن تأییدها را پیش از نتیجه‌گیری بررسی کن.', 'Headlines, rumours and co-movement are not causal evidence; inspect the original report and independently attributable confirmations.'],
+    ['برای نتیجه، اصل گزارش و تأیید مستقل رویداد لازم است؛ خبر قدیمی یا بدون تاریخ شاهد وضعیت امروز بازار نیست.', 'Conclusions require the original report and independent event verification; old or undated headlines cannot attest current market conditions.'],
+    ['خبر تولیدشدهٔ بازار را با روزنامه‌نگاری اشتباه نگیر؛ برای همین بخش، منبع اصلی و زمان انتشار هر گزارش را جدا بخوان.', 'Do not confuse generated market digests with journalism; check the original publisher and publication time for each item in this desk.']),
+  shop: p(
+    ['قیمت و موجودی محصول به کشور مصرف و ارائه‌دهنده وابسته است؛ مبلغ اسمی اعتبار، ارز پرداخت و کارمزد فروشنده را جدا مقایسه کن.', 'Product pricing and availability depend on redemption country and provider.'],
+    ['محدودیت منطقه، استرداد، انقضا و ارز اعتبار را بررسی کن؛ موجودی کاتالوگ تضمین نهایی تحویل یا قابل‌مصرف‌بودن در هر کشور نیست.', 'Check region restrictions, refunds, expiry and denomination currency.'],
+    ['قیمت نهایی و امکان پرداخت باید در مرحله پرداخت تازه شوند؛ هیچ مبلغی برای یک کشور یا محصول دیگر جایگزین نمی‌شود.', 'Final price and payment availability must be refreshed at checkout.'],
+    ['این گزارش خرید ثبت نمی‌کند و موجودی محصول فرصت سرمایه‌گذاری نیست؛ پیش از پرداخت، شرایط مصرف و قیمت نهایی همان محصول را دوباره بررسی کن.', 'This report submits no purchase; stock availability is not investment opportunity.']),
   stocks: p(
     [
       "نوع ابزار را پیش از مقایسه مشخص کن: توکن سهام، سهم صندوق، دارایی پشتوانه‌دار و قرارداد مشتقه حقوق یکسان ندارند. قیمت پایین‌تر یک واحد به معنی ارزان‌تر بودن ارزش بنیادی نیست.",

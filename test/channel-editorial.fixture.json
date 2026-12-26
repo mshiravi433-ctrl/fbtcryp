@@ -1,0 +1,161 @@
+{
+  "now": 1796371200000,
+  "inputs": {
+    "coins": [
+      {
+        "id": "bitcoin",
+        "name": "bitcoin",
+        "symbol": "BTC",
+        "price": 97000,
+        "change24h": 2,
+        "rank": 1,
+        "mcap": 10000000000,
+        "volume": 2000000000,
+        "lastUpdated": 1796371190000,
+        "marketProvider": "coingecko"
+      },
+      {
+        "id": "ethereum",
+        "name": "ethereum",
+        "symbol": "ETH",
+        "price": 3000,
+        "change24h": 3,
+        "rank": 2,
+        "mcap": 10000000000,
+        "volume": 2000000000,
+        "lastUpdated": 1796371190000,
+        "marketProvider": "coingecko"
+      },
+      {
+        "id": "solana",
+        "name": "solana",
+        "symbol": "SOL",
+        "price": 200,
+        "change24h": 4,
+        "rank": 6,
+        "mcap": 10000000000,
+        "volume": 2000000000,
+        "lastUpdated": 1796371190000,
+        "marketProvider": "coingecko"
+      },
+      {
+        "id": "tether",
+        "name": "tether",
+        "symbol": "USDT",
+        "price": 1,
+        "change24h": 0.01,
+        "rank": 3,
+        "mcap": 10000000000,
+        "volume": 2000000000,
+        "lastUpdated": 1796371190000,
+        "marketProvider": "coingecko"
+      },
+      {
+        "id": "ripple",
+        "name": "ripple",
+        "symbol": "XRP",
+        "price": 2,
+        "change24h": -3,
+        "rank": 5,
+        "mcap": 10000000000,
+        "volume": 2000000000,
+        "lastUpdated": 1796371190000,
+        "marketProvider": "coingecko"
+      }
+    ],
+    "global": {
+      "source": "coingecko",
+      "mcap": 3000000000000,
+      "mcapChange": 1.2,
+      "btcDominance": 55
+    },
+    "news": [
+      {
+        "title": "Fixture headline: sample economic report, not real news",
+        "url": "https://example.com/fixture-story",
+        "source": "fixture",
+        "at": 1796371140000,
+        "lang": "en",
+        "class": "macro"
+      }
+    ],
+    "futures": [
+      {
+        "symbol": "BTCUSDT",
+        "mark": 97000,
+        "funding": 0.0001,
+        "nextFundingAt": 1796385600000,
+        "openInterest": 90000,
+        "high": 98000,
+        "low": 95000,
+        "close": 96800,
+        "lastCloseAt": 1796371199000,
+        "at": 1796371190000
+      }
+    ],
+    "macro": {
+      "items": [
+        {
+          "symbol": "DXY",
+          "priceUsd": 104.2,
+          "change1dPct": 0.2,
+          "at": 1796284800000,
+          "source": "stooq:DX.F"
+        },
+        {
+          "symbol": "GOLD",
+          "priceUsd": 2500,
+          "change1dPct": 1.3,
+          "at": 1796284800000,
+          "source": "stooq:GC.F"
+        },
+        {
+          "symbol": "US10Y",
+          "priceUsd": 4.1,
+          "change1dPct": -0.3,
+          "at": 1796284800000,
+          "source": "fred:DGS10"
+        }
+      ]
+    },
+    "smartMoney": {
+      "schema": "fbt.smart-money-intelligence.v1",
+      "window": "24h",
+      "at": 1796371199000,
+      "indexedAt": 1796370900000,
+      "leaderboard": [
+        {
+          "chain": 1,
+          "address": "0x1111111111111111111111111111111111111111",
+          "qualified": true,
+          "score": 85,
+          "coverage": 0.8,
+          "closedTrades": 20,
+          "realizedUsd": 5000,
+          "winRate": 65,
+          "updatedAt": 1796367600000,
+          "sample": {
+            "observedDays": 40,
+            "swaps": 60,
+            "closedTrades": 20
+          }
+        }
+      ],
+      "observed": {
+        "windowSwaps": [
+          {
+            "chain": 1,
+            "hash": "0x3333333333333333333333333333333333333333333333333333333333333333",
+            "wallet": "0x1111111111111111111111111111111111111111",
+            "token": "0x2222222222222222222222222222222222222222",
+            "symbol": "TEST",
+            "side": "BUY",
+            "valueUsd": 150000,
+            "at": 1796371020000,
+            "qualified": true
+          }
+        ]
+      }
+    }
+  }
+}

@@ -4,6 +4,9 @@
   "version": "1.40.0",
   "type": "module",
   "scripts": {
+    "test:guided-domains": "vitest run test/portfolio-news-rewrite.test.js test/portfolio-research-summary.test.jsx test/guided-domain-rewrite.test.js test/guided-domain-workspace.test.jsx --maxWorkers=1 --no-file-parallelism",
+    "train:ai-foundations": "node scripts/train-fbt-foundations.mjs",
+    "test:ai-foundations": "node --test test/fbt-foundations-training.test.mjs && node scripts/evaluate-fbt-foundations.mjs",
     "predev": "node scripts/vendor-kamino.mjs --soft && node scripts/gen-whats-new.mjs",
     "dev": "concurrently -n web,api -c cyan,magenta \"VITE_ENABLE_SPOT_TRADE=true VITE_ENABLE_DYDX_TPSL=true VITE_ENABLE_FUTURES_HISTORY=true VITE_ENABLE_SPOT_DEPTH=true vite\" \"node --watch server/index.js\"",
     "dev:web": "VITE_ENABLE_SPOT_TRADE=true VITE_ENABLE_DYDX_TPSL=true VITE_ENABLE_FUTURES_HISTORY=true VITE_ENABLE_SPOT_DEPTH=true vite",
@@ -62,7 +65,7 @@
     "test:notifications": "node test/notification-design-probe.mjs && node test/notification-sound-probe.mjs && node test/native-notify-probe.mjs && node test/watch-push-probe.mjs && node test/price-watch-push-probe.mjs && vitest run test/notification-bar.test.jsx test/notification-foreground.test.jsx",
     "test:boot": "vitest run test/app-boot.test.jsx",
     "test:pro-chart": "vitest run test/pro-chart-math.test.js test/pro-chart-ui.test.jsx test/pro-chart-engine.test.jsx test/pro-chart-theme.test.jsx test/pro-chart-prefs.test.jsx test/pro-chart-forecast.test.jsx",
-    "test:forecast": "node --test --test-force-exit test/kronos-forecast.test.mjs && vitest run test/pro-chart-forecast.test.jsx && python3 -m unittest forecast.test_worker && node --test test/kronos-local-math.test.mjs test/kronos-local-storage.test.mjs test/kronos-local-client.test.mjs && node --test --test-force-exit test/kronos-local-model.test.mjs",
+    "test:forecast": "node --test --test-force-exit test/kronos-forecast.test.mjs && vitest run test/pro-chart-forecast.test.jsx test/kronos-research-panel.test.jsx test/kronos-futures-chart.test.jsx test/kronos-trading-chart.test.jsx --maxWorkers=1 --no-file-parallelism && python3 -m unittest forecast.test_worker && node --test test/kronos-local-math.test.mjs test/kronos-local-storage.test.mjs test/kronos-local-client.test.mjs test/kronos-forecast-research.test.mjs && node --test --test-force-exit test/kronos-local-model.test.mjs",
     "preview": "vite preview",
     "start": "node server/index.js",
     "serve": "npm run build && node server/index.js",
@@ -94,7 +97,7 @@
     "test:ai-trade": "node test/hyperliquid-trade-units.mjs && node test/hyperliquid-aitrade-units.mjs && node test/hyperliquid-readonly-units.mjs && node --test test/hyperliquid-trade-research.test.mjs && vitest run test/ai-trade-ui.test.jsx",
     "test:farm": "vitest run test/farm-defi.test.js test/farm-defillama-api.test.js test/farm-defillama-client.test.js test/farm-defillama-ui.test.jsx test/compound-defi.test.js test/farm-aave-panel.test.jsx test/farm-aave-arb-panel.test.jsx test/farm-compound-panel.test.jsx test/farm-lido-panel.test.jsx test/defi-execution-guards.test.js test/morpho-defi.test.js test/lido-defi.test.js test/farm-rollout-gate.test.js test/farm-position-hub.test.jsx test/farm-public-mode.test.js test/farm-pool-execution.test.jsx test/farm-venue-rail.test.jsx test/farm-venue-pins.test.js test/farm-greenhouse-hero.test.jsx",
     "test:farm:live": "node scripts/farm-defillama-smoke.mjs",
-    "test:lab": "vitest run test/lab-screens.test.jsx test/lab-market-data.test.js test/lab-percent-field.test.js test/lab-chart-guide.test.jsx",
+    "test:lab": "node --test test/lab-engine-upgrade.test.mjs && vitest run test/lab-upgrade.test.jsx test/lab-screens.test.jsx test/lab-chart-guide.test.jsx test/lab-market-data.test.js test/lab-percent-field.test.js --maxWorkers=1 --no-file-parallelism",
     "test:more-menu": "vitest run test/more-menu.test.jsx",
     "test:rewards": "vitest run test/rewards-v2.test.jsx test/rewards-v2-ui.test.jsx",
     "test:market:browser": "node test/market-glass-browser.mjs",
@@ -436,7 +439,7 @@
     "grover": "python3 quantum/grover_bitcoin.py --demo",
     "revenue": "node scripts/revenue.mjs",
     "test:quantum": "python3 quantum/test_fbt_quantum.py && python3 quantum/test_grover_bitcoin.py && node --test test/quantum-bridge.test.js test/quantum-cortex-wiring.test.js test/quantum-mining.test.js test/mining-payout-guard.test.js test/admin-miner.test.js test/mining-frontier.test.js test/revenue-model.test.js test/council-weights.test.js test/council-runtime.test.js test/council-wiring.test.js",
-    "test:kronos-local": "node --test test/kronos-local-math.test.mjs test/kronos-local-storage.test.mjs test/kronos-local-client.test.mjs && node --test --test-force-exit test/kronos-local-model.test.mjs",
+    "test:kronos-local": "node --test test/kronos-local-math.test.mjs test/kronos-local-storage.test.mjs test/kronos-local-client.test.mjs test/kronos-forecast-research.test.mjs && node --test --test-force-exit test/kronos-local-model.test.mjs",
     "test:wiring": "node scripts/run-wiring-audit.mjs",
     "test:social": "node --test test/social-feed.test.mjs",
     "test:social-room": "vitest run test/social-harpy-room.test.jsx",
@@ -459,7 +462,8 @@
     "test:kronos-server": "node --test --test-force-exit test/kronos-server-onnx.test.mjs",
     "test:ai-cron-readings": "node test/ai-cron-readings.test.mjs",
     "test:phase-closure": "node test/phase-closure-probe.mjs",
-    "test:phase217-quality": "node test/intent-ai/phase217-answer-quality-probe.mjs"
+    "test:phase217-quality": "node test/intent-ai/phase217-answer-quality-probe.mjs",
+    "test:channel": "node --test test/channel-editorial.test.mjs"
   },
   "dependencies": {
     "@capacitor/browser": "^6.0.6",

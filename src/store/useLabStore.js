@@ -26,6 +26,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { useAppStore } from './useAppStore';
+import { validatePaperTicket, virtualLiquidation } from '../lib/lab/paperTrading';
 import { POINT_VALUES } from '../lib/ranks';
 
 export const LAB_START_BALANCE = 100000; // $100k virtual — matches the design spec
@@ -109,27 +110,27 @@ export const useLabStore = create(
       /* ─────── derived ─────── */
       level: () => levelFromXp(get().xp),
       accuracy: () => {
-        const p = get().predictions;
+        const p = get().predictions.filter(p => p.settled);
         if (p.length === 0) return 0;
-        return Math.round((get().correctPredictions / p.length) * 100);
+        return Math.round((p.filter(p => p.correct).length / p.length) * 100);
       },
       winRate: () => {
         const t = get().paperTrades.filter((x) => x.closed);
         if (t.length === 0) return 0;
-        return Math.round((get().winningTrades / t.length) * 100);
+        return Math.round((t.filter(t => t.pnl > 0).length / t.length) * 100);
       },
 
       /* ─────── money ─────── */
       addXp(amount, reason = '') {
-        if (!(amount > 0)) return;
+        if (!Number.isFinite(amount) || !(amount > 0)) return;
         set((s) => ({ xp: s.xp + amount }));
       },
       creditBalance(amount) {
-        if (!(amount > 0)) return;
+        if (!Number.isFinite(amount) || !(amount > 0)) return;
         set((s) => ({ balance: +(s.balance + amount).toFixed(2) }));
       },
       debitBalance(amount) {
-        if (!(amount > 0)) return;
+        if (!Number.isFinite(amount) || !(amount > 0)) return;
         if (get().balance < amount) return false;
         set((s) => ({ balance: +(s.balance - amount).toFixed(2) }));
         return true;
@@ -146,7 +147,7 @@ export const useLabStore = create(
       },
       settlePrediction(id, exitPrice) {
         const target = get().predictions.find((p) => p.id === id);
-        if (!target || target.settled) return;
+        if (!target || target.settled || !Number.isFinite(exitPrice) || exitPrice <= 0 || Date.now() < target.expiry) return;
         const dir = exitPrice > target.entryPrice ? 'up' : exitPrice < target.entryPrice ? 'down' : 'flat';
         const correct = dir === target.dir;
         const accuracy = correct ? Math.min(100, 60 + target.confidence * 0.4) : Math.max(0, 100 - target.confidence);
@@ -162,15 +163,22 @@ export const useLabStore = create(
 
       /* ─────── paper trades ─────── */
       openPaperTrade(t) {
+        const checked = validatePaperTicket(t, get().balance, get().paperTrades);
+        if (!checked.ok) return null;
         const id = uid();
-        const entry = { id, closed: false, openedAt: Date.now(), ...t };
-        set((s) => ({ paperTrades: [entry, ...s.paperTrades] }));
+        const entry = { ...t, id, closed: false, openedAt: Date.now(),
+          leverage: checked.leverage, reservedMargin: checked.margin, capitalAtOpen: get().balance,
+          liqPrice: virtualLiquidation(t.entry, checked.leverage, t.side), source: 'simulated' };
+        set((s) => ({ paperTrades: [entry, ...s.paperTrades.filter(t => !t.closed).concat(s.paperTrades.filter(t => t.closed).slice(0, 199))], balance: +(s.balance - checked.margin).toFixed(2) }));
         return id;
       },
-      closePaperTrade(id, exitPrice) {
+      closePaperTrade(id, exitPrice, context = {}) {
         const trade = get().paperTrades.find((t) => t.id === id);
-        if (!trade || trade.closed) return;
-        const pnl = trade.side === 'buy' ? (exitPrice - trade.entry) * trade.qty : (trade.entry - exitPrice) * trade.qty;
+        if (!trade || trade.closed || !(trade.entry > 0) || !(trade.qty > 0) || !Number.isFinite(exitPrice) || exitPrice <= 0 || (context.symbol && context.symbol !== trade.symbol)) return null;
+        const rawPnl = trade.side === 'buy' ? (exitPrice - trade.entry) * trade.qty : (trade.entry - exitPrice) * trade.qty;
+        if (!Number.isFinite(rawPnl)) return null;
+        const margin = trade.reservedMargin ?? (trade.entry * trade.qty / (trade.leverage || 1));
+        const pnl = Math.max(-margin, rawPnl);
         const pnlPct = ((pnl / (trade.entry * trade.qty)) * 100);
         const won = pnl > 0;
         // Risk Management Score: how disciplined were they?
@@ -179,17 +187,17 @@ export const useLabStore = create(
         const plannedReward = trade.tp ? Math.abs(trade.tp - trade.entry) : 0;
         const riskRatio = plannedReward / Math.max(plannedRisk, 0.0001);
         const usedBoth = trade.stop && trade.tp ? 1 : 0;
-        const sizeScore = trade.qty * trade.entry < 0.1 * get().balance ? 1 : 0; // <10% of balance
+        const sizeScore = trade.qty * trade.entry < 0.1 * (trade.capitalAtOpen ?? get().balance) ? 1 : 0; // <10% of balance
         const riskScore = Math.round(
           40 + usedBoth * 25 + sizeScore * 20 + Math.min(15, riskRatio * 3)
         );
         set((s) => ({
           paperTrades: s.paperTrades.map((t) =>
-            t.id === id ? { ...t, exit: exitPrice, pnl, pnlPct, closed: true, closedAt: Date.now(), riskScore } : t
+            t.id === id ? { ...t, exit: exitPrice, pnl, pnlPct, closed: true, closedAt: Date.now(), riskScore, rawPnl, lossCapped: rawPnl < -margin } : t
           ),
           tradesCount: s.tradesCount + 1,
           winningTrades: s.winningTrades + (won ? 1 : 0),
-          balance: +(s.balance + pnl).toFixed(2)
+          balance: +(Math.max(0, s.balance + (trade.reservedMargin ?? 0) + pnl)).toFixed(2)
         }));
         if (won) get().addXp(50, 'winning trade');
         else get().addXp(10, 'closed trade');
@@ -208,12 +216,13 @@ export const useLabStore = create(
 
       /* ─────── challenges ─────── */
       completeChallenge(c) {
+        const alreadyRewarded = c.scenarioId && get().challenges.some(row => row.scenarioId === c.scenarioId);
         const entry = { id: uid(), at: Date.now(), ...c };
         set((s) => ({
           challenges: [entry, ...s.challenges],
           challengeWins: s.challengeWins + (c.outcome === 'win' ? 1 : 0)
         }));
-        get().addXp(c.xpAward || 30, 'challenge');
+        if (!alreadyRewarded) get().addXp(c.xpAward || 30, 'challenge');
         /*
          * A completed learning scenario is real activity (one reward per
          * scenario — the scenarioId travels as the idempotent reference; no
@@ -227,6 +236,8 @@ export const useLabStore = create(
 
       /* ─────── lessons ─────── */
       completeLesson(lessonId, score) {
+        if (!Number.isFinite(score) || score < 0 || score > 100 || typeof lessonId !== 'string') return;
+        const previous = get().lessons.scores[lessonId] ?? 0;
         set((s) => {
           const completed = s.lessons.completed.includes(lessonId)
             ? s.lessons.completed
@@ -237,13 +248,16 @@ export const useLabStore = create(
             lessonsDone: completed.length
           };
         });
-        get().addXp(Math.round(score / 4), 'lesson');
+        get().addXp(Math.max(0, Math.round(score / 4) - Math.round(previous / 4)), 'lesson');
       },
 
       /* ─────── strategy lab ─────── */
       saveStrategy(strat) {
-        const entry = { id: uid(), createdAt: Date.now(), ...strat };
-        set((s) => ({ strategies: [entry, ...s.strategies] }));
+        const signature = JSON.stringify([strat.rules, strat.backtest?.seed, strat.backtest?.feeBps, strat.backtest?.slippageBps, strat.backtest?.periodDays, strat.backtest?.initialCash]);
+        const previous = get().strategies.find(row => row.signature === signature);
+        if (previous) return previous.id;
+        const entry = { id: uid(), createdAt: Date.now(), ...strat, signature };
+        set((s) => ({ strategies: [entry, ...s.strategies].slice(0, 50) }));
         if (strat.backtest?.returnPct > get().bestStrategyReturn) {
           set({ bestStrategyReturn: strat.backtest.returnPct });
         }
@@ -294,7 +308,8 @@ export const useLabStore = create(
           lessons: { completed: [], scores: {} },
           strategies: [],
           defi: [],
-          whatifs: []
+          whatifs: [],
+          leaderboard: START_LEADERBOARD.map(row => ({ ...row }))
         });
       }
     }),

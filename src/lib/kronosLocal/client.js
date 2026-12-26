@@ -15,8 +15,8 @@
  * • No server model call. The only network requests here are (a) the ~1 KB
  *   manifest and (b) the model files — both plain static GETs. This module
  *   never imports the API client and never posts candles anywhere.
- * • One forecast at a time. `runForecast` serialises; a second call aborts the
- *   first (a phone that runs two 200-bar prefills is a phone that shows the
+ * • One forecast at a time. `runForecast` rejects concurrent work as BUSY
+ *   (a phone that runs two 200-bar prefills is a phone that shows the
  *   out-of-memory screen).
  * • Cancellation really stops work: the worker is terminated, not just
  *   flagged, so an in-flight prefill cannot keep burning CPU behind a closed
@@ -24,6 +24,8 @@
  * • Identical inputs on the same device are answered from a short-lived cache
  *   instead of re-running the model for a redraw.
  */
+
+import { forecastContentKey } from './forecastResearch.js';
 
 import {
   RESULT_CACHE_MAX, RESULT_CACHE_PREFIX, RESULT_CACHE_TTL_MS,
@@ -282,12 +284,14 @@ export function __resetForecastReadForTests() {
 export async function runForecast(candles, opts = {}) {
   const {
     horizon = 12, temperature = 1, topP = 0.9, topK = 0, signal,
-    useCache = true, onPhase = () => {}, seed
+    useCache = true, onPhase = () => {}, seed = 42
   } = opts;
+  if (signal?.aborted) throw new KronosStorageError('WORKER_CANCELLED');
   const ready = workerReady ? await workerReady : null;
+  if (signal?.aborted) throw new KronosStorageError('WORKER_CANCELLED');
   if (!ready) throw new KronosStorageError('MODEL_NOT_READY');
 
-  const key = forecastSignature(candles, { horizon, temperature, topP, topK });
+  const key = forecastSignature(candles, { horizon, temperature, topP, topK, seed });
   if (useCache) {
     const hit = cacheGet(key);
     if (hit) {
@@ -296,7 +300,9 @@ export async function runForecast(candles, opts = {}) {
     }
   }
 
-  activeJob?.abort();
+  // Do not terminate a ready worker then try to dispatch a job to it.
+  // A holdout check and a live projection share one engine; callers can retry.
+  if (activeJob) throw new KronosStorageError('BUSY');
   const id = `job-${(jobSeq += 1)}`;
   const controller = new AbortController();
   activeJob = { id, abort: () => { controller.abort(); terminateWorker(); } };
@@ -359,16 +365,14 @@ export function cachedResult(candles, opts) {
   return cacheGet(forecastSignature(candles, opts));
 }
 
-/** Stable key: the bars that matter (last two) + window length + horizon + knobs. */
-export function forecastSignature(candles, { horizon = 12, temperature = 1, topP = 0.9, topK = 0 } = {}) {
-  if (!Array.isArray(candles) || !candles.length) return 'empty';
-  const last = candles[candles.length - 1];
-  const prev = candles[candles.length - 2] || last;
-  const model = manifest?.model?.id || 'kronos';
-  return [
-    model, candles.length, prev.t, prev.c.toPrecision(10), last.t, last.c.toPrecision(10),
-    horizon, temperature, topP, topK
-  ].join('|');
+/** Exact content identity, versioned away from old last-two-close cache entries.
+ * All OHLCV/context/sampling/model inputs matter, including a requested seed.
+ * Deliberately no lossy price rounding or digest collisions in this small cache. */
+export function forecastSignature(candles, { horizon = 12, temperature = 1, topP = 0.9, topK = 0, seed = 42 } = {}) {
+  return JSON.stringify([
+    'forecast-v2', manifest?.model, manifest?.schema, manifest?.files,
+    forecastContentKey(candles), horizon, temperature, topP, topK, seed
+  ]);
 }
 
 // ── worker plumbing ────────────────────────────────────────────────────────
@@ -497,6 +501,7 @@ function cacheGet(key) {
       return null;
     }
     resultCache.set(key, { at: parsed.at, value: clean });
+    trimMemoryCache();
     return clean;
   } catch { return null; }
 }
@@ -506,6 +511,7 @@ function cacheSet(key, value) {
   if (!clean) return;
   const entry = { at: Date.now(), value: clean };
   resultCache.set(key, entry);
+  trimMemoryCache();
   try {
     globalThis.localStorage?.setItem(`${RESULT_CACHE_PREFIX}${key}`, JSON.stringify(entry));
     const keys = Object.keys(globalThis.localStorage)
@@ -515,6 +521,10 @@ function cacheSet(key, value) {
       for (const k of keys.slice(0, keys.length - RESULT_CACHE_MAX)) globalThis.localStorage.removeItem(k);
     }
   } catch { /* quota or private mode: the memory cache still answers */ }
+}
+
+function trimMemoryCache() {
+  while (resultCache.size > RESULT_CACHE_MAX) resultCache.delete(resultCache.keys().next().value);
 }
 
 function clearResultCache() {

@@ -42,10 +42,16 @@ export async function runGuidedAnalysis(state, catalog, options = {}) {
     options,
   );
   report.reads ||= [];
+  if (state.category === 'whales' && ['topWhale', 'topWallet', 'topTrades', 'topCoin', 'solanaCoin', 'losers', 'whaleBehavior'].includes(state.action)) {
+    const { readWhaleDomainResearch } = await import('./guidedDomainResearch.js');
+    const researched = await readWhaleDomainResearch(state, options);
+    report.domainResearch = researched.domain;
+    report.reads.push(...researched.reads);
+  }
   report.reads.push({ name: "guided-readonly-report", status: "local" });
   const spec = surfaceFor(state);
   // A paused cortex is never silently resumed. It only receives public live rows.
-  if (!pairOnly && MARKET_TOPICS.has(state.category)) {
+  if (!pairOnly && !report.futuresAnalysis && MARKET_TOPICS.has(state.category)) {
     if (typeof options.cortexTick === "function") {
       try {
         const rows = await boundedRead(
@@ -300,7 +306,11 @@ export async function runGuidedAnalysis(state, catalog, options = {}) {
     researchTools = await import('./guidedResearchEvidence.js');
     report.researchBrief = researchTools.buildGuidedResearchEvidence(state, catalog, report);
   }
-  const researchGate = gate => researchTools ? researchTools.applyGuidedResearchGate(gate, report.researchBrief) : gate;
+  const researchGate = gate => {
+    const checked = researchTools ? researchTools.applyGuidedResearchGate(gate, report.researchBrief) : gate;
+    return report.futuresAnalysis?.verdict === 'ABSTAIN' ? { ...checked, verdict: 'ABSTAIN', canExecute: false,
+      reasons: [...new Set([...(checked.reasons || []), 'INCOMPLETE_SELECTED_VENUE_EVIDENCE'])] } : checked;
+  };
   report.presentation.integrity = researchGate(assessReportEvidence(
     report.presentation.blocks,
     { state, catalog, reads: report.reads, reader: spec?.reader },
@@ -372,6 +382,10 @@ export async function runGuidedAnalysis(state, catalog, options = {}) {
     { locale: options.locale || "en", privateTopic },
   );
   if (researchTools) groundedPacket = researchTools.attachGuidedResearchEvidence(groundedPacket, report.researchBrief);
+  if (report.domainResearch || report.futuresAnalysis) {
+    const { attachDomainContext } = await import('./guidedDomainContext.js');
+    groundedPacket = attachDomainContext(groundedPacket, report);
+  }
   const evidence = {
     ...groundedPacket,
     ...(privateTopic
