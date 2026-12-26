@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ launch screen only, NOT the launcher icon. One finite reveal.
+     Static vector is the settled state if OS animations are disabled. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="288dp" android:height="288dp"
+            android:viewportWidth="108" android:viewportHeight="108">
+            <!-- Keep all artwork inside the system splash safe circle. -->
+            <path android:name="halo" android:fillColor="#00000000"
+                android:strokeColor="#A4DFFF" android:strokeAlpha="0.14"
+                android:strokeWidth="0.7"
+                android:pathData="M54,24 A30,30 0,1 1,54,84 A30,30 0,1 1,54,24" />
+            <group android:name="brand_turn" android:pivotX="54" android:pivotY="54">
+                <group android:scaleX="2.1" android:scaleY="2.1"
+                    android:translateX="28.8" android:translateY="28.8">
+                    <path android:fillColor="#00000000" android:strokeColor="#86E8ED"
+                        android:strokeWidth="1.35" android:strokeLineCap="round"
+                        android:pathData="M13.94,4.76 A7.5,7.5 0,0 1,13.94,19.24" />
+                    <path android:fillColor="#00000000" android:strokeColor="#C6AEF7"
+                        android:strokeWidth="1.35" android:strokeLineCap="round"
+                        android:pathData="M10.06,19.24 A7.5,7.5 0,0 1,10.06,4.76" />
+                    <path android:fillColor="#86E8ED"
+                        android:pathData="M10.08,20.28 L14.61,21.75 L13.27,16.73 Z" />
+                    <path android:fillColor="#C6AEF7"
+                        android:pathData="M13.92,3.72 L9.39,2.25 L10.73,7.27 Z" />
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="brand_turn">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="rotation" android:valueFrom="-18"
+                android:valueTo="0" android:valueType="floatType" android:duration="900"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="halo">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="strokeAlpha" android:valueFrom="0.50"
+                android:valueTo="0.14" android:valueType="floatType" android:duration="900"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+</animated-vector>

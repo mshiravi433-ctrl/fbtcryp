@@ -1,7 +1,7 @@
 import LaunchEmblem from '../components/LaunchEmblem';
 import '../styles/launch-studio.css';
 import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { openUrl, isSafeUrl } from '../lib/browser';
 import { IconInstagram, IconLinkedin, IconBriefcase, IconMail, IconXLogo, IconSwap, IconShield, IconWallet, IconChevronRight } from '../components/Icons';
@@ -63,6 +63,7 @@ const SOCIAL_MARKS = {
  */
 export default function Splash({ onStart, hideGalaxy }) {
   const { t } = useTranslation();
+  const reduced = useReducedMotion();
 
   // The optional GPU engine is not part of the first-paint graph. Keep the
   // galaxy and Start button usable while it loads, or if the chunk is offline.
@@ -92,22 +93,22 @@ export default function Splash({ onStart, hideGalaxy }) {
 
       <div className="splash-center">
         <div className="launch-edition">FBT / YOUR ONCHAIN SPACE</div>
-        <LaunchEmblem />
+        <LaunchEmblem animated />
 
         <motion.h1
           className="splash-name"
-          initial={{ opacity: 0, y: 14 }}
+          initial={reduced ? false : { opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.45, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+          transition={reduced ? { duration: 0 } : { delay: 0.45, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
         >
           FBT&nbsp;Swap
         </motion.h1>
 
         <motion.p
           className="splash-tag"
-          initial={{ opacity: 0, y: 12 }}
+          initial={reduced ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.58, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+          transition={reduced ? { duration: 0 } : { delay: 0.58, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
         >
           {t('splash.tagline')}
         </motion.p>
@@ -119,14 +120,14 @@ export default function Splash({ onStart, hideGalaxy }) {
       </div>
       <motion.div
         className="splash-foot"
-        initial={{ opacity: 0, y: 18 }}
+        initial={reduced ? false : { opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.75, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+        transition={reduced ? { duration: 0 } : { delay: 0.75, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
       >
         <motion.button
           type="button"
           className="btn btn-primary splash-btn"
-          whileTap={{ scale: 0.97 }}
+          whileTap={reduced ? undefined : { scale: 0.97 }}
           onClick={onStart}
           autoFocus
         >

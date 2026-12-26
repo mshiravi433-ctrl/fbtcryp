@@ -21,6 +21,9 @@ jobs:
       - name: Ensure Android SDK
         run: bash ci/ensure-android-sdk.sh
 
+      - name: Compile animated launch resources
+        run: bash ci/check-launch-resources.sh
+
       # GitHub does NOT expose secrets to a script automatically — they only
       # reach the process through an explicit `env:` block. Without this the
       # build silently falls back to a debug APK even when all four secrets
