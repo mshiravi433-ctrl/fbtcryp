@@ -342,7 +342,7 @@ const ok = (name, condition) => {
   const emptyProgress = decode(renderBannerPng({ tone: 'profit', progress: 0 }));
   const fullProgress = decode(renderBannerPng({ tone: 'profit', progress: 100 }));
   ok('0% has an empty rail, while 100% fills it',
-    fullProgress.rgb(300, 445)[1] - emptyProgress.rgb(300, 445)[1] > 80);
+    fullProgress.rgb(300, 443)[1] - emptyProgress.rgb(300, 443)[1] > 80);
   ok('Persian digits produce the same correct artwork as Latin digits',
     renderBannerPng({ tone: 'profit', value: '+۱۲.۴٪' })
       .equals(renderBannerPng({ tone: 'profit', value: '+12.4%' })));
@@ -351,15 +351,16 @@ const ok = (name, condition) => {
      for a loss. */
   const pBl = fingerprint(pImg, 0, 400, 240, 512);
   const lBl = fingerprint(lImg, 0, 400, 240, 512);
-  ok('a profit card glows green in its primary corner', pBl.gr > 40);
-  ok('a loss card glows red in the same corner', lBl.gr < 0 && lBl.rb > 25);
-  ok('the two cards are not the same picture', Math.abs(pBl.gr - lBl.gr) > 60);
+  ok('a minimal profit card retains a subtle green primary tint', pBl.gr > 5);
+  ok('a minimal loss card retains a subtle red primary tint', lBl.gr < 0 && lBl.rb > 2);
+  ok('the primary tint stays restrained instead of flooding the card', pBl.gr < 35 && lBl.rb < 35);
+  ok('the two cards are not the same picture', Math.abs(pBl.gr - lBl.gr) > 12);
 
   /* The top-right glow is the secondary colour: cyan for profit, violet for a
      loss — i.e. red-dominant, so `r − b` separates them. */
   const pTr = fingerprint(pImg, 780, 0, 1024, 160);
   const lTr = fingerprint(lImg, 780, 0, 1024, 160);
-  ok('a profit card has a cyan secondary glow', pTr.gr > 20);
+  ok('a profit card has a cyan secondary glow', pTr.gr > 5);
   ok('a loss card has a violet secondary glow', lTr.gr < 0);
 
   /* The big number is drawn in white on the left; a card whose text layer
@@ -442,9 +443,20 @@ const ok = (name, condition) => {
   ok('the card uses no backdrop-filter (the APK would repaint it per frame)',
     !/backdrop-filter/.test(css));
 
+  ok('notification geometry is owned by one stylesheet, not overridden after Market loads',
+    !/^\.nbar/m.test(read('src/styles/market-2026-redesign.css')));
+  ok('the floating card has a compact desktop width cap', /max-width: 392px/.test(css));
+  ok('the notification host is centred on every screen size', /align-items: center/.test(css) && !/align-items: flex-end/.test(css));
+  ok('the close control retains a 44px touch target', /width: 44px;/.test(css) && /height: 44px;/.test(css));
+  const guideCss = read('src/styles/browser-guide-sheet.css');
+  ok('the market guide is top-centred and narrow, not a full-width bottom sheet',
+    /align-items: flex-start/.test(guideCss) && /justify-content: center/.test(guideCss) && /480px/.test(guideCss));
+
   const bar = read('src/components/NotificationBar.jsx');
   ok('the bar is driven by the design system, not by its own colours',
     /toneSpec\(/.test(bar) && !/#[0-9a-fA-F]{6}/.test(bar.replace(/\/\*[\s\S]*?\*\//g, '')));
+  ok('the minimal card no longer downloads a texture or paints decorative orbits',
+    !/className="nbar__(?:grid|orbit|sheen)"/.test(bar));
   ok('the bar renders the same tone labels the pusher uses', /TONES/.test(bar));
   ok('the Settings preview reuses the real card', /export function NotificationPreview/.test(bar));
 
@@ -598,6 +610,8 @@ const ok = (name, condition) => {
 {
   const alerts = read('src/lib/priceAlerts.js');
   const signals = read('src/pages/Signals.jsx');
+  const delivery = read('src/lib/signalAlertDelivery.js');
+  ok('the mounted Signals page retains the extracted delivery path', /processSignalAlerts\(/.test(signals));
 
   ok('a favourites price alert colours itself from the direction of the move',
     /tone: Number\(a\.changePct\) >= 0 \? 'profit' : 'loss'/.test(alerts));
@@ -611,10 +625,10 @@ const ok = (name, condition) => {
     (alerts.match(/url: `\/coin\/\$\{a\.id\}`/g) || []).length >= 2);
 
   ok('a fired signal alert is green when the level breaks upward',
-    /tone: a\.condition === 'above' \? 'profit' : 'loss'/.test(signals));
-  ok('a fired signal alert is tagged per alert row', /tag: `fbt-sig-\$\{a\.id\}`/.test(signals));
+    /tone: alert\.condition === 'above' \? 'profit' : 'loss'/.test(delivery));
+  ok('a fired signal alert is tagged per alert row', /tag: `fbt-sig-\$\{alert\.id\}`/.test(delivery));
   ok('a price-threshold alert shows the price as the hero value',
-    /value: a\.kind === 'price' \? formatValue\(\{ rate: a\.value \}\)/.test(signals));
+    /value: alert\.kind === 'price' \? formatValue\(\{ rate: alert\.value \}\)/.test(delivery));
 
   /* Arming an alert was notifying even when createAlert() rejected the input.
      The guard now also says WHY (the sheet's refusal line), so what is pinned
@@ -629,7 +643,7 @@ const ok = (name, condition) => {
 
   /* No alert call site may fall back to a bare title/body again. */
   const bare = [...alerts.matchAll(/showLocalNotification\([^;]*?\);/gs)]
-    .concat([...signals.matchAll(/showLocalNotification\([^;]*?\);/gs)])
+    .concat([...`${signals}\n${delivery}`.matchAll(/showLocalNotification\([^;]*?\);/gs)])
     .filter((m) => !/tone:/.test(m[0]));
   ok(`no alert call site omits a tone (found ${bare.length})`, bare.length === 0);
 }

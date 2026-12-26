@@ -27,9 +27,10 @@ try {
   await page.waitForSelector('.mx-market', { timeout: 90000 });
   await page.waitForSelector('.browser-guide-dialog', { timeout: 60000 });
   assert.equal(await page.$('.splash, .welcome-stage, .onb-stage'), null);
-  const sheet = await page.$eval('.browser-guide-dialog', el => { const r = el.getBoundingClientRect(); return { top: r.top, height: r.height, bottom: r.bottom }; });
+  const sheet = await page.$eval('.browser-guide-dialog', el => { const r = el.getBoundingClientRect(); return { top: r.top, height: r.height, bottom: r.bottom, center: r.x + r.width / 2, width: r.width }; });
   assert.ok(sheet.height >= 844 * .5 && sheet.height <= 844 * .9, JSON.stringify(sheet));
-  assert.ok(sheet.top > 0 && sheet.bottom <= 844);
+  assert.ok(sheet.top >= 12 && sheet.top <= 24 && sheet.bottom <= 844);
+  assert.ok(sheet.width <= 480 && Math.abs(sheet.center - 195) <= 1);
   await page.screenshot({ path: '.scratch/entry-academy/browser-market-guide.png' });
   for (let i = 1; i < 4; i++) {
     await page.click(`.guide-rail-item:nth-child(${i + 1})`);

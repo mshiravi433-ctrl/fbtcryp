@@ -590,7 +590,7 @@ function buildNotification(payload = {}) {
    * fetches it.
    */
   const image = payload.image
-    || `/api/notif/banner.png?t=${encodeURIComponent(tone)}&d=2${
+    || `/api/notif/banner.png?t=${encodeURIComponent(tone)}&d=3${
       payload.value ? `&v=${encodeURIComponent(payload.value)}` : ''
     }${payload.label ? `&l=${encodeURIComponent(payload.label)}` : ''}${
       payload.kicker ? `&k=${encodeURIComponent(payload.kicker)}` : ''

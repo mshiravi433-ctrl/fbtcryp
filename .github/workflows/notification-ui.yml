@@ -1,0 +1,41 @@
+name: Notification design checks
+on:
+  push:
+    branches: [main, 'arena/**']
+    paths:
+      - 'src/components/NotificationBar.jsx'
+      - 'src/components/BrowserGuideSheet.jsx'
+      - 'src/styles/notification-bar.css'
+      - 'src/styles/browser-guide-sheet.css'
+      - 'src/styles/market-2026-redesign.css'
+      - 'src/lib/notificationDesign.js'
+      - 'src/lib/notify.js'
+      - 'src/lib/signalAlertDelivery.js'
+      - 'server/notificationBanner.js'
+      - 'public/sw.js'
+      - 'test/*notification*'
+      - 'test/*notify*'
+      - 'test/*push*'
+      - 'package.json'
+      - '.github/workflows/notification-ui.yml'
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: notification-ui-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  notification-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # All device/push/provider calls are mocked; no real push or trade.
+      - run: npm run test:notifications
+      - run: npm run test:boot

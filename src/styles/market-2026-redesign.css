@@ -16,17 +16,8 @@
   pointer-events: none;
 }
 
-.nbar.nbar--compact {
-  top: calc(8px + env(safe-area-inset-top)) !important;
-  max-width: min(360px, calc(100vw - 24px)) !important;
-}
-.nbar.nbar--compact .nbar__card {
-  padding: 10px 12px !important;
-  border-radius: 16px !important;
-}
-.nbar.nbar--compact .nbar__brand-sub {
-  display: none !important;
-}
+/* Notification placement belongs to notification-bar.css. A page-specific
+   max-width on the fixed host shifts RTL cards off-centre after Market loads. */
 
 .mx-market .mx-intel-rail-pane[hidden] {
   display: none !important;
