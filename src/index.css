@@ -6424,32 +6424,9 @@ a.wallet-option,
   margin-top: auto;
 }
 
-.splash-mark {
-  position: relative;
-  width: 108px;
-  height: 108px;
-  display: grid;
-  place-items: center;
-  border-radius: 34px;
-  background:
-    linear-gradient(158deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02) 55%, transparent),
-    rgba(255, 255, 255, 0.03);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 18px 44px -22px rgba(0, 229, 255, 0.55);
-}
-
-/* Conic ring, rotating slowly. Masked to a hairline so it reads as an orbit
-   rather than a spinning disc. */
-.splash-ring {
-  position: absolute;
-  inset: -2px;
-  border-radius: 36px;
-  background: conic-gradient(from 0deg, transparent 0deg, #00e5ff 90deg, #7c4dff 180deg, #ff2d95 260deg, transparent 320deg);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
-  opacity: 0.85;
-}
+/* The old splash-mark/splash-ring were replaced by LaunchEmblem. Keep its
+   styles lazy in launch-studio.css instead of shipping unused logo paint in
+   the initial Market stylesheet. */
 
 .splash-name {
   margin: 26px 0 0;
@@ -6490,10 +6467,7 @@ a.wallet-option,
 
 :root[data-theme='light'] .splash { background: var(--bg-void, #f4f5fa); }
 :root[data-theme='light'] .splash-glow { opacity: 0.55; }
-:root[data-theme='light'] .splash-mark {
-  background: linear-gradient(158deg, #fff, rgba(255, 255, 255, 0.7));
-  box-shadow: inset 0 1px 0 #fff, 0 16px 40px -22px rgba(124, 77, 255, 0.5);
-}
+
 
 /* On the light theme a full-strength neon fluid is blinding; it becomes a
    soft colour wash and the vignette lightens so the white mark still reads. */

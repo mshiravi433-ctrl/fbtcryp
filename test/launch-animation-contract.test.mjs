@@ -33,6 +33,7 @@ test('native animated vector is API-31 scoped with finite durations and safe fal
 test('only the installed first-run Start opts into the web animation', () => {
   assert.match(read('src/pages/Splash.jsx'), /<LaunchEmblem animated\s*\/>/);
   assert.match(read('src/pages/Welcome.jsx'), /<LaunchEmblem small\s*\/>/);
+  assert.doesNotMatch(read('src/index.css'), /\.splash-(?:mark|ring)\s*\{/);
   const entry = read('src/lib/webEntry.js');
   assert.match(entry, /return Boolean\(native \|\| standalone\)/);
   assert.doesNotMatch(read('src/components/LaunchEmblem.jsx'), /setTimeout|requestAnimationFrame|fetch\(/);
