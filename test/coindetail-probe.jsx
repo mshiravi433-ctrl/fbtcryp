@@ -278,16 +278,9 @@ export async function run(container) {
             );
           });
 
-          if (mode === 'candle') {
-            /* Click the candle toggle the way a user would. */
-            const btns = [...container.querySelectorAll('.segmented button')];
-            const candleBtn = btns[1];
-            if (candleBtn) {
-              await act(async () => {
-                candleBtn.click();
-              });
-            }
-          }
+          // Explicitly exercise both modes; candles are the landing default.
+          const modeButton = container.querySelector(`.coin-workspace-rail button:nth-child(${mode === 'line' ? 1 : 2})`);
+          if (modeButton) await act(async () => { modeButton.click(); });
 
           /* Let the polled fetches settle and any second render run. */
           await act(async () => {

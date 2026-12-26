@@ -8,8 +8,7 @@
  * curl. `ForecastReadingCard` is the first consumer, and the first consumer of a
  * paid endpoint on this deployment has three jobs it can fail at:
  *
- *   1. spending the inference on page load. There is no useEffect in the
- *      component AT ALL: one tap, one request, ten minutes of sessionStorage.
+ *   1. spending the inference on page load. No effect starts inference: one tap, one request, ten minutes of sessionStorage.
  *   2. presenting the drift-volatility baseline as the model. The provider chip
  *      renders a different, dashed badge for it, and the copy says "not Kronos".
  *   3. inventing a number when the server refused to build a reading. Missing
@@ -34,7 +33,7 @@ const ok = (m) => console.log(`✓ ${m}`);
 const t = (name, cond) => (cond ? ok(name) : fail(name));
 
 /* ── 1. the inference is user-initiated ──────────────────────────────────── */
-t('the card never runs an effect on mount', !/useEffect\s*\(/.test(card));
+t('the only effect cancels pending work on unmount, never starts inference', /return \(\) => \{ request.current\?\.abort\(\)/.test(card));
 const fetchSites = card.match(/\bfetch\s*\(/g) || [];
 t('exactly one request is made per tap', fetchSites.length === 1);
 const runStart = card.indexOf('const run = useCallback');

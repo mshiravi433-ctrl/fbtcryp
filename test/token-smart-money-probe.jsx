@@ -142,9 +142,11 @@ export async function run(container) {
     requested.length === 1 && /window=24h/.test(requested[0]), requested.join(' | '));
   check('expanded, the buying/selling/net tiles render the 24h flow',
     all('.sm-metric').length >= 3 && /\$230/.test(text()) && /\$640/.test(text()), text().slice(0, 200));
-  check('the window the numbers describe is printed, not assumed',
-    /(۲۴ ساعت|24 hours)/.test(q('[data-testid="sm-token-window-note"]')?.textContent || ''),
-    q('[data-testid="sm-token-window-note"]')?.textContent);
+  check('the window is named once in the header, without a duplicate note',
+    /(۲۴ ساعت|24 hours|24h)/.test(q('[data-testid="sm-token-window-badge"]')?.textContent || '')
+      && all('[data-testid="sm-token-window-badge"]').length === 1
+      && !q('[data-testid="sm-token-window-note"]'),
+    q('[data-testid="sm-token-window-badge"]')?.textContent);
 
   /* once the response lands, the identity names the token the SERVER read */
   const expandedIdentity = q('[data-testid="sm-token-identity"]');

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
+import '../i18n/tokenDetail';
 import { fetchToken, fmtUsd, shortAddr } from '../lib/smartMoneyClient';
+import { measuredBuyShare } from '../lib/tokenDetailInsights';
 import { EVM_CHAINS } from '../lib/chains';
 import '../styles/smart-money-intelligence.css';
 
@@ -59,6 +61,7 @@ const fmtInt = (n) => (Number.isFinite(Number(n)) ? Number(n).toLocaleString('en
  */
 export default function TokenSmartMoney({ chainId = 1, address, embedded = true, collapsible = true }) {
   const { t } = useTranslation();
+  const still = useReducedMotion();
   /* 'solana' is a first-class chain here (base58 mints are served by the
      intel route); it must survive the prop instead of being coerced to 1. */
   const chain = chainId === 'solana' ? 'solana' : Number(chainId) || 1;
@@ -66,9 +69,9 @@ export default function TokenSmartMoney({ chainId = 1, address, embedded = true,
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   /*
-   * Embedded in the token page this card sits between the chart and the safety
-   * box, so it starts COLLAPSED (the standalone /smart-money/token route starts
-   * OPEN, because there the user navigated precisely to read it).
+   * Collapsible embeds start closed. The dedicated token-detail tab passes
+   * collapsible=false and only mounts after selection; the standalone route
+   * starts open because its visitor explicitly navigated to this report.
    */
   const [openState, setOpenState] = useState(!embedded);
   const open = collapsible ? openState : true;
@@ -110,6 +113,7 @@ export default function TokenSmartMoney({ chainId = 1, address, embedded = true,
   if (!address) return null;
 
   const flow = data?.smartMoneyFlow;
+  const buyShare = measuredBuyShare(flow);
   const accum = flow ? flow.accumulation : null;
   const distrib = flow ? flow.distribution : null;
   const holders = data?.holders;
@@ -142,7 +146,7 @@ export default function TokenSmartMoney({ chainId = 1, address, embedded = true,
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 8 }}
+      initial={still ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       className={`sm-section sm-token-card ${open ? 'is-open' : ''}`}
       style={embedded ? { margin: 0 } : undefined}
@@ -274,6 +278,13 @@ export default function TokenSmartMoney({ chainId = 1, address, embedded = true,
                 {fmtUsd(flow?.netUsd)}
               </div>
             </div>
+          </div>
+
+          <div className="sm-token-balance" data-testid="sm-token-balance">
+            <div className="sm-token-balance-labels"><span>{t('sm.buying')}</span><strong>{buyShare == null ? '—' : `${buyShare.toFixed(1)}%`}</strong><span>{t('sm.selling')}</span></div>
+            {buyShare != null && <div className="sm-token-balance-track" aria-hidden="true"><span style={{ width: `${buyShare}%` }} /></div>}
+            <p>{t('tokenDetail:smartMoney.shareMethod')}</p>
+            {Number.isFinite(data.at) && data.at > 0 && data.at < 8.64e15 && <time dateTime={new Date(data.at).toISOString()}>{t('tokenDetail:smartMoney.readAt')} <bdi>{new Date(data.at).toISOString().replace('T', ' ').slice(0, 16)} UTC</bdi></time>}
           </div>
 
           {/* Accumulation vs distribution */}

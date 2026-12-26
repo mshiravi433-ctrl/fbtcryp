@@ -1,0 +1,45 @@
+name: Token detail research checks
+on:
+  push:
+    branches: [main, 'arena/**']
+    paths:
+      - 'src/pages/CoinDetail.jsx'
+      - 'src/pages/Compare.jsx'
+      - 'src/components/ForecastReadingCard.jsx'
+      - 'src/components/HistoryPanel.jsx'
+      - 'src/components/TokenIdentity.jsx'
+      - 'src/components/TokenSmartMoney.jsx'
+      - 'src/components/TokenRiskCard.jsx'
+      - 'src/i18n/tokenDetail.js'
+      - 'src/lib/tokenDetailInsights.js'
+      - 'src/styles/coin-detail-tabs.css'
+      - 'src/styles/compare.css'
+      - 'src/styles/forecast-reading.css'
+      - 'src/styles/smart-money-intelligence.css'
+      - 'test/*token-detail*'
+      - 'test/coin-detail-tabs.test.jsx'
+      - 'test/token-identity*'
+      - 'test/token-risk-card.test.jsx'
+      - 'test/forecast-reading-ui.test.mjs'
+      - 'test/history-live-facts.test.js'
+      - 'package.json'
+      - '.github/workflows/token-detail-ui.yml'
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: token-detail-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  token-detail:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:token-detail

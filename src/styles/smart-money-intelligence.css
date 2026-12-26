@@ -2606,3 +2606,10 @@
   background: linear-gradient(135deg, rgba(79, 70, 229, 0.12), rgba(2, 132, 199, 0.06));
 }
 
+
+.sm-token-balance { margin-block: 16px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg-raised); }
+.sm-token-balance-labels { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; }
+.sm-token-balance-labels strong { font-variant-numeric: tabular-nums; }
+.sm-token-balance-track { height: 8px; border-radius: 8px; overflow: hidden; background: #ed6a85; margin-block: 10px; display: flex; }
+.sm-token-balance-track > span { display: block; height: 100%; background: #20bd96; }
+.sm-token-balance p, .sm-token-balance time { display: block; font-size: 10px; line-height: 1.9; color: var(--muted, var(--text-2)); margin-block: 8px 0; }

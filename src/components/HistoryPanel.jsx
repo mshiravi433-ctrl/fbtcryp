@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { motion, AnimatePresence } from 'framer-motion';
+import '../i18n/tokenDetail';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   historyFacts, historyOverview, levelLadder, rangePosition, dailyMoves
 } from '../lib/history';
@@ -165,8 +166,9 @@ function Chip({ label, value }) {
   );
 }
 
-export default function HistoryPanel({ series, days = 90, volume, volumeHistory, compact = false, collapsible = true, emptyMessage = '' }) {
+export default function HistoryPanel({ series, days = 90, volume, volumeHistory, compact = false, collapsible = true, emptyMessage = '', enhanced = false }) {
   const { t } = useTranslation();
+  const still = useReducedMotion();
   /* Open by default on the full-size panel so nothing that used to be visible
      becomes hidden; `compact` rows (the watchlist) start closed because they
      are one line inside a list of many. */
@@ -183,7 +185,7 @@ export default function HistoryPanel({ series, days = 90, volume, volumeHistory,
   const position = useMemo(() => rangePosition(series), [series]);
   const moves = useMemo(() => dailyMoves(series), [series]);
 
-  if (!facts.length) {
+  if (!facts.length && !(enhanced && moves)) {
     if (!emptyMessage) return null;
     return (
       <section className={`hist-panel hist-card is-open ${compact ? 'is-compact' : ''}`} data-testid="history-panel" data-open="true" data-facts="0">
@@ -260,7 +262,7 @@ export default function HistoryPanel({ series, days = 90, volume, volumeHistory,
         {collapsible && <motion.span
           className="hist-chev"
           animate={{ rotate: open ? 180 : 0 }}
-          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: still ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] }}
           aria-hidden="true"
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
@@ -273,10 +275,10 @@ export default function HistoryPanel({ series, days = 90, volume, volumeHistory,
         {open && (
           <motion.div
             key="body"
-            initial={{ height: 0, opacity: 0 }}
+            initial={still ? false : { height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: still ? 0 : 0.26, ease: [0.22, 1, 0.36, 1] }}
             style={{ overflow: 'hidden' }}
           >
             <div className="hist-body">
@@ -291,6 +293,22 @@ export default function HistoryPanel({ series, days = 90, volume, volumeHistory,
                 </div>
               )}
 
+              {enhanced && !compact && moves && (
+                <div className="hist-session-summary" data-testid="history-session-summary">
+                  <h4>{t('tokenDetail:sessions.title')}</h4>
+                  <div className="hist-session-bar" aria-hidden="true">
+                    <span className="is-up" style={{ flex: moves.upDays }} />
+                    <span className="is-flat" style={{ flex: moves.flatDays }} />
+                    <span className="is-down" style={{ flex: moves.downDays }} />
+                  </div>
+                  <p>{t('tokenDetail:sessions.counts', { up: moves.upDays, down: moves.downDays, flat: moves.flatDays, total: moves.samples })}</p>
+                  <div className="hist-session-extremes">
+                    <span>{t('tokenDetail:sessions.best')} <b dir="ltr">{moves.bestPct.toFixed(2)}%</b></span>
+                    <span>{t('tokenDetail:sessions.worst')} <b dir="ltr">{moves.worstPct.toFixed(2)}%</b></span>
+                  </div>
+                </div>
+              )}
+
               {/* ── where the price sits in the window, as a bar ─────────── */}
               {position && (
                 <div className="hist-gauge" data-testid="history-range-gauge" data-pct={Math.round(position.pct)}>
@@ -298,9 +316,9 @@ export default function HistoryPanel({ series, days = 90, volume, volumeHistory,
                     <div className="hist-gauge-fill" style={{ width: `${position.pct}%` }} />
                     <motion.span
                       className="hist-gauge-pin"
-                      initial={{ left: 0, opacity: 0 }}
+                      initial={still ? false : { left: 0, opacity: 0 }}
                       animate={{ left: `${position.pct}%`, opacity: 1 }}
-                      transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                      transition={{ duration: still ? 0 : 0.55, ease: [0.22, 1, 0.36, 1] }}
                     />
                   </div>
                   <div className="hist-gauge-legend">
@@ -346,9 +364,9 @@ export default function HistoryPanel({ series, days = 90, volume, volumeHistory,
                   <motion.li
                     key={f.id}
                     className={`hist-item hist-${f.kind}`}
-                    initial={{ opacity: 0, y: 6 }}
+                    initial={still ? false : { opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.22, delay: Math.min(index * 0.03, 0.18) }}
+                    transition={{ duration: still ? 0 : 0.22, delay: still ? 0 : Math.min(index * 0.03, 0.18) }}
                   >
                     <span className="hist-item-icon" aria-hidden="true"><FactIcon id={f.id} /></span>
                     <span className="hist-item-text">{format(f.id, f.values)}</span>

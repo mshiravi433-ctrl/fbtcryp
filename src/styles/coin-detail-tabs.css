@@ -1,25 +1,6 @@
 .coin-detail-tabs {
-  position: sticky;
-  top: calc(50px + env(safe-area-inset-top, 0px));
-  z-index: 25;
-  /*
-   * ─── FIVE TABS ON A PHONE, WITHOUT SHRINKING THE LABELS (2026-11-12) ──────
-   * This was `repeat(4, minmax(0, 1fr))` with a `backdrop-filter`. The fifth
-   * tab («شناسنامه») does not fit a 4-up grid on a 390px screen without
-   * breaking «پول هوشمند» across two lines, and a tab whose label wraps is a
-   * tab a reader has to decode.
-   *
-   * So the strip scrolls horizontally instead, which is what every finance app
-   * does with five or more top-level tabs: every label keeps its full width and
-   * the row stays one line. `scroll-snap` makes a flick land on a tab rather
-   * than between two.
-   *
-   * The `backdrop-filter` is gone with it — this strip is STICKY, so it is
-   * composited over the page for the whole scroll, which is the exact case
-   * market-perf.css §9 removed from the market search field: a blurred layer
-   * re-sampled on every frame. Its plate below is already 94% opaque, so an
-   * opaque background looks the same and costs nothing.
-   */
+  /* Normal document flow: this navigation must never follow page scrolling. */
+  position: static;
   display: flex;
   gap: 4px;
   overflow-x: auto;
@@ -812,3 +793,66 @@
   color: #0d131c;
 }
 
+
+/* One in-flow research workspace; modes replace, rather than stack, panels. */
+.coin-workspace-rail {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 5px;
+  margin-block-end: 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--bg-raised);
+}
+.coin-workspace-rail button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 58px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  background: transparent;
+  color: var(--muted, var(--text-2));
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background .18s ease, color .18s ease, border-color .18s ease;
+}
+.coin-workspace-rail button.is-active {
+  color: var(--text-1);
+  border-color: color-mix(in srgb, var(--ink-cyan) 38%, var(--line));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ink-cyan) 15%, transparent), color-mix(in srgb, var(--ink-violet) 10%, transparent));
+}
+.coin-workspace-rail button.is-active svg { color: var(--ink-cyan); }
+.coin-workspace-rail button:focus-visible { outline: 2px solid var(--ink-cyan); outline-offset: 2px; }
+.coin-workspace-content { min-width: 0; min-height: 210px; }
+.coin-workspace-content > .fbt-forecast-read,
+.coin-workspace-content > .token-risk-card { margin: 0 !important; box-shadow: none; }
+.coin-workspace-content.is-forecast, .coin-workspace-content.is-risk { min-height: 260px; }
+.coin-workspace-empty { padding: 24px 14px; line-height: 1.9; }
+.coin-evidence-note { font-size: 11px; line-height: 1.9; color: var(--muted, var(--text-2)); margin-block: 10px; }
+.coin-history-dates { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted, var(--text-2)); padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; margin-block-end: 12px; }
+.coin-history-ranges { margin-block-end: 12px; }
+.coin-id-market-snapshot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--line); margin-block: 16px 0; }
+.coin-id-market-snapshot > div { min-width: 0; padding: 13px; background: var(--bg-raised, var(--bg)); }
+.coin-id-market-snapshot > div:last-child { grid-column: 1 / -1; }
+.coin-id-market-snapshot dt { font-size: 11px; color: var(--muted, var(--text-2)); }
+.coin-id-market-snapshot dd { margin: 6px 0 0; font-size: 15px; font-weight: 750; text-align: start; overflow-wrap: anywhere; }
+.coin-history-tab .hist-session-summary { padding: 15px; margin-block: 12px 18px; border: 1px solid var(--line); border-radius: 16px; background: color-mix(in srgb, var(--ink-cyan) 4%, transparent); }
+.hist-session-summary h4 { margin: 0 0 12px; font-size: 12px; }
+.hist-session-summary p { font-size: 11px; line-height: 1.9; color: var(--muted, var(--text-2)); }
+.hist-session-bar { display: flex; height: 9px; border-radius: 9px; overflow: hidden; gap: 2px; }
+.hist-session-bar .is-up { background: #20bd96; }
+.hist-session-bar .is-down { background: #ed6a85; }
+.hist-session-bar .is-flat { background: #8795ad; }
+.hist-session-extremes { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 11px; }
+.hist-session-extremes b { display: inline-block; margin-inline-start: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  .coin-workspace-rail button { transition: none; }
+  .coin-history-tab *, .coin-compare-tab * { animation: none !important; transition-duration: 0s !important; }
+}
+.coin-risk-scope bdi { display: block; overflow-wrap: anywhere; font-size: 10px; margin-block-start: 8px; }

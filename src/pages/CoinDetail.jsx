@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
+import '../i18n/tokenDetail';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import PageTransition, { riseIn, stagger } from '../components/PageTransition';
@@ -18,8 +19,9 @@ import { useOhlc } from '../hooks/useMarket';
 import { fmtCompact, fmtNum, fmtPct, fmtPrice, fmtUsd, fmtTime } from '../lib/format';
 import { useAppStore } from '../store/useAppStore';
 import { useTelegram } from '../context/TelegramContext';
-import SegIndicator from '../components/SegIndicator';
 import HistoryPanel from '../components/HistoryPanel';
+import { contiguousDailyHistory } from '../lib/tokenDetailInsights';
+import { goplusChainId } from '../lib/tokenRisk';
 import { coinKey, invalidate, lastFetchFailed } from '../lib/api';
 import TokenRiskCard from '../components/TokenRiskCard';
 import ForecastReadingCard from '../components/ForecastReadingCard';
@@ -134,6 +136,7 @@ export default function CoinDetail() {
   const navigate = useNavigate();
   const { haptic } = useTelegram();
   const [range, setRange] = useState(RANGES[1]);
+  const [historyRange, setHistoryRange] = useState(RANGES[2]);
   const [detailTab, setDetailTab] = useState('trade');
   useEffect(() => { setDetailTab('trade'); }, [id]);
   const chartNeeded = detailTab === 'trade' || detailTab === 'history';
@@ -164,7 +167,7 @@ export default function CoinDetail() {
     if (fetched) setNeedsListFallback(false);
   }, [coinLoading, fetched]);
   const { data: coins } = useMarkets(needsListFallback ? 60 : null);
-  const { data: series, loading } = useChart(chartNeeded ? id : null, range.days);
+  const { data: series, loading } = useChart(chartNeeded ? id : null, detailTab === 'history' ? historyRange.days : range.days);
 
   /*
    * Is there a REAL, curated contract behind this coin?
@@ -187,6 +190,7 @@ export default function CoinDetail() {
    * (plus the reason) instead of an empty box — see the chart block below.
    */
   const [chartMode, setChartMode] = useState('candle');
+  useEffect(() => { setChartMode('candle'); }, [id]);
   const { data: ohlc, loading: ohlcLoading } = useOhlc(detailTab === 'trade' && chartMode === 'candle' ? id : null, range.days);
   const coinGeckoId = id;
   const realSwap = useMemo(() => swapTargetFor(coinGeckoId), [coinGeckoId]);
@@ -316,6 +320,10 @@ export default function CoinDetail() {
   );
 
   const chartData = series ?? [];
+  const historyDays = useMemo(() => contiguousDailyHistory(series), [series]);
+  const riskAddress = realSwap?.kind !== 'thor' ? (realSwap?.token?.address || resolvedRoute?.address) : null;
+  const riskChain = realSwap?.token?.address ? realSwap.chainId : resolvedRoute?.chainId;
+  const canShowRisk = Boolean(goplusChainId(riskChain) && /^0x[a-fA-F0-9]{40}$/.test(riskAddress || ''));
 
   const first = chartData[0]?.p ?? 0;
   const last = chartData[chartData.length - 1]?.p ?? 0;
@@ -511,22 +519,36 @@ export default function CoinDetail() {
           line stays one tap away for anyone who prefers it, and it is also
           the automatic fallback when the candle feed has nothing.
         */}
-        <div className="segmented" style={{ marginBottom: 10 }}>
-          {['line', 'candle'].map((m) => (
+        <div className="coin-workspace-rail" role="group" aria-label={t('tokenDetail:workspace.label')}>
+          {['line', 'candle', 'forecast', 'risk'].map((mode) => (
             <button
-              key={m}
-              className={chartMode === m ? 'active' : ''}
-              onClick={() => setChartMode(m)}
-              aria-pressed={chartMode === m}
-              style={{ isolation: 'isolate' }}
+              key={mode}
+              type="button"
+              className={chartMode === mode ? 'is-active' : ''}
+              onClick={() => { haptic?.('select'); setChartMode(mode); }}
+              aria-pressed={chartMode === mode}
+              aria-controls="coin-workspace-content"
             >
-              {chartMode === m && <SegIndicator id="coin-chartmode" />}
-              {t(m === 'line' ? 'coin.chartLine' : 'coin.chartCandle')}
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                {mode === 'line' ? <path d="m3 17 6-7 4 3 8-9M3 21h18" /> :
+                 mode === 'candle' ? <><path d="M7 3v4m0 10v4M17 3v7m0 7v4" /><rect x="4" y="7" width="6" height="10" rx="1" /><rect x="14" y="10" width="6" height="7" rx="1" /></> :
+                 mode === 'forecast' ? <><path d="m3 17 5-5 4 3M12 15l4-6 5 2" strokeDasharray="3 3" /><path d="m17 2 1 3 3 1-3 1-1 3-1-3-3-1 3-1z" /></> :
+                 <><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6z" /><path d="M12 8v5m0 3h.01" /></>}
+              </svg>
+              <span>{t(mode === 'line' ? 'coin.chartLine' : mode === 'candle' ? 'coin.chartCandle' : `tokenDetail:workspace.${mode}`)}</span>
             </button>
           ))}
         </div>
-
-        {chartMode === 'candle' ? (
+        <div id="coin-workspace-content" className={`coin-workspace-content is-${chartMode}`}>
+        {chartMode === 'forecast' ? (
+          <ForecastReadingCard key={`forecast-${id}`} coinId={id} symbol={coin?.symbol} workspace />
+        ) : chartMode === 'risk' ? (
+          canShowRisk ? <>
+            <p className="coin-evidence-note coin-risk-scope">{t('tokenDetail:workspace.riskScope', { symbol: realSwap?.token?.symbol || coin?.symbol, chain: EVM_CHAINS[riskChain]?.name || String(riskChain) })}<bdi className="mono">{riskAddress}</bdi></p>
+            <TokenRiskCard key={`${riskChain}-${riskAddress}`} chainId={riskChain} address={riskAddress} symbol={realSwap?.token?.symbol || coin?.symbol} collapsible={false} />
+          </> :
+          <p className="notice coin-workspace-empty" role="status">{t('tokenDetail:workspace.riskUnavailable')}</p>
+        ) : chartMode === 'candle' ? (
           ohlc?.length >= 2 ? (
             <>
               {/*
@@ -571,11 +593,13 @@ export default function CoinDetail() {
           lineChart
         )}
 
-        <div className="segmented" style={{ marginTop: 10 }}>
+        </div>
+        {(chartMode === 'line' || chartMode === 'candle') && <div className="segmented" style={{ marginTop: 10 }}>
           {RANGES.map((r) => (
             <button
               key={r.key}
               className={range.key === r.key ? 'active' : ''}
+              aria-pressed={range.key === r.key}
               onClick={() => {
                 haptic?.('select');
                 setRange(r);
@@ -583,7 +607,7 @@ export default function CoinDetail() {
               style={{ isolation: 'isolate' }}
             >
               {range.key === r.key && (
-                <SegIndicator id="range-ind" />
+                <span className="seg-indicator" aria-hidden="true" />
               )}
               {/*
                 The rail used to print the raw 1D/7D/30D keys, so a Persian
@@ -594,56 +618,47 @@ export default function CoinDetail() {
               {t(`coin.pro.range${r.key}`) === `coin.pro.range${r.key}` ? r.key : t(`coin.pro.range${r.key}`)}
             </button>
           ))}
-        </div>
+        </div>}
       </motion.section>
 
       {/* ---------- metrics ---------- */}
       <motion.div className="grid-2" variants={stagger} initial="hidden" animate="show">
         <Metric label={t('coin.mcap')} value={fmtCompact(coin?.mcap)} />
         <Metric label={t('coin.volume')} value={fmtCompact(coin?.volume)} />
-        <Metric label={t('coin.change1h')} value={fmtPct(coin?.change1h ?? 0)} tone={(coin?.change1h ?? 0) >= 0 ? 'up' : 'down'} />
-        <Metric label={t('coin.change7d')} value={fmtPct(coin?.change7d ?? 0)} tone={(coin?.change7d ?? 0) >= 0 ? 'up' : 'down'} />
-        <Metric label={t('coin.supply')} value={fmtNum(coin?.supply ?? 0)} />
-        <Metric label={t('coin.fromAth')} value={fmtPct(coin?.athChange ?? 0)} tone="down" />
+        <Metric label={t('coin.change1h')} value={fmtPct(coin?.change1h)} tone={(coin?.change1h ?? 0) >= 0 ? 'up' : 'down'} />
+        <Metric label={t('coin.change7d')} value={fmtPct(coin?.change7d)} tone={(coin?.change7d ?? 0) >= 0 ? 'up' : 'down'} />
+        <Metric label={t('coin.supply')} value={fmtNum(coin?.supply)} />
+        <Metric label={t('coin.fromAth')} value={fmtPct(coin?.athChange)} tone="down" />
       </motion.div>
-
-      {/*
-        THE PROJECTION, READ. Nothing here fires on mount: a forecast is a real
-        inference on a worker and this deployment's Active CPU is billed, so the
-        card waits for a tap. `key` resets the card when the coin changes — a
-        reading about Bitcoin must never sit under the Ethereum header.
-      */}
-      <ForecastReadingCard key={`forecast-${id}`} coinId={id} symbol={coin?.symbol} />
-
       </>
         )}
 
-        {detailTab === 'history' && (loading && (!series || series.length === 0) ? (
-          <div className="card" style={{ minHeight: 190, padding: 16 }} aria-label={t('common.loading')}>
-            <div className="skel" style={{ height: 28, marginBottom: 12 }} />
-            <div className="skel" style={{ height: 88 }} />
+        {detailTab === 'history' && (
+          <div className="coin-history-tab">
+            <div className="segmented coin-history-ranges" role="group" aria-label={t('coin.pro.timeframe')}>
+              {RANGES.filter((r) => r.days >= 7).map((r) => <button key={r.key} type="button" aria-pressed={historyRange.key === r.key} className={historyRange.key === r.key ? 'active' : ''} onClick={() => setHistoryRange(r)}>{t(`coin.pro.range${r.key}`)}</button>)}
+            </div>
+            <p className="coin-evidence-note">{t('tokenDetail:workspace.historyMethod')}</p>
+            {loading ? <div className="skel" style={{ height: 240 }} aria-label={t('common.loading')} /> : <>
+              {historyDays.length > 1 && <div className="coin-history-dates mono" data-testid="history-dates" dir="ltr">
+                <time dateTime={new Date(historyDays[0].t).toISOString()}>{new Date(historyDays[0].t).toISOString().slice(0, 10)}</time>
+                <span aria-hidden="true"> → </span>
+                <time dateTime={new Date(historyDays.at(-1).t).toISOString()}>{new Date(historyDays.at(-1).t).toISOString().slice(0, 10)}</time>
+              </div>}
+              <HistoryPanel
+                enhanced
+                series={historyDays.map((d) => d.p)}
+                days={Math.max(1, historyDays.length - 1)}
+                volume={coin?.volume}
+                collapsible={false}
+                emptyMessage={t('history.empty')}
+              />
+            </>}
           </div>
-        ) : (
-          <HistoryPanel
-            series={(series ?? []).map((d) => d.p)}
-            days={range.days}
-            volume={coin?.volume}
-            collapsible={false}
-            emptyMessage={t('history.empty')}
-          />
-        ))}
+        )}
 
       {detailTab === 'trade' && (
         <>
-          {realSwap?.kind !== 'thor' && realSwap?.token?.address && (
-            <TokenRiskCard
-              chainId={realSwap.chainId}
-              address={realSwap.token.address}
-              symbol={realSwap.token.symbol}
-              collapsible
-            />
-          )}
-
           <InfoBox title={t('common.notAdviceTitle')} tone="warn" id="coin-notadvice">
             <p>{t('common.notAdvice')}</p>
           </InfoBox>
