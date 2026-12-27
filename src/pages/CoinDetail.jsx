@@ -486,11 +486,6 @@ export default function CoinDetail() {
         aria-labelledby={`coin-detail-tab-${detailTab}`}
         data-testid="coin-detail-panel"
       >
-        <header className="coin-pane-intro" data-testid="coin-pane-intro">
-          <span className="coin-pane-intro-mark" aria-hidden="true"><DetailTabIcon name={detailTab} /></span>
-          <div className="coin-pane-intro-copy"><span className="coin-studio-eyebrow">{t('tokenDetail:studio.eyebrow')} · <bdi>{coin?.symbol}</bdi></span><h2>{t(`coin.detailTabs.${detailTab}`)}</h2><p>{t(`tokenDetail:studio.${detailTab}`)}</p></div>
-          <span className="coin-pane-index mono" aria-hidden="true">0{DETAIL_TABS.indexOf(detailTab) + 1}<small>/05</small></span>
-        </header>
         {detailTab === 'trade' && (
           <>
       {/* ---------- price + chart ---------- */}

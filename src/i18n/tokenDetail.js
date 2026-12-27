@@ -33,12 +33,6 @@ export const tokenDetailCopy = {
       "worst": "Worst observed move"
     },
     "studio": {
-      "eyebrow": "TOKEN RESEARCH",
-      "trade": "Price, chart tools and trade preparation in one workspace.",
-      "identity": "Project context, supply and source-linked information.",
-      "history": "Read what actually happened, with the sample in view.",
-      "compare": "Compare relative moves and market structure, not just prices.",
-      "smartMoney": "Contract-level flows, with sources and coverage kept visible.",
       "safetyEyebrow": "BEFORE YOU TRADE",
       "beforeConfirm": "Three checks before confirmation",
       "checks": {
@@ -46,10 +40,7 @@ export const tokenDetailCopy = {
         "quote": "Check minimum received, slippage, price impact and total fees in the final quote.",
         "finality": "Review the wallet request. Confirmed on-chain transactions are generally irreversible."
       },
-      "hollow": "Hollow candles",
-      "hollowHint": "Outline rising candles; filled falling candles. Appearance only — the same OHLC data.",
-      "filled": "Filled candles",
-      "candleKey": "Candle style"
+      "hollow": "Hollow candles"
     }
   },
   "fa": {
@@ -82,12 +73,6 @@ export const tokenDetailCopy = {
       "worst": "بدترین تغییر ثبت‌شده"
     },
     "studio": {
-      "eyebrow": "پروندهٔ بازار",
-      "trade": "قیمت، ابزار نمودار و آمادگی معامله در یک میز کار.",
-      "identity": "شناخت پروژه، عرضه و اطلاعات متصل به منبع.",
-      "history": "آنچه واقعاً رخ داده؛ همراه با نمونه‌ای که تحلیل بر آن بنا شده است.",
-      "compare": "مقایسهٔ حرکت نسبی و ساختار بازار، نه فقط قیمت اسمی.",
-      "smartMoney": "جریان‌های همین قرارداد؛ با منبع و پوشش دادهٔ روشن.",
       "safetyEyebrow": "پیش از معامله",
       "beforeConfirm": "سه بررسی پیش از تأیید",
       "checks": {
@@ -95,10 +80,7 @@ export const tokenDetailCopy = {
         "quote": "حداقل دریافتی، لغزش، اثر قیمت و مجموع کارمزد را در مظنهٔ نهایی بررسی کن.",
         "finality": "درخواست کیف‌پول را بخوان؛ تراکنش تأییدشدهٔ زنجیره عموماً برگشت‌پذیر نیست."
       },
-      "hollow": "کندل توخالی",
-      "hollowHint": "کندل صعودی با بدنهٔ توخالی و نزولی با بدنهٔ پُر؛ فقط تغییر ظاهر، با همان دادهٔ واقعی OHLC.",
-      "filled": "کندل پُر",
-      "candleKey": "ظاهر کندل"
+      "hollow": "کندل توخالی"
     }
   },
   "ar": {
@@ -131,12 +113,6 @@ export const tokenDetailCopy = {
       "worst": "أسوأ تحرك مرصود"
     },
     "studio": {
-      "eyebrow": "ملف السوق",
-      "trade": "السعر وأدوات الرسم والتحضير للتداول في مساحة واحدة.",
-      "identity": "سياق المشروع والمعروض والمعلومات المرتبطة بالمصدر.",
-      "history": "اقرأ ما حدث فعلاً مع إظهار العينة المستخدمة.",
-      "compare": "قارن الحركة النسبية وهيكل السوق، وليس الأسعار الاسمية فقط.",
-      "smartMoney": "تدفقات هذا العقد مع توضيح المصادر والتغطية.",
       "safetyEyebrow": "قبل التداول",
       "beforeConfirm": "ثلاث مراجعات قبل التأكيد",
       "checks": {
@@ -144,10 +120,7 @@ export const tokenDetailCopy = {
         "quote": "راجع الحد الأدنى المستلم والانزلاق وأثر السعر وإجمالي الرسوم في العرض النهائي.",
         "finality": "اقرأ طلب المحفظة؛ معاملات السلسلة المؤكدة غير قابلة للعكس عموماً."
       },
-      "hollow": "شموع مجوفة",
-      "hollowHint": "شموع الصعود مجوفة والهبوط ممتلئة؛ المظهر فقط مع نفس بيانات OHLC.",
-      "filled": "شموع ممتلئة",
-      "candleKey": "مظهر الشموع"
+      "hollow": "شموع مجوفة"
     }
   }
 };

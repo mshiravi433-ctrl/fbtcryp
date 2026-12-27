@@ -1238,8 +1238,12 @@ html.pc-no-scroll, html.pc-no-scroll body { overflow: hidden !important; }
   .pc-fc-btn:active { transform: none; }
 }
 
-/* Presentation preference, not a feed or indicator toggle. */
-.pc-candle-style { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 11px; background: var(--bg-raised); color: var(--text-2); font: 600 10px/1.4 var(--font-display); cursor: pointer; }
-.pc-candle-style[aria-pressed='true'] { color: var(--ink-cyan); border-color: color-mix(in srgb, var(--ink-cyan) 42%, var(--line)); background: color-mix(in srgb, var(--ink-cyan) 9%, var(--bg-raised)); }
-.pc-candle-style:focus-visible { outline: 2px solid var(--ink-cyan); outline-offset: 2px; }
-.pc-candle-style svg { flex-shrink: 0; }
+/* Compact icon-only appearance control; 44px hit target, 34px visual plate. */
+.pc-candle-style { position: relative; display: inline-grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 13px; background: transparent; color: var(--text-2); cursor: pointer; }
+.pc-candle-style::before { content: ''; position: absolute; inset: 5px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-raised); }
+.pc-candle-style[aria-pressed='true'] { color: var(--ink-cyan); }
+.pc-candle-style[aria-pressed='true']::before { border-color: color-mix(in srgb, var(--ink-cyan) 42%, var(--line)); background: color-mix(in srgb, var(--ink-cyan) 9%, var(--bg-raised)); }
+.pc-candle-style:focus-visible { outline: 2px solid var(--ink-cyan); outline-offset: -2px; }
+.pc-candle-style svg { position: relative; width: 15px; height: 15px; pointer-events: none; }
+.pc-stage--inline > .pc-candle-style--overlay { position: absolute; inset-block-start: 4px; left: 4px; z-index: 4; }
+/* The price scale stays on the right in both RTL and LTR; keep the icon left. */

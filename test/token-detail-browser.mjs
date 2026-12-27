@@ -40,7 +40,7 @@ try {
     });
     const noOverflow = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `overflow: ${JSON.stringify(config)}`);
     const top = () => page.evaluate(() => window.scrollTo(0, 0));
-    const tab = async id => { await top(); await page.$eval(`#coin-detail-tab-${id}`, el => el.click()); };
+    const tab = async id => { await top(); await page.$eval(`#coin-detail-tab-${id}`, el => el.click()); assert.equal(await page.$('.coin-pane-intro'), null); };
     try {
       await page.goto(`${base.origin}/test/fixtures/token-detail.html?lang=${config.lang}&theme=${config.theme}`, { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('[data-testid="token-chart"]', { timeout: 90000 });
@@ -57,7 +57,14 @@ try {
       assert.ok(after < before.y - 100, 'tabs should scroll away with the document');
       await noOverflow(); await top();
       assert.equal(requests.filter(r => r.includes('/forecast/') || r.includes('token-risk') || r.includes('/smart-money/token/')).length, 0);
-      assert.ok(await page.$('[data-testid="coin-pane-intro"] h2'));
+      assert.equal(await page.$('[data-testid="coin-pane-intro"]'), null);
+      const compactControl = await page.$eval('[data-testid="candle-style-toggle"]', el => {
+        const r = el.getBoundingClientRect(), frame = el.closest('.pc-stage--inline')?.getBoundingClientRect();
+        return { text: el.textContent.trim(), title: el.getAttribute('title'), label: el.getAttribute('aria-label'), inside: !!frame && r.x >= frame.x && r.y >= frame.y && r.right <= frame.right && r.bottom <= frame.bottom, awayFromPriceScale: !!frame && r.right < frame.right - 60, width: r.width, height: r.height };
+      });
+      assert.equal(compactControl.text, ''); assert.equal(compactControl.title, null);
+      assert.ok(compactControl.label && compactControl.inside && compactControl.awayFromPriceScale);
+      assert.ok(compactControl.width >= 44 && compactControl.height >= 44);
       const originalCanvas = await page.$('.pc-stage canvas');
       await page.click('[data-testid="candle-style-toggle"]');
       assert.equal(await page.$eval('[data-testid="candle-style-toggle"]', el => el.getAttribute('aria-pressed')), 'true');

@@ -100,7 +100,7 @@ describe('coin detail tabs', () => {
     expect(screen.queryByTestId('risk-card')).toBeNull();
     expect(screen.queryByTestId('forecast-reading')).toBeNull();
     expect(screen.getByRole('meter', { name: 'coin.identity.dayPosition' }).getAttribute('aria-valuenow')).toBe('50');
-    expect(screen.getByTestId('coin-pane-intro')).toBeTruthy();
+    expect(screen.queryByTestId('coin-pane-intro')).toBeNull();
   });
 
   it('replaces chart content with forecast and risk, without duplicate cards', () => {
@@ -248,4 +248,14 @@ describe('coin detail tabs', () => {
     expect(decls).toMatch(/position:\s*static/);
     expect(decls).not.toMatch(/position:\s*(sticky|fixed)|\btop\s*:/);
   });
+  it('does not render the removed research heading on any detail tab', async () => {
+    const { container } = mount();
+    for (const id of ['identity', 'trade', 'history', 'compare', 'smartMoney']) {
+      fireEvent.click(screen.getByRole('tab', { name: `coin.detailTabs.${id}` }));
+      expect(container.querySelector('.coin-pane-intro, .coin-pane-index')).toBeNull();
+      expect(container.textContent).not.toContain('tokenDetail:studio.eyebrow');
+    }
+  });
+
+
 });
