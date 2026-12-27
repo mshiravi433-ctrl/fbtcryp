@@ -15,7 +15,7 @@ try {
       localStorage.setItem('fbt-lang', lang);
       localStorage.setItem('fbt-settings-v1', JSON.stringify({ state: { theme, guideReadAt: Date.now() }, version: 0 }));
     }, config);
-    let created = false, status = 'Running', starts = 0, pauses = 0; const turns = [];
+    let created = false, status = 'Running', starts = 0, pauses = 0, failNextTurn = false, failTaskRead = false; const turns = [];
     const goal = config.lang === 'fa' ? 'تحلیل تکنیکال BTC همراه با اخبار و ریسک' : 'Analyze BTC technicals, news and risk';
     const mission = () => ({ id: 'browser-fixture', goal, status, version: 2, result: status === 'Completed' ? { summary: 'Browser fixture — not live market data.', modelStatus: 'not_requested' } : null });
     await page.setRequestInterception(true);
@@ -24,6 +24,7 @@ try {
       const json = body => req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, ...body }) });
       if (url.pathname === '/api/fbt-brain/work/turn') {
         const body = JSON.parse(req.postData()); turns.push(body);
+        if (failNextTurn) { failNextTurn = false; return req.respond({ status: 503, contentType: 'application/json', body: '{"ok":false,"code":"WORKER_UNAVAILABLE"}' }); }
         if (body.context?.missionId) {
           assert.equal(body.context.missionId, 'browser-fixture');
           assert.equal(body.context.summary, undefined);
@@ -41,6 +42,7 @@ try {
       if (url.pathname === '/api/fbt-brain/work' && req.method() === 'POST') { starts++; created = true; return json({ mission: mission() }); }
       if (url.pathname === '/api/fbt-brain/work') return json({ available: true, health: { checks: { enabled: true, durable: true, worker: true, scheduler: true, healthy: true, notStopped: true } }, missions: created ? [mission()] : [] });
       if (url.pathname.endsWith('/browser-fixture/pause')) { assert.equal(JSON.parse(req.postData()).version, 2); pauses++; status = 'Paused'; return json({ mission: mission() }); }
+      if (url.pathname.endsWith('/tasks/browser-fixture') && failTaskRead) return req.respond({ status: 503, contentType: 'application/json', body: '{"ok":false,"code":"WORKER_UNAVAILABLE"}' });
       if (url.pathname.endsWith('/tasks/browser-fixture')) return json({ mission: mission(), tasks: [{ id: 't1', agent_id: 'market_analyst', status: 'completed' }, { id: 't2', agent_id: 'final_judge', status: status === 'Completed' ? 'completed' : 'running' }], insights: { counts: { recordedVerified: 1, receipts: 1, expired: 0, unknownTime: 1 }, coverage: { completed: 1, expected: 2 }, opposingStances: false }, evidence: [{ id: 'e1', source: 'Controlled browser fixture', status: 'verified', source_url: 'javascript:alert(1)' }] });
       if (url.pathname === '/api/research/openquantum/result') return json({ result: { schema: 'fbt.quantum-counts.v1', sourceMode: 'published-user-import', rawCountsSha256: 'a'.repeat(64), counts: { '00': 66, '01': 8, '10': 2, '11': 52 } } });
       if (url.pathname === '/api/health') return json({});
@@ -96,6 +98,10 @@ try {
     await send(config.lang === 'fa' ? 'تحلیل تکنیکال همراه اخبار و ریسک' : 'Analyze technicals, news and risk');
     await page.waitForFunction(() => /کدام دارایی|Which asset/.test(document.querySelector('.iaos-conversation')?.textContent || ''));
     assert.equal(starts, 1, 'clarification must not start work');
+    failNextTurn = true;
+    await send('BTC');
+    await page.waitForFunction(() => /Research connection failed|اتصال پژوهش برقرار نشد/.test(document.querySelector('.iaos-conversation')?.textContent || ''));
+    assert.ok(turns.at(-1).context.pendingGoal, 'failed clarification must keep its pending goal');
     await send('BTC');
     await page.waitForSelector('[data-testid="chat-work-card"]');
     assert.equal(starts, 1, 'in-chat plan must not start work');
@@ -103,6 +109,14 @@ try {
     await page.click('.fbt-chat-work > button');
     await page.waitForSelector('.fbt-chat-work progress');
     assert.equal(starts, 2); assert.equal(await page.$eval('.fbt-chat-work progress', el => el.value / el.max), 0.5);
+    failTaskRead = true;
+    await page.$$eval('.fbt-chat-work button', buttons => buttons.find(b => /^(Refresh|تازه‌سازی)$/.test(b.textContent.trim())).click());
+    await page.waitForSelector('.fbt-chat-work [role="alert"]');
+    assert.equal(await page.$$eval('.fbt-chat-work button', buttons => buttons.find(b => /^(Pause|توقف)$/.test(b.textContent.trim())).disabled), true);
+    assert.equal(await page.$eval('.fbt-chat-work progress', el => el.value / el.max), 0.5);
+    failTaskRead = false;
+    await page.$$eval('.fbt-chat-work button', buttons => buttons.find(b => /Retry status|تلاش مجدد برای وضعیت/.test(b.textContent)).click());
+    await page.waitForFunction(() => [...document.querySelectorAll('.fbt-chat-work button')].some(b => /^(Pause|توقف)$/.test(b.textContent.trim()) && !b.disabled));
     await send(config.lang === 'fa' ? 'همین پژوهش را متوقف کن' : 'Pause this research');
     await page.waitForSelector('[data-testid="chat-work-control"]');
     assert.equal(pauses, 1, 'interpreting a text command must never execute it');
@@ -143,6 +157,17 @@ try {
     await page.$eval('.fbt-chat-work-result', el => el.scrollIntoView({ block: 'center' }));
     await page.screenshot({ path: `.scratch/agent-workspace/chat-${config.lang}-${config.width}.png` });
     console.log(`PASS unified conversation ${config.lang}/${config.width}: one clarification, same-chat plan/start/result, text command with explicit versioned confirmation, owner-reference follow-up, workspace round-trip and remount without restart (HTTP fixtures)`);
+    const beforeErrors = await page.$eval('.iaos-conversation', el => (el.textContent.match(/Research connection failed|اتصال پژوهش برقرار نشد/g) || []).length);
+    failNextTurn = true;
+    const riskQuestion = config.lang === 'fa' ? 'ریسک همین پژوهش چی بود؟' : 'What was the risk in this research?';
+    await send(riskQuestion);
+    await page.waitForFunction(count => (document.querySelector('.iaos-conversation')?.textContent.match(/Research connection failed|اتصال پژوهش برقرار نشد/g) || []).length > count, {}, beforeErrors);
+    const beforeAnswers = await page.$eval('.iaos-conversation', el => (el.textContent.match(/Stored report fixture:/g) || []).length);
+    await send(riskQuestion);
+    await page.waitForFunction(count => (document.querySelector('.iaos-conversation')?.textContent.match(/Stored report fixture:/g) || []).length > count, {}, beforeAnswers);
+    assert.equal(turns.at(-1).context.missionId, 'browser-fixture', 'retry must keep the same report reference');
+    assert.equal(starts, 2, 'status and question retries must not start new work');
+    console.log(`PASS transient recovery ${config.lang}/${config.width}: pending clarification and report context preserved; stale commands blocked; no duplicate starts`);
     await send(config.lang === 'fa' ? 'همین پژوهش را برای ETH هم انجام بده' : 'Do the same research for ETH');
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="chat-work-card"]').length === 2);
     assert.equal(starts, 2, 'similar-asset plan requires a separate explicit start');

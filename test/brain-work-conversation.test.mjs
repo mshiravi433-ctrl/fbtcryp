@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import { readFileSync } from 'node:fs';
-import { workTurnKind, workContextFromMessages } from '../src/lib/intent-ai/chat/workConversation.js';
+import { workTurnKind, workContextFromMessages, workRetryReference } from '../src/lib/intent-ai/chat/workConversation.js';
 import { createFbtBrain } from '../server/fbtBrain.js';
 import { createFbtBrainRouter } from '../server/fbtBrainRouter.js';
 import { asWorkChatReply, savedWorkContext } from '../server/brainWorkConversation.js';
@@ -146,4 +146,15 @@ test('a source question naming the current asset still reads the report instead 
   const f = fixture();
   const out = await f.brain.workTurn({ owner: 'alice', message: 'منابع همین پژوهش BTC چی بود؟', context: { missionId: 'job-1' } });
   assert.equal(out.agentWork.kind, 'reference'); assert.match(out.content, /receipt-1/); assert.equal(f.submitted(), 0);
+});
+
+test('transient errors preserve only the conversation-local task reference or pending clarification', () => {
+  const context = { missionId: 'job-1', symbol: 'BTC', summary: 'UNTRUSTED', permissions: { canSign: true } };
+  const retry = workRetryReference(context);
+  assert.deepEqual(retry, { kind: 'reference', missionId: 'job-1', symbol: 'BTC' });
+  const restored = workContextFromMessages([{ agentWork: context }, { kind: 'error', agentWork: retry }]);
+  assert.equal(workTurnKind('What was the risk in this research?', restored), 'question');
+  const pending = workRetryReference({ pendingGoal: 'Analyze technicals, news and risk', permissions: { canSign: true } });
+  assert.equal(workTurnKind('ETH', workContextFromMessages([{ agentWork: pending }])), 'clarify');
+  assert.deepEqual(workRetryReference(null), { kind: 'refused' });
 });

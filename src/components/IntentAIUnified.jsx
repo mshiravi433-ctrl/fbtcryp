@@ -2492,7 +2492,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
     // Chat and workspace use one Brain work contract. This gate is lazy and
     // conservative: ordinary conversation and financial flows remain intact.
     if (!opts.surfaceAction) {
-      const { workTurnKind, workContextFromMessages } = await import('../lib/intent-ai/chat/workConversation.js');
+      const { workTurnKind, workContextFromMessages, workRetryReference } = await import('../lib/intent-ai/chat/workConversation.js');
       if (busyRef.current) return null;
       const workContext = opts.workContext || workContextFromMessages(messagesRef.current || []);
       if (workTurnKind(message, workContext)) {
@@ -2515,7 +2515,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
           }
           opts = { ...opts, skipUserBubble: true };
         } catch {
-          if (!ctrl.signal.aborted && season === seasonIdRef.current) setMessages(prev => [...prev, { id: makeId(), role: 'ai', kind: 'error', agentWork: { kind: 'refused' }, content: locale.startsWith('fa') ? 'اتصال پژوهش برقرار نشد؛ هیچ شروعی تأیید نشده. دوباره تلاش کن.' : 'Research connection failed. No start was confirmed. Please retry.' }]);
+          if (!ctrl.signal.aborted && season === seasonIdRef.current) setMessages(prev => [...prev, { id: makeId(), role: 'ai', kind: 'error', agentWork: workRetryReference(workContext), content: locale.startsWith('fa') ? 'اتصال پژوهش برقرار نشد؛ هیچ شروعی تأیید نشده. دوباره تلاش کن.' : 'Research connection failed. No start was confirmed. Please retry.' }]);
           return { handled: true, unavailable: true };
         } finally {
           if (workTurnAbortRef.current === ctrl) workTurnAbortRef.current = null;

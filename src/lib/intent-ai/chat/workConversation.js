@@ -31,6 +31,14 @@ export function workContextFromMessages(messages = []) {
   }
   return null;
 }
+/** Preserve a reference across a transient transport failure, never a report or authority. */
+export function workRetryReference(context) {
+  if (typeof context?.missionId === 'string' && context.missionId.length > 0 && context.missionId.length <= 100) {
+    return { kind: 'reference', missionId: context.missionId, symbol: typeof context.symbol === 'string' ? context.symbol.slice(0, 12) : null };
+  }
+  if (typeof context?.pendingGoal === 'string' && context.pendingGoal.trim()) return { kind: 'clarify', pendingGoal: context.pendingGoal.slice(0, 1200) };
+  return { kind: 'refused' };
+}
 /** References alone do not authorize a command or a fresh research run. */
 export function referencedWorkIntent(message, context = null) {
   const text = String(message || '').trim();
