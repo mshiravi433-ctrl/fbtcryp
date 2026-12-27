@@ -164,6 +164,10 @@ describe('pro chart engine (real lightweight-charts)', () => {
     const canvas = engineCanvas(container);
     const button = screen.getByTestId('candle-style-toggle');
     expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(button.closest('.pc-stage--inline')).toBeTruthy();
+    expect(button.textContent).toBe('');
+    expect(button.hasAttribute('title')).toBe(false);
+    expect(button.getAttribute('aria-label')).toBe('tokenDetail:studio.hollow');
     fireEvent.click(button);
     expect(button.getAttribute('aria-pressed')).toBe('true');
     expect(engineCanvas(container)).toBe(canvas);
@@ -179,6 +183,7 @@ describe('pro chart engine (real lightweight-charts)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'coin.pro.open' }));
     const dialog = await screen.findByTestId('pro-chart-fullscreen');
+    expect(dialog.querySelector('[data-testid="candle-style-toggle"]').textContent).toBe('');
     await waitFor(() => {
       expect(engineCanvas(dialog), 'fullscreen engine canvas').toBeTruthy();
       expect(dialog.querySelector('[data-testid="pro-chart-fallback"]')).toBeNull();
