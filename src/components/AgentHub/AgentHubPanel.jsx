@@ -1,3 +1,4 @@
+import ProviderLogo from './ProviderLogo.jsx';
 /**
  * FBT EXTERNAL AGENT HUB — the in-app surface (§14).
  * ---------------------------------------------------------------------------
@@ -351,7 +352,7 @@ export function HubIntro({ fa }) {
   );
 }
 
-export default function AgentHubPanel({ fa = false, onClose = null, onActivateInChat = null }) {
+export default function AgentHubPanel({ fa = false, onClose = null, onActivateInChat = null, onCollaborate = null }) {
   /* Recommendations are useful even while the reviewed execution registry is
      empty, so make that honest, source-linked view the landing subtab. */
   const [tab, setTab] = useState('recommended');
@@ -386,7 +387,7 @@ export default function AgentHubPanel({ fa = false, onClose = null, onActivateIn
     const next = {};
     for (const provider of out.providers || []) {
       next[provider.id] = {
-        connected: Boolean(provider.connected),
+        ...provider, connected: Boolean(provider.connected),
         status: provider.status || 'UNCONNECTED',
         hint: provider.hint || null,
         model: provider.model || null
@@ -1424,7 +1425,14 @@ export default function AgentHubPanel({ fa = false, onClose = null, onActivateIn
       {tab === 'connected' ? (
         <div data-testid="agent-hub-connected">
           {connections.state === 'loading' ? <p className="ah-muted" role="status">{fa ? 'در حال خواندن…' : 'Loading…'}</p> : null}
-          {connections.state === 'ready' && connections.list.length === 0 ? (
+          {Object.values(keyStatus).some(p => p.connected) && <ul className="ah-list" data-testid="agent-hub-provider-connections">
+            {Object.values(keyStatus).filter(p => p.connected).map(p => <li key={p.id} className="ah-card">
+              <div className="ah-card-head"><ProviderLogo id={p.id} name={p.name} mark={p.mark} /><strong>{p.name}</strong><span className="ah-badge" data-tone="ok">{fa ? 'کلید بررسی‌شده' : 'Verified key'}</span></div>
+              <p className="ah-muted"><code>{p.hint}</code> · {p.model || (fa ? 'فقط داده' : 'Data only')}</p>
+              <button type="button" className="ah-ghost" onClick={() => setKeyTarget({ ...p, bridgeId: p.id })} data-testid={`agent-hub-provider-manage-${p.id}`}>{fa ? 'مدیریت اتصال و همکاری' : 'Manage connection & collaborate'}</button>
+            </li>)}
+          </ul>}
+          {connections.state === 'ready' && connections.list.length === 0 && !Object.values(keyStatus).some(p => p.connected) ? (
             <div className="ah-connect-empty" data-testid="agent-hub-connections-empty">
               <h4>{fa ? 'هیچ حسابی وصل نیست — و برای شروع لازم هم نیست' : 'Nothing is connected — and you do not need a connection to start'}</h4>
               <p>
@@ -1543,10 +1551,12 @@ export default function AgentHubPanel({ fa = false, onClose = null, onActivateIn
 
       {keyTarget ? (
         <ConnectKeyDialog
+          key={keyTarget.bridgeId || keyTarget.id}
           fa={fa}
           target={keyTarget}
           onClose={() => setKeyTarget(null)}
-          onChanged={reloadProviderKeys}
+          onChanged={() => { void reloadProviderKeys(); }}
+          onCollaborate={onCollaborate ? answer => { setKeyTarget(null); onCollaborate(answer); } : null}
         />
       ) : null}
     </div>

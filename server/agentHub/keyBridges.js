@@ -183,14 +183,14 @@ const BRIDGES = [
     protocol: 'openai',
     baseUrl: 'https://api.x.ai/v1',
     auth: { header: 'authorization', scheme: 'bearer' },
-    modelPreference: ['grok-2', 'grok-beta'],
-    defaultModel: 'grok-2-latest',
+    modelPreference: ['grok-4-fast', 'grok-4', 'grok-3-mini', 'grok-3'],
+    defaultModel: 'grok-4-fast',
     siteUrl: 'https://x.ai',
     docsUrl: 'https://docs.x.ai',
     keyUrl: 'https://console.x.ai',
     domainUse: {
-      fa: 'خواندن سریع اخبار و احساسات بازار برای پرسش‌های کوتاه‌مدت.',
-      en: 'Fast news and sentiment reads for short-horizon market questions.'
+      fa: 'همکاری Grok با FBT برای تحلیل درخواست و ریسک معامله؛ بدون دسترسی به امضا، و بدون ادعای دادهٔ زندهٔ بازار.',
+      en: 'Collaborate with FBT on trade requests and risk analysis; no signing access or assumed live market data.'
     }
   },
 
@@ -582,13 +582,13 @@ export function protocolFor(bridge) {
  * table default, then the first id the vendor reported. Never invents an id.
  */
 export function pickModel(bridge, ids = []) {
-  const list = ids.filter(Boolean);
+  const list = ids.filter(id => typeof id === 'string' && id && !/(embedding|whisper|tts|dall-e|moderation|image|video)/i.test(id));
   for (const needle of bridge.modelPreference || []) {
     const hit = list.find((id) => id.toLowerCase().includes(needle.toLowerCase()));
     if (hit) return hit;
   }
   if (bridge.defaultModel && list.includes(bridge.defaultModel)) return bridge.defaultModel;
-  return bridge.defaultModel || list[0] || null;
+  return list[0] || null;
 }
 
 /** The raw table, for tests that assert every row is https and self-describing. */

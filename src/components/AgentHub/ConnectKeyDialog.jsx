@@ -1,3 +1,6 @@
+import { createPortal } from 'react-dom';
+import { AI_TRADE_ENABLED } from '../../lib/features.js';
+import ProviderLogo from './ProviderLogo.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   askProviderKey,
@@ -104,6 +107,8 @@ const COPY = {
 };
 
 const ERROR_COPY = {
+  PROVIDER_MODEL_UNKNOWN: { fa: 'فهرست مدل قابل استفاده از ارائه‌دهنده دریافت نشد؛ کلید ذخیره نشد.', en: 'The provider returned no usable model; the key was not stored.' },
+  TIMEOUT: { fa: 'پاسخ سرور دیر شد؛ وضعیت اتصال را دوباره بخوانید.', en: 'The server timed out; read connection status again.' },
   PROVIDER_REJECTED_KEY: {
     fa: 'ارائه‌دهنده این کلید را نپذیرفت. کلید را از پنل خودتان دوباره بگیرید و مطمئن شوید برای همین سرویس است.',
     en: 'The provider rejected this key. Re-issue it in their console and make sure it belongs to this service.'
@@ -143,7 +148,7 @@ const STATUS_COPY = {
   en: { ACTIVE: 'Key stored and verified', INVALID: 'Key no longer accepted', REVOKED: 'Removed', EXPIRED: 'Expired', UNCONNECTED: 'No key stored' }
 };
 
-export default function ConnectKeyDialog({ fa = false, target = null, onClose = null, onChanged = null }) {
+export default function ConnectKeyDialog({ fa = false, target = null, onClose = null, onChanged = null, onCollaborate = null }) {
   const t = COPY[fa ? 'fa' : 'en'];
   const c = STATUS_COPY[fa ? 'fa' : 'en'];
   const [list, setList] = useState({ state: 'loading', providers: [], error: null, capability: null });
@@ -156,6 +161,13 @@ export default function ConnectKeyDialog({ fa = false, target = null, onClose = 
   const [asking, setAsking] = useState(false);
   const [answer, setAnswer] = useState(null);
   const secretRef = useRef(null);
+  const dialogRef = useRef(null);
+  const live = useRef(true);
+  const busyRef = useRef(false);
+  const loadGeneration = useRef(0);
+  const onCloseRef = useRef(onClose); onCloseRef.current = onClose;
+  const [replacing, setReplacing] = useState(false);
+  const [context, setContext] = useState('');
   const closeRef = useRef(null);
 
   const bridgeId = target?.bridgeId || null;
@@ -165,8 +177,10 @@ export default function ConnectKeyDialog({ fa = false, target = null, onClose = 
   );
 
   const load = useCallback(async () => {
+    const generation = ++loadGeneration.current;
     setList((prev) => ({ ...prev, state: prev.providers.length ? prev.state : 'loading' }));
     const out = await listProviderKeys();
+    if (!live.current || generation !== loadGeneration.current) return;
     if (out?.ok) {
       setList({ state: 'ready', providers: Array.isArray(out.providers) ? out.providers : [], error: null, capability: out.capability || null });
     } else {
@@ -175,29 +189,48 @@ export default function ConnectKeyDialog({ fa = false, target = null, onClose = 
   }, []);
 
   useEffect(() => {
-    void load();
+    live.current = true; void load();
+    return () => { live.current = false; };
   }, [load]);
 
   useEffect(() => {
+    const previous = document.activeElement;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (event) => {
-      if (event.key === 'Escape') onClose?.();
+      if (event.key === 'Escape') { event.stopPropagation(); onCloseRef.current?.(); }
+      if (event.key !== 'Tab') return;
+      const nodes = [...(dialogRef.current?.querySelectorAll('button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled)') || [])].filter(el => !el.hidden);
+      if (!nodes.length) return;
+      const first = nodes[0], last = nodes.at(-1);
+      if (event.shiftKey && (document.activeElement === first || !dialogRef.current?.contains(document.activeElement))) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && (document.activeElement === last || !dialogRef.current?.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
     };
     window.addEventListener('keydown', onKey);
     closeRef.current?.focus();
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = overflow;
+      if (previous?.isConnected) previous.focus();
+    };
+  }, []);
 
   const runConnect = async () => {
-    if (!bridgeId || secret.trim().length < 8) return;
+    if (!bridgeId || !canStore || busyRef.current || secret.trim().length < 8) return;
+    busyRef.current = true;
     setState('working');
     setError(null);
     setDetail(null);
     const out = await connectProviderKey(bridgeId, secret.trim());
+    busyRef.current = false;
+    if (!live.current) return;
+    if (secretRef.current) secretRef.current.value = '';
     setSecret('');
-    if (out?.ok) {
+    if (out?.ok && out.provider?.id === bridgeId && out.provider?.connected === true) {
       setState('done');
       setVerified(out.verified || null);
-      await load();
+      setList(prev => ({ ...prev, providers: prev.providers.map(p => p.id === bridgeId ? { ...p, ...out.provider } : p) }));
+      setReplacing(false);
       onChanged?.();
     } else {
       setState('error');
@@ -207,15 +240,17 @@ export default function ConnectKeyDialog({ fa = false, target = null, onClose = 
   };
 
   const runRemove = async () => {
-    if (!bridgeId) return;
+    if (!bridgeId || busyRef.current) return;
+    busyRef.current = true;
     setState('working');
     setError(null);
     const out = await removeProviderKey(bridgeId);
+    busyRef.current = false;
+    if (!live.current) return;
     if (out?.ok) {
       setState('idle');
-      setVerified(null);
-      setAnswer(null);
-      await load();
+      setVerified(null); setAnswer(null); setReplacing(false);
+      setList(prev => ({ ...prev, providers: prev.providers.map(p => p.id === bridgeId ? { ...p, connected: false, status: 'REVOKED' } : p) }));
       onChanged?.();
     } else {
       setState('error');
@@ -224,19 +259,24 @@ export default function ConnectKeyDialog({ fa = false, target = null, onClose = 
   };
 
   const runAsk = async () => {
-    if (!bridgeId || question.trim().length < 2) return;
+    if (!bridgeId || !connected || question.trim().length < 2 || busyRef.current) return;
+    busyRef.current = true;
     setAsking(true);
     setAnswer(null);
-    const out = await askProviderKey(bridgeId, { question: question.trim() });
+    const askedQuestion = question.trim(), sharedContext = context.trim();
+    const out = await askProviderKey(bridgeId, { question: askedQuestion, context: sharedContext });
+    busyRef.current = false;
+    if (!live.current) return;
     setAsking(false);
     if (out?.ok) {
       setAnswer({
-        text: out.answer,
+        text: out.answer, question: askedQuestion, context: sharedContext, providerId: bridgeId,
         attribution: out.attribution || out.provider?.name || '',
         latencyMs: out.latencyMs,
         remaining: out.asksRemaining
       });
     } else {
+      if (out?.code === 'PROVIDER_REJECTED_KEY') { await load(); onChanged?.(); }
       const code = out?.code === 'RATE_LIMITED' ? 'RATE_LIMITED' : out?.code || 'PROVIDER_ERROR';
       setAnswer({ error: textFor(ERROR_COPY[code], fa) || (fa ? 'پرسش انجام نشد.' : 'The question did not go through.'), code, detail: out?.detail || null });
     }
@@ -244,13 +284,15 @@ export default function ConnectKeyDialog({ fa = false, target = null, onClose = 
 
   const statusKey = entry?.status || (entry?.connected ? 'ACTIVE' : 'UNCONNECTED');
   const connected = Boolean(entry?.connected);
+  const canStore = list.state === 'ready' && Boolean(entry) && list.capability?.sealingConfigured === true && list.capability?.durable === true;
   const isAi = (entry?.requiresModel ?? (entry?.kind || 'ai') === 'ai') !== false;
   const errorText = error ? textFor(ERROR_COPY[error], fa) || (fa ? 'انجام نشد.' : 'That did not work.') : null;
   const testId = String(bridgeId || target?.id || 'unknown').replace(/[^A-Za-z0-9_-]+/g, '-');
 
-  return (
+  return createPortal(
     <div
       className="ah-dialog-backdrop"
+      dir={fa ? 'rtl' : 'ltr'}
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose?.();
@@ -258,6 +300,8 @@ export default function ConnectKeyDialog({ fa = false, target = null, onClose = 
     >
       <div
         className="ah-dialog"
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={t.a11y}
@@ -265,7 +309,7 @@ export default function ConnectKeyDialog({ fa = false, target = null, onClose = 
         data-testid={`agent-hub-key-dialog-${testId}`}
       >
         <header className="ah-dialog-head">
-          <span className="ah-dialog-mark" aria-hidden="true">{target?.mark || '◎'}</span>
+          <ProviderLogo id={bridgeId || target?.id} name={target?.name || entry?.name} mark={target?.mark} />
           <div className="ah-dialog-id">
             <span className="ah-dialog-vendor">{target?.vendor || entry?.vendor || ''}</span>
             <h4>{target?.name || entry?.name || ''}</h4>
@@ -285,17 +329,19 @@ export default function ConnectKeyDialog({ fa = false, target = null, onClose = 
           <p className="ah-dialog-intro" data-testid="agent-hub-key-no-bridge">{t.introNoBridge}</p>
         )}
 
+        {list.state === 'loading' && <p role="status">{fa ? 'در حال بررسی امکان ذخیرهٔ امن کلید…' : 'Checking secure key storage…'}</p>}
+        {list.state === 'ready' && bridgeId && !entry && <p role="alert">{fa ? 'این ارائه‌دهنده در فهرست فعلی سرور نیست.' : 'This provider is not in the current server registry.'}</p>}
         {list.state === 'error' ? (
           <p className="ah-error ah-small" role="alert" data-testid="agent-hub-key-list-error">
             {textFor(ERROR_COPY[list.error], fa) || (fa ? 'وضعیت کلیدها خوانده نشد.' : 'Key status could not be read.')}{' '}
-            <code className="ah-code">{list.error}</code>
+            <code className="ah-code">{list.error}</code> <button type="button" className="ah-ghost" onClick={() => void load()}>{fa ? 'تلاش دوباره' : 'Retry'}</button>
           </p>
         ) : null}
 
         {/* A key that cannot be sealed must not be requested: the honest answer
             is to say the server is not configured yet, before the user pastes
             anything. */}
-        {list.capability && (list.capability.sealingConfigured === false || list.capability.durable === false) ? (
+        {list.state === 'ready' && bridgeId && (!list.capability || list.capability.sealingConfigured !== true || list.capability.durable !== true) ? (
           <p className="ah-note ah-small" role="status" data-testid="agent-hub-key-not-configured">
             {fa
               ? 'ذخیرهٔ امن کلید روی سرور هنوز فعال نیست، پس هیچ کلیدی از شما گرفته نمی‌شود. پس از فعال‌شدن، همین پنجره کلید را می‌پذیرد.'
@@ -310,9 +356,9 @@ export default function ConnectKeyDialog({ fa = false, target = null, onClose = 
           </section>
         ) : null}
 
-        {bridgeId && !(list.capability && (list.capability.sealingConfigured === false || list.capability.durable === false)) ? (
+        {bridgeId && canStore ? (
           <section className="ah-dialog-block ah-dialog-key-box">
-            {connected ? (
+            {connected && !replacing ? (
               <>
                 <div className="ah-dialog-facts">
                   <div>
@@ -339,10 +385,10 @@ export default function ConnectKeyDialog({ fa = false, target = null, onClose = 
                   ) : null}
                 </div>
                 <div className="ah-dialog-actions">
-                  <button type="button" className="ah-ghost" onClick={() => { setState('idle'); setSecret(''); }} data-testid="agent-hub-key-replace">
+                  <button type="button" className="ah-ghost" onClick={() => { setState('idle'); setSecret(''); setReplacing(true); }} disabled={state === 'working' || asking} data-testid="agent-hub-key-replace">
                     {t.replace}
                   </button>
-                  <button type="button" className="ah-ghost ah-ghost-danger" onClick={() => void runRemove()} disabled={state === 'working'} data-testid="agent-hub-key-remove">
+                  <button type="button" className="ah-ghost ah-ghost-danger" onClick={() => void runRemove()} disabled={state === 'working' || asking} data-testid="agent-hub-key-remove">
                     {state === 'working' ? t.removing : t.remove}
                   </button>
                 </div>
@@ -355,13 +401,17 @@ export default function ConnectKeyDialog({ fa = false, target = null, onClose = 
                     ref={secretRef}
                     className="ah-input"
                     type="password"
+                    name="external-provider-api-key"
+                    data-lpignore="true"
                     dir="ltr"
                     autoComplete="off"
+                    maxLength={512}
+                    disabled={state === 'working'}
                     spellCheck="false"
                     value={secret}
                     placeholder={t.keyPlaceholder}
                     onChange={(event) => setSecret(event.target.value)}
-                    onKeyDown={(event) => { if (event.key === 'Enter') void runConnect(); }}
+                    onKeyDown={(event) => { if (event.key === 'Enter' && state !== 'working') void runConnect(); }}
                     data-testid="agent-hub-key-input"
                   />
                 </label>
@@ -377,11 +427,12 @@ export default function ConnectKeyDialog({ fa = false, target = null, onClose = 
                     type="button"
                     className="ah-primary ah-primary-sm"
                     onClick={() => void runConnect()}
-                    disabled={state === 'working' || secret.trim().length < 8}
+                    disabled={state === 'working' || asking || secret.trim().length < 8}
                     data-testid="agent-hub-key-connect"
                   >
                     {state === 'working' ? t.connecting : t.connect}
                   </button>
+                  {replacing && <button type="button" className="ah-ghost" disabled={state === 'working'} onClick={() => { setReplacing(false); setSecret(''); }}>{fa ? 'انصراف' : 'Cancel'}</button>}
                   {entry?.keyUrl ? (
                     <a className="ah-ghost" href={entry.keyUrl} target="_blank" rel="noopener noreferrer nofollow">
                       {t.getKey} ↗
@@ -409,23 +460,30 @@ export default function ConnectKeyDialog({ fa = false, target = null, onClose = 
           </section>
         ) : null}
 
-        {connected && isAi ? (
+        {connected && isAi && !replacing ? (
           <section className="ah-dialog-block">
+            {AI_TRADE_ENABLED && <a href="#/ai-trade" className="ah-ghost" data-testid="agent-hub-key-ai-trade" onClick={() => onClose?.()}>{fa ? 'استفاده از کلید متصل در AI ترید' : 'Use connected key in AI Trade'}</a>}
             <h5>{t.askHeading}</h5>
             <textarea
               className="ah-input ah-dialog-textarea"
               rows={3}
+              maxLength={600}
+              aria-label={t.askHeading}
               value={question}
               placeholder={t.askPlaceholder}
               onChange={(event) => setQuestion(event.target.value)}
               data-testid="agent-hub-key-question"
             />
+            <label className="ah-field">
+              <span>{fa ? 'زمینهٔ اختیاری برای همین ارائه‌دهنده (تا ۴۰۰ نویسه)' : 'Optional context shared with this provider (up to 400 characters)'}</span>
+              <textarea className="ah-input" rows={2} maxLength={400} value={context} onChange={e => setContext(e.target.value)} data-testid="agent-hub-key-context" />
+            </label>
             <div className="ah-dialog-actions">
               <button
                 type="button"
                 className="ah-primary ah-primary-sm"
                 onClick={() => void runAsk()}
-                disabled={asking || question.trim().length < 2}
+                disabled={asking || state === 'working' || question.trim().length < 2}
                 data-testid="agent-hub-key-ask"
               >
                 {asking ? t.asking : t.ask}
@@ -434,7 +492,10 @@ export default function ConnectKeyDialog({ fa = false, target = null, onClose = 
             <p className="ah-muted ah-small">{t.askHint}</p>
             {answer?.text ? (
               <article className="ah-dialog-answer" data-testid="agent-hub-key-answer">
+                <small>{answer.question}</small>
                 <p>{answer.text}</p>
+                <p className="ah-muted ah-small">{fa ? 'خروجی سرویس خارجی است، نه دادهٔ بازار تأییدشده یا مجوز معامله. اتصال API اجازهٔ برداشت یا امضا نمی‌دهد.' : 'External provider output, not verified market data or trading authorization. An API connection grants no withdrawal or signing permission.'}</p>
+                {onCollaborate && <button type="button" className="ah-primary" data-testid="agent-hub-key-collaborate" onClick={() => onCollaborate({ providerId: bridgeId, providerName: entry?.name || target?.name, ...answer })}>{fa ? 'ادامه با FBT و بررسی درخواست معامله' : 'Continue with FBT / review trade request'}</button>}
                 <footer>
                   {t.answerFrom} <strong>{answer.attribution}</strong>
                   {answer.latencyMs != null ? ` · ${answer.latencyMs}ms` : ''}
@@ -471,6 +532,6 @@ export default function ConnectKeyDialog({ fa = false, target = null, onClose = 
           ) : null}
         </footer>
       </div>
-    </div>
+    </div>, document.body
   );
 }

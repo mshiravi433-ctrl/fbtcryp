@@ -1383,3 +1383,20 @@
 
 /* A card in this rail carries no link text; keep the action row tight. */
 .ah-rec-key-btn { justify-content: center; }
+
+/* Body portal: the AI surface has transformed/scroll-contained ancestors.
+   A descendant fixed overlay is clipped there, regardless of its z-index. */
+.ah-dialog-backdrop { z-index: 2147483000; box-sizing: border-box; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+.ah-dialog { box-sizing: border-box; max-height: min(90dvh, 820px); overscroll-behavior: contain; min-height: 0; overflow-wrap: anywhere; }
+.ah-dialog-head { position: sticky; top: -16px; z-index: 1; background: #0c1b27; padding-block: 8px; flex-wrap: wrap; }
+.ah-dialog-close { margin-inline-start: auto; min-width: 40px; min-height: 40px; }
+.ah-dialog .ah-input { box-sizing: border-box; max-width: 100%; min-width: 0; }
+.ah-dialog :is(input, textarea) { font-size: 16px; }
+@media (max-width: 480px) {
+  .ah-dialog { max-height: 92dvh; }
+  .ah-dialog-head { top: -13px; }
+}
+.ah-external-review { padding: 14px; border: 1px solid #8c85c766; border-radius: 14px; margin-block: 10px; overflow-wrap: anywhere; }
+.ah-external-review header { display: flex; align-items: center; gap: 10px; }
+.ah-external-review blockquote { margin: 12px 0; padding-inline-start: 12px; border-inline-start: 2px solid #9b8bd4; white-space: pre-wrap; font-size: 13px; }
+.ah-external-review > p, .ah-external-review > small { font-size: 12px; line-height: 1.8; opacity: .8; }

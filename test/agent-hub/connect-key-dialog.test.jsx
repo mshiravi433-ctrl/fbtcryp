@@ -28,6 +28,7 @@ const KEY = 'sk-test-key-abcdef123456';
 const providersPayload = (overrides = {}) => ({
   ok: true,
   status: 200,
+  capability: { supported: true, sealingConfigured: true, durable: true },
   providers: [
     {
       id: 'openai',
@@ -234,6 +235,7 @@ describe('ask through the connected seat', () => {
       list: {
         ok: true,
         status: 200,
+        capability: { sealingConfigured: true, durable: true },
         providers: [
           { ...providersPayload().providers[1], connected: true, status: 'ACTIVE', hint: '••••1234', proof: '(V3) To the Moon!' }
         ]
@@ -244,5 +246,88 @@ describe('ask through the connected seat', () => {
     expect(screen.queryByTestId('agent-hub-key-question')).toBeNull();
     /* The live value the vendor returned is the proof the key works. */
     expect(screen.getByTestId('agent-hub-key-dialog-coingecko').textContent).toContain('(V3) To the Moon!');
+  });
+});
+
+describe('visible, fail-closed connection lifecycle', () => {
+  it('portals outside a transformed/scrolled AI pane and restores keyboard focus', async () => {
+    stubFetch();
+    const close = vi.fn();
+    const trigger = document.createElement('button'); document.body.append(trigger); trigger.focus();
+    const { unmount } = render(<div style={{ transform: 'translateZ(0)', overflow: 'hidden' }}><ConnectKeyDialog target={{ bridgeId: 'openai', name: 'OpenAI' }} onClose={close} /></div>);
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.parentElement.parentElement).toBe(document.body);
+    expect(document.body.style.overflow).toBe('hidden');
+    const buttons = dialog.querySelectorAll('button, a[href], input, textarea');
+    const last = buttons[buttons.length - 1]; last.focus();
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(buttons[0]);
+    fireEvent.keyDown(window, { key: 'Escape' }); expect(close).toHaveBeenCalledOnce();
+    unmount(); expect(document.activeElement).toBe(trigger); trigger.remove();
+    expect(document.body.style.overflow).not.toBe('hidden');
+  });
+  it('opens a real replacement form rather than leaving an unchanged connected view', async () => {
+    const calls = stubFetch({ list: providersPayload({ connected: true, status: 'ACTIVE' }) });
+    render(<ConnectKeyDialog target={{ bridgeId: 'openai', name: 'OpenAI' }} />);
+    fireEvent.click(await screen.findByTestId('agent-hub-key-replace'));
+    const input = screen.getByTestId('agent-hub-key-input'); fireEvent.change(input, { target: { value: KEY } });
+    fireEvent.keyDown(input, { key: 'Enter' }); fireEvent.keyDown(input, { key: 'Enter' });
+    await screen.findByTestId('agent-hub-key-verified');
+    expect(calls.filter(c => c.url.includes('/connect'))).toHaveLength(1);
+    expect(screen.queryByTestId('agent-hub-key-input')).toBeNull();
+  });
+  it('never requests a secret before storage capability is read, or after a failed status read', async () => {
+    let finish;
+    global.fetch = vi.fn(() => new Promise(resolve => { finish = resolve; }));
+    render(<ConnectKeyDialog target={{ bridgeId: 'openai', name: 'OpenAI' }} />);
+    expect(screen.queryByTestId('agent-hub-key-input')).toBeNull();
+    finish({ ok: false, status: 503, text: async () => JSON.stringify({ ok: false, code: 'CREDENTIAL_STORE_UNAVAILABLE' }) });
+    await screen.findByTestId('agent-hub-key-list-error');
+    expect(screen.queryByTestId('agent-hub-key-input')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+  });
+  it('keeps questions attributed and cooperates only after an explicit handoff', async () => {
+    const calls = stubFetch({ list: providersPayload({ connected: true, status: 'ACTIVE' }) }), collaborate = vi.fn();
+    render(<ConnectKeyDialog target={{ bridgeId: 'openai', name: 'OpenAI' }} onCollaborate={collaborate} />);
+    fireEvent.change(await screen.findByTestId('agent-hub-key-question'), { target: { value: 'Review ETH risk' } });
+    fireEvent.change(screen.getByTestId('agent-hub-key-context'), { target: { value: 'My chosen context' } });
+    fireEvent.click(screen.getByTestId('agent-hub-key-ask'));
+    await screen.findByTestId('agent-hub-key-answer'); expect(collaborate).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByTestId('agent-hub-key-question'), { target: { value: 'Different unsent draft' } });
+    fireEvent.click(screen.getByTestId('agent-hub-key-collaborate'));
+    expect(collaborate.mock.calls[0][0].question).toBe('Review ETH risk');
+    expect(calls.filter(c => c.url.includes('/ask'))[0].body).toEqual({ question: 'Review ETH risk', context: 'My chosen context' });
+    expect(calls.filter(c => c.method !== 'GET')).toHaveLength(1);
+    expect(JSON.stringify(localStorage)).not.toContain(KEY);
+  });
+  it('renders provider logos as local images, not remote tracking pixels', () => {
+    stubFetch();
+    const xai = { id: 'xai', name: 'Grok', vendor: 'xAI', kind: 'ai', category: 'ai' };
+    render(<RecommendedAgents connectable={[xai]} onOpenKey={() => {}} />);
+    const img = screen.getByAltText('Grok logo');
+    expect(img.getAttribute('src')).toBe('/agent-providers/xai.svg');
+  });
+});
+
+describe('credential transport failures', () => {
+  it('does not echo malformed HTML or fetch exception arguments containing the key', async () => {
+    const { connectProviderKey } = await import('../../src/lib/intent-ai/agentHub/client.js');
+    global.fetch = vi.fn(async () => ({ ok: true, status: 200, text: async () => `<html>${KEY}</html>` }));
+    expect(await connectProviderKey('openai', KEY)).toEqual({ ok: false, status: 200, code: 'INVALID_RESPONSE' });
+    global.fetch = vi.fn(async () => { throw new Error(`failed with body ${KEY}`); });
+    const failure = await connectProviderKey('openai', KEY);
+    expect(failure.ok).toBe(false); expect(JSON.stringify(failure)).not.toContain(KEY);
+  });
+  it('has a real deadline even when the native fetch or body ignores AbortSignal', async () => {
+    const { listProviderKeys } = await import('../../src/lib/intent-ai/agentHub/client.js');
+    vi.useFakeTimers();
+    try {
+      for (const fetchImpl of [() => new Promise(() => {}), async () => ({ ok: true, status: 200, text: () => new Promise(() => {}) })]) {
+        global.fetch = vi.fn(fetchImpl);
+        const pending = listProviderKeys();
+        await vi.advanceTimersByTimeAsync(15001);
+        expect((await pending).code).toBe('TIMEOUT'); expect(global.fetch).toHaveBeenCalledOnce();
+      }
+    } finally { vi.useRealTimers(); }
   });
 });

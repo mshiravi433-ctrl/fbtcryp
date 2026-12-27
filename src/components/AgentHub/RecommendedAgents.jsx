@@ -1,3 +1,4 @@
+import ProviderLogo from './ProviderLogo.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getCatalog } from '../../lib/intent-ai/agentHub/client.js';
 import { BRIDGE_CATEGORIES } from '../../lib/intent-ai/agentHub/keyBridges.js';
@@ -332,7 +333,7 @@ export default function RecommendedAgents({
               return (
                 <li key={provider.id} className="ah-rec-card" data-testid={`agent-hub-recommendation-${id}`}>
                   <div className="ah-rec-card-head">
-                    <span className="ah-rec-brand" aria-hidden="true">{provider.mark || '◎'}</span>
+                    <ProviderLogo id={provider.id} name={provider.name} mark={provider.mark} />
                     <div className="ah-rec-name-wrap">
                       <span className="ah-rec-vendor">{provider.vendor}</span>
                       <h4 className="ah-rec-name">{provider.name}</h4>
@@ -360,7 +361,7 @@ export default function RecommendedAgents({
                       >
                         {connected
                           ? (fa ? 'کلید و بررسی اتصال · متصل' : 'Key & connection · live')
-                          : (fa ? 'بررسی اتصال' : 'Check connection')}
+                          : (fa ? 'اتصال با کلید API' : 'Connect API key')}
                       </button>
                     ) : null}
                   </div>
