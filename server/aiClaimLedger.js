@@ -20,6 +20,7 @@
  * the reply. It never edits an answer.
  */
 
+import { observedMarketPrices } from './aiEvidenceProvenance.js';
 import { extractNumbers, normalizeDigits } from './aiEvidenceAudit.js';
 
 export const CLAIM_LEDGER_SCHEMA = 'fbt.ai-claim-ledger.v1';
@@ -71,11 +72,8 @@ function mentions(folded, alias) {
 export function buildClaimLedger({ verified = [], consensusOnly = [], factualClaims = [], context = {} } = {}) {
   const symbols = Object.keys(context?.market?.priceMap || {})
     .filter((s) => /^[A-Za-z0-9]{2,10}$/.test(s));
-  const priceOf = (symbol) => {
-    const raw = context?.market?.priceMap?.[symbol];
-    const value = Number(raw);
-    return Number.isFinite(value) && value > 0 ? value : null;
-  };
+  const observedPrices = observedMarketPrices(context);
+  const priceOf = symbol => observedPrices[symbol] ?? null;
 
   const entries = [];
   for (const c of factualClaims) {
@@ -117,7 +115,9 @@ export function buildClaimLedger({ verified = [], consensusOnly = [], factualCla
     verifiedCount: verified.length,
     consensusOnlyCount: consensusOnly.length,
     conflictCount: conflicts.length,
-    verified: verified.slice(0, 6).map((c) => ({ role: c.role || null, claim: String(c.claim || '').slice(0, 160), basis: c.basis || null })),
+    verified: verified.slice(0, 6).map((c) => ({ role: c.role || null, claim: String(c.claim || '').slice(0, 160), basis: c.basis || null,
+      verificationScope: c.verificationScope || null, observation: c.observation || null })),
+    factualAccuracyVerified: false,
     consensusOnly: consensusOnly.slice(0, 6).map((c) => ({ role: c.role || null, claim: String(c.claim || '').slice(0, 160) })),
     conflicts: conflicts.slice(0, 4),
     clean: conflicts.length === 0
@@ -132,11 +132,11 @@ export function renderClaimLedger(ledger) {
   if (!ledger || ledger.schema !== CLAIM_LEDGER_SCHEMA) return '';
   const lines = [];
   if (ledger.verified?.length) {
-    lines.push('VERIFIED BY TOOL/WEB (may be stated as fact):');
-    for (const c of ledger.verified) lines.push(`- [${c.role || 'analyst'}] ${c.claim} (${c.basis || 'evidence'})`);
+    lines.push('OBSERVED PRICE MATCHES (exact single-price statements only; cite their observation time, not proof of predictions or other claims):');
+    for (const c of ledger.verified) lines.push(`- [${c.role || 'analyst'}] ${c.claim} (${c.basis || 'evidence'}${c.observation?.at ? `, source=${c.observation.source}, as-of=${new Date(c.observation.at).toISOString()}` : ''})`);
   }
   if (ledger.consensusOnly?.length) {
-    lines.push('AI-CONSENSUS ONLY (models agree but no trusted source confirms it — present as analysis, never as fact):');
+    lines.push('UNVERIFIED CLAIMS / AI-CONSENSUS ONLY (agreement and keyword overlap are not proof; present as unverified analysis, never established fact):');
     for (const c of ledger.consensusOnly) lines.push(`- [${c.role || 'analyst'}] ${c.claim}`);
   }
   if (ledger.conflicts?.length) {

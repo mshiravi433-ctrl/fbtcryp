@@ -58,7 +58,7 @@ test('Persian, Arabic and ASCII digits produce the same number', () => {
 });
 
 test('a number present in the evidence passes; a fabricated one is flagged', () => {
-  const corpus = buildEvidenceCorpus({ context: { market: { priceMap: { BTC: 108000 } } } });
+  const corpus = buildEvidenceCorpus({ context: { market: { dataStatus: 'live', source: 'fixture-feed', at: Date.now(), priceMap: { BTC: 108000 } } } });
   const ok = auditNumbers('بیت‌کوین حدود ۱۰۸٬۰۰۰ دلار است.', corpus);
   assert.equal(ok.schema, EVIDENCE_AUDIT_SCHEMA);
   assert.equal(ok.clean, true);
@@ -88,20 +88,20 @@ test('a clean draft renders an empty reviewer block; a dirty one names the figur
   assert.match(block, /Remove them, recompute them/i);
 });
 
-test('the corpus covers context, knowledge, sources and the analysts — not the final draft', () => {
+test('the corpus admits attributed observations and sources but never model analyses', () => {
   const corpus = buildEvidenceCorpus({
-    context: { portfolio: { totalValueUsd: 4200 } },
-    knowledge: [{ title: 'Fees', body: 'FBT fee is 0.25%', bodyEn: 'FBT fee is 0.25%' }],
-    sources: [{ title: 'ETF flows', snippet: 'inflow 640' }],
+    context: { portfolio: { totalValueUsd: 4200, dataStatus: 'observed', source: 'fixture', at: Date.now() } },
+    knowledge: [{ id: 'fixture-fees', status: 'verified', title: 'Fees', body: 'FBT fee is 0.25%', bodyEn: 'FBT fee is 0.25%' }],
+    sources: [{ tier: 2, url: 'https://example.test/flows', title: 'ETF flows', snippet: 'inflow 640' }],
     analyses: [
       { ok: true, answer: 'level 101500 held', claims: [{ claim: 'funding 0.03' }] },
       { ok: false, answer: 'ignored 999999' }
     ]
   });
-  for (const n of [4200, 0.25, 640, 101500, 0.03]) {
+  for (const n of [4200, 0.25, 640]) {
     assert.ok(corpus.includes(String(n).replace('0.', '0.')), `corpus should contain ${n}`);
   }
-  assert.equal(corpus.includes('999999'), false, 'a failed analysis is not evidence');
+  for (const number of ['999999', '101500', '0.03']) assert.equal(corpus.includes(number), false, 'no model analysis is evidence');
 });
 
 /* -------------------------------------------------------------------------- */
@@ -186,7 +186,7 @@ test('max: the parts reach the analysts and the reviewer, and the reply publishe
   const out = await runCollaborativeAnalysis({
     message: TWO_PART,
     locale: 'fa',
-    context: { market: { priceMap: { BTC: 108000 } } },
+    context: { market: { dataStatus: 'live', source: 'fixture-feed', at: Date.now(), priceMap: { BTC: 108000 } } },
     intelligence: 'max',
     deps: fleet,
     deadlineMs: 15000
@@ -215,7 +215,7 @@ test('balanced: no split, no audit, no extra block — the historical turn', asy
   const out = await runCollaborativeAnalysis({
     message: TWO_PART,
     locale: 'fa',
-    context: { market: { priceMap: { BTC: 108000 } } },
+    context: { market: { dataStatus: 'live', source: 'fixture-feed', at: Date.now(), priceMap: { BTC: 108000 } } },
     intelligence: 'balanced',
     deps: fleet,
     deadlineMs: 15000
@@ -235,7 +235,7 @@ test('max on a single question: no checklist and no audit block on a clean draft
   const out = await runCollaborativeAnalysis({
     message: 'سناریوهای استراتژی بیت‌کوین چیست؟',
     locale: 'fa',
-    context: { market: { priceMap: { BTC: 108000 } } },
+    context: { market: { dataStatus: 'live', source: 'fixture-feed', at: Date.now(), priceMap: { BTC: 108000 } } },
     intelligence: 'max',
     deps: fleet,
     deadlineMs: 15000

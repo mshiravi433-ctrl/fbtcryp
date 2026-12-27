@@ -5,6 +5,13 @@ on:
       - 'server/ai*.js'
       - 'server/openmodel*.js'
       - 'test/ai-*.test.mjs'
+      - 'test/intent-ai/ai-completeness.test.mjs'
+      - 'test/intent-ai/ai-claim-ledger.test.mjs'
+      - 'test/intent-ai/ai-adversarial.test.mjs'
+      - 'test/intent-ai/ai-decision-gate.test.mjs'
+      - 'test/intent-ai/ai-strategy-arithmetic.test.mjs'
+      - 'test/intent-ai/answer-evidence-policy-runtime.test.mjs'
+      - 'test/intent-ai/intent-memory-continuity-probe.mjs'
       - 'test/openmodel-*.test.mjs'
       - 'test/fixtures/ai-response-contract-*.json'
       - 'scripts/evaluate-ai-response-contract.mjs'
@@ -28,6 +35,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Offline transport, history and gold-contract gates
         run: npm run test:ai-response-contract
+      - name: Provenance, numeric laundering and snapshot-time regression gates
+        run: npm run test:ai-grounding
       - uses: actions/upload-artifact@v4
         if: always()
         with:

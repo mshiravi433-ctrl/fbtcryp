@@ -269,10 +269,26 @@ export function checkPlanArithmetic(text, frame = null) {
  * stop from 105,000 to 95,000 — that is a decision inside the plan, not an
  * invented price — while a new number in prose is still refused.
  */
-export function isPlanParameter(text, value) {
+export function isPlanParameter(text, value, unit = null) {
   const body = norm(text);
   const target = Number(value);
   if (!Number.isFinite(target)) return false;
+  if (unit === 'percent') {
+    // Allocation edits are hypothetical plan inputs, not new observations.
+    // Do not exempt fees, yields, returns or the same number reused as a fact.
+    const percent = /(\d+(?:\.\d+)?)\s*[%٪]/g;
+    let found = false, match;
+    while ((match = percent.exec(body)) !== null) {
+      if (Number(match[1]) !== target) continue;
+      found = true;
+      const before = body.slice(0, match.index).split(/[.;؛\n]/).at(-1);
+      const after = body.slice(match.index + match[0].length);
+      if (/(?:yield|apy|apr|return|growth|profit|fee|کارمزد|بازده|سود|رشد)/i.test(before)) return false;
+      if (!/^\s*(?:(?:از|of)\s*)?(?:کل\s*)?(?:سرمایه|سبد|پرتفوی|capital\b|portfolio\b)/i.test(after)
+        && !/^\s*(?:در|به|روی|in|into)\s+[A-Z][A-Z0-9]{1,9}\b/.test(after)) return false;
+    }
+    return found;
+  }
   const marker = /(حد\s*ضرر|استاپ|ورود|entry|stop[\s-]?loss|stop|target|هدف\s*قیمتی|تارگت)/i;
   const re = /(\d[\d.,]*)/g;
   let m;

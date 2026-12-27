@@ -1,3 +1,5 @@
+import { observedMarketPrices, observationProvenance } from './aiEvidenceProvenance.js';
+import { validateResearchAttribution } from './aiResearchAttribution.js';
 /**
  * FBT SMART INTENT OS — AI UPGRADE 5: WEB RESEARCH ENGINE
  * ---------------------------------------------------------------------------
@@ -157,8 +159,9 @@ export async function analyzeWithSources({ question, sources = [], context = {},
     };
   }
 
-  const marketLine = context?.market?.priceMap
-    ? `LIVE MARKET DATA (authoritative — overrides any conflicting number in the sources): ${JSON.stringify(context.market.priceMap)}`
+  const prices = observedMarketPrices(context);
+  const marketLine = Object.keys(prices).length
+    ? `OBSERVED MARKET DATA (source=${observationProvenance(context.market).source}, as-of=${new Date(observationProvenance(context.market).at).toISOString()}; not proof of a forecast): ${JSON.stringify(prices)}`
     : '';
 
   const system = [
@@ -200,11 +203,20 @@ export async function analyzeWithSources({ question, sources = [], context = {},
   });
 
   const parsed = parseJsonSafe(res.text) || null;
-  const used = Array.isArray(parsed?.usedSources)
-    ? parsed.usedSources.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= list.length)
-    : list.map((_s, i) => i + 1).slice(0, 3);
+  // Validate exactly the text that will be returned; slicing a longer answer
+  // must not leave an unresolved citation or an invented fallback source list.
+  const answerText = typeof parsed?.answer === 'string' ? parsed.answer.slice(0, 1600) : '';
+  const attribution = validateResearchAttribution(parsed ? { ...parsed, answer: answerText } : null, list);
+  if (res.degraded || !attribution.valid) return {
+    ok: false, schema: WEB_RESEARCH_SCHEMA,
+    answer: isFa ? 'استنادهای پاسخ قابل تأیید نیست؛ بدون نسبت‌دادن دقیق به منبع پاسخ قطعی نمی‌دهم.'
+      : 'The answer references could not be validated; I will not present it as sourced research.',
+    sources: [], usedSourceNumbers: [], verified: false, attribution,
+    reason: res.degraded ? 'MODEL_UNAVAILABLE' : 'ATTRIBUTION_INVALID', degraded: Boolean(res.degraded)
+  };
+  const used = attribution.numbers;
 
-  const answer = String(parsed?.answer || res.text || '').slice(0, 1600);
+  const answer = answerText;
   return {
     ok: true,
     schema: WEB_RESEARCH_SCHEMA,
@@ -214,7 +226,8 @@ export async function analyzeWithSources({ question, sources = [], context = {},
     usedSourceNumbers: [...new Set(used)],
     confidence: Math.min(100, Math.max(0, Number(parsed?.confidence) || 50)),
     gaps: Array.isArray(parsed?.gaps) ? parsed.gaps.slice(0, 4).map((g) => String(g).slice(0, 160)) : [],
-    verified: used.length > 0 && list.some((s) => s.tier <= 2 && used.includes(list.indexOf(s) + 1)),
+    verified: false,
+    attribution,
     model: res.model,
     provider: res.provider,
     degraded: Boolean(res.degraded),

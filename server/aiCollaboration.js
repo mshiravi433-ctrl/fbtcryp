@@ -82,6 +82,8 @@ import {
   AI_ROLES
 } from '../src/lib/intent-ai/os/collaborationRouter.js';
 import { renderSocialReply } from '../src/lib/intent-ai/os/conversation/socialVoice.js';
+import { verifyObservedClaims } from './aiClaimEvidence.js';
+import { observedMarketPrices, observationProvenance } from './aiEvidenceProvenance.js';
 import { auditNumbers, buildEvidenceCorpus, renderUnsourcedBlock } from './aiEvidenceAudit.js';
 import { buildClaimLedger, renderClaimLedger } from './aiClaimLedger.js';
 import { selectEconomicLenses, renderEconomistLens, economistPersona } from './aiEconomistLens.js';
@@ -406,10 +408,13 @@ export function buildSafeContextBlock({ context = {}, knowledge = [], sources = 
     for (const d of directives.slice(0, 3)) lines.push(String(d).slice(0, 1600));
   }
   const market = context.market;
-  if (market?.priceMap && Object.keys(market.priceMap).length) {
-    lines.push(`LIVE MARKET DATA (source of truth — overrides model memory): ${JSON.stringify(market.priceMap)}`);
+  const prices = observedMarketPrices(context);
+  if (Object.keys(prices).length) {
+    const provenance = observationProvenance(market);
+    lines.push(`OBSERVED MARKET DATA (source=${provenance.source}, as-of=${new Date(provenance.at).toISOString()}; numeric observation, not proof of any forecast): ${JSON.stringify(prices)}`);
     if (market.change24hPct != null) lines.push(`BTC 24h change: ${market.change24hPct}%`);
-    if (market.dataStatus && market.dataStatus !== 'live') lines.push(`Market data status: ${market.dataStatus}`);
+  } else if (market?.priceMap) {
+    lines.push('MARKET DATA NOT CURRENTLY USABLE: missing provenance, stale/invalid data or expired observation. Do not quote it as a live price.');
   }
   const portfolio = context.portfolio;
   if (portfolio?.totalValueUsd != null) {
@@ -706,44 +711,11 @@ export function compareAnalyses(analyses = []) {
 }
 
 /**
- * Verification stage. A factual claim is VERIFIED only when tool data or web
- * evidence supports it — three models agreeing is NOT verification (§11).
+ * Legacy verifiedClaims now means only a fresh, exact, single-price match.
+ * Web keyword matches are retrieval candidates, never semantic verification.
  */
-export function verifyClaims({ factualClaims = [], context = {}, sources = [] }) {
-  const marketJson = context.market?.priceMap ? JSON.stringify(context.market.priceMap) : '';
-  const verified = [];
-  const aiConsensusOnly = [];
-
-  for (const c of factualClaims) {
-    const claim = String(c.claim || '');
-    /* Tool-data support: claim mentions a symbol + direction/number that the
-       live price map can confirm or deny. */
-    let toolSupported = false;
-    if (marketJson) {
-      for (const [symbol, price] of Object.entries(context.market.priceMap || {})) {
-        if (claim.toUpperCase().includes(symbol) && price != null && claim.includes(String(price).slice(0, 6))) {
-          toolSupported = true;
-          break;
-        }
-      }
-    }
-    /* Web support: a tier<=3 source snippet overlaps the claim's keywords. */
-    const words = claim.toLowerCase().split(/\s+/).filter((w) => w.length > 4);
-    let webSupported = false;
-    for (const s of sources) {
-      if (s.tier > 3) continue; // social leads never "verify" (§21)
-      const hay = `${s.title} ${s.snippet}`.toLowerCase();
-      const hits = words.filter((w) => hay.includes(w)).length;
-      if (words.length && hits / words.length >= 0.5) { webSupported = true; break; }
-    }
-
-    if (toolSupported || webSupported) {
-      verified.push({ ...c, basis: toolSupported ? 'tool-data' : 'web-evidence' });
-    } else {
-      aiConsensusOnly.push({ ...c, note: 'models agree but no trusted source confirms this — stated as analysis, not fact' });
-    }
-  }
-  return { verified, aiConsensusOnly };
+export function verifyClaims(input = {}) {
+  return verifyObservedClaims(input);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -954,7 +926,10 @@ export function collaborativeAnswerCacheKey({ message = '', context = {}, locale
       turns: normalizeConversationContext(context.recentMessages || []).turns },
     // Every answer-shaping input belongs in identity, not only the portfolio.
     // A quoted preference or tool price must not reuse another owner's draft.
-    groundTruth: { contract: 'collaboration-context-v2', owner, context, entities, analysis, transparency },
+    groundTruth: { contract: 'collaboration-evidence-v3', owner, context, entities, analysis, transparency,
+      observationFreshness: { market: observationProvenance(context.market).usable,
+        portfolio: observationProvenance(context.portfolio, { client: true }).usable,
+        yields: (Array.isArray(context.yields) ? context.yields : []).slice(0, 40).map(row => observationProvenance(row).usable) } },
     surface: context.surface || null, intentType,
     fleet: centralAiRoutingIdentity(mode),
   });
@@ -1612,8 +1587,8 @@ async function runCollaborativeAnalysisInner({
     /* Live market/portfolio data injected into the context block IS tool
        grounding (§43) — the answer must be scored as data-backed. */
     result.evidence.toolDataUsed = Boolean(
-      (context.market?.priceMap && Object.keys(context.market.priceMap).length) ||
-      context.portfolio?.totalValueUsd != null
+      Object.keys(observedMarketPrices(context)).length ||
+      (observationProvenance(context.portfolio, { client: true }).usable && context.portfolio?.totalValueUsd != null)
     );
   }
 
@@ -2144,22 +2119,15 @@ async function runCollaborativeAnalysisInner({
 
       /*
        * ─── NUMERIC EVIDENCE AUDIT (deterministic, no extra call) ─────────────
-       * Every meaningful number in the draft is checked against the evidence
-       * the draft was allowed to use: live context, verified knowledge, cited
-       * sources, and the analysts' own work. The synthesiser AND the verifier
-       * are deliberately excluded from the corpus — otherwise the draft (or a
-       * reviewer's aside) would source itself and the audit would always be
-       * clean. The report never edits the text: the draft's findings go to the
-       * reviewer below, and the FINAL text is re-audited for the reply.
+       * Every meaningful number is checked against fresh allowlisted
+       * observations, verified knowledge and attributable source excerpts.
+       * No analyst, final answer, memory or reviewer can source itself. This
+       * presence audit is advisory, not semantic factual verification.
        */
       const evidenceCorpus = () => buildEvidenceCorpus({
         context,
         knowledge,
-        sources: result.sources,
-        analyses: analyses.filter((a) => a.ok
-          && a.role !== AI_ROLES.FINAL_ANSWER_AI
-          && a.role !== AI_ROLES.VERIFICATION_AI
-          && a.role !== 'critique')
+        sources: result.sources
       });
       const draftAudit = modeProfile.selfCritique && !result.degraded
         ? auditNumbers(result.answer, evidenceCorpus())
@@ -2242,7 +2210,7 @@ async function runCollaborativeAnalysisInner({
            *   2. the repair DROPS a part of the question the draft answered.
            * A refused repair leaves the draft untouched, exactly like a crash.
            */
-          const draftUncovered = new Set((draftAudit?.unsourced || []).map((n) => n.value));
+          const draftUncovered = new Set((draftAudit?.unsourced || []).map((n) => `${n.value}:${n.unit}`));
           const repairedAudit = repaired ? auditNumbers(repaired, evidenceCorpus()) : null;
           /*
            * A strategy repair may legitimately move a stop or an entry: those
@@ -2251,8 +2219,8 @@ async function runCollaborativeAnalysisInner({
            * every other number still has to come from the evidence.
            */
           const introducedNumbers = (repairedAudit?.unsourced || [])
-            .filter((n) => !draftUncovered.has(n.value))
-            .filter((n) => !(strategyFrame && isPlanParameter(repaired, n.value)));
+            .filter((n) => !draftUncovered.has(`${n.value}:${n.unit}`))
+            .filter((n) => !(strategyFrame && isPlanParameter(repaired, n.value, n.unit)));
           const repairedCoverage = subQuestions.length >= 2 && repaired
             ? assessQuestionCoverage(subQuestions, repaired)
             : null;
@@ -2316,11 +2284,7 @@ async function runCollaborativeAnalysisInner({
     result.numericAudit = auditNumbers(result.answer, buildEvidenceCorpus({
       context,
       knowledge,
-      sources: result.sources,
-      analyses: analyses.filter((a) => a.ok
-        && a.role !== AI_ROLES.FINAL_ANSWER_AI
-        && a.role !== AI_ROLES.VERIFICATION_AI
-        && a.role !== 'critique')
+      sources: result.sources
     }));
   }
 
@@ -2547,6 +2511,8 @@ async function runCollaborativeAnalysisInner({
   const verification = verifyClaims({ factualClaims: comparison.factualClaims, context, sources: result.sources });
   result.claims = comparison.factualClaims;
   result.verifiedClaims = verification.verified;
+  result.claimEvidence = { schema: verification.schema, scope: verification.scope,
+    evidenceLinks: verification.evidenceLinks, factualAccuracyVerified: false };
   result.aiConsensusOnly = verification.aiConsensusOnly;
 
   /* ---- Stage 5: consensus + uncertainty ---- */

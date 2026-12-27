@@ -21,7 +21,7 @@ import assert from 'node:assert/strict';
 
 import { runCollaborativeAnalysis } from '../../server/aiCollaboration.js';
 
-const CONTEXT = { market: { priceMap: { BTC: 108000 } } };
+const CONTEXT = { market: { dataStatus: 'live', source: 'fixture-feed', at: Date.now(), priceMap: { BTC: 108000 } } };
 const MESSAGE = 'سناریوهای استراتژی برای بیت‌کوین با توجه به ریسک بازار چیست؟';
 
 function fleetWith({ draft, repaired }) {

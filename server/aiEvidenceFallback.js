@@ -1,3 +1,4 @@
+import { observationProvenance, evidenceNumber } from './aiEvidenceProvenance.js';
 /**
  * FBT AI evidence policy — refuse unsupported factual answers cleanly.
  *
@@ -89,15 +90,6 @@ function parseTimestamp(value) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function freshClientObservation(context = {}) {
-  if (context.schema !== 'fbt.gateway-context.v1') return trustedContext(context);
-  const market = context.market || {};
-  const source = String(market.source || '').trim();
-  const at = parseTimestamp(market.at || market.asOf || market.timestamp);
-  if (!source || !at) return false;
-  const ageMs = Date.now() - at;
-  return ageMs >= -60_000 && ageMs <= 15 * 60_000;
-}
 
 function canonicalSymbol(value) {
   return String(value || '').toUpperCase().trim()
@@ -118,7 +110,7 @@ function hasFiniteMarketValue(context = {}, entities = {}) {
   if (!market || BAD_DATA_STATUSES.has(String(market.dataStatus || '').toLowerCase())) return false;
   if (String(market.dataStatus || '').toLowerCase() !== 'live'
       && String(market.dataStatus || '').toLowerCase() !== 'observed') return false;
-  if (!freshClientObservation(context)) return false;
+  if (!observationProvenance(market).usable) return false;
   const prices = market.priceMap && typeof market.priceMap === 'object' ? market.priceMap : {};
   const metrics = market.metrics && typeof market.metrics === 'object' ? market.metrics : {};
   const symbols = requestedSymbols(entities);
@@ -126,13 +118,12 @@ function hasFiniteMarketValue(context = {}, entities = {}) {
   if (symbols.length) {
     const marketSymbol = canonicalSymbol(market.symbol || market.asset || '');
     if (marketSymbol && symbols.includes(marketSymbol)
-        && Object.values(metrics).some((value) => Number.isFinite(Number(value)))) return true;
+        && Object.values(metrics).some((value) => evidenceNumber(value) !== null)) return true;
     return known.some(([key, value]) => symbols.includes(canonicalSymbol(key))
-      && value != null && value !== '' && Number.isFinite(Number(value))
+      && evidenceNumber(value) !== null
       && Number(value) > 0);
   }
-  return known.some(([, value]) => value != null && value !== ''
-    && Number.isFinite(Number(value)) && Number(value) > 0);
+  return known.some(([, value]) => evidenceNumber(value) !== null && Number(value) > 0);
 }
 
 function hasPortfolioValue(context = {}) {
@@ -146,7 +137,7 @@ function hasPortfolioValue(context = {}) {
     const ageMs = at == null ? Infinity : Date.now() - at;
     if (!source || ageMs < -60_000 || ageMs > 15 * 60_000) return false;
   }
-  return value != null && value !== '' && Number.isFinite(Number(value))
+  return evidenceNumber(value) !== null
     && !BAD_DATA_STATUSES.has(status)
     && (status === 'live' || status === 'observed' || status === 'client');
 }
