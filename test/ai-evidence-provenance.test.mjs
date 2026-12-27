@@ -140,3 +140,12 @@ test('a different declared quote currency cannot match a USD sentence', () => {
     context: context({ market: market({ currency: 'EUR' }) }), now });
   assert.equal(result.verified.length, 0);
 });
+
+test('plan-allocation repairs do not exempt observed fees/yields or a reused factual percentage', async () => {
+  const { isPlanParameter } = await import('../server/aiStrategyPlanCheck.js');
+  assert.equal(isPlanParameter('۳۰٪ سرمایه در BTC و ۲۰٪ در ETH', 30, 'percent'), true);
+  assert.equal(isPlanParameter('۳۰٪ سرمایه در BTC و ۲۰٪ در ETH', 20, 'percent'), true);
+  assert.equal(isPlanParameter('کارمزد ۲۰٪ است', 20, 'percent'), false);
+  assert.equal(isPlanParameter('بازده ۲۰٪ در ETH است', 20, 'percent'), false);
+  assert.equal(isPlanParameter('20% in ETH; observed yield 20%', 20, 'percent'), false);
+});

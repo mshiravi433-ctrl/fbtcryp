@@ -2210,7 +2210,7 @@ async function runCollaborativeAnalysisInner({
            *   2. the repair DROPS a part of the question the draft answered.
            * A refused repair leaves the draft untouched, exactly like a crash.
            */
-          const draftUncovered = new Set((draftAudit?.unsourced || []).map((n) => n.value));
+          const draftUncovered = new Set((draftAudit?.unsourced || []).map((n) => `${n.value}:${n.unit}`));
           const repairedAudit = repaired ? auditNumbers(repaired, evidenceCorpus()) : null;
           /*
            * A strategy repair may legitimately move a stop or an entry: those
@@ -2219,8 +2219,8 @@ async function runCollaborativeAnalysisInner({
            * every other number still has to come from the evidence.
            */
           const introducedNumbers = (repairedAudit?.unsourced || [])
-            .filter((n) => !draftUncovered.has(n.value))
-            .filter((n) => !(strategyFrame && isPlanParameter(repaired, n.value)));
+            .filter((n) => !draftUncovered.has(`${n.value}:${n.unit}`))
+            .filter((n) => !(strategyFrame && isPlanParameter(repaired, n.value, n.unit)));
           const repairedCoverage = subQuestions.length >= 2 && repaired
             ? assessQuestionCoverage(subQuestions, repaired)
             : null;

@@ -9,6 +9,7 @@ on:
       - 'test/intent-ai/ai-claim-ledger.test.mjs'
       - 'test/intent-ai/ai-adversarial.test.mjs'
       - 'test/intent-ai/ai-decision-gate.test.mjs'
+      - 'test/intent-ai/ai-strategy-arithmetic.test.mjs'
       - 'test/intent-ai/answer-evidence-policy-runtime.test.mjs'
       - 'test/intent-ai/intent-memory-continuity-probe.mjs'
       - 'test/openmodel-*.test.mjs'
