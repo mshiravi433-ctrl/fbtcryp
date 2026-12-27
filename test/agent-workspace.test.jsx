@@ -6,7 +6,7 @@ import AgentWorkspace, { safeWorkUrl } from '../src/components/AgentWorkspace.js
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 const goal = 'Analyze BTC technicals and risk';
 const plan = { goal, locale: 'en', planDigest: 'a'.repeat(64), steps: [{ id: 'market_analyst', label: 'Market Analyst', toolId: 'world.market' }] };
-const mission = { id: 'job-1', goal, status: 'Running', version: 7 };
+const mission = { id: 'job-1', goal, status: 'Running', version: 7, plan: ['market_analyst', 'final_judge'].map(id => ({ id })) };
 function api(overrides = {}) { return { list: vi.fn().mockResolvedValue({ available: true, missions: [] }), preview: vi.fn().mockResolvedValue({ plan }), start: vi.fn().mockResolvedValue({ mission }), detail: vi.fn().mockResolvedValue({ mission, tasks: [{ id: 't1', status: 'completed', agent_id: 'market_analyst' }, { id: 't2', status: 'running', agent_id: 'final_judge' }], evidence: [] }), command: vi.fn().mockResolvedValue({ mission: { ...mission, status: 'Paused' } }), ...overrides }; }
 async function preview(a) {
   render(<AgentWorkspace locale="en" api={a} />);
@@ -80,7 +80,7 @@ it('polls active work in 5 seconds, retaining progress while the next detail is 
   expect(screen.getByRole('progressbar').value).toBe(1);
   await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
   expect(a.detail).toHaveBeenCalledTimes(2); // no overlap
-  await act(async () => finish({ mission: { ...mission, status: 'Completed' }, tasks: [{ id: 't1', status: 'completed' }] }));
+  await act(async () => finish({ mission: { ...mission, status: 'Completed' }, tasks: [{ id: 't1', agent_id: 'market_analyst', status: 'completed' }] }));
   expect(screen.getByRole('progressbar').value).toBe(1);
 });
 it('marks retained reports stale and blocks commands on failure, then recovers automatically', async () => {
@@ -136,4 +136,16 @@ it('surfaces recorded evidence limits and disagreement without printing raw inte
   expect(screen.getByText(/opposing bullish\/bearish/)).toBeTruthy();
   expect(screen.getByText(/not a fresh market check/)).toBeTruthy();
   expect(document.body.textContent).not.toContain('secret-internal-message');
+});
+
+it('counts unmaterialized planned stages in Workspace progress', async () => {
+  const a = api({ detail: vi.fn().mockResolvedValue({ mission: { ...mission, plan: ['market_analyst', 'technical_analyst', 'risk_manager', 'final_judge'].map(id => ({ id })) }, tasks: [{ id: 't1', agent_id: 'market_analyst', status: 'completed' }], evidence: [] }) });
+  render(<AgentWorkspace locale="en" initialMissionId="job-1" api={a} />);
+  const meter = await screen.findByRole('progressbar'); expect(meter.value).toBe(1); expect(meter.max).toBe(4);
+});
+it('makes unknown full-plan progress indeterminate instead of inventing 100%', async () => {
+  const a = api({ detail: vi.fn().mockResolvedValue({ mission: { ...mission, plan: undefined }, tasks: [{ id: 't1', agent_id: 'market_analyst', status: 'completed' }], evidence: [] }) });
+  render(<AgentWorkspace locale="en" initialMissionId="job-1" api={a} />);
+  expect((await screen.findByRole('progressbar')).hasAttribute('value')).toBe(false);
+  expect(screen.getByText(/no overall completion percentage/)).toBeTruthy();
 });

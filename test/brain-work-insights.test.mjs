@@ -6,9 +6,9 @@ import { workTurnKind, workQuestionFacets } from '../src/lib/intent-ai/chat/work
 const now = Date.UTC(2026, 11, 4, 12), ids = ['market_analyst', 'technical_analyst', 'risk_manager', 'final_judge'];
 const context = { missionId: 'owned-job', symbol: 'BTC' };
 function fixture() {
-  return { mission: { id: 'owned-job', kind: 'market_analysis', status: 'Completed', goal: 'Analyze BTC technicals and risk', input: { symbol: 'BTC' }, plan: ids.map(id => ({ id })), completed_at: now - 1000, result: { summary: 'Recorded summary', limits: ['No volume coverage'] } },
-    tasks: ids.map((agent_id, i) => ({ id: `task-${i}`, agent_id, status: 'completed', evidence_id: `receipt-${i}`, output: { stance: i === 0 ? 'bullish' : i === 1 ? 'bearish' : 'neutral', riskLevel: agent_id === 'risk_manager' ? 'ELEVATED' : undefined, summary: `Stored ${agent_id} analysis` } })),
-    evidence: ids.map((id, i) => ({ id: `receipt-${i}`, producer: i < 2 ? `world.${id}` : `analysis.${id}`, source: 'Same upstream publisher', status: 'verified', received_at: now - 2000, observed_at: now - 3000, expires_at: now + 60000, raw_json: '{"dataStatus":"observed"}' })) };
+  return { mission: { id: 'owned-job', kind: 'market_analysis', owner: 'alice', status: 'Completed', goal: 'Analyze BTC technicals and risk', input: { symbol: 'BTC' }, plan: ids.map(id => ({ id })), completed_at: now - 1000, result: { summary: 'Recorded summary', limits: ['No volume coverage'] } },
+    tasks: ids.map((agent_id, i) => ({ id: `task-${i}`, mission_id: 'owned-job', agent_id, status: 'completed', evidence_id: `receipt-${i}`, output: { stance: i === 0 ? 'bullish' : i === 1 ? 'bearish' : 'neutral', riskLevel: agent_id === 'risk_manager' ? 'ELEVATED' : undefined, summary: `Stored ${agent_id} analysis` } })),
+    evidence: ids.map((id, i) => ({ id: `receipt-${i}`, mission_id: 'owned-job', task_id: `task-${i}`, owner: 'alice', producer: i < 2 ? `world.${id}` : `analysis.${id}`, source: 'Same upstream publisher', status: 'verified', received_at: now - 2000, observed_at: now - 3000, expires_at: now + 60000, raw_json: '{"dataStatus":"observed"}' })) };
 }
 test('stored verification, current TTL and live source truth are distinct', () => {
   const h = buildWorkInsights(fixture(), { now });
@@ -105,4 +105,51 @@ test('new snapshot metadata and analysis quotations redact sensitive values and 
   const empty = fixture(); empty.tasks = []; empty.mission.plan = [];
   const h = buildWorkInsights(empty, { now }); assert.equal(h.state, 'insufficient_evidence');
   assert.match(renderInsightFacet('coverage', h, 'en'), /coverage is unknown/);
+});
+
+test('exactly repeated receipts count once and do not manufacture another source', () => {
+  const d = fixture(); d.evidence.push({ ...d.evidence[0] });
+  const h = buildWorkInsights(d, { now });
+  assert.equal(h.counts.receipts, 4); assert.equal(h.counts.duplicateReceipts, 1);
+  assert.equal(h.state, 'recorded_only');
+  assert.match(renderInsightFacet('coverage', h, 'en'), /counted once/);
+  assert.equal(savedWorkContext(d, { now }).evidence.length, 4);
+});
+test('conflicting duplicates are ambiguous instead of last-write-wins verification', () => {
+  const d = fixture(); d.evidence.push({ ...d.evidence[0], task_id: 'wrong-task' });
+  const h = buildWorkInsights(d, { now });
+  assert.equal(h.state, 'insufficient_evidence'); assert.equal(h.counts.ambiguousReceipts, 1);
+  assert.equal(h.analyses[0].support, 'ambiguous_receipt');
+});
+test('verified receipts for another mission, owner or task never support this analysis', () => {
+  for (const change of [{ mission_id: 'other' }, { owner: 'other-owner' }, { task_id: 'other-task' }]) {
+    const d = fixture(); Object.assign(d.evidence[0], change);
+    const h = buildWorkInsights(d, { now });
+    assert.equal(h.state, 'insufficient_evidence'); assert.equal(h.counts.scopeMismatches, 1);
+    assert.equal(h.analyses[0].support, 'scope_mismatch');
+    assert.ok(!JSON.stringify(h).includes('other-owner'));
+  }
+});
+test('legacy receipt scope is explicitly unknown, not inferred from the verified flag', () => {
+  const d = fixture(); delete d.evidence[0].task_id;
+  const h = buildWorkInsights(d, { now });
+  assert.equal(h.analyses[0].support, 'unknown_scope'); assert.equal(h.counts.unknownScope, 1);
+  assert.equal(h.state, 'insufficient_evidence');
+});
+test('a completed risk task without a correctly bound receipt does not become an asserted risk conclusion', () => {
+  const d = fixture(); d.evidence[2].task_id = 'other-task';
+  const answer = renderWorkAnswer('What was the risk in this report?', savedWorkContext(d, { now }), 'en');
+  assert.match(answer, /risk conclusion is withheld/); assert.doesNotMatch(answer, /ELEVATED/);
+  d.evidence[2].task_id = 'task-2'; d.evidence[2].expires_at = now - 10;
+  const old = renderWorkAnswer('What was the risk in this report?', savedWorkContext(d, { now }), 'en');
+  assert.match(old, /ELEVATED/); assert.match(old, /Expired receipt; historical only/);
+});
+test('explicitly failed verification cannot be upgraded by a stale verified status flag', () => {
+  const d = fixture(); d.evidence[0].verification = { ok: false };
+  assert.equal(buildWorkInsights(d, { now }).analyses[0].support, 'not_verified');
+});
+test('malformed rows are tolerated but disclosed, not treated as complete evidence', () => {
+  const d = fixture(); d.evidence.push(null); d.tasks.push(null);
+  const h = buildWorkInsights(d, { now });
+  assert.ok(h.counts.invalidRecords >= 2); assert.notEqual(h.state, 'recorded_only');
 });

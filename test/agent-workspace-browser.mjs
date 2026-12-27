@@ -17,7 +17,7 @@ try {
     }, config);
     let created = false, status = 'Running', starts = 0, pauses = 0, failNextTurn = false, failTaskRead = false; const turns = [];
     const goal = config.lang === 'fa' ? 'تحلیل تکنیکال BTC همراه با اخبار و ریسک' : 'Analyze BTC technicals, news and risk';
-    const mission = () => ({ id: 'browser-fixture', goal, status, version: 2, result: status === 'Completed' ? { summary: 'Browser fixture — not live market data.', modelStatus: 'not_requested' } : null });
+    const mission = () => ({ id: 'browser-fixture', goal, status, version: 2, plan: ['market_analyst', 'final_judge'].map(id => ({ id })), result: status === 'Completed' ? { summary: 'Browser fixture — not live market data.', modelStatus: 'not_requested' } : null });
     await page.setRequestInterception(true);
     page.on('request', req => {
       const url = new URL(req.url());
@@ -43,7 +43,7 @@ try {
       if (url.pathname === '/api/fbt-brain/work') return json({ available: true, health: { checks: { enabled: true, durable: true, worker: true, scheduler: true, healthy: true, notStopped: true } }, missions: created ? [mission()] : [] });
       if (url.pathname.endsWith('/browser-fixture/pause')) { assert.equal(JSON.parse(req.postData()).version, 2); pauses++; status = 'Paused'; return json({ mission: mission() }); }
       if (url.pathname.endsWith('/tasks/browser-fixture') && failTaskRead) return req.respond({ status: 503, contentType: 'application/json', body: '{"ok":false,"code":"WORKER_UNAVAILABLE"}' });
-      if (url.pathname.endsWith('/tasks/browser-fixture')) return json({ mission: mission(), tasks: [{ id: 't1', agent_id: 'market_analyst', status: 'completed' }, { id: 't2', agent_id: 'final_judge', status: status === 'Completed' ? 'completed' : 'running' }], insights: { counts: { recordedVerified: 1, receipts: 1, expired: 0, unknownTime: 1 }, coverage: { completed: 1, expected: 2 }, opposingStances: false }, evidence: [{ id: 'e1', source: 'Controlled browser fixture', status: 'verified', source_url: 'javascript:alert(1)' }] });
+      if (url.pathname.endsWith('/tasks/browser-fixture')) return json({ mission: mission(), tasks: [{ id: 't1', agent_id: 'market_analyst', status: 'completed' }, ...(status === 'Completed' ? [{ id: 't2', agent_id: 'final_judge', status: 'completed' }] : [])], insights: { state: 'insufficient_evidence', counts: { recordedVerified: 1, receipts: 1, expired: 0, unknownTime: 1, duplicateReceipts: 1, scopeMismatches: 1 }, coverage: { basis: 'plan', completed: status === 'Completed' ? 2 : 1, expected: 2, unsupported: ['market_analyst'] }, opposingStances: false }, evidence: [{ id: 'e1', source: 'Controlled browser fixture', status: 'verified', source_url: 'javascript:alert(1)' }] });
       if (url.pathname === '/api/research/openquantum/result') return json({ result: { schema: 'fbt.quantum-counts.v1', sourceMode: 'published-user-import', rawCountsSha256: 'a'.repeat(64), counts: { '00': 66, '01': 8, '10': 2, '11': 52 } } });
       if (url.pathname === '/api/health') return json({});
       if (url.pathname.startsWith('/api/')) return req.respond({ status: 503, contentType: 'application/json', body: '{"ok":false,"code":"OFFLINE_BROWSER_FIXTURE"}' });
@@ -68,6 +68,7 @@ try {
     assert.equal(starts, 1);
     assert.ok(await page.$('[data-testid="work-evidence-health"]'));
     assert.equal(await page.$eval('progress', el => el.value / el.max), 0.5);
+    assert.equal(await page.$$eval('.fbt-work-timeline li', els => els.length), 1, 'one created task must not mean 100% of a two-step plan');
     await page.click('.fbt-work-actions button');
     await page.waitForFunction(() => ['Paused', 'متوقف‌شده'].includes(document.querySelector('.fbt-work-report > small')?.textContent));
     assert.equal(pauses, 1);
@@ -133,6 +134,7 @@ try {
     assert.equal(await page.$$eval('[data-testid="chat-work-card"]', els => els.length), 1, 'follow-up must not duplicate the same running task card');
     assert.equal(await page.$eval('.fbt-chat-work', el => el.scrollWidth > el.clientWidth + 2), false);
     assert.equal(await page.$$eval('.fbt-chat-work a', els => els.length), 0);
+    assert.ok(await page.$('.fbt-chat-work [data-testid="work-evidence-health"]'), 'chat must retain the same evidence-integrity notice as Workspace');
     await page.$$eval('.fbt-chat-work button', buttons => buttons.find(b => /^(Full report|گزارش کامل)$/.test(b.textContent.trim())).click());
     await page.waitForSelector('.fbt-work-report');
     await page.$$eval('.fbt-work-report button', buttons => buttons.find(b => /Discuss this report|ادامهٔ گفتگو/.test(b.textContent)).click());
