@@ -45,6 +45,8 @@ on:
       - 'test/cortex-*.test.jsx'
       - 'test/neuromorphic-ui.test.jsx'
       - 'test/openquantum-result-ui.test.jsx'
+      - 'src/components/ai/QuantumConnectionStatus.jsx'
+      - 'test/quantum-connection-status.test.jsx'
       - 'src/styles/agent-work*.css'
       - 'test/agent-work*'
       - 'test/brain-work*'
@@ -123,7 +125,7 @@ jobs:
           test/fbt-brain-hardening.test.mjs
           test/mission-control/*.test.mjs
       - name: Cognitive regression and grader integrity
-        run: node --test test/fbt-cognitive-phase2.test.mjs test/intent-ai/understanding-correctness-regression.test.mjs
+        run: node --test test/fbt-cognitive-phase2.test.mjs test/intent-ai/understanding-correctness-regression.test.mjs test/intent-ai/session-continuity-safety.test.mjs test/intent-ai/agent-service-continuity.test.mjs
       - name: Reproducible foundation training and bilingual educational retrieval (offline)
         run: node --test test/fbt-foundations-training.test.mjs && node scripts/evaluate-fbt-foundations.mjs
       - name: Domain-specific chat research, selected futures and embedded Lab (fixture-only)

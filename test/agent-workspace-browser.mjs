@@ -44,6 +44,13 @@ try {
       if (url.pathname.endsWith('/browser-fixture/pause')) { assert.equal(JSON.parse(req.postData()).version, 2); pauses++; status = 'Paused'; return json({ mission: mission() }); }
       if (url.pathname.endsWith('/tasks/browser-fixture') && failTaskRead) return req.respond({ status: 503, contentType: 'application/json', body: '{"ok":false,"code":"WORKER_UNAVAILABLE"}' });
       if (url.pathname.endsWith('/tasks/browser-fixture')) return json({ mission: mission(), tasks: [{ id: 't1', agent_id: 'market_analyst', status: 'completed' }, ...(status === 'Completed' ? [{ id: 't2', agent_id: 'final_judge', status: 'completed' }] : [])], insights: { state: 'insufficient_evidence', counts: { recordedVerified: 1, receipts: 1, expired: 0, unknownTime: 1, duplicateReceipts: 1, scopeMismatches: 1 }, coverage: { basis: 'plan', completed: status === 'Completed' ? 2 : 1, expected: 2, unsupported: ['market_analyst'] }, opposingStances: false }, evidence: [{ id: 'e1', source: 'Controlled browser fixture', status: 'verified', source_url: 'javascript:alert(1)' }] });
+      if (url.pathname === '/api/research/openquantum/connection-summary') {
+        assert.equal(req.method(), 'GET');
+        assert.equal(req.headers().authorization, undefined);
+        return json({ summary: { schema: 'fbt.openquantum-summary.v1', sourceMode: 'cached-operator-check',
+          connection: { status: 'metadata-verified', checkedAt: Date.now(), providerState: null },
+          job: { status: 'not-checked', checkedAt: null, providerState: null } } });
+      }
       if (url.pathname === '/api/research/openquantum/result') return json({ result: { schema: 'fbt.quantum-counts.v1', sourceMode: 'published-user-import', rawCountsSha256: 'a'.repeat(64), counts: { '00': 66, '01': 8, '10': 2, '11': 52 } } });
       if (url.pathname === '/api/health') return json({});
       if (url.pathname.startsWith('/api/')) return req.respond({ status: 503, contentType: 'application/json', body: '{"ok":false,"code":"OFFLINE_BROWSER_FIXTURE"}' });
@@ -190,6 +197,8 @@ try {
     await page.$eval('[data-testid="pru-panel"]', el => { el.open = true; });
     await page.waitForSelector('[data-testid="quantum-source-mode"]');
     assert.equal(await page.$$eval('[data-testid="openquantum-result-panel"] input', els => els.length), 0);
+    await page.waitForFunction(() => /Metadata verified only|فقط فراداده تأیید شده/.test(document.querySelector('[data-testid="quantum-connection-status"]')?.textContent || ''));
+    assert.equal(await page.$eval('[data-testid="quantum-connection-status"]', el => el.scrollWidth > el.clientWidth + 2), false);
     await page.$eval('[data-testid="openquantum-result-panel"]', el => el.scrollIntoView({ block: 'start' }));
     assert.equal(await page.$eval('[data-testid="openquantum-result-panel"]', el => el.scrollWidth > el.clientWidth + 2), false);
     await page.screenshot({ path: `.scratch/agent-workspace/quantum-${config.lang}-${config.width}.png` });

@@ -1,3 +1,4 @@
+import { normalizeFinancialNumberText, FINANCIAL_NUMBER_SOURCE } from '../../../src/lib/intent-ai/financialNumberText.js';
 import { readMarketQuote, readMarketCandles, safeMarketFailure } from './market.js';
 
 /**
@@ -192,7 +193,8 @@ const BRIDGE_CHAINS = new Set([1, 56, 137, 42161, 10, 8453, 43114, 59144, 146, 5
 /**
  * Chains named in the text, in the ORDER THEY APPEAR.
  *
- * Order is the contract, not a detail: the cross-chain agent treats the first
+ * Explicit from/to roles win over mention order. Otherwise, order is the
+ * contract, not a detail: the cross-chain agent treats the first
  * chain as the source and the second as the destination. The old version sorted
  * by alias length, which was correct by accident for half the sentences — for
  * «۱۰۰ USDC از آربیتروم به بیس» a length sort still happens to work, but for
@@ -201,17 +203,29 @@ const BRIDGE_CHAINS = new Set([1, 56, 137, 42161, 10, 8453, 43114, 59144, 146, 5
 export function chainFromText(text = '') {
   const source = normalizeInputText(text);
   const found = [];
-  for (const [alias, id] of Object.entries(CHAINS)) {
-    /* Word-ish boundary: `op` must not match inside "optimism" twice, `sol`
-       must not match "solution", and a Latin alias must not match inside a
-       Persian word. */
-    const match = aliasBoundary(alias).exec(source);
-    if (match) found.push({ alias, id, at: match.index + String(match[1] || '').length });
+  const aliases = { ...CHAINS, ...PERSIAN_CHAIN_ALIASES };
+  for (const [alias, id] of Object.entries(aliases)) {
+    const re = aliasBoundary(alias);
+    const global = new RegExp(re.source, 'gi');
+    let match;
+    while ((match = global.exec(source))) {
+      const at = match.index + String(match[1] || '').length;
+      const before = source.slice(0, at);
+      // "1 ETH from Base" names an asset, not an Ethereum source chain.
+      const quantityAsset = /[\d.,٫٬]\s*\$?$/u.test(before);
+      const role = /(?:\bfrom|از)\s+(?:(?:the|شبکه|زنجیره)\s+)?$/iu.test(before) ? 'from'
+        : /(?:\bto|به)\s+(?:(?:the|شبکه|زنجیره)\s+)?$/iu.test(before) ? 'to' : null;
+      if (!quantityAsset) found.push({ alias, id, at, role });
+      // Boundary consumes the next separator; allow it to start another match.
+      global.lastIndex = at + alias.length;
+    }
   }
-  for (const row of persianAliases(source, PERSIAN_CHAIN_ALIASES)) {
-    found.push({ alias: row.alias, id: row.value, at: row.at });
-  }
-  found.sort((a, b) => a.at - b.at || b.alias.length - a.alias.length);
+  const explicitSource = found.find(row => row.role === 'from');
+  const explicitDestination = found.find(row => row.role === 'to');
+  const directional = explicitSource && explicitDestination;
+  found.sort((a, b) => directional
+    ? ((a.role === 'from' ? 0 : a.role === 'to' ? 1 : 2) - (b.role === 'from' ? 0 : b.role === 'to' ? 1 : 2)) || a.at - b.at || b.alias.length - a.alias.length
+    : a.at - b.at || b.alias.length - a.alias.length);
   const unique = [];
   for (const row of found) if (!unique.some((u) => String(u.id) === String(row.id))) unique.push(row);
   return unique.map((u) => u.id);
@@ -238,7 +252,7 @@ export function extractRequest(text = '') {
   const source = String(text || '');
   /* Parsing copy — digits/letters/ZWNJ normalised. `raw` and `text` stay the
      user's own sentence: it is what the panel shows and what the task stores. */
-  const normalized = normalizeInputText(source);
+  const normalized = normalizeFinancialNumberText(normalizeInputText(source));
   const evm = normalized.match(EVM_ADDRESS_RE)?.[0] || null;
   const solanaRaw = evm ? null : normalized.match(SOLANA_ADDRESS_RE)?.[0] || null;
   const solana = solanaRaw && isSolanaAddress(solanaRaw) ? solanaRaw : null;
@@ -252,7 +266,15 @@ export function extractRequest(text = '') {
     .map((row) => String(row.value).toUpperCase());
 
   const dollar = normalized.match(/\$([A-Za-z][A-Za-z0-9]{1,11})\b/)?.[1] || null;
-  const amountMatch = normalized.match(/(\d+(?:[.,]\d+)?)\s*([A-Za-z][A-Za-z0-9]{1,9})\b/);
+  // Same quantity grammar as Intent OS: never rescue the positive suffix of
+  // a negative, fraction, decimal comma or malformed grouped number.
+  let amountInput = normalized;
+  for (const [alias, symbol] of Object.entries(PERSIAN_COIN_ALIASES).sort((a, b) => b[0].length - a[0].length)) {
+    amountInput = amountInput.replace(aliasBoundary(normalizeInputText(alias)), (_all, lead, tail) => `${lead}${symbol}${tail}`);
+  }
+  const amountPattern = new RegExp(`(${FINANCIAL_NUMBER_SOURCE})(?![eE][+-]?\\d)\\s*\\$?([A-Za-z][A-Za-z0-9]{1,9})\\b`, 'gu');
+  const amountMatches = [...amountInput.matchAll(amountPattern)];
+  const amountMatch = amountMatches[0] || null;
   const upper = [...normalized.matchAll(/\b([A-Z][A-Z0-9]{1,9})\b/g)].map((m) => m[1]);
   const stop = new Set([
     'AI', 'FBT', 'USD', 'THE', 'AND', 'FOR', 'DEFI', 'APY', 'APR', 'TVL', 'DEX', 'CEX',
@@ -265,7 +287,14 @@ export function extractRequest(text = '') {
   const candidates = [];
   candidates.push(...persianCoins);
   if (dollar) candidates.push(dollar);
-  if (amountMatch) candidates.push(amountMatch[2]);
+  if (amountMatch) candidates.unshift(amountMatch[2]);
+  // Unambiguous known lowercase tickers work too; ordinary words such as
+  // "near", "link" and "op" still need an explicit $ ticker or quantity.
+  const wordSymbols = new Set(['NEAR', 'LINK', 'OP', 'TON', 'ONE', 'GAS', 'RENDER', 'ETC', 'APT', 'VET', 'ATOM', 'DOT']);
+  for (const word of normalized.match(/\b[a-z][a-z0-9]{1,9}\b/g) || []) {
+    const symbol = word.toUpperCase();
+    if (Object.hasOwn(COIN_IDS, symbol) && !wordSymbols.has(symbol)) candidates.push(symbol);
+  }
   for (const word of upper) candidates.push(word);
   const seen = new Set();
   const symbolCandidates = candidates
@@ -291,7 +320,7 @@ export function extractRequest(text = '') {
   const protocol = protocolEn || protocolFa || protocolLatin;
 
   const AMOUNT_STOP = new Set(['ON', 'IN', 'AT', 'TO', 'FROM', 'PER', 'FOR', 'AND', 'OF', 'WITH', 'BY', 'THE', 'A', 'AN']);
-  const rawAmountText = amountMatch ? amountMatch[1].replace(/,/g, '') : null;
+  const rawAmountText = amountMatch ? amountMatch[1] : null;
   const rawAmount = rawAmountText == null ? null : Number(rawAmountText);
   const rawAmountToken = amountMatch ? amountMatch[2] : null;
   const amountUsable = amountMatch && !AMOUNT_STOP.has(String(rawAmountToken).toUpperCase());
@@ -299,6 +328,16 @@ export function extractRequest(text = '') {
   const amountText = amount != null ? rawAmountText : null;
   const amountToken = amountUsable ? rawAmountToken : null;
 
+  // Destination asset is separate from destination network. Never turn an
+  // ordinary word ("savings") into a token in the downstream Bridge draft.
+  let destinationToken = null, destinationTokenUnresolved = false;
+  for (const match of normalized.matchAll(/(?<![\p{L}\p{N}])(?:to|into|به)\s+(\$?[\p{L}][\p{L}\p{N}‌-]*)/giu)) {
+    const word = match[1], bare = word.replace(/^\$/, '');
+    if (CHAINS[bare.toLowerCase()] || PERSIAN_CHAIN_ALIASES[bare] || /^(the|a|an|شبکه|زنجیره)$/i.test(bare)) continue;
+    const candidate = PERSIAN_COIN_ALIASES[bare] || bare.toUpperCase();
+    if (Object.hasOwn(COIN_IDS, candidate) || /^\$[A-Za-z][A-Za-z0-9]{1,9}$/.test(word)) destinationToken = candidate;
+    else destinationTokenUnresolved = true;
+  }
   const pair = normalized.match(/\b([A-Za-z0-9]{2,10})\s*(?:\/|-)\s*([A-Za-z0-9]{2,10})\b/);
   return {
     raw: source,
@@ -314,7 +353,10 @@ export function extractRequest(text = '') {
     protocolQuery: protocol,
     amount,
     amountText,
+    amountCandidateCount: amountMatches.length,
     amountToken: amountToken ? amountToken.toUpperCase() : null,
+    destinationToken,
+    destinationTokenUnresolved,
     pair: pair ? [pair[1].toUpperCase(), pair[2].toUpperCase()] : null
   };
 }

@@ -93,8 +93,8 @@ export function setPageContextState(page = {}) {
   return store.context;
 }
 
-export function rememberOperationalSlots(slots = {}) {
-  const prev = store.operational || {};
+export function rememberOperationalSlots(slots = {}, { conversationId = null } = {}) {
+  const prev = getOperationalSlots({ conversationId });
   store = {
     ...store,
     operational: {
@@ -104,14 +104,21 @@ export function rememberOperationalSlots(slots = {}) {
       fromToken: slots.fromToken ?? prev.fromToken,
       toToken: slots.toToken ?? prev.toToken,
       intent: slots.intent ?? prev.intent,
+      conversationId,
       updatedAt: Date.now()
     }
   };
   return store.operational;
 }
 
-export function getOperationalSlots() {
-  return { ...(store.operational || {}) };
+export function getOperationalSlots({ conversationId = null } = {}) {
+  const slots = store.operational || {};
+  // Operational references are short-lived conversation data, not global
+  // preferences. A new chat must never inherit another chat's asset/amount.
+  if (!Number.isFinite(slots.updatedAt) || Date.now() - slots.updatedAt >= 30 * 60 * 1000
+    || slots.updatedAt > Date.now()
+    || (conversationId != null && slots.conversationId !== conversationId)) return {};
+  return { ...slots };
 }
 
 export function resetSharedState() {

@@ -348,3 +348,60 @@ test("concurrent operator probes share one exchange within the running process",
   assert.ok([200, 429].includes(responses[1].status));
   assert.equal(api.calls.length, 2);
 });
+
+test('public summary is offline and available without exposing operator configuration', async (t) => {
+  let calls = 0;
+  const request = await http(t, { env: {}, fetchImpl: () => { calls++; assert.fail('public reads cannot call provider'); } });
+  const response = await request('/connection-summary');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('cache-control'), /no-store/);
+  const { summary } = await response.json();
+  assert.equal(summary.sourceMode, 'cached-operator-check');
+  assert.equal(summary.connection.status, 'not-checked');
+  assert.equal(summary.job.status, 'not-checked');
+  assert.equal(summary.canExecute, false);
+  assert.equal('configured' in summary, false);
+  assert.equal(calls, 0);
+});
+test('summary projects explicit operator checks, expires verification and cannot promote a completed job to QPU proof', async (t) => {
+  let now = 1_800_000_000_000, calls = 0;
+  const jobId = 'a6d465ef-b959-42e9-9f6c-467982c707c3';
+  const fetchImpl = async (url, options) => {
+    calls++;
+    if (options.method === 'POST') return json({ access_token: 'private-token-offline-test' });
+    if (url.includes('/jobs/')) return json({ id: jobId, status: 'Completed', output_data_url: 'https://private.example/signed?secret=private' });
+    return json({ backend_classes: [backend()], pagination: {} });
+  };
+  const request = await http(t, { env: env(), fetchImpl, now: () => now });
+  assert.equal((await request('/check', { method: 'POST' })).status, 401);
+  assert.equal(calls, 0);
+  await request('/check', { method: 'POST', headers: auth });
+  await request('/check-job', { method: 'POST', headers: auth });
+  const before = calls;
+  const read = () => request('/connection-summary').then(r => r.json());
+  const { summary } = await read();
+  assert.equal(summary.connection.status, 'metadata-verified');
+  assert.equal(summary.job.status, 'metadata-verified');
+  assert.equal(summary.job.providerState, 'Completed');
+  for (const name of ['canExecute', 'canSign', 'canMoveFunds', 'countsMatched', 'qpuExecutionVerified', 'financialResearchConnected', 'jobSubmissionEnabled']) assert.equal(summary[name], false);
+  const text = JSON.stringify(summary);
+  for (const secret of [env().OPENQUANTUM_CLIENT_ID, env().OPENQUANTUM_CLIENT_SECRET, 'private-token', 'signed?', 'garnet']) assert.ok(!text.includes(secret));
+  now += 300000;
+  const stale = (await read()).summary;
+  assert.equal(stale.connection.status, 'stale');
+  assert.equal(stale.job.providerState, null);
+  assert.equal(calls, before);
+});
+test('a failed new operator check replaces old verification rather than keeping a green status', async (t) => {
+  const values = env(), api = mockApi();
+  let now = 1_800_000_000_000;
+  const request = await http(t, { env: values, ...api, now: () => now });
+  await request('/check', { method: 'POST', headers: auth });
+  delete values.OPENQUANTUM_CLIENT_SECRET;
+  now += 30000;
+  await request('/check', { method: 'POST', headers: auth });
+  const { summary } = await (await request('/connection-summary')).json();
+  assert.equal(summary.connection.status, 'unavailable');
+  assert.equal(summary.connection.checkedAt, now);
+  assert.equal(api.calls.length, 2, 'missing configuration must not call the provider');
+});

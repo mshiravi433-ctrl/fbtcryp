@@ -1167,14 +1167,10 @@ const crossChainSwapAssistant = {
   async run({ request, fa }) {
     const fromChain = request.chains[0] || null;
     const toChain = request.chains[1] || null;
-    const toMatch = request.text.match(/\bto\s+\$?([A-Za-z][A-Za-z0-9]{1,9})\b/i)?.[1] || null;
-    /* A chain after "to" is the destination chain; otherwise it can be the
-       destination token. If omitted, keep the same symbol as a draft. */
-    const explicitToToken = toMatch && !CHAINS[String(toMatch).toLowerCase()] && !/^(the|a|an)$/i.test(toMatch)
-      ? String(toMatch).toUpperCase()
-      : null;
+    const explicitToToken = request.destinationToken || null;
     const toToken = explicitToToken || request.amountToken;
-    if (!request.amount || !request.amountToken || !fromChain || !toChain) {
+    if (!request.amount || !request.amountToken || !fromChain || !toChain
+      || request.chains.length !== 2 || request.amountCandidateCount !== 1 || request.destinationTokenUnresolved) {
       return needInput(fa, {
         title: this.name,
         need: fa

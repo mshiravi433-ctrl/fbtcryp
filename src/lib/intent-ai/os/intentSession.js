@@ -33,13 +33,15 @@ export class IntentSession {
     this.history = [];
     this.createdAt = Date.now();
     this.updatedAt = Date.now();
-    this.expiresAt = Date.now() + SESSION_TTL_MS;
+    this.ttlMs = Number.isFinite(initialProps.ttlMs) && initialProps.ttlMs > 0
+      ? Math.min(initialProps.ttlMs, SESSION_TTL_MS) : SESSION_TTL_MS;
+    this.expiresAt = this.updatedAt + this.ttlMs;
   }
 
   updateTurn({ userMessage, intent, plan, isCorrection = false } = {}) {
     this.turnCount += 1;
     this.updatedAt = Date.now();
-    this.expiresAt = Date.now() + SESSION_TTL_MS;
+    this.expiresAt = this.updatedAt + this.ttlMs;
 
     if (intent) {
       if (intent.type && intent.type !== this.currentIntent) {
@@ -82,13 +84,7 @@ export class IntentSession {
 }
 
 export function getIntentSession(conversationId) {
-  const cid = String(conversationId || 'default');
-  let session = sessionStore.get(cid);
-  if (!session) {
-    session = new IntentSession(cid);
-    sessionStore.set(cid, session);
-  }
-  return session;
+  return getOrCreateIntentSession(conversationId);
 }
 
 export function saveIntentSession(session) {
@@ -128,12 +124,12 @@ export function getOrCreateIntentSession(conversationId, initialProps = {}) {
   // Clean up expired sessions periodically
   if (sessionStore.size > 200) {
     for (const [k, sess] of sessionStore.entries()) {
-      if (sess.expiresAt < now) sessionStore.delete(k);
+      if (sess.expiresAt <= now) sessionStore.delete(k);
     }
   }
 
   let session = sessionStore.get(cid);
-  if (!session || session.expiresAt < now) {
+  if (!session || !Number.isFinite(session.expiresAt) || session.expiresAt <= now) {
     session = new IntentSession(cid, initialProps);
     sessionStore.set(cid, session);
   }
@@ -173,7 +169,7 @@ export function updateIntentSession(conversationId, updates = {}) {
 
   session.turnCount = (session.turnCount || 0) + 1;
   session.updatedAt = now;
-  session.expiresAt = now + SESSION_TTL_MS;
+  session.expiresAt = now + (session.ttlMs || SESSION_TTL_MS);
 
   sessionStore.set(cid, session);
   return session;
@@ -188,6 +184,10 @@ export function getSessionOperationalSlots(conversationId) {
   const cid = String(conversationId || 'default');
   const sess = sessionStore.get(cid);
   if (!sess) return {};
+  if (!Number.isFinite(sess.expiresAt) || sess.expiresAt <= Date.now()) {
+    sessionStore.delete(cid);
+    return {};
+  }
 
   const ent = sess.activeEntities || sess.entities || {};
   return {
