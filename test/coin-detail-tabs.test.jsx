@@ -139,7 +139,12 @@ describe('coin detail tabs', () => {
     expect(history.querySelector('.hist-chev')).toBeNull();
     expect(screen.getByTestId('history-session-summary')).toBeTruthy();
     expect(screen.getByTestId('history-dates').querySelectorAll('time')).toHaveLength(2);
-    expect(container.querySelectorAll('.coin-history-ranges button')).toHaveLength(4);
+    const ranges = [...container.querySelectorAll('.coin-history-ranges button')];
+    expect(ranges).toHaveLength(4);
+    expect(ranges.filter(button => button.getAttribute('aria-pressed') === 'true')).toHaveLength(1);
+    fireEvent.click(ranges[1]);
+    expect(ranges[1].getAttribute('aria-pressed')).toBe('true');
+    expect(ranges.filter(button => button.getAttribute('aria-pressed') === 'true')).toHaveLength(1);
   });
 
   it('loads comparison inside the tab without nesting a page wrapper', async () => {
@@ -158,6 +163,8 @@ describe('coin detail tabs', () => {
     expect(compare.querySelectorAll('.cmp-metric')).toHaveLength(5);
     fireEvent.click(screen.getByRole('button', { name: 'tokenDetail:compare.movement' }));
     expect(compare.querySelectorAll('.cmp-metric')).toHaveLength(6);
+    expect(compare.querySelectorAll('.cmp-groups button[aria-pressed="true"]')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'tokenDetail:compare.movement' }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('does not score missing rank, volume or turnover as real zeroes', async () => {

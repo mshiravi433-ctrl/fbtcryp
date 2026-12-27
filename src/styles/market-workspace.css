@@ -122,3 +122,18 @@
 @media (min-width: 900px) { .mx-market.market-workspace { padding-inline: 24px; } }
 /* Keep the main gallery balanced even on an ultrawide display. */
 @media (min-width: 900px) { .market-workspace .mb-hero .mb-art { height: 260px; max-height: 260px; aspect-ratio: auto; } }
+
+/* Market-only header shortcut. Do not recolor Rewards on other routes. */
+.top-bar .header-actions > .header-swap-link {
+  color: #a5f3fc;
+  border-color: #22d3ee66;
+  background: linear-gradient(135deg, #164e6370, #5b21b638);
+  box-shadow: inset 0 1px 0 #ffffff14;
+}
+.top-bar .header-actions > .header-swap-link:hover { border-color: #22d3ee; }
+.top-bar .header-actions > .header-swap-link:focus-visible { outline: 2px solid #22d3ee; outline-offset: 3px; }
+:root[data-theme='light'] .top-bar .header-actions > .header-swap-link {
+  color: #0e6476;
+  border-color: #0891b266;
+  background: linear-gradient(135deg, #cffafe, #ede9fe);
+}

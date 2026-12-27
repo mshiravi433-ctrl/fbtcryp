@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AnimatedSocial, useStill } from './AnimatedIcon';
-import { IconBuilding, IconClock, IconTrend } from './Icons';
+import { IconBuilding, IconClock, IconTrend, IconSwap } from './Icons';
 import { coinImage } from '../lib/coinImage';
 import BrandMark from './BrandMark.jsx';
 import { usePoints } from '../hooks/usePoints';
@@ -211,20 +211,20 @@ export default function Header({ onOpenMore, moreOpen, chromeHidden = false } = 
       </motion.div>
 
       <div className="row header-actions" style={{ gap: 7, alignItems: 'center' }}>
-        {/* Medal only: a points number beside the brand would look like a
-            custodial balance. The points screen explains the tier on tap. */}
+        {/* Market gets a direct Swap shortcut; every other screen keeps Rewards. */}
         <motion.button
-          className="rank-chip"
-          onClick={() => navigate('/rewards')}
+          type="button"
+          className={onMarketRoute ? 'rank-chip header-swap-link' : 'rank-chip'}
+          onClick={() => navigate(onMarketRoute ? '/swap' : '/rewards')}
           whileTap={{ scale: 0.9 }}
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1 }}
-          aria-label={t(`rank.tier.${tier.id}`)}
-          title={t(`rank.tier.${tier.id}`)}
-          style={{ '--rank-glow': tier.glow, borderColor: tier.color }}
+          aria-label={onMarketRoute ? t('nav.swap') : t(`rank.tier.${tier.id}`)}
+          title={onMarketRoute ? t('nav.swap') : t(`rank.tier.${tier.id}`)}
+          style={onMarketRoute ? undefined : { '--rank-glow': tier.glow, borderColor: tier.color }}
         >
-          <span aria-hidden="true">{tier.icon}</span>
+          {onMarketRoute ? <IconSwap width={18} height={18} aria-hidden="true" /> : <span aria-hidden="true">{tier.icon}</span>}
         </motion.button>
 
         {/*

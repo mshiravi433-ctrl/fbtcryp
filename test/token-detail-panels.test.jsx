@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import en from '../src/i18n/locales/en.json';
@@ -82,5 +83,33 @@ describe('token research panels', () => {
     expect(screen.getByTestId('sm-token-balance').querySelector('.sm-token-balance-track')).toBeNull();
     expect(screen.getByTestId('sm-token-balance').querySelector('strong').textContent).toBe('—');
     expect(screen.getByTestId('sm-token-balance').querySelector('time')).toBeNull();
+  });
+});
+
+describe('compact token safety and scoped active colors', () => {
+  it('constrains notice width and density without hiding its warning or checks', () => {
+    const css = readFileSync('src/styles/coin-detail-tabs.css', 'utf8');
+    const box = css.match(/\.coin-trade-notice \{([^}]+)\}/)[1];
+    expect(box).toContain('max-inline-size: 600px');
+    expect(box).toContain('inline-size: 100%');
+    expect(box).toContain('padding: 10px 12px');
+    expect(box).not.toMatch(/display:\s*none|overflow:\s*hidden|height:/);
+    const { container } = render(<TokenTradeNotice />);
+    expect(screen.getByRole('heading', { name: en.common.notAdviceTitle })).toBeTruthy();
+    expect(screen.getByText(en.common.notAdvice).closest('details')).toBeNull();
+    expect(container.querySelectorAll('details li')).toHaveLength(3);
+  });
+  it.each([
+    ['src/styles/coin-detail-tabs.css', '.coin-history-ranges'],
+    ['src/styles/compare.css', '.cmp-groups']
+  ])('replaces gray with a high-contrast selection in both themes (%s)', (file, scope) => {
+    const css = readFileSync(file, 'utf8');
+    const selector = `${scope}.segmented button[aria-pressed='true']`;
+    expect(css).toContain(selector);
+    const rules = css.split(selector).slice(1).map(part => part.slice(0, part.indexOf('}') + 1));
+    expect(rules).toHaveLength(2);
+    for (const rule of rules) expect(rule).toContain('background: linear-gradient');
+    expect(css).toContain(`:root[data-theme='light'] ${selector}`);
+    expect(css).toContain(`${scope}.segmented button:focus-visible`);
   });
 });

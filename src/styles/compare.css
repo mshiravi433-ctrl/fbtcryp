@@ -207,3 +207,16 @@
 .cmp-dates { font-size: 10px; text-align: center; }
 .cmp-groups button { min-height: 44px; }
 .cmp-embedded .cmp-token { backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* Metric groups share History's selection language, never the gray fallback. */
+.cmp-groups.segmented button[aria-pressed='true'] {
+  color: #ecfeff;
+  background: linear-gradient(125deg, #155e75, #4c1d95);
+  box-shadow: inset 0 0 0 1px #67e8f977;
+}
+.cmp-groups.segmented button:focus-visible { outline: 2px solid #22d3ee; outline-offset: 2px; }
+:root[data-theme='light'] .cmp-groups.segmented button[aria-pressed='true'] {
+  color: #ffffff;
+  background: linear-gradient(125deg, #0e7490, #6d28d9);
+  box-shadow: inset 0 0 0 1px #0e749055;
+}
