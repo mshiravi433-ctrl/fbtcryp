@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
+import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -30,4 +31,11 @@ it.each(['/coin/ethereum', '/swap', '/stocks', '/rewards'])('retains the Rewards
   expect(container.querySelector('.header-swap-link')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'rank.tier.silver' }));
   expect(screen.getByTestId('location').textContent).toBe('/rewards');
+});
+
+it('loads shortcut styling with Market rather than inflating global first paint', () => {
+  const css = readFileSync('src/styles/market-workspace.css', 'utf8');
+  expect(css).toContain('.top-bar .header-actions > .header-swap-link');
+  expect(css).toContain(":root[data-theme='light']");
+  expect(readFileSync('src/index.css', 'utf8')).not.toContain('.header-swap-link');
 });

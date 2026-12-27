@@ -7,6 +7,8 @@ on:
       - 'src/components/Header.jsx'
       - 'src/components/market/MarketStackedHero.jsx'
       - 'src/index.css'
+      - 'src/styles/market-workspace.css'
+      - 'src/styles/market-banners-studio.css'
       - 'test/market-header-swap.test.jsx'
       - 'test/market-banners-studio.test.jsx'
       - 'src/pages/Compare.jsx'
