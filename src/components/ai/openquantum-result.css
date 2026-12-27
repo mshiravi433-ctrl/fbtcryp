@@ -1,0 +1,23 @@
+.oq-result { padding: clamp(14px, 3vw, 22px); display: grid; gap: 14px; min-width: 0; overflow-wrap: anywhere; border-radius: 20px; background: linear-gradient(135deg, color-mix(in srgb, #a78bfa 7%, transparent), transparent 70%), var(--bg-raised); }
+.oq-result-head { display: flex; align-items: center; gap: 12px; }
+.oq-result-head > div { display: grid; gap: 7px; min-width: 0; }
+.oq-result-head small { letter-spacing: .08em; font-size: 10px; color: var(--text-2); }
+.oq-result-mark { display: grid; place-items: center; flex-shrink: 0; width: 42px; height: 42px; border-radius: 14px; color: var(--text-1); background: color-mix(in srgb, #a78bfa 14%, transparent); font-size: 24px; }
+.oq-result-badge { font-size: 11px; color: var(--text-2); }
+.oq-result h4, .oq-result p { margin: 0; line-height: 1.9; }
+.oq-result p, .oq-result small { font-size: 12px; color: var(--text-2); }
+.oq-result-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.oq-result-metrics > div { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.oq-result-metrics strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.oq-result table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.oq-result td, .oq-result th { padding: 10px 6px; text-align: start; border-bottom: 1px solid var(--line); }
+.oq-result caption { text-align: start; padding-bottom: 8px; color: var(--text-2); }
+.oq-result-bar { display: block; width: 100%; max-width: 140px; height: 3px; margin-top: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.oq-result-bar i { display: block; height: 100%; background: var(--ink-cyan, #2dd4bf); }
+.oq-result button { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-raised); color: var(--text-1); cursor: pointer; }
+.oq-result button:disabled { opacity: .5; cursor: wait; }
+.oq-result button:focus-visible, .oq-result summary:focus-visible { outline: 2px solid var(--ink-cyan, #2dd4bf); outline-offset: 3px; }
+.oq-result-provenance { padding-top: 12px; border-top: 1px solid var(--line); }
+.oq-result-provenance summary { cursor: pointer; font-size: 12px; }
+.oq-result-provenance p { margin-block: 10px; }
+.oq-result code { overflow-wrap: anywhere; }

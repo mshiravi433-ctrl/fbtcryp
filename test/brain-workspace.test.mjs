@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import express from 'express';
-import { planWork, workspaceAvailable } from '../server/brainWorkPlan.js';
+import { planWork, workspaceAvailable, workspaceHealth } from '../server/brainWorkPlan.js';
 import { createFbtBrain } from '../server/fbtBrain.js';
 import { createFbtBrainRouter } from '../server/fbtBrainRouter.js';
 import { createMissionControl } from '../server/missionControl/index.js';
@@ -66,6 +66,8 @@ test('real SQLite worker completes the approved plan with offline data, no paid 
     assert.equal(detail.mission.status, 'Completed'); assert.equal(detail.tasks.length, plan.steps.length);
     assert.ok(detail.tasks.every(t => t.status === 'completed')); assert.ok(detail.evidence.length >= plan.steps.length);
     assert.equal(detail.mission.result.costUsd, 0);
+    assert.equal(detail.insights.coverage.completed, plan.steps.length);
+    assert.equal(detail.insights.liveMarketVerified, false);
     await assert.rejects(b.task({ owner: 'bob', id: started.mission.id }));
     const multi = await b.workTurn({ owner: 'alice', message: 'What are the risk, sources and gaps in this research?', locale: 'en', context: { missionId: started.mission.id } });
     assert.equal(multi.agentWork.kind, 'reference');
@@ -102,4 +104,19 @@ test('HTTP strips caller permissions and uses server-derived device owner', asyn
     const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-fbt-mission-device': 'd'.repeat(64) }, body: JSON.stringify({ goal, owner: 'evil', permissions: { canSign: true }, planDigest: 'a'.repeat(64) }) });
     assert.equal(res.status, 200); assert.match(seen.owner, /^mc_[a-f0-9]{64}$/); assert.equal(seen.permissions, undefined);
   } finally { await new Promise(r => server.close(r)); }
+});
+
+test('workspace diagnostics distinguish queue checks from providers, model and device Cortex', () => {
+  const engine = fake();
+  const health = workspaceHealth(engine, 'alice');
+  assert.equal(health.available, true);
+  assert.equal(health.model, 'not_requested');
+  assert.equal(health.liveProvidersVerified, false);
+  assert.equal(health.cortex, 'device-local-separate');
+  engine.status = () => ({ worker: { running: true, schedulerActive: true, lastError: 'private-credential' } });
+  const failed = workspaceHealth(engine, 'alice');
+  assert.equal(failed.available, false);
+  assert.equal(failed.checks.healthy, false);
+  assert.ok(!JSON.stringify(failed).includes('private-credential'));
+  assert.equal(workspaceHealth(null, 'alice').available, false);
 });

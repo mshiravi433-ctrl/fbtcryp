@@ -469,7 +469,8 @@
     "test:phase217-quality": "node test/intent-ai/phase217-answer-quality-probe.mjs",
     "test:channel": "node --test test/channel-editorial.test.mjs",
     "test:telegram-tools": "node --test test/bot-upgrade.test.mjs test/bot-market-tools.test.mjs && node test/bot-help-probe.mjs",
-    "start:telegram": "node server/telegramBotRunner.js"
+    "start:telegram": "node server/telegramBotRunner.js",
+    "test:agent-connections": "npm run test:agent-workspace && vitest run test/neuromorphic-ui.test.jsx test/cortex-observation.test.jsx test/cortex-worker-recovery.test.jsx test/openquantum-result-ui.test.jsx --maxWorkers=1 --no-file-parallelism"
   },
   "dependencies": {
     "@capacitor/browser": "^6.0.6",

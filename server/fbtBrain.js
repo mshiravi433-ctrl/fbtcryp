@@ -1,5 +1,6 @@
+import { buildWorkInsights } from './brainWorkInsights.js';
 import { workConversationTurn, savedWorkContext } from './brainWorkConversation.js';
-import { planWork, workspaceAvailable } from './brainWorkPlan.js';
+import { planWork, workspaceAvailable, workspaceHealth } from './brainWorkPlan.js';
 /** FBT Brain application service. No Intent OS, Express, wallet signer or UI dependency.
  * Intent OS and independent HTTP/worker consumers call this same service.
  */
@@ -64,7 +65,8 @@ export function createFbtBrain({ reasoner = getCentralBrain, memory = getSmartMe
     },
     async workList(owner) {
       ownerRequired(owner); const e = await tasks();
-      return { ok: true, available: workspaceAvailable(e, owner), missions: e.enabled ? e.store.listMissions(owner, { limit: 50 }) : [] };
+      const health = workspaceHealth(e, owner);
+      return { ok: true, available: health.available, health, missions: e?.enabled ? e.store.listMissions(owner, { limit: 50 }) : [] };
     },
     async previewWork({ owner, goal, locale }) {
       ownerRequired(owner); const e = await tasks();
@@ -84,7 +86,7 @@ export function createFbtBrain({ reasoner = getCentralBrain, memory = getSmartMe
       return { ok: true, ...engine.submit(owner, { goal: 'Run a registered offline research protocol', kind: 'research_experiment',
         input: { protocolId }, idempotencyKey, permissions: { maxModelUsd: 0 } }), financialAuthority: false };
     },
-    async task({ owner, id }) { ownerRequired(owner); const e = await tasks(); if (!e.enabled) throw fail('DURABLE_TASK_ENGINE_REQUIRED', 503); return e.get(owner, id); },
+    async task({ owner, id }) { ownerRequired(owner); const e = await tasks(); if (!e.enabled) throw fail('DURABLE_TASK_ENGINE_REQUIRED', 503); const detail = e.get(owner, id); return { ...detail, insights: buildWorkInsights(detail) }; },
     async command({ owner, id, action, ...confirmation }) { ownerRequired(owner); const e = await tasks(); if (!e.enabled) throw fail('DURABLE_TASK_ENGINE_REQUIRED', 503); return e.command(owner, id, action, confirmation); },
     async status(owner) {
       ownerRequired(owner); const e = await tasks();

@@ -20,6 +20,14 @@ on:
       - 'server/guidedReport*.js'
       - 'test/guided-*'
       - 'src/lib/brainWorkClient.js'
+      - 'src/lib/neuromorphic/**'
+      - 'src/components/ai/NeuromorphicRoomStrip.jsx'
+      - 'src/components/ai/NeuromorphicCortexPanel.jsx'
+      - 'src/components/ai/OpenQuantumResultPanel.jsx'
+      - 'src/components/ai/openquantum-result.css'
+      - 'test/cortex-*.test.jsx'
+      - 'test/neuromorphic-ui.test.jsx'
+      - 'test/openquantum-result-ui.test.jsx'
       - 'src/styles/agent-work*.css'
       - 'test/agent-work*'
       - 'test/brain-work*'
@@ -116,7 +124,7 @@ jobs:
       - name: Yield monitor feed, evidence and no-false-alert regression
         run: npm run test:yield-monitors
       - name: Read-only agent workspace and approval boundaries
-        run: npm run test:agent-workspace
+        run: npm run test:agent-connections
       - name: Mission Control reporting UI
         run: npx vitest run test/mission-control-ui.test.jsx test/personal-memory-controls.test.jsx test/legacy-intent-memory-controls.test.jsx --maxWorkers=2 --no-file-parallelism
       - name: Existing bounded wallet flow and stateless reasoning graph

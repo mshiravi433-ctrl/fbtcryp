@@ -3,11 +3,21 @@ import { normalizeMission } from './missionControl/core.js';
 import { hash, MissionError } from './missionControl/store.js';
 import { classifyRequest } from '../src/lib/intent-ai/orchestrator/centralBrain.js';
 
-export function workspaceAvailable(engine, owner) {
-  if (!engine?.enabled || !engine.store?.durable) return false;
-  const state = engine.status(owner);
-  return state.worker?.running === true && state.worker?.schedulerActive === true && !state.worker?.lastError && !state.emergencyStop && !state.globalStop;
+export function workspaceHealth(engine, owner) {
+  const state = engine?.enabled && engine.store?.durable ? engine.status(owner) : {};
+  const checks = {
+    enabled: engine?.enabled === true,
+    durable: engine?.store?.durable === true,
+    worker: state.worker?.running === true,
+    scheduler: state.worker?.schedulerActive === true,
+    healthy: Boolean(state.worker) && !state.worker.lastError,
+    notStopped: !state.emergencyStop && !state.globalStop
+  };
+  return { schema: 'fbt.work-health.v1', available: Object.values(checks).every(Boolean), checks,
+    checkedAt: Date.now(), planner: 'bounded-rules.v1', model: 'not_requested',
+    liveProvidersVerified: false, cortex: 'device-local-separate', canSign: false, canMoveFunds: false };
 }
+export function workspaceAvailable(engine, owner) { return workspaceHealth(engine, owner).available; }
 export function planWork({ owner, goal, locale = 'fa', engine }) {
   if (typeof goal !== 'string' || goal.trim().length < 5 || goal.length > 1200) throw new MissionError('WORK_GOAL_REQUIRED');
   goal = goal.trim();

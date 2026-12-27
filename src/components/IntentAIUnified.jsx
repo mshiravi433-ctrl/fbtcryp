@@ -8000,7 +8000,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
           </div>
         ) : null}
 
-        {aiTab === 'work' && <Suspense fallback={<div role="status">…</div>}><AgentWorkspace locale={locale} draft={input} initialMissionId={workSelection} onDraftChange={setInput} onBack={() => setAiTab('chat')} onDiscuss={(mission) => {
+        {aiTab === 'work' && <Suspense fallback={<div role="status">…</div>}><AgentWorkspace locale={locale} cortex={neuromorphic} draft={input} initialMissionId={workSelection} onDraftChange={setInput} onBack={() => setAiTab('chat')} onDiscuss={(mission) => {
           setMessages(prev => [...prev, { id: makeId(), role: 'ai', kind: 'agent-work', content: fa ? `گزارش «${mission.goal}» به همین گفتگو وصل شد. دربارهٔ ریسک، شواهد یا محدودیت‌هایش بپرس.` : `The report “${mission.goal}” is attached to this conversation. Ask about its risk, evidence or limits.`, agentWork: { kind: prev.some(row => row.agentWork?.missionId === mission.id && row.agentWork.kind === 'task') ? 'reference' : 'task', missionId: mission.id, symbol: mission.input?.symbol, goal: mission.goal }, ui: { type: 'TEXT' } }]);
           setInput(''); setAiTab('chat');
         }} /></Suspense>}

@@ -1,9 +1,6 @@
 import { SELECTED_OPENQUANTUM_JOB_ID } from "../../lib/quantum/selectedJob.js";
 import { useEffect, useRef, useState } from "react";
-import {
-  MAX_COUNTS_BYTES,
-  parseBellCounts,
-} from "../../lib/quantum/bellCounts.js";
+import "./openquantum-result.css";
 import { loadPublishedQuantumResult } from "../../lib/quantum/resultClient.js";
 
 export default function OpenQuantumResultPanel({
@@ -40,25 +37,6 @@ export default function OpenQuantumResultPanel({
       request.current?.abort();
     };
   }, [loadResult]);
-  const importFile = async (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    const id = ++generation.current;
-    request.current?.abort();
-    setBusy(true);
-    setError("");
-    try {
-      if (file.size > MAX_COUNTS_BYTES) throw Error();
-      const next = parseBellCounts(await file.text());
-      if (id === generation.current)
-        setResult({ ...next, sourceMode: "local-user-import" });
-    } catch {
-      if (id === generation.current) setError("invalid");
-    } finally {
-      if (id === generation.current) setBusy(false);
-    }
-  };
   const download = () => {
     if (!result) return;
     const url = URL.createObjectURL(
@@ -75,18 +53,12 @@ export default function OpenQuantumResultPanel({
   const pct = (value) => `${(100 * value).toFixed(2)}%`;
   return (
     <section
-      className="card stack"
-      style={{ padding: 12, gap: 10, overflowWrap: "anywhere" }}
+      className="card oq-result"
+      aria-busy={busy}
       dir={fa ? "rtl" : "ltr"}
       data-testid="openquantum-result-panel"
     >
-      <p>
-        {t(
-          "شناسهٔ job اعلام‌شده توسط شما؛ هنوز با API تطبیق داده نشده",
-          "User-supplied job ID; not yet matched through the API",
-        )}
-        : <bdi>{SELECTED_OPENQUANTUM_JOB_ID}</bdi>
-      </p>
+      <header className="oq-result-head"><span aria-hidden="true" className="oq-result-mark">⚛</span><div><small>FBT · QUANTUM LAB</small><span className="oq-result-badge">{t('آرشیو آزمایش · نه QPU زنده', 'Experiment archive · not live QPU')}</span></div></header>
       <h4>
         {t("نتیجهٔ آزمایش Open Quantum", "Open Quantum experiment result")}
       </h4>
@@ -100,18 +72,6 @@ export default function OpenQuantumResultPanel({
         <button type="button" disabled={busy} onClick={reload}>
           {t("خواندن نتیجهٔ منتشرشده", "Read published result")}
         </button>
-        <label>
-          {t(
-            "ورود فایل Counts JSON؛ حداکثر ۳۲ کیلوبایت",
-            "Import Counts JSON; maximum 32 KB",
-          )}
-          <input
-            type="file"
-            accept="application/json,.json"
-            aria-label="Import quantum counts"
-            onChange={importFile}
-          />
-        </label>
         {result && (
           <button type="button" onClick={download}>
             {t("دانلود شمارش‌ها", "Download counts")}
@@ -121,30 +81,21 @@ export default function OpenQuantumResultPanel({
       {busy && <p role="status">{t("در حال خواندن…", "Reading…")}</p>}
       {error && (
         <p role="alert">
-          {error === "invalid"
-            ? t(
-                "فایل پذیرفته نشد؛ فقط شمارش صحیحِ 00، 01، 10 و 11 مجاز است. کلید API وارد نکن. نتیجهٔ قبلی تغییر نکرد.",
-                "File rejected; only integer counts for 00, 01, 10 and 11 are allowed. Do not import API keys. The previous result is unchanged.",
-              )
-            : t(
-                "نتیجه از سرور خوانده نشد؛ این خطا، قطع اتصال ارائه‌دهنده را ثابت نمی‌کند. نتیجهٔ قبلی در صورت وجود حفظ شده و زنده نیست.",
-                "The server result could not be read; this does not prove provider failure. Any previous result is retained and is not live.",
-              )}
+          {t(
+            "نتیجه از سرور خوانده نشد؛ این خطا، قطع اتصال ارائه‌دهنده را ثابت نمی‌کند. نتیجهٔ قبلی در صورت وجود حفظ شده و زنده نیست.",
+            "The server result could not be read; this does not prove provider failure. Any previous result is retained and is not live.",
+          )}
         </p>
       )}
       {result && (
         <>
           <p data-testid="quantum-source-mode">
-            {result.sourceMode === "local-user-import"
-              ? t(
-                  "منبع: فایل واردشده فقط در همین صفحه؛ به سرور ارسال یا ذخیره نمی‌شود.",
-                  "Source: file imported only in this page; not uploaded or persisted.",
-                )
-              : t(
-                  "منبع: فایل شمارش ارسالی کاربر، منتشرشده همراه نسخهٔ نرم‌افزار؛ نه دریافت زنده از ارائه‌دهنده.",
-                  "Source: user-supplied counts published with this app version; not a live provider read.",
-                )}
+            {t(
+              "منبع: فایل شمارش ارسالی کاربر، منتشرشده همراه نسخهٔ نرم‌افزار؛ نه دریافت زنده از ارائه‌دهنده.",
+              "Source: user-supplied counts published with this app version; not a live provider read.",
+            )}
           </p>
+          <div className="oq-result-metrics"><div><small>{t('تعداد اندازه‌گیری', 'Measurement shots')}</small><strong>{result.shots}</strong></div><div><small>{t('خروجی‌های یکسان · نه fidelity', 'Equal-bit outcomes · not fidelity')}</small><strong>{pct(result.equalBitFraction)}</strong></div></div>
           <table>
             <caption>{t("شمارش مشاهده‌شده", "Observed counts")}</caption>
             <thead>
@@ -162,7 +113,7 @@ export default function OpenQuantumResultPanel({
                   </td>
                   <td>{count}</td>
                   <td>
-                    <bdi>{pct(result.probabilities[state])}</bdi>
+                    <bdi>{pct(result.probabilities[state])}</bdi><span className="oq-result-bar" aria-hidden="true"><i style={{ width: pct(result.probabilities[state]) }} /></span>
                   </td>
                 </tr>
               ))}
@@ -199,12 +150,21 @@ export default function OpenQuantumResultPanel({
           )}
         </>
       )}
+      <details className="oq-result-provenance"><summary>{t("منشأ و محدودیت اتصال", "Provenance & connection limits")}</summary>
+      <p>
+        {t(
+          "شناسهٔ job اعلام‌شده توسط شما؛ هنوز با API تطبیق داده نشده",
+          "User-supplied job ID; not yet matched through the API",
+        )}
+        : <bdi>{SELECTED_OPENQUANTUM_JOB_ID}</bdi>
+      </p>
       <small>
         {t(
           "ارسال job و مصرف اعتبار غیرفعال است. این نتیجه به رأی مالی، احتمال سود یا مجوز معامله تبدیل نمی‌شود. اتصال API زنده و اعتبارنامه‌ها از این صفحه بررسی نمی‌شوند.",
           "Job submission and credit spending are disabled. This result does not change financial votes, profit probabilities or trading authority. Live API connectivity and credentials are not checked by this panel.",
         )}
-      </small>
+      </small></details>
+      <small>{t("ورود فایل و آپلود از این پنل حذف شده است؛ اعتبارنامه وارد نکنید.", "File import and upload are removed from this panel; never enter credentials.")}</small>
     </section>
   );
 }

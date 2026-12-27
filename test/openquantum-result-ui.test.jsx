@@ -26,12 +26,12 @@ afterEach(() => {
 it("reads the published artifact once and never claims live hardware or financial skill", async () => {
   const loadResult = vi.fn(async () => result);
   render(<Panel locale="en" loadResult={loadResult} />);
-  await screen.findByText("128", { exact: false });
+  await screen.findByTestId("quantum-source-mode");
   expect(loadResult).toHaveBeenCalledTimes(1);
   expect(screen.getByTestId("quantum-source-mode").textContent).toContain(
     "not a live provider read",
   );
-  expect(screen.getByText(/92.19%/)).toBeTruthy();
+  expect(screen.getAllByText(/92.19%/).length).toBeGreaterThan(0);
   expect(
     screen.getByText(/hardware execution is not independently verified/),
   ).toBeTruthy();
@@ -39,61 +39,23 @@ it("reads the published artifact once and never claims live hardware or financia
     screen.getByText(/Job submission and credit spending are disabled/),
   ).toBeTruthy();
 });
-it("can import another valid counts file locally without uploading or changing any council state", async () => {
+it("has no file picker, credential field or import surface", async () => {
   const loadResult = vi.fn(async () => result);
-  render(<Panel locale="en" loadResult={loadResult} />);
+  const { container } = render(<Panel locale="en" loadResult={loadResult} />);
   await screen.findByTestId("quantum-source-mode");
-  const send = vi.fn(() => {
-    throw Error("No upload permitted");
-  });
-  vi.stubGlobal("fetch", send);
-  fireEvent.change(screen.getByLabelText("Import quantum counts"), {
-    target: { files: [{ size: 20, text: async () => '{"00": 10, "11": 10}' }] },
-  });
-  await waitFor(() =>
-    expect(screen.getByTestId("quantum-source-mode").textContent).toContain(
-      "not uploaded or persisted",
-    ),
-  );
-  expect(screen.getByText(/100.00%/)).toBeTruthy();
-  expect(send).not.toHaveBeenCalled();
+  expect(container.querySelector('input, textarea, form')).toBeNull();
+  expect(screen.queryByLabelText("Import quantum counts")).toBeNull();
+  expect(screen.getByText(/File import and upload are removed/)).toBeTruthy();
   expect(loadResult).toHaveBeenCalledTimes(1);
 });
-it("rejects an API key without rendering, saving or sending its contents and keeps the prior result", async () => {
-  render(<Panel locale="en" loadResult={async () => result} />);
+it("retains an explicitly non-live prior artifact on a failed refresh", async () => {
+  const loadResult = vi.fn().mockResolvedValueOnce(result).mockRejectedValueOnce(Error('private-credential'));
+  render(<Panel locale="en" loadResult={loadResult} />);
   await screen.findByTestId("quantum-source-mode");
-  const send = vi.fn();
-  vi.stubGlobal("fetch", send);
-  const storage = vi.spyOn(Storage.prototype, "setItem");
-  fireEvent.change(screen.getByLabelText("Import quantum counts"), {
-    target: {
-      files: [
-        {
-          size: 100,
-          text: async () => '{"apikey":"do-not-echo-this-credential"}',
-        },
-      ],
-    },
-  });
-  expect((await screen.findByRole("alert")).textContent).toContain(
-    "Do not import API keys",
-  );
-  expect(document.body.textContent).not.toContain(
-    "do-not-echo-this-credential",
-  );
-  expect(storage).not.toHaveBeenCalled();
-  expect(send).not.toHaveBeenCalled();
-  expect(screen.getByText(/92.19%/)).toBeTruthy();
-});
-it("rejects an oversized file before reading it", async () => {
-  render(<Panel locale="fa" loadResult={async () => result} />);
-  await screen.findByTestId("quantum-source-mode");
-  const text = vi.fn();
-  fireEvent.change(screen.getByLabelText("Import quantum counts"), {
-    target: { files: [{ size: 32769, text }] },
-  });
-  await screen.findByRole("alert");
-  expect(text).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Read published result' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('not live');
+  expect(screen.getByRole('table')).toBeTruthy();
+  expect(document.body.textContent).not.toContain('private-credential');
 });
 it("does not replace a failed server read with a plausible or bundled client result", async () => {
   render(

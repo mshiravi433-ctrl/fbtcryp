@@ -52,3 +52,10 @@
   .fbt-work-foot { align-items: stretch; flex-direction: column; }
   .fbt-work-foot small { max-width: none; }
 }
+
+.fbt-work-connections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-block: 16px; }
+.fbt-work-connections > div { display: grid; gap: 7px; min-width: 0; padding: 14px; border: 1px solid color-mix(in srgb, currentColor 16%, transparent); border-radius: 15px; background: color-mix(in srgb, #22d3ee 4%, transparent); }
+.fbt-work-connections strong { font-size: 13px; }
+.fbt-work-connections span, .fbt-work-connections time { font-size: 11px; line-height: 1.8; color: var(--work-muted, #94a3b8); }
+.fbt-work-connections details { grid-column: 1/-1; }
+@media (max-width: 420px) { .fbt-work-connections { gap: 8px; } .fbt-work-connections > div { padding: 11px; } .fbt-work-connections strong { font-size: 12px; line-height: 1.8; } }
