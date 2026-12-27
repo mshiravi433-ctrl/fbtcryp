@@ -1,3 +1,4 @@
+import { candleAppearance } from '../../lib/proChartAppearance';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import CandleChart from '../CandleChart';
 import {
@@ -98,8 +99,8 @@ import {
  * prints those on a white chart — but the light variants are the darker,
  * desaturated pair that reads on white instead of the neon pair.
  */
-const CANDLE_UP = '#26a69a';
-const CANDLE_DOWN = '#ef5350';
+const CANDLE_UP = '#2dd4bf';
+const CANDLE_DOWN = '#fb7185';
 const LINE_COLOR = '#00b8d9';
 
 const THEME_COLORS = {
@@ -725,11 +726,7 @@ const ProChart = forwardRef(function ProChart(
           });
         } else {
           main = chart.addSeries(CandlestickSeries, {
-            upColor: series.up,
-            downColor: series.down,
-            wickUpColor: series.up,
-            wickDownColor: series.down,
-            borderVisible: false,
+            ...candleAppearance(series, prefsRef.current?.settings?.hollowCandles),
             priceFormat,
             priceLineVisible: propsRef.current?.showPriceLine !== false,
             priceLineStyle: LineStyle.Dotted,
@@ -1136,10 +1133,7 @@ const ProChart = forwardRef(function ProChart(
 
     if (api.chartType === 'candles') {
       paint(api.main, {
-        upColor: series.up,
-        downColor: series.down,
-        wickUpColor: series.up,
-        wickDownColor: series.down
+        ...candleAppearance(series, settings.hollowCandles)
       });
     } else if (api.chartType === 'line') {
       paint(api.main, { color: series.line });
@@ -1174,7 +1168,7 @@ const ProChart = forwardRef(function ProChart(
       levels: levelsRef.current ?? [],
       fib: fibRef.current ?? []
     });
-  }, [light]);
+  }, [light, settings.hollowCandles]);
 
   /*
    * The host stays MOUNTED even while the fallback shows: if a transient
@@ -1196,6 +1190,7 @@ const ProChart = forwardRef(function ProChart(
           <CandleChart
             forecast={forecast}
             data={candles.map((c) => ({ t: c.time * 1000, o: c.open, h: c.high, l: c.low, c: c.close }))}
+            hollowCandles={settings.hollowCandles}
             height={fallbackHeight}
           />
         </div>

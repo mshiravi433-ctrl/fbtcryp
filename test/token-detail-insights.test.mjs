@@ -33,3 +33,16 @@ test('measured dollar share distinguishes zero buying from absent turnover', () 
   assert.equal(measuredBuyShare({ buyUsd: 0, sellUsd: 100 }), 0);
   for (const flow of [null, {}, { buyUsd: 0, sellUsd: 0 }, { buyUsd: null, sellUsd: 100 }, { buyUsd: -10, sellUsd: 20 }, { buyUsd: Infinity, sellUsd: 20 }]) assert.equal(measuredBuyShare(flow), null);
 });
+
+test('candle appearance keeps borders and wicks legible without transforming market data', async () => {
+  const { candleAppearance } = await import('../src/lib/proChartAppearance.js');
+  const colors = { up: '#2dd4bf', down: '#fb7185' };
+  const hollow = candleAppearance(colors, true);
+  assert.equal(hollow.upColor, 'transparent');
+  assert.equal(hollow.downColor, colors.down);
+  assert.equal(hollow.borderUpColor, colors.up);
+  assert.equal(hollow.wickDownColor, colors.down);
+  assert.equal(hollow.borderVisible, true);
+  assert.equal(candleAppearance(colors).upColor, colors.up);
+  assert.deepEqual(colors, { up: '#2dd4bf', down: '#fb7185' });
+});

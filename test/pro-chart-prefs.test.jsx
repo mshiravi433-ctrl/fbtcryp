@@ -54,6 +54,7 @@ const flatten = (obj, prefix = '', out = {}) => {
 const FA = flatten(fa);
 const EN = flatten(en);
 
+vi.mock('../src/i18n/index', () => ({ default: { addResourceBundle: vi.fn() } }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     i18n: { language: globalThis.__lang || 'fa', resolvedLanguage: globalThis.__lang || 'fa' },

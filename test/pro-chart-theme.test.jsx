@@ -61,9 +61,26 @@ describe('series colours follow the theme', () => {
     render(<ProChart candles={candles} overlays={{ ma: { 7: true, 25: true } }} settings={{ grid: true }} dataKey="dark" />);
     await waitFor(() => expect(created.all.length).toBeGreaterThan(0));
     const candle = CANDLE_OPTS(created.all);
-    expect(candle.options.upColor).toBe('#26a69a');
+    expect(candle.options.upColor).toBe('#2dd4bf');
     expect(created.all.some((r) => r.color === '#00e5ff'), 'MA7 neon').toBe(true);
     expect(created.all.some((r) => r.color === '#ffd54f'), 'EMA55 neon').toBe(true);
+  });
+
+  it('hollow candle paint changes options without rebuilding or changing source bars', async () => {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    const original = JSON.stringify(candles);
+    const { rerender } = render(<ProChart candles={candles} settings={{ hollowCandles: true }} dataKey="hollow" />);
+    await waitFor(() => expect(created.all.length).toBeGreaterThan(0));
+    const candle = CANDLE_OPTS(created.all);
+    expect(candle.options.upColor).toBe('transparent');
+    expect(candle.options.borderUpColor).toBe('#2dd4bf');
+    expect(candle.options.downColor).toBe('#fb7185');
+    expect(candle.options.borderVisible).toBe(true);
+    const count = created.all.length;
+    rerender(<ProChart candles={candles} settings={{ hollowCandles: false }} dataKey="hollow" />);
+    await waitFor(() => expect(candle.options.upColor).toBe('#2dd4bf'));
+    expect(created.all.length).toBe(count);
+    expect(JSON.stringify(candles)).toBe(original);
   });
 
   it('light theme: ink-grade candles and readable moving averages', async () => {

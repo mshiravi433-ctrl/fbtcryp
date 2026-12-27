@@ -54,7 +54,7 @@ function CandleTip({ active, payload, t }) {
   );
 }
 
-export default function CandleChart({ data, height = 190, forecast = null }) {
+export default function CandleChart({ hollowCandles = false, data, height = 190, forecast = null }) {
   const { t } = useTranslation();
 
   const rows = useMemo(() => {
@@ -101,9 +101,9 @@ export default function CandleChart({ data, height = 190, forecast = null }) {
               <Cell key={`w${i}`} fill={r.projected ? '#8d7bff' : r.up ? 'var(--up)' : 'var(--down)'} />
             ))}
           </Bar>
-          <Bar dataKey="body" barSize={6} radius={1} isAnimationActive={false}>
+          <Bar dataKey="body" barSize={7} radius={2} isAnimationActive={false}>
             {rows.map((r, i) => (
-              <Cell key={`b${i}`} fill={r.projected ? '#8d7bff' : r.up ? 'var(--up)' : 'var(--down)'} fillOpacity={r.projected ? 0.5 : 1} stroke={r.projected ? '#8d7bff' : undefined} />
+              <Cell key={`b${i}`} fill={r.projected ? '#8d7bff' : r.up && hollowCandles ? 'transparent' : r.up ? 'var(--up)' : 'var(--down)'} fillOpacity={r.projected ? 0.5 : 1} stroke={r.projected ? '#8d7bff' : r.up ? 'var(--up)' : 'var(--down)'} strokeWidth={1} />
             ))}
           </Bar>
         </ComposedChart>

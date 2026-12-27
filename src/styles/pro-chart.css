@@ -1237,3 +1237,9 @@ html.pc-no-scroll, html.pc-no-scroll body { overflow: hidden !important; }
   .pc-fs .pc-fs-main > .pc-fc { transition: none; }
   .pc-fc-btn:active { transform: none; }
 }
+
+/* Presentation preference, not a feed or indicator toggle. */
+.pc-candle-style { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 11px; background: var(--bg-raised); color: var(--text-2); font: 600 10px/1.4 var(--font-display); cursor: pointer; }
+.pc-candle-style[aria-pressed='true'] { color: var(--ink-cyan); border-color: color-mix(in srgb, var(--ink-cyan) 42%, var(--line)); background: color-mix(in srgb, var(--ink-cyan) 9%, var(--bg-raised)); }
+.pc-candle-style:focus-visible { outline: 2px solid var(--ink-cyan); outline-offset: 2px; }
+.pc-candle-style svg { flex-shrink: 0; }

@@ -83,6 +83,7 @@ beforeEach(() => {
 
 afterEach(() => cleanup());
 
+vi.mock('../src/i18n/index', () => ({ default: { addResourceBundle: vi.fn() } }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key) => key, i18n: { language: 'en', resolvedLanguage: 'en' } })
 }));
@@ -155,6 +156,21 @@ describe('pro chart engine (real lightweight-charts)', () => {
     /* The regression pin for the dead-terminal bug: the fallback must NOT
        be what a capable browser ends up with. */
     expect(container.querySelector('[data-testid="pro-chart-fallback"]')).toBeNull();
+  });
+
+  it('persists hollow appearance without replacing the live canvas', async () => {
+    const { container, unmount } = mountToken();
+    await waitFor(() => expect(engineCanvas(container)).toBeTruthy(), { timeout: 4000 });
+    const canvas = engineCanvas(container);
+    const button = screen.getByTestId('candle-style-toggle');
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(button);
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(engineCanvas(container)).toBe(canvas);
+    expect(JSON.parse(localStorage.getItem('fbt-prochart-prefs:v1')).settings.hollowCandles).toBe(true);
+    unmount();
+    mountToken();
+    expect(screen.getByTestId('candle-style-toggle').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('fullscreen terminal: every control works against the live engine', async () => {

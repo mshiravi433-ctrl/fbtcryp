@@ -30,6 +30,9 @@ jobs:
       # are set, which looks like the keystore "not working".
       - run: bash ci/build-both.sh
         env:
+          # Vite's full graph exceeded the 2700 MB local default (exit 134).
+          # Build-time heap only; never changes Android/server runtime memory.
+          FBT_BUILD_HEAP_MB: 4096
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
