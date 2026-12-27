@@ -4,6 +4,11 @@ on:
     branches: [main, 'arena/**']
     paths:
       - 'src/pages/CoinDetail.jsx'
+      - 'src/components/Header.jsx'
+      - 'src/components/market/MarketStackedHero.jsx'
+      - 'src/index.css'
+      - 'test/market-header-swap.test.jsx'
+      - 'test/market-banners-studio.test.jsx'
       - 'src/pages/Compare.jsx'
       - 'src/components/ForecastReadingCard.jsx'
       - 'src/components/HistoryPanel.jsx'
@@ -51,3 +56,5 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run test:token-studio
+      - name: Market-only swap header and manual banner regression gates
+        run: npx vitest run test/market-header-swap.test.jsx test/market-banners-studio.test.jsx --maxWorkers=1 --no-file-parallelism

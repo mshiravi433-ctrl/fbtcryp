@@ -1,15 +1,13 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { fmtCompact, fmtPct } from '../../lib/format.js';
 import MarketBannerArtwork, { BannerArrow } from './MarketBannerArtwork';
 import { bannerCopy, useBannerMotion } from './useBannerMotion';
 
-const AUTO_ADVANCE_MS = 5600;
-
 /**
  * 5 Flagship Suites — Coinbase Wallet-inspired glassmorphic hero banner
- * with 5 icon-equipped filling progress mini-boxes and bespoke animated SVG art.
+ * with 5 icon-equipped selection mini-boxes and bespoke animated SVG art.
  */
 const SUITES = [
   {
@@ -234,20 +232,16 @@ function SuiteGlyph({ id }) {
   }
 }
 
-/** Five destination gallery with user-controlled, visibility-aware rotation. */
+/** Manual destination gallery: no playback control or unsolicited slide changes. */
 function MarketStackedHero({ coins = [], global = null }) {
   const navigate = useNavigate();
   const { i18n } = useTranslation();
   const { ref, moving } = useBannerMotion();
   const [activeIdx, setActiveIdx] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
   const dragStartX = useRef(null);
   const lang = String(i18n?.language || i18n?.resolvedLanguage || 'fa').split('-')[0];
   const locale = lang === 'fa' || lang === 'ar' ? lang : 'en';
   const c = bannerCopy(locale);
-  const rotating = moving && !paused && !hovered && !focused;
   const telemetry = useMemo(() => {
     const finite = v => v != null && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v));
     const number = v => finite(v) ? Number(v) : null;
@@ -261,11 +255,6 @@ function MarketStackedHero({ coins = [], global = null }) {
     const values = [mean == null ? '—' : fmtPct(mean, 2), volume == null || volume < 0 ? '—' : fmtCompact(volume), markets == null || markets < 0 ? '—' : String(Math.round(markets)), dominance == null || dominance < 0 || dominance > 100 ? '—' : `${dominance.toFixed(1)}%`, cap == null || cap < 0 ? '—' : fmtCompact(cap)];
     return Object.fromEntries(SUITES.map((item, i) => [item.id, { label: labels[i], value: values[i] }]));
   }, [coins, global, locale]);
-  useEffect(() => {
-    if (!rotating) return;
-    const timer = setTimeout(() => setActiveIdx(prev => (prev + 1) % SUITES.length), AUTO_ADVANCE_MS);
-    return () => clearTimeout(timer);
-  }, [rotating, activeIdx]);
   const activeSuite = SUITES[activeIdx];
   const activeCopy = activeSuite.copy[locale] || activeSuite.copy.en;
   const activeStat = telemetry[activeSuite.id];
@@ -278,15 +267,10 @@ function MarketStackedHero({ coins = [], global = null }) {
     dragStartX.current = null;
   };
   return <section ref={ref} className="mx-stack-hero mb-banner mb-hero"
-    data-testid="market-banner-hero" data-motion={moving ? 'running' : 'still'} data-rotating={rotating ? 'true' : 'false'}
+    data-testid="market-banner-hero" data-motion={moving ? 'running' : 'still'} data-rotating="false"
     aria-label={c.chapter}
-    style={{ '--mb-accent': activeSuite.accent, '--mb-second': activeSuite.accent2, '--hero-acc': activeSuite.accent, '--hero-acc-2': activeSuite.accent2 }}
-    onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
-    onFocusCapture={() => setFocused(true)} onBlurCapture={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}>
+    style={{ '--mb-accent': activeSuite.accent, '--mb-second': activeSuite.accent2, '--hero-acc': activeSuite.accent, '--hero-acc-2': activeSuite.accent2 }}>
     <div className="mb-hero-topline"><span className="mb-eyebrow"><i />{c.explore}</span><span className="mb-folio mono" dir="ltr">FBT / {String(activeIdx + 1).padStart(2, '0')}—05</span>
-      <button className="mb-rotation" type="button" aria-label={paused ? c.resume : c.pause} aria-pressed={paused} onClick={() => setPaused(value => !value)}>
-        <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">{paused ? <path d="M7 4l8 6-8 6z" /> : <path d="M7 4v12M13 4v12" />}</svg>
-      </button>
     </div>
     <div className="mb-hero-stage" onPointerDown={e => { dragStartX.current = e.clientX; }} onPointerUp={onPointerUp} onPointerCancel={() => { dragStartX.current = null; }}>
       <div className="mb-hero-copy" key={activeSuite.id}>
@@ -301,7 +285,7 @@ function MarketStackedHero({ coins = [], global = null }) {
       {SUITES.map((suite, idx) => <button key={suite.id} type="button" className={`mb-suite${idx === activeIdx ? ' is-selected' : ''}`} aria-pressed={idx === activeIdx}
         onClick={() => select(idx)} aria-label={suite.copy[locale].shortTitle} style={{ '--suite-accent': suite.accent }}>
         <span className="mb-suite-number mono" aria-hidden="true">0{idx + 1}</span><span className="mb-suite-icon" aria-hidden="true"><SuiteGlyph id={suite.id} /></span>
-        <span>{suite.copy[locale].shortTitle}</span><span className="mb-suite-progress" key={`${idx}-${idx === activeIdx}-${rotating}`} style={{ animationPlayState: rotating ? 'running' : 'paused' }} aria-hidden="true" />
+        <span>{suite.copy[locale].shortTitle}</span><span className="mb-suite-progress" aria-hidden="true" />
       </button>)}
     </div>
   </section>;

@@ -16,8 +16,6 @@
 .mb-eyebrow > i { width: 6px; height: 6px; border: 1px solid var(--mb-accent); transform: rotate(45deg); }
 .mb-folio { font-size: 9px; letter-spacing: .13em; color: var(--mb-muted); white-space: nowrap; }
 .mb-hero-topline > .mb-folio, .mb-portal-top > .mb-folio { margin-inline-start: auto; }
-.mb-rotation { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; border: 1px solid var(--mb-line); border-radius: 50%; background: transparent; color: var(--mb-muted); cursor: pointer; }
-.mb-rotation[aria-pressed='true'] { color: var(--mb-accent); border-color: var(--mb-accent); }
 .mb-hero-stage, .mb-portal-stage { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); align-items: center; gap: 16px; position: relative; padding: 12px 28px 24px; touch-action: pan-y; }
 .mb-hero-copy, .mb-portal-copy { position: relative; z-index: 2; min-width: 0; }
 .mb-kicker { display: block; font-family: ui-monospace, monospace; font-size: 9px; line-height: 1.6; letter-spacing: .17em; color: var(--mb-accent); margin-bottom: 10px; }
@@ -40,7 +38,6 @@
 .mb-suite.is-selected { background: color-mix(in srgb, var(--suite-accent) 9%, transparent); border-color: color-mix(in srgb, var(--suite-accent) 42%, transparent); color: var(--mb-text); }
 .mb-suite-progress { position: absolute; bottom: 0; inset-inline-start: 0; height: 2px; width: 0; background: var(--suite-accent); }
 .mb-suite.is-selected .mb-suite-progress { width: 100%; }
-.mb-hero[data-rotating='true'] .mb-suite.is-selected .mb-suite-progress { animation: mb-progress 5.6s linear both; }
 .mb-portal-top { padding-bottom: 15px; border-bottom: 1px solid var(--mb-line); margin-inline: 24px; padding-inline: 0; }
 .mb-portal-stage { padding-top: 24px; padding-bottom: 24px; }
 .mx-market .mb-launch :is(h2, h3), .mx-market .mb-world :is(h2, h3) { font-size: clamp(23px, 2.7vw, 32px); }
@@ -73,7 +70,6 @@
 .mb-token { animation: mb-float 5s ease-in-out infinite; }
 .mb-satellite { transform-origin: 263px 163px; animation: mb-atlas 16s ease-in-out infinite alternate; }
 .mb-node { animation: mb-node 4s ease-in-out infinite; animation-delay: calc(var(--n) * -.7s); }
-@keyframes mb-progress { from { width: 0; } to { width: 100%; } }
 @keyframes mb-float { 0%, 100% { transform: translateY(4px); } 50% { transform: translateY(-7px); } }
 @keyframes mb-platform { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(5px); } }
 @keyframes mb-signal { to { stroke-dashoffset: -160; } }

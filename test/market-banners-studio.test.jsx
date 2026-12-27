@@ -13,7 +13,6 @@ vi.mock('../src/components/AnimatedIcon', () => ({ useStill: () => state.still }
 import MarketStackedHero from '../src/components/market/MarketStackedHero';
 import MarketTrenches from '../src/components/market/MarketTrenches';
 import SmartMoneyBanner from '../src/components/market/SmartMoneyBanner';
-import { bannerCopy } from '../src/components/market/useBannerMotion';
 function Location() { const l = useLocation(); return <output data-testid="location">{l.pathname}{l.search}</output>; }
 const mount = element => render(<MemoryRouter>{element}<Location /></MemoryRouter>);
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); for (const name of ['native', 'motion', 'perf']) delete document.documentElement.dataset[name]; });
@@ -51,22 +50,19 @@ describe('Market banner studio', () => {
     expect(screen.getByTestId('location').textContent).toBe('/global');
   });
 
-  it('advances automatically only when not paused or hovered', () => {
+  it('has no playback or swap button and only changes slides by explicit selection', () => {
     vi.useFakeTimers();
     mount(<MarketStackedHero />);
     const hero = screen.getByTestId('market-banner-hero');
-    act(() => vi.advanceTimersByTime(5600));
+    expect(hero.querySelector('.mb-rotation')).toBeNull();
+    expect(hero.querySelector('[aria-label*="Swap"], a[href="/swap"]')).toBeNull();
+    act(() => vi.advanceTimersByTime(30000));
+    expect(screen.getByTestId('banner-art-ai')).toBeTruthy();
+    fireEvent.click(hero.querySelectorAll('.mb-suite')[1]);
     expect(screen.getByTestId('banner-art-whales')).toBeTruthy();
-    fireEvent.mouseEnter(hero);
-    act(() => vi.advanceTimersByTime(12000));
+    act(() => vi.advanceTimersByTime(30000));
     expect(screen.getByTestId('banner-art-whales')).toBeTruthy();
-    fireEvent.mouseLeave(hero);
-    fireEvent.click(screen.getByRole('button', { name: bannerCopy('fa').pause }));
-    act(() => vi.advanceTimersByTime(12000));
-    expect(screen.getByTestId('banner-art-whales')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: bannerCopy('fa').resume }));
-    act(() => vi.advanceTimersByTime(5600));
-    expect(screen.getByTestId('banner-art-farm')).toBeTruthy();
+    expect(hero.dataset.rotating).toBe('false');
   });
 
   it('never auto-rotates under reduced motion', () => {
@@ -77,7 +73,7 @@ describe('Market banner studio', () => {
     expect(screen.getByTestId('market-banner-hero').dataset.motion).toBe('still');
   });
 
-  it('stops motion and auto-rotation outside the viewport', () => {
+  it('stops decorative motion outside the viewport and never rotates on re-entry', () => {
     vi.useFakeTimers();
     let observer;
     vi.stubGlobal('IntersectionObserver', class { constructor(cb) { observer = cb; } observe() {} disconnect() {} });
@@ -88,7 +84,7 @@ describe('Market banner studio', () => {
     expect(screen.getByTestId('market-banner-hero').dataset.motion).toBe('still');
     act(() => observer([{ isIntersecting: true }]));
     act(() => vi.advanceTimersByTime(5600));
-    expect(screen.getByTestId('banner-art-whales')).toBeTruthy();
+    expect(screen.getByTestId('banner-art-ai')).toBeTruthy();
   });
 
   it('stops motion in background browser tabs', () => {

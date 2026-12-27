@@ -16064,3 +16064,18 @@ button.settings-quick-action {
 }
 
 .app-shell.app-shell--info { padding-bottom: 0; }
+
+/* Market-only header shortcut. Do not recolor Rewards on other routes. */
+.top-bar .header-actions > .header-swap-link {
+  color: #a5f3fc;
+  border-color: #22d3ee66;
+  background: linear-gradient(135deg, #164e6370, #5b21b638);
+  box-shadow: inset 0 1px 0 #ffffff14;
+}
+.top-bar .header-actions > .header-swap-link:hover { border-color: #22d3ee; }
+.top-bar .header-actions > .header-swap-link:focus-visible { outline: 2px solid #22d3ee; outline-offset: 3px; }
+:root[data-theme='light'] .top-bar .header-actions > .header-swap-link {
+  color: #0e6476;
+  border-color: #0891b266;
+  background: linear-gradient(135deg, #cffafe, #ede9fe);
+}

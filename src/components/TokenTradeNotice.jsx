@@ -7,7 +7,7 @@ export default function TokenTradeNotice() {
   return (
     <aside className="coin-trade-notice" aria-labelledby="coin-safety-title" data-testid="token-trade-notice">
       <div className="coin-trade-notice-head">
-        <span className="coin-trade-notice-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m12 3 9 16H3z" /><path d="M12 9v4m0 3h.01" /></svg></span>
+        <span className="coin-trade-notice-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m12 3 9 16H3z" /><path d="M12 9v4m0 3h.01" /></svg></span>
         <div><span className="coin-studio-eyebrow">{t('tokenDetail:studio.safetyEyebrow')}</span><h3 id="coin-safety-title">{t('common.notAdviceTitle')}</h3></div>
       </div>
       <p className="coin-trade-notice-copy">{t('common.notAdvice')}</p>
