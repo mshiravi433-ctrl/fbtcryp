@@ -1,3 +1,4 @@
+import { readSimplePriceSnapshot, normalizePriceIds } from './simplePriceSource.js';
 /**
  * Upstream market-data providers.
  *
@@ -64,8 +65,9 @@ async function reqOnce(url, { headers, timeout }) {
       headers: { accept: 'application/json', 'user-agent': 'fbt-swap-app/1.0', ...headers }
     });
     if (!res.ok) {
-      const body = await res.text().catch(() => '');
-      const err = new Error(`Upstream ${res.status} for ${url}: ${body.slice(0, 160)}`);
+      // Never echo upstream URLs (query keys) or arbitrary error bodies.
+      try { void res.body?.cancel?.().catch(() => {}); } catch { /* best effort */ }
+      const err = new Error(`Upstream ${res.status}`);
       err.status = res.status;
       const retryAfter = Number(res.headers.get('retry-after'));
       if (Number.isFinite(retryAfter) && retryAfter > 0) err.retryAfterMs = retryAfter * 1000;
@@ -579,12 +581,17 @@ export async function fetchOhlc(id, days = 30, vs = 'usd', { timeoutMs = TIMEOUT
     .filter((d) => [d.t, d.o, d.h, d.l, d.c].every(Number.isFinite) && d.h >= d.l);
 }
 
-export async function fetchSimplePrices(ids = [], vs = 'usd', { timeoutMs = TIMEOUT_MS, retry = false } = {}) {
-  if (!ids.length) return {};
-  return req(cgUrl('/simple/price', { ids: ids.join(','), vs_currencies: vs, include_24hr_change: 'true' }), {
-    timeout: Math.max(250, Number(timeoutMs) || TIMEOUT_MS),
-    retry: retry === true
-  });
+export async function fetchSimplePriceSnapshot(ids = [], vs = 'usd', { timeoutMs = TIMEOUT_MS, retry = false, signal = null } = {}) {
+  ids = normalizePriceIds(ids); vs = String(vs).toLowerCase();
+  return readSimplePriceSnapshot({ ids, vs, timeoutMs, retry, signal,
+    primaryUrl: cgUrl('/simple/price', { ids: (Array.isArray(ids) ? ids : []).join(','), vs_currencies: vs,
+      include_24hr_change: 'true', include_last_updated_at: 'true' }) });
+}
+
+/** Legacy callers retain the exact ID -> quote map; AI can also consume the
+ * snapshot's actual provider, missing IDs and observation timestamp. */
+export async function fetchSimplePrices(ids = [], vs = 'usd', options = {}) {
+  return (await fetchSimplePriceSnapshot(ids, vs, options)).prices;
 }
 
 /** One batched seven-day history read for contract-resolved stock-token ids.

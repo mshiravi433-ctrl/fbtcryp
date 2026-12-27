@@ -63,7 +63,7 @@ import {
   removeAutomation
 } from '../src/lib/intent-ai/commandCenter.js';
 import { withCache } from './cache.js';
-import { fetchSimplePrices } from './providers.js';
+import { fetchSimplePriceSnapshot } from './providers.js';
 import { fetchYields } from './yields.js';
 import { storeGet, storeSet, storeDurable } from './store.js';
 import { aiConfigured, classifyIntentWithModel } from './ai.js';
@@ -162,15 +162,17 @@ function readContext(body = {}) {
  */
 async function marketOverview() {
   try {
-    const { value } = await withCache('ai:market', 60_000, () => fetchSimplePrices(['bitcoin', 'ethereum', 'solana'], 'usd'));
-    const g = value || {};
-    const price = (row) => (Number.isFinite(Number(row?.usd)) ? Number(row.usd) : null);
+    const { value, stale = false } = await withCache('ai:market:v2', 60_000, () => fetchSimplePriceSnapshot(['bitcoin', 'ethereum', 'solana'], 'usd', { timeoutMs: 7000 }));
+    const g = value?.prices || {};
+    const price = (row) => (typeof row?.usd === 'number' && Number.isFinite(row.usd) && row.usd > 0 ? row.usd : null);
     return {
-      dataStatus: 'live',
+      dataStatus: stale ? 'stale' : 'live',
+      source: value?.source || null, at: value?.observedAt || null,
+      partial: Boolean(value?.missingIds?.length),
       /* The dashboard's 24h read is BTC's — labelled as such by the client,
          not presented as the user's own profit, which only their holdings can
          say anything about. */
-      change24hPct: Number.isFinite(Number(g.bitcoin?.usd_24h_change)) ? Math.round(Number(g.bitcoin.usd_24h_change) * 100) / 100 : null,
+      change24hPct: typeof g.bitcoin?.usd_24h_change === 'number' && Number.isFinite(g.bitcoin.usd_24h_change) ? Math.round(Number(g.bitcoin.usd_24h_change) * 100) / 100 : null,
       priceMap: { BTC: price(g.bitcoin), ETH: price(g.ethereum), SOL: price(g.solana) }
     };
   } catch {

@@ -1,3 +1,4 @@
+import { recordExternalRead } from './aiExternalConnections.js';
 /**
  * Server-side news aggregation.
  *
@@ -135,15 +136,19 @@ const FEEDS = [
  * flat, and what was read is still a well-formed prefix of a `<item>` list —
  * the parser simply sees fewer items.
  */
-async function readCapped(res, cap = MAX_FEED_BYTES) {
+async function readCapped(res, cap = MAX_FEED_BYTES, signal = null) {
   const reader = res.body?.getReader?.();
   if (!reader) return { text: String(await res.text()).slice(0, cap), truncated: false };
+  const cancel = () => { void reader.cancel().catch(() => {}); };
+  signal?.addEventListener('abort', cancel, { once: true });
+  if (signal?.aborted) { cancel(); throw new Error('TIMEOUT'); }
   const chunks = [];
   let size = 0;
   let truncated = false;
   try {
     for (;;) {
       const { done, value } = await reader.read();
+      if (signal?.aborted) throw new Error('TIMEOUT');
       if (done) break;
       if (!value?.length) continue;
       chunks.push(value);
@@ -151,7 +156,8 @@ async function readCapped(res, cap = MAX_FEED_BYTES) {
       if (size >= cap) { truncated = true; break; }
     }
   } finally {
-    if (truncated) { try { await reader.cancel(); } catch { /* already closed */ } }
+    signal?.removeEventListener('abort', cancel);
+    if (truncated || signal?.aborted) cancel();
   }
   const bytes = Buffer.concat(chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength))).subarray(0, cap);
   return { text: bytes.toString('utf8'), truncated };
@@ -163,21 +169,28 @@ const DATE_TAGS = ['pubDate', 'published', 'updated', 'dc:date', 'dc:created', '
 
 async function getText(url, timeoutMs = FEED_TIMEOUT_MS) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), Math.max(500, timeoutMs));
+  const budget = Math.max(500, Number.isFinite(timeoutMs) ? timeoutMs : 6000);
+  let timer;
   try {
-    const res = await fetch(url, {
-      signal: ctrl.signal,
-      headers: { accept: 'application/rss+xml, application/xml, text/xml, */*', 'user-agent': 'fbt-swap-app/1.0' }
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await readCapped(res);
+    return await Promise.race([
+      (async () => {
+        const res = await fetch(url, {
+          signal: ctrl.signal,
+          headers: { accept: 'application/rss+xml, application/xml, text/xml, */*', 'user-agent': 'fbt-swap-app/1.0' }
+        });
+        if (ctrl.signal.aborted) { void res.body?.cancel?.().catch(() => {}); throw new Error('TIMEOUT'); }
+        if (!res.ok) { void res.body?.cancel?.().catch(() => {}); throw new Error(`HTTP ${res.status}`); }
+        return readCapped(res, MAX_FEED_BYTES, ctrl.signal);
+      })(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => { ctrl.abort(); reject(new Error(`TIMEOUT after ${Math.round(budget)} ms`)); }, budget);
+      })
+    ]);
   } catch (err) {
-    /* An aborted read is a timeout, not a mystery: say so, so the coverage
-     * block can distinguish a slow desk from a broken one. */
-    if (err?.name === 'AbortError') throw new Error(`TIMEOUT after ${Math.round(Math.max(500, timeoutMs))} ms`);
+    if (err?.name === 'AbortError' || ctrl.signal.aborted) throw new Error(`TIMEOUT after ${Math.round(budget)} ms`);
     throw err;
   } finally {
-    clearTimeout(timer);
+    clearTimeout(timer); ctrl.abort();
   }
 }
 
@@ -356,12 +369,14 @@ export async function fetchNews({ now = Date.now() } = {}) {
   // Every desk unreachable is an outage, not an empty news day — surface it so
   // the client falls back to its own RSS path instead of caching nothing.
   if (!items.length) {
+    recordExternalRead('news-feeds', { code: 'NO_USABLE_DATA' });
     lastFailure = { at: Date.now(), detail: failed.map((f) => `${f.id}: ${f.detail}`).join(' · ') || 'no items parsed' };
     const err = new Error('NO_FEEDS_REACHABLE');
     err.coverage = coverage;
     throw err;
   }
   lastFailure = null;
+  recordExternalRead('news-feeds', { ok: true, partial: answered < FEEDS.length || truncated > 0, count: items.length, code: answered < FEEDS.length || truncated > 0 ? 'PARTIAL_DATA' : 'OK' });
   return { items, at: Date.now(), sources: FEEDS.map((f) => f.id), coverage };
 }
 

@@ -1,4 +1,4 @@
-import { observedMarketPrices, observationProvenance } from './aiEvidenceProvenance.js';
+import { observedMarketPrices, observationProvenance, eligibleWebSource } from './aiEvidenceProvenance.js';
 import { validateResearchAttribution } from './aiResearchAttribution.js';
 /**
  * FBT SMART INTENT OS — AI UPGRADE 5: WEB RESEARCH ENGINE
@@ -91,12 +91,16 @@ export async function researchWeb({ query, limit = 5, freshness = null, locale =
     raw = [];
   }
 
+  const currentRequired = ['LIVE', 'BREAKING', 'RECENT'].includes(String(resolvedFreshness).toUpperCase());
   const sources = (Array.isArray(raw) ? raw : [])
+    .filter(s => !(currentRequired && s?.supportsCurrentEvents === false))
     .map((s) => ({
       title: String(s?.title || '').slice(0, 160),
-      url: String(s?.url || '').slice(0, 400),
+      url: typeof s?.url === 'string' && s.url.length <= 1000 ? s.url : '',
       snippet: String(s?.snippet || '').slice(0, 400),
-      tier: classifySourceTier(s?.url)
+      tier: classifySourceTier(s?.url),
+      retrievedAt: s?.retrievedAt || null, publishedAt: s?.date || null,
+      retrievalKind: s?.retrievalKind || 'unspecified', supportsCurrentEvents: s?.supportsCurrentEvents !== false
     }))
     .filter((s) => s.title || s.snippet)
     .sort((a, b) => a.tier - b.tier)
@@ -104,7 +108,7 @@ export async function researchWeb({ query, limit = 5, freshness = null, locale =
 
   /* BREAKING events require multi-source corroboration (§20): one lone tweet
      is a lead, not a fact. */
-  const distinctHosts = new Set(sources.map((s) => {
+  const distinctHosts = new Set(sources.filter(eligibleWebSource).map((s) => {
     try { return new URL(s.url).hostname.replace(/^www\./, ''); } catch { return s.url; }
   }));
   const corroborated = distinctHosts.size >= 2;
@@ -118,7 +122,9 @@ export async function researchWeb({ query, limit = 5, freshness = null, locale =
     sourceCount: sources.length,
     corroborated,
     corroboratingHosts: distinctHosts.size,
+    corroborationScope: 'distinct-attributed-hosts-not-event-verification',
     needsMoreEvidence: resolvedFreshness === 'BREAKING' && !corroborated,
+    limitations: currentRequired && Array.isArray(raw) && raw.some(row => row?.supportsCurrentEvents === false) ? ['INSTANT_ANSWERS_ARE_NOT_CURRENT_NEWS'] : [],
     at: Date.now()
   };
 }
