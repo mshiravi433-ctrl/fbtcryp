@@ -1,3 +1,5 @@
+import { readAiProviderResponse, safeAiHttpError } from './aiProviderTransport.js';
+import { extractProviderFinalText, validateFinalOutput } from './aiFinalOutput.js';
 import {internalFallback} from './aiInternalFallback.js';
 import { assertFreeModelPolicy } from './aiFreeModelPolicy.js';
 /**
@@ -1466,6 +1468,9 @@ export function classifyAiError(err, providerId = null) {
   if (/fetch failed|enotfound|econnreset|eai_again|network|socket hang up|getaddrinfo/i.test(msg)) {
     return out('NETWORK', false, 'Network path to the provider failed (DNS/TLS/egress).');
   }
+  if (/^AI_(?:OUTPUT_|RESPONSE_)/.test(raw)) {
+    return out('OUTPUT_INVALID', false, 'The provider output was incomplete, oversized or malformed; it was not accepted as a complete answer.');
+  }
   if (/^EMPTY_|empty_ai_response|no content|blocked|promptfeedback|safety/i.test(raw)) {
     return out('EMPTY', true, 'The provider returned no usable text (safety block or empty completion).');
   }
@@ -2041,32 +2046,19 @@ export function getFleetSummary() {
 // ---------------------------------------------------------------------------
 
 async function httpReq(url, options, timeout = TIMEOUT_MS, signal = null) {
-  const ctrl = new AbortController();
-  const abort = () => ctrl.abort();
-  if (signal?.aborted) ctrl.abort();
-  else signal?.addEventListener('abort', abort, { once: true });
-  const timer = setTimeout(() => ctrl.abort(), timeout);
-  try {
-    const res = await fetch(url, { ...options, signal: ctrl.signal });
-    if (!res.ok) {
-      const body = await res.text().catch(() => '');
-      const err = new Error(`HTTP ${res.status}: ${body.slice(0, 300)}`);
-      err.status = res.status;
-      throw err;
-    }
-    return await res.json();
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener('abort', abort);
-  }
+  const response = await readAiProviderResponse(url, options, { timeoutMs: timeout, signal });
+  if (!response.ok) throw safeAiHttpError(response.status, response.text, options.headers);
+  return response.value;
 }
 
 /** Additive usage contract; old callers still receive a string. Unknown is null, never zero cost. */
 export function normalizeUsage(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const inputTokens = Number(raw.prompt_tokens ?? raw.input_tokens ?? raw.promptTokenCount);
-  const outputTokens = Number(raw.completion_tokens ?? raw.output_tokens ?? raw.candidatesTokenCount);
-  if (!Number.isFinite(inputTokens) || !Number.isFinite(outputTokens) || inputTokens < 0 || outputTokens < 0) return null;
+  const count = value => (typeof value === 'number' || (typeof value === 'string' && value.trim()))
+    && Number.isSafeInteger(Number(value)) && Number(value) >= 0 ? Number(value) : null;
+  const inputTokens = count(raw.prompt_tokens ?? raw.input_tokens ?? raw.promptTokenCount);
+  const outputTokens = count(raw.completion_tokens ?? raw.output_tokens ?? raw.candidatesTokenCount);
+  if (inputTokens == null || outputTokens == null || !Number.isSafeInteger(inputTokens + outputTokens)) return null;
   return { inputTokens, outputTokens, totalTokens: inputTokens + outputTokens };
 }
 
@@ -2124,10 +2116,8 @@ async function callOpenAICompatible({ url, apiKey, model, system, user, temperat
     }
   }
 
-  const msg = raw?.choices?.[0]?.message;
-  const text = msg?.content || (json && typeof msg?.reasoning === 'string' && /\{[\s\S]*\}/.test(msg.reasoning) ? msg.reasoning : '');
-  if (!text) throw new Error('EMPTY_AI_RESPONSE');
-  return withUsage ? { text: String(text).trim(), usage: normalizeUsage(raw?.usage || raw?.usageMetadata) } : String(text).trim();
+  const text = extractProviderFinalText('openai', raw);
+  return withUsage ? { text, usage: normalizeUsage(raw?.usage || raw?.usageMetadata) } : text;
 }
 
 /** Google Gemini Chat */
@@ -2163,15 +2153,8 @@ async function callGemini({ apiKey, model, system, user, temperature = 0.3, maxT
     body: JSON.stringify(body)
   }, timeout, signal);
 
-  const blocked = raw?.promptFeedback?.blockReason;
-  if (blocked) throw new Error(`EMPTY_GEMINI_RESPONSE: blocked (${blocked})`);
-
-  /* A long answer arrives as SEVERAL parts; reading only parts[0] silently
-     truncated every structured JSON reply that Google split. */
-  const parts = raw?.candidates?.[0]?.content?.parts ?? [];
-  const text = parts.map((p) => p?.text ?? '').join('').trim();
-  if (!text) throw new Error('EMPTY_GEMINI_RESPONSE');
-  return withUsage ? { text: text, usage: normalizeUsage(raw?.usage || raw?.usageMetadata) } : text;
+  const text = extractProviderFinalText('gemini', raw);
+  return withUsage ? { text, usage: normalizeUsage(raw?.usage || raw?.usageMetadata) } : text;
 }
 
 /** Anthropic Claude Chat */
@@ -2225,8 +2208,7 @@ async function callAnthropic({ apiKey, model, system, user, temperature = 0.3, m
     }
   }
 
-  const text = (raw?.content ?? []).filter((b) => b?.type === 'text').map((b) => b.text || '').join('').trim();
-  if (!text) throw new Error('EMPTY_ANTHROPIC_RESPONSE');
+  const text = extractProviderFinalText('anthropic', raw);
   return withUsage ? { text: text, usage: normalizeUsage(raw?.usage || raw?.usageMetadata) } : text;
 }
 
@@ -2290,25 +2272,7 @@ async function callWorkersAI({ accountId, apiToken, model, system, user, tempera
     body: JSON.stringify(body)
   }, timeout, signal);
 
-  /* Legacy Workers AI models (`@cf/meta/llama-*`, `@cf/mistral/*`) wrap text in
-     `raw.result.response`, whereas newer v2 / OpenAI-compatible Workers AI
-     models (`@cf/qwen/qwen3.8-27b`, `@cf/openai/gpt-oss-*`) return standard
-     chat completions inside `raw.result.choices[0].message.content`. */
-  const extractMessageContent = (content) => {
-    if (typeof content === 'string') return content;
-    if (Array.isArray(content)) {
-      return content
-        .map((part) => (typeof part === 'string' ? part : (part?.text ?? '')))
-        .join('');
-    }
-    return '';
-  };
-  const choiceMsg = raw?.result?.choices?.[0]?.message || raw?.choices?.[0]?.message || null;
-  const text = (typeof raw?.result?.response === 'string' && raw.result.response.trim())
-    ? raw.result.response
-    : (extractMessageContent(choiceMsg?.content) || (typeof raw?.result?.output_text === 'string' ? raw.result.output_text : ''));
-  if (!String(text || '').trim()) throw new Error('EMPTY_WORKERSAI_RESPONSE');
-  const trimmed = String(text).trim();
+  const trimmed = extractProviderFinalText('workersai', raw);
   const usage = normalizeUsage(raw?.result?.usage || raw?.usage || raw?.usageMetadata);
   return withUsage ? { text: trimmed, usage } : trimmed;
 }
@@ -2542,7 +2506,7 @@ export async function executeProviderChat(providerId, {
             system, user, temperature, maxTokens, json, mode, timeout, withUsage: true, signal: upstreamSignal
           });
         }, { signal, timeout });
-        const text = typeof response === 'string' ? response : response.text;
+        const text = validateFinalOutput(typeof response === 'string' ? response : response.text, { json });
         const usage = typeof response === 'string' ? null : response.usage;
         const durationMs = Date.now() - startedAt;
         recordProviderCall(providerId, { ok: true, durationMs, model: candidate, usage });
@@ -2595,6 +2559,7 @@ export async function executeProviderChat(providerId, {
           attempts,
           /* Which seat the answer really came from: a model, not the rules. */
           engine: 'external-model',
+          outputValidation: { finalTextOnly: true, structuredJson: Boolean(json), factualAccuracyVerified: false },
           usage: usage ?? null,
           usageReported: usage != null,
           /* Which intelligence mode produced this seat, so a caller can print
