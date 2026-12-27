@@ -21,3 +21,9 @@
 .oq-result-provenance summary { cursor: pointer; font-size: 12px; }
 .oq-result-provenance p { margin-block: 10px; }
 .oq-result code { overflow-wrap: anywhere; }
+
+.oq-connection-status { border: 1px solid var(--border, #8884); border-radius: 12px; padding: 12px; margin-block: 16px; }
+.oq-connection-status dl > div { margin-block: 10px; }
+.oq-connection-status dt { font-weight: 600; }
+.oq-connection-status dd { margin-inline-start: 0; overflow-wrap: anywhere; }
+.oq-connection-status time { font-size: .85em; opacity: .7; }

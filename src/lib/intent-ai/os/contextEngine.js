@@ -69,7 +69,7 @@ export async function buildContext({
   const central = getCentralWalletState();
   const liveWallet = mergeWalletSnapshots(walletState, central);
 
-  const cacheKey = `ctx:${userId || 'anon'}:${route}:${liveWallet?.address || ''}:${liveWallet?.connectionStatus || ''}:${selectedAsset || ''}`;
+  const cacheKey = `ctx:${sessionId || conversationId || 'default'}:${userId || 'anon'}:${route}:${liveWallet?.address || ''}:${liveWallet?.connectionStatus || ''}:${selectedAsset || ''}`;
   const cached = getCached(cacheKey);
   if (cached && isWalletConnected(liveWallet) === Boolean(cached.hasWallet)) {
     return {
@@ -77,11 +77,20 @@ export async function buildContext({
       walletState: liveWallet,
       timestamp: now,
       cached: true,
-      selectedAsset: selectedAsset || cached.selectedAsset,
-      selectedNetwork: selectedNetwork || cached.selectedNetwork,
-      activeTab: activeTab || currentTab || cached.activeTab,
-      currentWorkflow: currentWorkflow || cached.currentWorkflow,
-      operational: getOperationalSlots()
+      // Cache expensive reads, never the previous turn's dialogue or tools.
+      sessionId: sessionId || conversationId,
+      conversationId: conversationId || sessionId,
+      conversation: Array.isArray(conversation) ? conversation.slice(-20) : [],
+      memory: Array.isArray(memory) ? memory.slice(-8) : [],
+      services,
+      locale,
+      portfolioState,
+      selectedAsset,
+      selectedNetwork,
+      currentTab: currentTab || activeTab,
+      activeTab: activeTab || currentTab,
+      currentWorkflow,
+      operational: getOperationalSlots({ conversationId: conversationId || sessionId })
     };
   }
   
@@ -124,7 +133,7 @@ export async function buildContext({
     // Portfolio
     portfolio,
     portfolioState,
-    operational: getOperationalSlots(),
+    operational: getOperationalSlots({ conversationId: conversationId || sessionId }),
     services,
     
     // Market

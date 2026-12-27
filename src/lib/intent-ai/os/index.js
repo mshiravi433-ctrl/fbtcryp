@@ -139,6 +139,7 @@ import { executeIntentTools, flattenAgentResults } from './toolExecutor.js';
 import { getCentralWalletState, mergeWalletSnapshots, setCentralWalletState } from './centralWalletState.js';
 import { rememberOperationalSlots, getOperationalSlots, patchSharedState } from './sharedState.js';
 import { clearContextCache } from './contextEngine.js';
+import { createServiceBoundAgent } from './agents/serviceBindings.js';
 /*
  * UPGRADE 7 — the intelligence layer rides on top of this pipeline and never
  * inside it. `enrich()` is total (it returns `{ ok:false }` instead of
@@ -149,7 +150,7 @@ import { clearContextCache } from './contextEngine.js';
 import { enrich as enrichUpgrade7 } from './upgrade7/index.js';
 
 export const INTENT_OS_SCHEMA = 'fbt.intent-os.v3';
-export const INTENT_OS_VERSION = '3.0.0';
+export const INTENT_OS_VERSION = '3.0.1';
 
 function mergeServices(base, extra) {
   const next = { ...(base || {}) };
@@ -175,6 +176,9 @@ export function createIntentOS({
 } = {}) {
   let liveServices = { ...(services || {}) };
   let liveNavigation = navigation;
+  const bind = (factory, keys, fixed = {}) => createServiceBoundAgent(factory, {
+    keys, fixed, getServices: () => liveServices,
+  });
   // Create agents with dependencies
   const intentAgent = createIntentAgent();
   const navAgent = createNavigationAgent({ navigateFn: navigation?.navigate, eventBus: { emit: emitEvent } });
@@ -186,14 +190,16 @@ export function createIntentOS({
     radio,
     eventBus: { emit: emitEvent }
   });
-  const walletAgent = createWalletAgent({ walletService, eventBus: { emit: emitEvent } });
-  const portfolioAgent = createPortfolioAgent({ portfolioService: services.portfolioService, riskService: services.riskService });
-  const marketAgent = createMarketAgent({ marketService: services.marketService, signalsService: services.signalsService, smartMoneyService: services.smartMoneyService, whaleService: services.whaleService });
-  const tradingAgent = createTradingAgent({ swapService: services.swapService, bridgeService: services.bridgeService });
-  const yieldAgent = createYieldAgent({ yieldService: services.yieldService, farmService: services.farmService, lendingService: services.lendingService });
-  const researchAgent = createResearchAgent({ newsService: services.newsService, marketService: services.marketService });
-  const riskAgent = createRiskAgent({ riskService: services.riskService });
-  const strategyAgent = createStrategyAgent({ strategyService: services.strategyService });
+  const walletAgent = bind(createWalletAgent, ['walletService', 'solanaService'], {
+    ...(walletService ? { walletService } : {}), eventBus: { emit: emitEvent },
+  });
+  const portfolioAgent = bind(createPortfolioAgent, ['portfolioService', 'riskService', 'marketService'], { eventBus: { emit: emitEvent } });
+  const marketAgent = bind(createMarketAgent, ['marketService', 'signalsService', 'smartMoneyService', 'whaleService']);
+  const tradingAgent = bind(createTradingAgent, ['swapService', 'bridgeService', 'ordersService']);
+  const yieldAgent = bind(createYieldAgent, ['yieldService', 'farmService', 'lendingService']);
+  const researchAgent = bind(createResearchAgent, ['newsService', 'marketService']);
+  const riskAgent = bind(createRiskAgent, ['riskService']);
+  const strategyAgent = bind(createStrategyAgent, ['strategyService', 'yieldService']);
   const guardianAgent = createGuardianAgent({ policy: services.policy });
   const executionAgent = createExecutionAgent({ toolRegistry: { getTool }, actionBus: { dispatch: dispatchAction } });
   const verificationAgent = createVerificationAgent();
@@ -254,7 +260,7 @@ export function createIntentOS({
         }
 
         const sessionSlots = getSessionOperationalSlots(convId);
-        const operationalSlots = { ...sessionSlots, ...getOperationalSlots() };
+        const operationalSlots = { ...getOperationalSlots({ conversationId: convId }), ...sessionSlots };
         
         // 1. PERCEIVE + UNDERSTAND
         const intent = understandIntent(message, {
@@ -393,7 +399,7 @@ export function createIntentOS({
 
         // SSOT-first routing, with an adapter for follow-up slots, SEND→wallet,
         // speculation gating and entity-driven swap/bridge fallback.
-        const routing = resolveIntent(workingIntent, message, { openPage, slots: getOperationalSlots() });
+        const routing = resolveIntent(workingIntent, message, { openPage, slots: operationalSlots });
         let handoffRoute = routing.route;
         let forceOpen = routing.openPage === true;
         /*
@@ -546,7 +552,7 @@ export function createIntentOS({
             fromToken: ent.fromToken,
             toToken: ent.toToken,
             intent: op
-          });
+          }, { conversationId: convId });
           if (executionResult?.portfolio) patchSharedState('portfolio', executionResult.portfolio, { source: 'intent-os' });
         } catch { /* memory is best-effort */ }
 

@@ -1,3 +1,4 @@
+import QuantumConnectionStatus from "./QuantumConnectionStatus.jsx";
 import { SELECTED_OPENQUANTUM_JOB_ID } from "../../lib/quantum/selectedJob.js";
 import { useEffect, useRef, useState } from "react";
 import "./openquantum-result.css";
@@ -6,6 +7,7 @@ import { loadPublishedQuantumResult } from "../../lib/quantum/resultClient.js";
 export default function OpenQuantumResultPanel({
   locale = "en",
   loadResult = loadPublishedQuantumResult,
+  loadConnectionSummary,
 }) {
   const fa = String(locale).startsWith("fa"),
     t = (a, b) => (fa ? a : b);
@@ -150,18 +152,19 @@ export default function OpenQuantumResultPanel({
           )}
         </>
       )}
+      <QuantumConnectionStatus locale={locale} loadSummary={loadConnectionSummary} />
       <details className="oq-result-provenance"><summary>{t("منشأ و محدودیت اتصال", "Provenance & connection limits")}</summary>
       <p>
         {t(
-          "شناسهٔ job اعلام‌شده توسط شما؛ هنوز با API تطبیق داده نشده",
-          "User-supplied job ID; not yet matched through the API",
+          "شناسهٔ job اعلام‌شده توسط شما؛ تطبیق فایل شمارش با API تأیید نشده",
+          "User-supplied job ID; counts not yet matched through the API",
         )}
         : <bdi>{SELECTED_OPENQUANTUM_JOB_ID}</bdi>
       </p>
       <small>
         {t(
-          "ارسال job و مصرف اعتبار غیرفعال است. این نتیجه به رأی مالی، احتمال سود یا مجوز معامله تبدیل نمی‌شود. اتصال API زنده و اعتبارنامه‌ها از این صفحه بررسی نمی‌شوند.",
-          "Job submission and credit spending are disabled. This result does not change financial votes, profit probabilities or trading authority. Live API connectivity and credentials are not checked by this panel.",
+          "ارسال job و مصرف اعتبار غیرفعال است. این نتیجه به رأی مالی، احتمال سود یا مجوز معامله تبدیل نمی‌شود. وضعیت بالا فقط آخرین بررسی اپراتور را نمایش می‌دهد؛ اعتبارنامه‌ها از این صفحه بررسی نمی‌شوند.",
+          "Job submission and credit spending are disabled. This result does not change financial votes, profit probabilities or trading authority. The status above only shows the last operator check; this panel does not check credentials.",
         )}
       </small></details>
       <small>{t("ورود فایل و آپلود از این پنل حذف شده است؛ اعتبارنامه وارد نکنید.", "File import and upload are removed from this panel; never enter credentials.")}</small>

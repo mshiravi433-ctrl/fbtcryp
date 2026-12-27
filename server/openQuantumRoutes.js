@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createOpenQuantumClient } from "./openQuantumClient.js";
+import { openQuantumSummary } from "./openQuantumSummary.js";
 import { loadPublishedBellResult } from "./openQuantumResult.js";
 
 // Connection endpoints are operator-only. A browser visit or AI request never sends
@@ -11,8 +12,15 @@ export function createOpenQuantumRouter({
   timeoutMs,
   cooldownMs = 30000,
   resultLoader = loadPublishedBellResult,
+  now = Date.now,
 } = {}) {
   const router = Router();
+  const snapshots = { connection: null, job: null };
+  // Browser reads cannot trigger OAuth, polling, job submission or spend.
+  router.get('/connection-summary', (_req, res) => {
+    res.set('cache-control', 'no-store');
+    return res.json({ ok: true, summary: openQuantumSummary({ ...snapshots, now: now() }) });
+  });
   // Public diagnostic read: no provider call, credentials, polling or submission.
   router.get("/result", (_req, res) => {
     res.set("cache-control", "no-store");
@@ -57,15 +65,18 @@ export function createOpenQuantumRouter({
       checks.set(operation, { inFlight: null, nextCheckAt: 0 });
     const slot = checks.get(operation);
     try {
-      if (!slot.inFlight && Date.now() < slot.nextCheckAt)
+      if (!slot.inFlight && now() < slot.nextCheckAt)
         return res
           .status(429)
           .json({ ok: false, code: "OPERATOR_CHECK_COOLDOWN" });
       if (!slot.inFlight) {
         slot.nextCheckAt =
-          Date.now() +
+          now() +
           Math.max(30000, Number.isFinite(cooldownMs) ? cooldownMs : 30000);
-        slot.inFlight = client[operation]().finally(() => {
+        slot.inFlight = client[operation]().then(value => {
+          snapshots[operation === 'readSelectedJob' ? 'job' : 'connection'] = { value, checkedAt: now() };
+          return value;
+        }).finally(() => {
           slot.inFlight = null;
         });
       }
