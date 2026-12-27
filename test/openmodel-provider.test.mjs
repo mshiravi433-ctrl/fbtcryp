@@ -108,14 +108,14 @@ test('timeout aborts the fetch with one attempt', async () => {
     calls++;
     return new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }));
   };
-  await assert.rejects(callOpenModelResponses({ ...args, timeout: 10, fetchImpl }), /aborted/);
+  await assert.rejects(callOpenModelResponses({ ...args, timeout: 10, fetchImpl }), err => err.code === 'AI_PROVIDER_TIMEOUT');
   assert.equal(calls, 1);
 });
-test('already aborted caller signals are forwarded', async () => {
+test('already aborted caller signals prevent new provider work', async () => {
   const ctrl = new AbortController(); ctrl.abort();
   await assert.rejects(callOpenModelResponses({ ...args, signal: ctrl.signal, fetchImpl: async (_url, { signal }) => {
-    assert.equal(signal.aborted, true); throw new Error('aborted');
-  } }), /aborted/);
+    assert.fail('already aborted input must not start a fetch');
+  } }), err => err.code === 'ABORTED');
 });
 test('gateway transport produces normalized usage and only one HTTP request', async () => {
   enable(); let calls = 0;
@@ -163,5 +163,5 @@ test('caller can abort an in-flight request', async () => {
     })
   });
   ctrl.abort();
-  await assert.rejects(pending, /caller-aborted/);
+  await assert.rejects(pending, err => err.code === 'ABORTED');
 });

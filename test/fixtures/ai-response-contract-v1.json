@@ -1,0 +1,26 @@
+{
+  "schema": "fbt.response-contract-corpus.v1",
+  "version": "1.0.0",
+  "cases": [
+    {"id":"openai-text-fa","group":"multilingual-final","kind":"openai","raw":{"choices":[{"message":{"content":"پاسخ نهایی"}}]},"expectText":"پاسخ نهایی"},
+    {"id":"openai-block-es","group":"multilingual-final","kind":"openai","raw":{"choices":[{"message":{"content":[{"type":"text","text":"Respuesta final"}]}}]},"expectText":"Respuesta final"},
+    {"id":"gemini-final-ar","group":"non-final-isolation","kind":"gemini","raw":{"candidates":[{"content":{"parts":[{"thought":true,"text":"non-final fixture"},{"text":"الإجابة النهائية"}]}}]},"expectText":"الإجابة النهائية"},
+    {"id":"anthropic-final-fr","group":"non-final-isolation","kind":"anthropic","raw":{"content":[{"type":"thinking","thinking":"non-final fixture"},{"type":"text","text":"Réponse finale"}]},"expectText":"Réponse finale"},
+    {"id":"workers-legacy-en","group":"multilingual-final","kind":"workersai","raw":{"result":{"response":"Final answer"}},"expectText":"Final answer"},
+    {"id":"workers-v2-fa","group":"multilingual-final","kind":"workersai","raw":{"result":{"choices":[{"message":{"content":[{"type":"text","text":"پاسخ"}]}}] }},"expectText":"پاسخ"},
+    {"id":"responses-final-en","group":"non-final-isolation","kind":"responses","raw":{"status":"completed","output":[{"type":"reasoning","summary":[{"text":"non-final fixture"}]},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Final answer"}]}]},"expectText":"Final answer"},
+    {"id":"openai-truncated","group":"completion-integrity","kind":"openai","raw":{"choices":[{"finish_reason":"length","message":{"content":"Partial"}}]},"expectError":"AI_OUTPUT_TRUNCATED"},
+    {"id":"gemini-truncated","group":"completion-integrity","kind":"gemini","raw":{"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[{"text":"Partial"}]}}]},"expectError":"AI_OUTPUT_TRUNCATED"},
+    {"id":"anthropic-truncated","group":"completion-integrity","kind":"anthropic","raw":{"stop_reason":"max_tokens","content":[{"type":"text","text":"Partial"}]},"expectError":"AI_OUTPUT_TRUNCATED"},
+    {"id":"workers-truncated","group":"completion-integrity","kind":"workersai","raw":{"result":{"choices":[{"finish_reason":"length","message":{"content":"Partial"}}]}},"expectError":"AI_OUTPUT_TRUNCATED"},
+    {"id":"responses-truncated","group":"completion-integrity","kind":"responses","raw":{"status":"incomplete","output":[]},"expectError":"AI_OUTPUT_TRUNCATED"},
+    {"id":"openai-object","group":"malformed-output","kind":"openai","raw":{"choices":[{"message":{"content":{"answer":"not text"}}}]},"expectError":"EMPTY_AI_RESPONSE"},
+    {"id":"openai-whitespace","group":"malformed-output","kind":"openai","raw":{"choices":[{"message":{"content":"   "}}]},"expectError":"EMPTY_AI_RESPONSE"},
+    {"id":"openai-non-final-only","group":"non-final-isolation","kind":"openai","raw":{"choices":[{"message":{"reasoning":"{\"answer\":\"non-final fixture\"}"}}]},"expectError":"EMPTY_AI_RESPONSE"},
+    {"id":"unexpected-tool","group":"malformed-output","kind":"openai","raw":{"choices":[{"finish_reason":"tool_calls","message":{"content":"call tool","tool_calls":[{}]}}]},"expectError":"AI_OUTPUT_UNSUPPORTED"},
+    {"id":"json-valid-fa","group":"structured-output","kind":"openai","json":true,"raw":{"choices":[{"message":{"content":"```json\n{\"answer\":\"پاسخ\"}\n```"}}]},"expectText":"{\"answer\":\"پاسخ\"}"},
+    {"id":"json-broken","group":"structured-output","kind":"openai","json":true,"raw":{"choices":[{"message":{"content":"{\"answer\":"}}]},"expectError":"AI_OUTPUT_INVALID_JSON"},
+    {"id":"json-null","group":"structured-output","kind":"openai","json":true,"raw":{"choices":[{"message":{"content":"null"}}]},"expectError":"AI_OUTPUT_INVALID_JSON"},
+    {"id":"json-scalar","group":"structured-output","kind":"openai","json":true,"raw":{"choices":[{"message":{"content":"42"}}]},"expectError":"AI_OUTPUT_INVALID_JSON"}
+  ]
+}

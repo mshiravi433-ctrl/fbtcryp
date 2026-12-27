@@ -44,8 +44,10 @@ import {
   resetProviderHealth as resetGatewayProviderHealth,
   beginAiTurnBudget,
   providerCallBudgetLeft,
-  spendProviderCall
+  spendProviderCall,
+  centralAiRoutingIdentity
 } from './aiGateway.js';
+import { normalizeConversationContext, renderConversationContext } from './aiConversationContext.js';
 import { DEFAULT_PROVIDER_FLEET } from './aiProviderFleet.js';
 import { runMultiAiDebate } from './aiConsensus.js';
 import { researchWeb, analyzeWithSources } from './aiWebResearch.js';
@@ -427,6 +429,8 @@ export function buildSafeContextBlock({ context = {}, knowledge = [], sources = 
    * user's opt-in memory tier and can be empty, which is the normal state when
    * the feature is off.
    */
+  const recentTurns = renderConversationContext(context.recentMessages || []);
+  if (recentTurns) lines.push(recentTurns);
   const summary = typeof context.conversationSummary === 'string' ? context.conversationSummary.trim().slice(0, 600) : '';
   if (summary) {
     lines.push(`CONVERSATION SO FAR (the user's own earlier turns this session; background, not data): ${summary}`);
@@ -940,6 +944,22 @@ const DEFAULT_DEPS = {
  *                                     20s balanced, 45s smartest), always
  *                                     clamped under the platform wall clock
  */
+export function collaborativeAnswerCacheKey({ message = '', context = {}, locale = 'fa', intentType = null,
+  intelligence = null, analysis = null, entities = {}, owner = null, transparency = false } = {}) {
+  const mode = resolveIntelligenceMode(intelligence ?? analysis?.intelligence?.mode ?? null).mode;
+  return aiAnswerCacheKey({
+    question: message, locale, intelligence: mode,
+    conversationId: context.conversationId || null,
+    priorMessages: { summary: context.conversationSummary || null,
+      turns: normalizeConversationContext(context.recentMessages || []).turns },
+    // Every answer-shaping input belongs in identity, not only the portfolio.
+    // A quoted preference or tool price must not reuse another owner's draft.
+    groundTruth: { contract: 'collaboration-context-v2', owner, context, entities, analysis, transparency },
+    surface: context.surface || null, intentType,
+    fleet: centralAiRoutingIdentity(mode),
+  });
+}
+
 export async function runCollaborativeAnalysis({
   message = '',
   context = {},
@@ -982,22 +1002,8 @@ export async function runCollaborativeAnalysis({
    *      user's portfolio-grounded answer to another user, which is a
    *      privacy leak and not merely a wrong answer.
    */
-  const cacheKey = aiAnswerCacheKey({
-    question: message,
-    locale,
-    intelligence: resolveIntelligenceMode(intelligence ?? analysis?.intelligence?.mode ?? null).mode,
-    conversationId: context?.conversationId || null,
-    priorMessages: context?.conversationSummary || null,
-    /* The user's own ground truth: portfolio, wallet, last assets. Digested
-       into the key, never stored. */
-    groundTruth: {
-      portfolio: context?.portfolio || null,
-      wallet: context?.wallet || null,
-      lastAssets: context?.lastAssets || null
-    },
-    surface: context?.surface || null,
-    intentType
-  });
+  context = { ...context, recentMessages: normalizeConversationContext(context.recentMessages || []).turns };
+  const cacheKey = collaborativeAnswerCacheKey({ message, context, locale, intentType, intelligence, analysis, entities, owner, transparency });
 
   const runTurn = () => runCollaborativeAnalysisInner({
     message,

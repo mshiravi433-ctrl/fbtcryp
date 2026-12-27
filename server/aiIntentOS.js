@@ -1,3 +1,4 @@
+import { normalizeConversationContext } from './aiConversationContext.js';
 import { createGroundedReportHandler } from "./guidedReportChat.js";
 import { gatewayRequestLifetime } from './aiRequestLifetime.js';
 import { gatewayLanguageInstruction } from './aiReplyLanguage.js';
@@ -2525,6 +2526,7 @@ router.post('/chat', async (req, res) => {
   if (isConversationalOnly(message)) {
     const answer = await escalateToProviders({
       message, locale: safe(req.body?.locale, 5) || 'fa', taskType: 'general', deadlineMs: 18000,
+      context: { recentMessages: Array.isArray(req.body?.messages) ? req.body.messages.slice(-24) : [] },
       systemPrompt: 'You are FBT, a helpful conversational assistant. Respond directly and empathetically in the language of the user. For relationship questions give concrete, respectful advice. For insults remain calm, do not retaliate, and ask how you can help. Do not invent current events, account data or product facts. Never request secrets or claim to execute transactions.'
     }).catch(() => null);
     if (!answer?.ok) return res.status(503).json({ ok: false, error: 'AI_UNAVAILABLE' });
@@ -2540,6 +2542,8 @@ router.post('/chat', async (req, res) => {
   const context = await buildAIContext(req, req.body || {}, { longTermQuery: message });
   const locale = safe(req.body?.locale, 5) || null;
   const conversationId = safe(req.body?.conversationId, 64) || null;
+  context.conversationId = conversationId;
+  context.recentMessages = normalizeConversationContext(req.body?.messages).turns;
   const prior = req.body?.prior && AI_INTENTS.includes(String(req.body.prior.intent || '').toUpperCase())
     ? { intent: String(req.body.prior.intent).toUpperCase(), surface: req.body.prior.surface || null }
     : null;
@@ -3141,6 +3145,8 @@ router.post('/chat', async (req, res) => {
              (long-term memory). Both are bounded and rendered as BACKGROUND in
              `buildSafeContextBlock` — never as market data, never as balances. */
           conversationSummary: context.conversationSummary || '',
+          conversationId,
+          recentMessages: context.recentMessages,
           longTermMemory: context.longTermMemory,
           /* Phase 213 — when the browser says this turn is an answer to an open
              question (or arrives while one is still open), the model is told so

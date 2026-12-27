@@ -1,0 +1,36 @@
+name: AI response contract
+on:
+  pull_request:
+    paths:
+      - 'server/ai*.js'
+      - 'server/openmodel*.js'
+      - 'test/ai-*.test.mjs'
+      - 'test/openmodel-*.test.mjs'
+      - 'test/fixtures/ai-response-contract-*.json'
+      - 'scripts/evaluate-ai-response-contract.mjs'
+      - 'package*.json'
+      - '.github/workflows/ai-response-contract.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DOTENV_CONFIG_PATH: /dev/null
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Offline transport, history and gold-contract gates
+        run: npm run test:ai-response-contract
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: offline-response-contract
+          path: .scratch/ai-release/response-contract.json
+          if-no-files-found: ignore

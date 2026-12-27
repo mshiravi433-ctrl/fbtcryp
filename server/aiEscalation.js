@@ -1,3 +1,4 @@
+import { renderConversationContext } from './aiConversationContext.js';
 /**
  * FBT INTENT OS — UPGRADE 13: ANSWER GAP + PROVIDER ESCALATION
  * ---------------------------------------------------------------------------
@@ -431,6 +432,8 @@ function excludedReason(exclude) {
 /** Aggregates only — the same rule §44 sets for collaboration. */
 function safeContext(context = {}) {
   const rows = [];
+  const history = renderConversationContext(context.recentMessages || []);
+  if (history) rows.push(history);
   const market = context.market;
   if (market?.priceMap && Object.keys(market.priceMap).length) {
     rows.push(`MARKET(quote cache): ${Object.entries(market.priceMap).map(([s, p]) => Number.isFinite(Number(p)) ? `${s}=${Number(p)}` : `${s}=unavailable`).join(', ')}${market.change24hPct != null ? `, btc24h=${Number(market.change24hPct).toFixed(2)}%` : ''}`);
