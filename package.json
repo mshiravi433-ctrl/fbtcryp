@@ -31,7 +31,7 @@
     "setup:agent-workspace:local-safe": "node scripts/configure-ai-intent.mjs --apply",
     "check:agent-workspace": "node scripts/check-ai-intent.mjs --probe-storage",
     "test:agent-workspace:live": "node test/agent-workspace-live-browser.mjs",
-    "test:agent-workspace": "AI_PLUGIN_ATTACH=false AI_ORCH_VECTOR=local node --test --test-force-exit test/brain-workspace.test.mjs test/brain-work-conversation.test.mjs test/brain-work-insights.test.mjs && AI_PLUGIN_ATTACH=false AI_ORCH_VECTOR=local vitest run test/agent-workspace.test.jsx test/agent-work-card.test.jsx test/brain-work-client.test.jsx test/neural-command.test.jsx test/mission-control-ui.test.jsx --maxWorkers=2 --no-file-parallelism",
+    "test:agent-workspace": "AI_PLUGIN_ATTACH=false AI_ORCH_VECTOR=local node --test --test-force-exit test/work-progress.test.mjs test/brain-workspace.test.mjs test/brain-work-conversation.test.mjs test/brain-work-insights.test.mjs && AI_PLUGIN_ATTACH=false AI_ORCH_VECTOR=local vitest run test/agent-workspace.test.jsx test/agent-work-card.test.jsx test/brain-work-client.test.jsx test/neural-command.test.jsx test/mission-control-ui.test.jsx --maxWorkers=2 --no-file-parallelism",
     "test:landing": "node scripts/landing-v2/qa-dist.mjs",
     "test:seo": "node --test test/seo-audit.test.mjs test/seo-discovery.test.mjs",
     "seo:audit": "node scripts/seo-audit.mjs",

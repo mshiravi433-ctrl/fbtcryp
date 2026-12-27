@@ -1,9 +1,10 @@
+import { workProgress } from '../src/lib/workProgress.js';
 /** Bounded explanations of OWNER-RESOLVED records, not inference or new observations.
  * No tools, network, execution, model calls, policy changes or confidence scores.
  */
 import { redactSecrets } from '../src/lib/intent-ai/orchestrator/redact.js';
 const text = (v, max = 300) => redactSecrets(typeof v === 'string' ? v : '').slice(0, max);
-const rows = v => Array.isArray(v) ? v.slice(0, 16) : [];
+const rows = v => Array.isArray(v) ? v.slice(0, 16).filter(row => row && typeof row === 'object' && !Array.isArray(row)) : [];
 const timestamp = v => typeof v === 'number' && Number.isFinite(v) && v > 0 && Number.isFinite(new Date(v).getTime()) ? v : null;
 const descriptions = {
   MARKET_DATA_UNAVAILABLE: ['منبع بازار دادهٔ قابل استفاده نداده است.', 'The market source returned no usable data.'],
@@ -35,41 +36,70 @@ function receiptHealth(e, now) {
     try { const raw = JSON.parse(e.raw_json); if (['live', 'observed', 'partial'].includes(raw?.dataStatus)) dataStatus = raw.dataStatus; } catch { /* Unknown metadata stays unknown. */ }
   }
   partial ||= dataStatus === 'partial';
-  return { id: text(e.id, 100), producer: text(e.producer, 80), source: text(e.source, 160), verification: e.status === 'verified' ? 'recorded_verified' : 'not_verified', freshness, receivedAt, observedAt, expiresAt, partial, metadataKnown: dataStatus !== null };
+  return { id: text(e.id, 100), producer: text(e.producer, 80), source: text(e.source, 160), verification: e.status === 'verified' && e.verification?.ok !== false ? 'recorded_verified' : 'not_verified', freshness, receivedAt, observedAt, expiresAt, partial, metadataKnown: dataStatus !== null };
 }
-export function buildWorkInsights(detail, { now = Date.now() } = {}) {
-  const m = detail.mission || {}, tasks = rows(detail.tasks), plan = rows(m.plan), evidence = rows(detail.evidence);
-  const receipts = evidence.map(e => receiptHealth(e, now));
-  const byReceipt = new Map(receipts.map(e => [e.id, e]));
-  const expected = [...new Set((plan.length ? plan.map(s => s.id) : tasks.map(t => t.agent_id)).filter(id => typeof id === 'string'))];
+function receiptBinding(task, raw, mission) {
+  if ((raw.mission_id && raw.mission_id !== mission.id) || (task.mission_id && task.mission_id !== mission.id)
+    || (raw.task_id && raw.task_id !== task.id) || (raw.owner && mission.owner && raw.owner !== mission.owner)) return 'scope_mismatch';
+  if (!raw.mission_id || !raw.task_id || !raw.owner || !mission.owner || !task.id) return 'unknown_scope';
+  return 'recorded_verified';
+}
+const receiptSignature = e => JSON.stringify([e.mission_id, e.task_id, e.owner, e.producer, e.source, e.status, e.received_at, e.observed_at, e.expires_at, e.raw_sha256, e.verification, e.raw_json]);
+export function buildWorkInsights(detail = {}, { now = Date.now() } = {}) {
+  const m = detail.mission || {}, tasks = rows(detail.tasks), evidence = rows(detail.evidence);
+  const progress = workProgress(detail);
+  // A repeated receipt is not another source. Conflicting records for one ID
+  // are ambiguous, never silently resolved by last-write-wins.
+  const groups = new Map(); let duplicateReceipts = 0, invalidRecords = 0;
+  for (const e of evidence) {
+    if (typeof e.id !== 'string' || !e.id) { invalidRecords++; continue; }
+    if (groups.has(e.id)) {
+      const entry = groups.get(e.id); duplicateReceipts++;
+      entry.ambiguous ||= receiptSignature(entry.raw) !== receiptSignature(e);
+    } else groups.set(e.id, { raw: e, health: receiptHealth(e, now), ambiguous: false });
+  }
+  const support = task => {
+    const entry = groups.get(task.evidence_id);
+    if (!entry) return 'missing_receipt';
+    if (entry.ambiguous) return 'ambiguous_receipt';
+    if (entry.health.verification !== 'recorded_verified') return 'not_verified';
+    return receiptBinding(task, entry.raw, m);
+  };
+  const receipts = [...groups.values()].map(entry => ({ ...entry.health, ...(entry.ambiguous ? { verification: 'ambiguous_receipt' } : {}) }));
   const analyses = tasks.filter(t => t.status === 'completed' && t.agent_id !== 'final_judge').map(t => {
-    const r = byReceipt.get(t.evidence_id);
-    return { agent: text(t.agent_id, 80), taskId: text(t.id, 100), summary: text(t.output?.summary, 360), stance: ['bullish', 'bearish', 'neutral', 'mixed'].includes(t.output?.stance) ? t.output.stance : 'unknown', receiptId: r?.id || null, support: r?.verification || 'missing_receipt' };
+    const r = groups.get(t.evidence_id)?.health;
+    return { agent: text(t.agent_id, 80), taskId: text(t.id, 100), summary: text(t.output?.summary, 360), stance: ['bullish', 'bearish', 'neutral', 'mixed'].includes(t.output?.stance) ? t.output.stance : 'unknown', receiptId: r?.id || null, support: support(t), freshness: r?.freshness || 'unknown' };
   });
-  const missing = expected.filter(id => !tasks.some(t => t.agent_id === id && t.status === 'completed'));
-  const unsupported = tasks.filter(t => t.status === 'completed' && byReceipt.get(t.evidence_id)?.verification !== 'recorded_verified').map(t => text(t.agent_id, 80));
+  const missing = progress.missing.map(id => text(id, 100));
+  const unsupported = [...new Set(tasks.filter(t => t.status === 'completed' && support(t) !== 'recorded_verified').map(t => text(t.agent_id, 80)))];
   const failures = tasks.filter(t => t.status === 'failed' || t.error).map(t => ({ agent: text(t.agent_id, 80), code: errorCode(t.error) || 'TASK_ERROR_RECORDED' }));
   const missionError = errorCode(m.error);
   if (missionError && !failures.some(f => f.code === missionError)) failures.push({ agent: 'mission', code: missionError });
   const positions = analyses.filter(a => ['market_analyst', 'technical_analyst', 'news_analyst', 'smart_money', 'onchain_analyst'].includes(a.agent));
   const opposingStances = positions.some(a => a.stance === 'bullish') && positions.some(a => a.stance === 'bearish');
   const truncated = [detail.tasks, m.plan, detail.evidence].some(v => Array.isArray(v) && v.length > 16);
-  const counts = { receipts: receipts.length, recordedVerified: receipts.filter(e => e.verification === 'recorded_verified').length, externalReceipts: receipts.filter(e => e.producer.startsWith('world.')).length, expired: receipts.filter(e => e.freshness === 'expired').length, unknownTime: receipts.filter(e => ['unknown', 'invalid_time'].includes(e.freshness)).length, partial: receipts.filter(e => e.partial).length, unknownMetadata: receipts.filter(e => !e.metadataKnown).length };
-  const state = m.status !== 'Completed' || missing.length ? 'incomplete' : !expected.length || unsupported.length || !counts.externalReceipts || counts.recordedVerified !== counts.receipts ? 'insufficient_evidence' : counts.expired ? 'expired' : counts.unknownTime || counts.unknownMetadata || truncated ? 'unknown_freshness' : counts.partial ? 'partial' : 'recorded_only';
-  return { schema: 'fbt.work-insights.v1', basis: 'stored-records-only', assessedAt: now, status: text(m.status, 40), state, coverage: { expected: expected.length, completed: expected.length - missing.length, missing, unsupported }, counts, receipts, analyses, failures, opposingStances, truncated, financialAuthority: false, liveMarketVerified: false, predictiveAccuracyEstablished: false };
+  for (const list of [detail.tasks, m.plan, detail.evidence]) if (Array.isArray(list)) invalidRecords += list.slice(0, 16).filter(row => !row || typeof row !== 'object' || Array.isArray(row)).length;
+  const counts = { receipts: receipts.length, recordedVerified: receipts.filter(e => e.verification === 'recorded_verified').length, externalReceipts: receipts.filter(e => e.producer.startsWith('world.')).length, expired: receipts.filter(e => e.freshness === 'expired').length, unknownTime: receipts.filter(e => ['unknown', 'invalid_time'].includes(e.freshness)).length, partial: receipts.filter(e => e.partial).length, unknownMetadata: receipts.filter(e => !e.metadataKnown).length,
+    duplicateReceipts, ambiguousReceipts: [...groups.values()].filter(e => e.ambiguous).length, invalidRecords,
+    scopeMismatches: tasks.filter(t => t.status === 'completed' && support(t) === 'scope_mismatch').length,
+    unknownScope: tasks.filter(t => t.status === 'completed' && support(t) === 'unknown_scope').length };
+  const state = m.status !== 'Completed' || missing.length ? 'incomplete' : !progress.total || progress.basis !== 'plan' || unsupported.length || invalidRecords || counts.ambiguousReceipts || !counts.externalReceipts || counts.recordedVerified !== counts.receipts ? 'insufficient_evidence' : counts.expired ? 'expired' : counts.unknownTime || counts.unknownMetadata || truncated ? 'unknown_freshness' : counts.partial ? 'partial' : 'recorded_only';
+  return { schema: 'fbt.work-insights.v1', basis: 'stored-records-only', assessedAt: now, status: text(m.status, 40), state, coverage: { basis: progress.basis, expected: progress.total, completed: progress.completed, missing, unsupported }, counts, receipts, analyses, failures, opposingStances, truncated, financialAuthority: false, liveMarketVerified: false, predictiveAccuracyEstablished: false };
 }
 export function renderInsightFacet(facet, health, locale = 'fa') {
   const fa = !locale.startsWith('en'), t = (a, b) => fa ? a : b;
   const h = health;
   const stateLabel = value => ({ incomplete: t('پژوهش ناتمام', 'Incomplete research'), insufficient_evidence: t('شواهد ناکافی', 'Insufficient evidence'), expired: t('رسید منقضی‌شده', 'Expired receipt'), unknown_freshness: t('تازگی نامشخص', 'Unknown freshness'), partial: t('پوشش جزئی', 'Partial coverage'), recorded_only: t('فقط گزارش تاریخی', 'Historical report only'), within_recorded_ttl: t('داخل مهلت ثبت‌شده', 'Within recorded TTL'), unknown: t('زمان نامشخص', 'Unknown time'), invalid_time: t('زمان نامعتبر', 'Invalid time') }[value] || value);
   const stanceLabel = value => fa ? ({ bullish: 'صعودی', bearish: 'نزولی', neutral: 'خنثی', mixed: 'ترکیبی', unknown: 'نامشخص' }[value] || value) : value;
-  const supportLabel = value => ({ recorded_verified: t('تأیید رسید در گذشته ثبت شده', 'Receipt verification recorded historically'), not_verified: t('رسید تأییدنشده', 'Unverified receipt'), missing_receipt: t('بدون رسید متصل', 'No linked receipt') }[value] || value);
+  const supportLabel = value => ({ recorded_verified: t('تأیید رسید در گذشته ثبت شده', 'Receipt verification recorded historically'), not_verified: t('رسید تأییدنشده', 'Unverified receipt'), missing_receipt: t('بدون رسید متصل', 'No linked receipt'), unknown_scope: t('اتصال رسید به این کار تأیید نشده', 'Receipt scope is unknown'), scope_mismatch: t('رسید متعلق به کار یا مرحلهٔ دیگر است', 'Receipt scope does not match this task'), ambiguous_receipt: t('رکوردهای متناقض برای یک رسید', 'Conflicting records for one receipt') }[value] || value);
 
   if (!h) return t('جزئیات کافی برای توضیح این بخش ثبت نشده است.', 'Insufficient recorded detail to explain this section.');
   if (facet === 'coverage' || facet === 'status') return [
-    `${t('وضعیت ثبت‌شده', 'Recorded state')}: ${h.status}. ${h.coverage.completed}/${h.coverage.expected} ${t('مرحلهٔ مورد انتظار تکمیل شده', 'expected steps completed')}.`,
+    `${t('وضعیت ثبت‌شده', 'Recorded state')}: ${h.status}. ${h.coverage.completed}/${h.coverage.expected} ${h.coverage.basis === 'observed' ? t('کار ثبت‌شده تکمیل شده؛ طرح کامل نامشخص است', 'recorded tasks completed; full plan unknown') : t('مرحلهٔ مورد انتظار تکمیل شده', 'expected steps completed')}.`,
     !h.coverage.expected ? t('طرح یا مرحلهٔ ثبت‌شده‌ای موجود نیست؛ پوشش نامشخص است.', 'No plan or steps are recorded; coverage is unknown.') : h.coverage.missing.length ? `${t('تکمیل نشده یا هنوز ساخته نشده', 'Incomplete or not yet materialized')}: ${h.coverage.missing.join(', ')}` : t('مرحلهٔ ناتمام در فهرست ثبت‌شده دیده نمی‌شود؛ این به معنی صحت نتیجه نیست.', 'No incomplete step appears in the stored list; that does not establish correctness.'),
     h.coverage.unsupported.length ? `${t('خروجی تکمیل‌شده بدون رسید تأییدشدهٔ متصل', 'Completed outputs without linked verified receipts')}: ${h.coverage.unsupported.join(', ')}` : '',
+    h.counts.duplicateReceipts ? t('رسیدهای تکراری فقط یک‌بار شمرده شده‌اند؛ منبع مستقل تازه نیستند.', 'Repeated receipts are counted once; they are not new independent sources.') : '',
+    h.counts.scopeMismatches || h.counts.unknownScope || h.counts.ambiguousReceipts ? t('اتصال برخی رسیدها به همین کار و مرحله تأیید نشده است؛ تأیید تاریخی رسید به‌تنهایی کافی نیست.', 'Some receipt-to-task bindings are mismatched, unknown or ambiguous; historical verification alone is insufficient.') : '',
     h.truncated ? t('فهرست بزرگ است؛ فقط ۱۶ مورد اول بررسی شد.', 'Lists are bounded; only the first 16 items were assessed.') : ''
   ].filter(Boolean).join('\n');
   if (facet === 'freshness') return [

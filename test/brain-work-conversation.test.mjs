@@ -9,7 +9,7 @@ import { asWorkChatReply, savedWorkContext } from '../server/brainWorkConversati
 import { buildSeatPrompt } from '../server/aiOrchestrator.js';
 const goal = 'Research BTC technicals, news and risk';
 const mission = { kind: 'market_analysis', version: 3, plan: ['market_analyst', 'technical_analyst', 'news_analyst', 'risk_manager', 'final_judge'].map(id => ({ id })), id: 'job-1', owner: 'alice', goal, input: { symbol: 'BTC' }, status: 'Completed', completed_at: 1735689600000, result: { summary: 'Stored BTC research summary.', limits: ['Limited news coverage'], conflicts: [], dissent: [] } };
-const detail = { mission, tasks: [{ id: 'risk-1', agent_id: 'risk_manager', status: 'completed', output: { riskLevel: 'ELEVATED', summary: 'Recorded volatility risk.' } }], evidence: [{ id: 'receipt-1', source: 'Controlled source', status: 'verified', producer: 'world.market' }] };
+const detail = { mission, tasks: [{ id: 'risk-1', agent_id: 'risk_manager', status: 'completed', evidence_id: 'receipt-1', output: { riskLevel: 'ELEVATED', summary: 'Recorded volatility risk.' } }], evidence: [{ id: 'receipt-1', mission_id: 'job-1', task_id: 'risk-1', owner: 'alice', source: 'Controlled source', status: 'verified', producer: 'world.market' }] };
 function fixture() {
   let submitted = 0;
   const engine = { enabled: true, store: { durable: true, policy: () => ({ policy: {} }) }, status: () => ({ worker: { running: true, schedulerActive: true } }),

@@ -1,3 +1,5 @@
+import WorkEvidenceNotice from './WorkEvidenceNotice.jsx';
+import { workProgress } from '../lib/workProgress.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { useWorkTask, workCommandsFor } from '../hooks/useWorkTask.js';
 import { workApi } from '../lib/brainWorkClient.js';
@@ -30,7 +32,7 @@ export default function AgentWorkCard({ value, locale = 'fa', onChange, onPrompt
     finally { if (operation.current === ctrl) { operation.current = null; if (live.current) setBusy(false); } }
   }
   function update(next, content) { setReviewRequired(false); setLocal({ source: value, work: next }); onChange?.(next, content); }
-  const m = detail?.mission, tasks = detail?.tasks || [], completed = tasks.filter(task => task.status === 'completed').length;
+  const m = detail?.mission, tasks = detail?.tasks || [], progress = workProgress(detail), completed = progress.completed;
   const status = value => fa ? ({ Pending: 'در صف', Planning: 'در حال برنامه‌ریزی', Running: 'در حال انجام', Paused: 'متوقف‌شده', Completed: 'تکمیل‌شده', Failed: 'ناموفق', Cancelled: 'لغوشده', queued: 'در صف', running: 'در حال انجام', completed: 'انجام‌شده', failed: 'ناموفق', cancelled: 'لغوشده' }[value] || value) : value;
   if (['clarify', 'refused', 'reference'].includes(work.kind)) return null;
   if (work.kind === 'control') {
@@ -68,8 +70,9 @@ export default function AgentWorkCard({ value, locale = 'fa', onChange, onPrompt
     {!work.missionId && !work.plan && work.goal && <button disabled={busy} onClick={() => run(signal => api.preview(work.goal, locale, signal), out => update({ ...work, kind: 'plan', plan: out.plan }, t('طرح آماده است؛ هنوز شروع نشده.', 'Plan ready; not started.')))}>{t('دوباره پیش‌نمایش بگیر', 'Retry preview')}</button>}
     {readError && <button disabled={busy} onClick={() => setRefresh(n => n + 1)}>{t('تلاش مجدد برای وضعیت', 'Retry status')}</button>}
     {work.missionId && !m && <p role="status">{t('در حال خواندن وضعیت ثبت‌شده…', 'Reading registered task status…')}</p>}
-    {m && <>{!fresh && <p role="status">{t('گزارش قبلی؛ وضعیت تازه تأیید نشده و فرمان‌ها غیرفعال‌اند.', 'Previous report; fresh state is unconfirmed and commands are disabled.')}</p>}<p>{m.goal}</p><progress aria-label={t('پیشرفت پژوهش', 'Research progress')} max={tasks.length || 1} value={completed} /><small>{completed}/{tasks.length} {t('مرحله انجام‌شده', 'steps completed')}</small><ol>{tasks.map(task => <li key={task.id}><span>{task.agent_id}</span><span>{status(task.status)}</span></li>)}</ol>
+    {m && <>{!fresh && <p role="status">{t('گزارش قبلی؛ وضعیت تازه تأیید نشده و فرمان‌ها غیرفعال‌اند.', 'Previous report; fresh state is unconfirmed and commands are disabled.')}</p>}<p>{m.goal}</p><progress aria-label={t('پیشرفت پژوهش', 'Research progress')} max={progress.total || 1} value={progress.determinate ? completed : undefined} /><small>{completed}/{progress.total} {t('مرحله انجام‌شده', 'steps completed')}</small>{!progress.determinate && <p role="status">{t('طرح یا رکوردهای مراحل کامل و یکدست نیست؛ درصد تکمیل کل نمایش داده نمی‌شود.', 'The plan or task records are incomplete or inconsistent; no overall completion percentage is shown.')}</p>}<ol>{tasks.map(task => <li key={task.id}><span>{task.agent_id}</span><span>{status(task.status)}</span></li>)}</ol>
       {!['Completed', 'Failed', 'Cancelled'].includes(m.status) && <div className="fbt-chat-work-actions">{workCommandsFor(m.status).map(action => <button key={action} disabled={busy || !fresh || !Number.isInteger(m.version)} onClick={() => run(signal => api.command(m.id, action, m.version, signal), out => { if (out.mission?.id !== m.id) throw new Error('COMMAND_RECEIPT_REQUIRED'); setRefresh(n => n + 1); })}>{({ pause: t('توقف', 'Pause'), resume: t('ادامه', 'Resume'), cancel: t('لغو', 'Cancel') })[action]}</button>)}</div>}
+      <WorkEvidenceNotice insights={detail.insights} locale={locale} />
       {m.result && <div className="fbt-chat-work-result"><strong>{t('نتیجهٔ ثبت‌شده؛ نه قیمت زندهٔ جدید', 'Recorded result; not a new live price')}</strong><p>{typeof m.result.summary === 'string' ? m.result.summary : t('خلاصهٔ متنی ثبت نشده؛ گزارش کامل را در فضای کار ببین.', 'No text summary recorded; open the full workspace report.')}</p></div>}
       {m.error && <p role="status">{t('خطای کار ثبت شده است؛ گزارش کامل را بررسی کن.', 'A task error was recorded; inspect the full report.')}</p>}
       {(detail.evidence || []).slice(0, 12).map(row => <details key={row.id}><summary>{row.source || row.producer || row.id} · {row.status}</summary><code>{row.id}</code>{safeWorkUrl(row.source_url) && <a href={safeWorkUrl(row.source_url)} rel="noopener noreferrer" target="_blank">{t('منبع', 'Source')}</a>}</details>)}

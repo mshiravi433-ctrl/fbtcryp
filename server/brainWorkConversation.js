@@ -15,9 +15,13 @@ export function savedWorkContext(detail, options = {}) {
     recordedAt: m.completed_at || m.updated_at || null,
     quality: { state: insights.state, assessedAt: insights.assessedAt, counts: insights.counts, coverage: insights.coverage, liveMarketVerified: false },
     summary: m.result?.summary ? clip(m.result.summary) : null,
-    risk: (detail.tasks || []).filter(t => t.agent_id === 'risk_manager' && t.status === 'completed').map(t => ({ level: t.output?.riskLevel || null, summary: clip(t.output?.summary || '') })),
+    risk: (detail.tasks || []).filter(t => t?.agent_id === 'risk_manager' && t.status === 'completed').slice(0, 16).map(t => {
+      const analysis = insights.analyses.find(a => a.taskId === t.id);
+      const supported = analysis?.support === 'recorded_verified';
+      return { level: supported ? t.output?.riskLevel || null : null, summary: supported ? clip(t.output?.summary || '') : null, support: analysis?.support || 'missing_receipt', freshness: analysis?.freshness || 'unknown' };
+    }),
     limits: items(m.result?.limits), conflicts: items(m.result?.conflicts), dissent: items(m.result?.dissent),
-    evidence: (detail.evidence || []).slice(0, 12).map(e => ({ id: e.id, source: clip(e.source || '', 160), status: e.status, producer: e.producer, receivedAt: e.received_at || null })),
+    evidence: insights.receipts.slice(0, 12).map(e => ({ id: e.id, source: e.source, status: e.verification === 'recorded_verified' ? 'verified' : e.verification, producer: e.producer, receivedAt: e.receivedAt })),
     insights,
     provenance: 'owner-scoped stored task; not a fresh market observation', financialAuthority: false
   };
@@ -31,11 +35,15 @@ export function renderWorkAnswer(message, snapshot, locale = 'fa') {
   const facets = requested.length ? requested : ['summary'];
   const title = { summary: t('خلاصه', 'Summary'), status: t('وضعیت و مراحل', 'Status and steps'), risk: t('ریسک', 'Risk'), sources: t('منابع و رسیدها', 'Sources and receipts'), limits: t('محدودیت‌ها', 'Limitations'), conflicts: t('اختلاف تحلیل‌ها', 'Disagreements'), freshness: t('تازگی و اتکاپذیری', 'Freshness and reliability'), coverage: t('پوشش و کمبودها', 'Coverage and gaps'), diagnosis: t('علت ثبت‌شدهٔ مشکل', 'Recorded failure diagnosis'), analyses: t('مقایسهٔ تحلیل‌های ثبت‌شده', 'Compare recorded analyses') };
   function answer(facet) {
-    if (facet === 'sources') return snapshot.evidence.length
+    if (facet === 'sources') return [snapshot.evidence.length
       ? snapshot.evidence.map(e => `${e.source || e.producer || e.id} · ${e.status} · ${e.id}`).join('\n')
-      : t('هنوز رسیدی ثبت نشده است.', 'No receipts have been recorded yet.');
+      : t('هنوز رسیدی ثبت نشده است.', 'No receipts have been recorded yet.'),
+      snapshot.insights?.coverage?.unsupported?.length ? t('اتصال برخی رسیدها به همین مرحله تأیید نشده است؛ فهرست منابع به‌معنی تأیید نتیجه نیست.', 'Some receipts are not verified as belonging to their task; a source listing does not verify the conclusion.') : ''
+    ].filter(Boolean).join('\n');
     if (facet === 'risk') return snapshot.risk.length
-      ? snapshot.risk.map(r => `${r.level || ''}: ${r.summary}`).join('\n')
+      ? snapshot.risk.map(r => r.support !== 'recorded_verified'
+        ? t('خروجی ریسک بدون رسید معتبرِ متصل به همین کار است؛ نتیجهٔ ریسک را بازگو نمی‌کنم.', 'The risk output has no unambiguous verified receipt bound to this task; its risk conclusion is withheld.')
+        : `${r.level || ''}: ${r.summary}${r.freshness === 'expired' ? t(' · رسید منقضی؛ فقط تاریخی', ' · Expired receipt; historical only') : r.freshness !== 'within_recorded_ttl' ? t(' · تازگی رسید تأیید نشده', ' · Receipt freshness not established') : ''}`).join('\n')
       : t('ارزیابی ریسک تکمیل‌شده‌ای ثبت نشده؛ ریسک را حدس نمی‌زنم.', 'No completed risk assessment is recorded; I will not guess the risk.');
     if (facet === 'limits') return snapshot.limits?.length ? clip(snapshot.limits) : t('محدودیت تفصیلی در نتیجه ثبت نشده؛ این به معنی نبود محدودیت نیست.', 'No detailed limits are recorded. That does not mean there are no limitations.');
     if (facet === 'conflicts') return [snapshot.conflicts?.length || snapshot.dissent?.length ? clip({ conflicts: snapshot.conflicts, dissent: snapshot.dissent }) : t('تضاد یا نظر مخالف در این نتیجه ثبت نشده؛ این تأیید مستقل صحت نیست.', 'No conflict or dissent is recorded. That is not independent verification.'), snapshot.insights?.opposingStances ? t('با این حال، موضع صعودی و نزولی در خروجی عوامل ثبت شده است؛ برای جزئیات مقایسهٔ تحلیل‌های همین گزارش را بخواه.', 'However, opposing bullish and bearish agent positions are recorded; ask to compare this report’s analyses for detail.') : ''].filter(Boolean).join('\n');

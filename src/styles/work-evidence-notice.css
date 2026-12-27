@@ -1,0 +1,5 @@
+.fbt-work-evidence { margin-block: 14px; padding: 13px; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-inline-start: 3px solid #a78bfa; border-radius: 12px; background: color-mix(in srgb, #a78bfa 6%, transparent); overflow-wrap: anywhere; }
+.fbt-work-evidence h4 { margin: 0 0 9px; font-size: 13px; }
+.fbt-work-evidence > strong { font-size: 12px; }
+.fbt-work-evidence p { margin-block: 9px; font-size: 12px; line-height: 1.9; }
+.fbt-work-evidence small { font-size: 11px; line-height: 1.9; opacity: .8; }

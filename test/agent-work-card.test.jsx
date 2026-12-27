@@ -9,7 +9,7 @@ import { workContextFromMessages } from '../src/lib/intent-ai/chat/workConversat
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 const plan = { goal: 'Research BTC technicals and risk', locale: 'en', symbol: 'BTC', planDigest: 'a'.repeat(64), steps: [{ id: 'market_analyst', label: 'Market Analyst', toolId: 'world.market' }] };
 const value = { kind: 'plan', goal: plan.goal, symbol: 'BTC', plan };
-const mission = { id: 'job-1', goal: plan.goal, status: 'Running', input: { symbol: 'BTC' }, version: 9 };
+const mission = { id: 'job-1', goal: plan.goal, status: 'Running', input: { symbol: 'BTC' }, version: 9, plan: ['market_analyst', 'final_judge'].map(id => ({ id })) };
 const response = () => ({ mission, tasks: [{ id: 't1', agent_id: 'market_analyst', status: 'completed' }, { id: 't2', agent_id: 'final_judge', status: 'running' }], evidence: [] });
 function api(overrides = {}) { return { detail: vi.fn().mockResolvedValue(response()), start: vi.fn().mockResolvedValue({ mission }), command: vi.fn().mockResolvedValue({ mission }), list: vi.fn().mockResolvedValue({ available: true, missions: [mission] }), preview: vi.fn().mockResolvedValue({ plan }), ...overrides }; }
 it('in-chat plan never starts without a click, then persists only its task reference and shows actual progress', async () => {
@@ -221,4 +221,26 @@ it('does not offer confirmations for terminal or unknown task states', async () 
     expect(screen.getByRole('button', { name: 'Confirm pause research' }).disabled).toBe(true);
     view.unmount();
   }
+});
+
+it('uses the full plan instead of showing 100% after the first materialized task', async () => {
+  const planned = ['market_analyst', 'technical_analyst', 'risk_manager', 'final_judge'].map(id => ({ id }));
+  const a = api({ detail: vi.fn().mockResolvedValue({ mission: { ...mission, plan: planned }, tasks: [{ id: 't1', agent_id: 'market_analyst', status: 'completed' }], evidence: [] }) });
+  render(<AgentWorkCard value={{ kind: 'task', missionId: 'job-1' }} locale="en" api={a} />);
+  const meter = await screen.findByRole('progressbar');
+  expect(meter.max).toBe(4); expect(meter.value).toBe(1);
+});
+it('does not claim an overall percentage for legacy reports without a full plan', async () => {
+  const a = api({ detail: vi.fn().mockResolvedValue({ mission: { ...mission, plan: null }, tasks: [{ id: 't1', agent_id: 'market_analyst', status: 'completed' }], evidence: [] }) });
+  render(<AgentWorkCard value={{ kind: 'task', missionId: 'job-1' }} locale="en" api={a} />);
+  expect((await screen.findByRole('progressbar')).hasAttribute('value')).toBe(false);
+  expect(screen.getByText(/no overall completion percentage/)).toBeTruthy();
+});
+it('shows the same evidence-integrity caveats in chat as in Workspace', async () => {
+  const a = api({ detail: vi.fn().mockResolvedValue({ ...response(), insights: { state: 'insufficient_evidence', counts: { receipts: 2, recordedVerified: 1, expired: 0, unknownTime: 1, duplicateReceipts: 2, scopeMismatches: 1 }, coverage: { unsupported: ['market_analyst'] } } }) });
+  render(<AgentWorkCard value={{ kind: 'task', missionId: 'job-1' }} locale="en" api={a} />);
+  await screen.findByTestId('work-evidence-health');
+  expect(screen.getByText(/not counted as new sources/)).toBeTruthy();
+  expect(screen.getByText(/receipt-to-task bindings are invalid/)).toBeTruthy();
+  expect(screen.getByText(/Completed steps are not evidence quality/)).toBeTruthy();
 });

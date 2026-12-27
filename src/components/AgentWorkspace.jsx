@@ -1,3 +1,5 @@
+import WorkEvidenceNotice from './WorkEvidenceNotice.jsx';
+import { workProgress } from '../lib/workProgress.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { workApi } from '../lib/brainWorkClient.js';
 import '../styles/agent-workspace.css';
@@ -85,7 +87,7 @@ export default function AgentWorkspace({ locale = 'fa', draft = '', onDraftChang
     generation.current++; operation.current?.abort(); operation.current = null;
     setBusy(false); setGoal(value); onDraftChange(value); setPlan(null); setError('');
   }
-  const mission = detail?.mission, tasks = detail?.tasks || [], completed = tasks.filter(task => task.status === 'completed').length;
+  const mission = detail?.mission, tasks = detail?.tasks || [], progress = workProgress(detail), completed = progress.completed;
   const terminal = mission && ['Completed', 'Failed', 'Cancelled'].includes(mission.status);
   const displayError = messages[error || readError]?.[fa ? 0 : 1] || t('درخواست انجام نشد؛ اتصال را بررسی و دوباره تلاش کن.', 'Request failed. Check the connection and retry.');
   return <section className="fbt-workspace" dir={fa ? 'rtl' : 'ltr'} data-testid="agent-workspace">
@@ -111,13 +113,13 @@ export default function AgentWorkspace({ locale = 'fa', draft = '', onDraftChang
     <div className="fbt-work-head"><h3>{t('کارها و گزارش‌ها', 'Tasks & reports')}</h3><button disabled={busy} onClick={() => { setError(''); setRevision(v => v + 1); }}>{t('تازه‌سازی وضعیت', 'Refresh status')}</button></div>
     <p className="fbt-work-muted">{t('وضعیت کار فعال هر ۵ ثانیه، سایر کارها هر دقیقه و هنگام بازگشت تازه می‌شود. خروج از صفحه کار ثبت‌شده را لغو نمی‌کند.', 'Active work refreshes every 5 seconds; other work every minute and on return. Leaving this page does not cancel registered work.')}</p>
     <div className="fbt-work-grid"><div className="fbt-work-list">{list.map(item => <button key={item.id} aria-pressed={item.id === selected} onClick={() => { setError(''); setDetailFresh(false); if (item.id === selected) setRevision(v => v + 1); else setSelected(item.id); }}><small>{statusLabel(item.status)}</small><strong>{item.goal}</strong></button>)}{!list.length && <p>{t('هنوز کاری ثبت نشده.', 'No registered work yet.')}</p>}</div>
-      {mission && <article className="fbt-work-card fbt-work-report"><small>{statusLabel(mission.status)}</small><h3>{mission.goal}</h3>{!detailFresh && <p role="status">{t('گزارش ذخیره‌شده؛ اتصال تازه تأیید نشده. فرمان‌ها تا تازه‌سازی غیرفعال‌اند.', 'Stored report; fresh connection not confirmed. Commands are disabled until refreshed.')}</p>}<p>{t('مراحل انجام‌شده:', 'Completed steps:')} {completed}/{tasks.length}</p><progress max={tasks.length || 1} value={completed} aria-label={t('پیشرفت کار', 'Task progress')} />
+      {mission && <article className="fbt-work-card fbt-work-report"><small>{statusLabel(mission.status)}</small><h3>{mission.goal}</h3>{!detailFresh && <p role="status">{t('گزارش ذخیره‌شده؛ اتصال تازه تأیید نشده. فرمان‌ها تا تازه‌سازی غیرفعال‌اند.', 'Stored report; fresh connection not confirmed. Commands are disabled until refreshed.')}</p>}<p>{t('مراحل انجام‌شده:', 'Completed steps:')} {completed}/{progress.total}</p><progress max={progress.total || 1} value={progress.determinate ? completed : undefined} aria-label={t('پیشرفت کار', 'Task progress')} />{!progress.determinate && <p role="status">{t('طرح یا رکوردهای مراحل کامل و یکدست نیست؛ درصد تکمیل کل نمایش داده نمی‌شود.', 'The plan or task records are incomplete or inconsistent; no overall completion percentage is shown.')}</p>}
         <ol className="fbt-work-timeline">{tasks.map(task => <li key={task.id}><strong>{agentLabel(task.agent_id)}</strong><span>{statusLabel(task.status)}</span>{task.error && <small>{t('خطای مرحله ثبت شده؛ برای جزئیات، رسید امن سرور را بررسی کن.', 'A step error was recorded; inspect the safe server receipt for details.')}</small>}</li>)}</ol>
         {!terminal && <div className="fbt-work-actions">{(mission.status === 'Paused' ? ['resume', 'cancel'] : ['pause', 'cancel']).map(action => <button key={action} disabled={busy || !detailFresh || available !== true} onClick={() => {
           const id = mission.id;
           run(signal => api.command(id, action, mission.version, signal), () => { if (selection.current === id) setRevision(v => v + 1); });
         }}>{({ pause: t('توقف', 'Pause'), resume: t('ادامه', 'Resume'), cancel: t('لغو', 'Cancel') })[action]}</button>)}</div>}
-        {detail.insights && <section className="fbt-work-result" data-testid="work-evidence-health"><h4>{t('بازبینی شواهد ثبت‌شده', 'Stored evidence review')}</h4><p>{t('رسیدهای با تأیید ثبت‌شده', 'Receipts with recorded verification')}: {detail.insights.counts.recordedVerified}/{detail.insights.counts.receipts} · {t('منقضی', 'Expired')}: {detail.insights.counts.expired} · {t('زمان نامشخص', 'Unknown time')}: {detail.insights.counts.unknownTime}</p><p>{t('مراحل با پوشش کامل', 'Covered steps')}: {detail.insights.coverage.completed}/{detail.insights.coverage.expected}</p>{detail.insights.opposingStances && <p>{t('بین تحلیل‌های ثبت‌شده تعارض صعودی/نزولی وجود دارد.', 'Stored analyses contain opposing bullish/bearish positions.')}</p>}<small>{t('این بازبینی از رسیدهای ذخیره‌شده است؛ بررسی تازهٔ بازار یا تضمین صحت نیست.', 'This review uses stored receipts, not a fresh market check or a correctness guarantee.')}</small></section>}
+        <WorkEvidenceNotice insights={detail.insights} locale={locale} />
         {mission.result && <div className="fbt-work-result"><h4>{t('نتیجهٔ ثبت‌شده', 'Recorded result')}</h4><p>{text(mission.result.summary || mission.result)}</p><small>{t('وضعیت متن مدل:', 'Model text status:')} {text(mission.result.modelStatus || 'not_requested')}</small></div>}
         {mission.error && <p role="status">{t('کار با خطای ثبت‌شده مواجه شده است.', 'This task has a recorded error.')}</p>}
         {onDiscuss && <button onClick={() => onDiscuss(mission)}>{t('ادامهٔ گفتگو دربارهٔ این گزارش', 'Discuss this report in chat')}</button>}

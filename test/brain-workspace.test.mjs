@@ -68,6 +68,10 @@ test('real SQLite worker completes the approved plan with offline data, no paid 
     assert.equal(detail.mission.result.costUsd, 0);
     assert.equal(detail.insights.coverage.completed, plan.steps.length);
     assert.equal(detail.insights.liveMarketVerified, false);
+    assert.equal(detail.insights.counts.unknownScope, 0);
+    assert.equal(detail.insights.counts.scopeMismatches, 0);
+    assert.equal(detail.insights.counts.ambiguousReceipts, 0);
+    assert.equal(detail.insights.coverage.basis, 'plan');
     await assert.rejects(b.task({ owner: 'bob', id: started.mission.id }));
     const multi = await b.workTurn({ owner: 'alice', message: 'What are the risk, sources and gaps in this research?', locale: 'en', context: { missionId: started.mission.id } });
     assert.equal(multi.agentWork.kind, 'reference');
