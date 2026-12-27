@@ -8,9 +8,10 @@
  * when the circuits have produced one.
  */
 
-import { memo, useEffect, useRef } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { useNeuromorphicCortex } from '../../lib/neuromorphic/useNeuromorphicCortex.js';
 import './neuromorphic-cortex.css';
+import { observationIdentity } from '../../lib/neuromorphic/observationIdentity.js';
 
 const REGIME_SHORT = Object.freeze({
   trendUp: { fa: 'روند صعودی', en: 'Trend Up' },
@@ -29,27 +30,34 @@ const NeuromorphicRoomStrip = memo(function NeuromorphicRoomStrip({
   const isFa = String(locale || 'fa').toLowerCase().startsWith('fa');
   const nm = useNeuromorphicCortex({ autoSync: false });
   const lastFeedSig = useRef('');
+  const [feedRevision, retryFeed] = useState(0);
+  const hasCandles = Array.isArray(candles) && candles.length >= 3;
+  const hasMarket = (Array.isArray(markets) && markets.length >= 3) || pulse?.breadth?.counted >= 3;
 
   useEffect(() => {
     if (nm.paused) return;
-    if (Array.isArray(candles) && candles.length >= 3) {
-      const last = candles[candles.length - 1];
-      const sig = `c:${symbol || ''}:${candles.length}:${last?.close ?? last?.c ?? ''}`;
-      if (sig !== lastFeedSig.current) {
-        lastFeedSig.current = sig;
-        void nm.tickWithCandles(candles, { symbol });
+    const sig = observationIdentity({ candles, markets, pulse, symbol });
+    if (!sig || sig === lastFeedSig.current) return;
+    lastFeedSig.current = sig;
+    let live = true, timer;
+    const work = hasCandles ? nm.tickWithCandles(candles, { symbol }) : nm.tickWithMarketPulse({ markets: markets || [], pulse });
+    Promise.resolve(work).then(out => {
+      if (out?.ok !== true && lastFeedSig.current === sig) {
+        lastFeedSig.current = '';
+        if (live) timer = setTimeout(() => retryFeed(v => v + 1), 15000);
       }
-    } else if ((Array.isArray(markets) && markets.length >= 3) || pulse?.breadth?.counted >= 3) {
-      const sig = `m:${markets?.length || 0}:${pulse?.breadth?.counted || 0}:${pulse?.breadth?.advancers || 0}`;
-      if (sig !== lastFeedSig.current) {
-        lastFeedSig.current = sig;
-        void nm.tickWithMarketPulse({ markets: markets || [], pulse });
-      }
-    }
-  }, [candles, markets, pulse, symbol, nm.paused, nm.tickWithCandles, nm.tickWithMarketPulse]);
+    }).catch(() => {
+      if (lastFeedSig.current === sig) lastFeedSig.current = '';
+      if (live) timer = setTimeout(() => retryFeed(v => v + 1), 15000);
+    });
+    return () => { live = false; clearTimeout(timer); };
+  }, [candles, markets, pulse, symbol, nm.paused, feedRevision]);
 
   const r = nm.readout;
-  if (!r) return null;
+  // The singleton can still hold another room's last observation. Never label
+  // BTC telemetry as ETH, nor market breadth as a token-specific reading.
+  const scope = hasCandles ? symbol : hasMarket ? 'MARKET' : null;
+  if (!r || !scope || nm.lastSymbol !== scope || nm.paused || nm.lastError) return null;
 
   const reg = isFa
     ? REGIME_SHORT[r.dominantRegime]?.fa || r.dominantRegime

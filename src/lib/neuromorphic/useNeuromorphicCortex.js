@@ -173,7 +173,16 @@ function ensureInlineRuntime() {
   }
 }
 
-function sendWorkerMessage(payload, timeoutMs = 25000) {
+function failWorkerTransport(code) {
+  workerInstance?.terminate(); workerInstance = null; workerInitPromise = null;
+  for (const entry of pendingWorkerCalls.values()) {
+    clearTimeout(entry.timer); entry.reject(new Error(code));
+  }
+  pendingWorkerCalls.clear();
+  emit({ ready: false, lastError: code });
+}
+
+async function sendWorkerMessage(payload, timeoutMs = 25000) {
   if (typeof Worker === 'undefined') {
     return runInlineFallback(payload);
   }
@@ -192,23 +201,17 @@ function sendWorkerMessage(payload, timeoutMs = 25000) {
         entry.resolve(data);
       }
     };
-    workerInstance.onerror = (err) => {
-      for (const [, entry] of pendingWorkerCalls) {
-        clearTimeout(entry.timer);
-        entry.reject(err);
-      }
-      pendingWorkerCalls.clear();
-    };
+    workerInstance.onerror = () => failWorkerTransport('WORKER_FAILED');
   }
 
   const id = `nm_${++msgSeq}`;
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
-      pendingWorkerCalls.delete(id);
-      reject(new Error('WORKER_TIMEOUT'));
+      failWorkerTransport('WORKER_TIMEOUT');
     }, timeoutMs);
     pendingWorkerCalls.set(id, { resolve, reject, timer });
-    workerInstance.postMessage({ ...payload, id });
+    try { workerInstance.postMessage({ ...payload, id }); }
+    catch { failWorkerTransport('WORKER_SEND_FAILED'); }
   });
 }
 
@@ -462,13 +465,16 @@ export async function initNeuromorphicRuntime({ intentGenome = null } = {}) {
             adaptive: res.adaptive || storeState.adaptive,
             lastError: null
           });
+        } else {
+          workerInitPromise = null;
+          emit({ ready: false, lastError: 'WORKER_INIT_FAILED' });
         }
         return res;
       })
-      .catch((err) => {
+      .catch(() => {
         workerInitPromise = null;
-        emit({ lastError: String(err?.message || err).slice(0, 120) });
-        return { ok: false, error: String(err?.message || err) };
+        emit({ ready: false, lastError: 'WORKER_INIT_FAILED' });
+        return { ok: false, error: 'WORKER_INIT_FAILED' };
       });
   }
   return workerInitPromise;
@@ -506,49 +512,65 @@ export async function syncWithGlobalSwarm() {
 
 export async function tickNeuromorphicWithCandles(candles, { symbol = null, breadthRatio = null } = {}) {
   if (!Array.isArray(candles) || candles.length < 3) return { ok: false, reason: 'INSUFFICIENT_CANDLES' };
-  await initNeuromorphicRuntime();
-  const res = await sendWorkerMessage({ type: 'tick', candles, symbol, breadthRatio });
-  if (res.ok && res.readout) {
-    emit({
-      readout: res.readout,
-      engramRecall: res.engramRecall || storeState.engramRecall,
-      structuralLast: res.structural || storeState.structuralLast,
-      governor: res.governor || storeState.governor,
-      reservoirNeurons: res.readout.topology?.reservoirNeurons ?? storeState.reservoirNeurons,
-      engramCount: res.engramRecall?.totalEngrams ?? storeState.engramCount,
-      science: res.science || storeState.science,
-      scienceIngest: res.scienceIngest || storeState.scienceIngest,
-      sciencePrior: res.sciencePrior || storeState.sciencePrior,
-      adaptive: res.adaptive || storeState.adaptive,
-      lastSymbol: symbol || storeState.lastSymbol,
-      lastUpdatedAt: Date.now(),
-      lastError: null
-    });
+  if (storeState.paused) return { ok: false, reason: 'PAUSED' };
+  try {
+    const initialized = await initNeuromorphicRuntime();
+    if (!initialized.ok) return initialized;
+    const res = await sendWorkerMessage({ type: 'tick', candles, symbol, breadthRatio });
+    if (res.ok && res.readout) {
+      emit({
+        readout: res.readout,
+        engramRecall: res.engramRecall || storeState.engramRecall,
+        structuralLast: res.structural || storeState.structuralLast,
+        governor: res.governor || storeState.governor,
+        reservoirNeurons: res.readout.topology?.reservoirNeurons ?? storeState.reservoirNeurons,
+        engramCount: res.engramRecall?.totalEngrams ?? storeState.engramCount,
+        science: res.science || storeState.science,
+        scienceIngest: res.scienceIngest || storeState.scienceIngest,
+        sciencePrior: res.sciencePrior || storeState.sciencePrior,
+        adaptive: res.adaptive || storeState.adaptive,
+        lastSymbol: symbol || null,
+        lastUpdatedAt: Date.now(),
+        lastError: null
+      });
+    }
+    if (!res.ok) emit({ lastError: res.reason || 'OBSERVATION_FAILED' });
+    return res;
+  } catch {
+    emit({ lastError: 'OBSERVATION_FAILED' });
+    return { ok: false, reason: 'OBSERVATION_FAILED' };
   }
-  return res;
 }
 
 export async function tickNeuromorphicWithMarketPulse({ markets = [], pulse = null } = {}) {
-  await initNeuromorphicRuntime();
-  const res = await sendWorkerMessage({ type: 'tick', markets, pulse, symbol: 'MARKET' });
-  if (res.ok && res.readout) {
-    emit({
-      readout: res.readout,
-      engramRecall: res.engramRecall || storeState.engramRecall,
-      structuralLast: res.structural || storeState.structuralLast,
-      governor: res.governor || storeState.governor,
-      reservoirNeurons: res.readout.topology?.reservoirNeurons ?? storeState.reservoirNeurons,
-      engramCount: res.engramRecall?.totalEngrams ?? storeState.engramCount,
-      science: res.science || storeState.science,
-      scienceIngest: res.scienceIngest || storeState.scienceIngest,
-      sciencePrior: res.sciencePrior || storeState.sciencePrior,
-      adaptive: res.adaptive || storeState.adaptive,
-      lastSymbol: 'MARKET',
-      lastUpdatedAt: Date.now(),
-      lastError: null
-    });
+  if (storeState.paused) return { ok: false, reason: 'PAUSED' };
+  try {
+    const initialized = await initNeuromorphicRuntime();
+    if (!initialized.ok) return initialized;
+    const res = await sendWorkerMessage({ type: 'tick', markets, pulse, symbol: 'MARKET' });
+    if (res.ok && res.readout) {
+      emit({
+        readout: res.readout,
+        engramRecall: res.engramRecall || storeState.engramRecall,
+        structuralLast: res.structural || storeState.structuralLast,
+        governor: res.governor || storeState.governor,
+        reservoirNeurons: res.readout.topology?.reservoirNeurons ?? storeState.reservoirNeurons,
+        engramCount: res.engramRecall?.totalEngrams ?? storeState.engramCount,
+        science: res.science || storeState.science,
+        scienceIngest: res.scienceIngest || storeState.scienceIngest,
+        sciencePrior: res.sciencePrior || storeState.sciencePrior,
+        adaptive: res.adaptive || storeState.adaptive,
+        lastSymbol: 'MARKET',
+        lastUpdatedAt: Date.now(),
+        lastError: null
+      });
+    }
+    if (!res.ok) emit({ lastError: res.reason || 'OBSERVATION_FAILED' });
+    return res;
+  } catch {
+    emit({ lastError: 'OBSERVATION_FAILED' });
+    return { ok: false, reason: 'OBSERVATION_FAILED' };
   }
-  return res;
 }
 
 const COIN_SLUG = Object.freeze({
@@ -566,6 +588,10 @@ const COIN_SLUG = Object.freeze({
  */
 export async function evolveNeuromorphicOnLiveCandles({ symbol = 'BTC', candles = null } = {}) {
   if (storeState.evolving) return { ok: false, reason: 'ALREADY_EVOLVING' };
+  if (storeState.paused) return { ok: false, reason: 'PAUSED' };
+  if ((!Array.isArray(candles) || candles.length < 16) && !COIN_SLUG[String(symbol || '').toUpperCase()]) {
+    emit({ lastError: 'UNSUPPORTED_SYMBOL' }); return { ok: false, reason: 'UNSUPPORTED_SYMBOL' };
+  }
   emit({ evolving: true, lastError: null });
   try {
     await initNeuromorphicRuntime();
@@ -573,7 +599,8 @@ export async function evolveNeuromorphicOnLiveCandles({ symbol = 'BTC', candles 
 
     let series = Array.isArray(candles) ? candles : null;
     if (!series || series.length < 16) {
-      const id = COIN_SLUG[String(symbol || 'BTC').toUpperCase()] || 'bitcoin';
+      const id = COIN_SLUG[String(symbol || '').toUpperCase()];
+      if (!id) { emit({ evolving: false, lastError: 'UNSUPPORTED_SYMBOL' }); return { ok: false, reason: 'UNSUPPORTED_SYMBOL' }; }
       const rows = await getOhlc(id, 30, 'usd');
       if (Array.isArray(rows)) {
         series = rows

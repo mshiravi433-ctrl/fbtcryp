@@ -6,9 +6,10 @@ const base = process.env.UI_TEST_BASE_URL || 'http://127.0.0.1:8787';
 const browser = await puppeteer.launch({ executablePath: process.env.PUPPETEER_EXECUTABLE_PATH, headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage', '--no-zygote'] });
 await mkdir('.scratch/agent-workspace', { recursive: true });
 try {
-  for (const config of [{ width: 390, height: 844, lang: 'fa', theme: 'dark' }, { width: 1440, height: 1000, lang: 'en', theme: 'light' }]) {
+  for (const config of [{ width: 390, height: 844, lang: 'fa', theme: 'dark' }, { width: 320, height: 740, lang: 'fa', theme: 'light' }, { width: 1440, height: 1000, lang: 'en', theme: 'light' }]) {
     const context = await browser.createBrowserContext(), page = await context.newPage();
     await page.setViewport({ width: config.width, height: config.height });
+    if (config.width === 320) await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
     await page.evaluateOnNewDocument(({ lang, theme }) => {
       if (window !== window.top || !/^https?:$/.test(location.protocol)) return;
       localStorage.setItem('fbt-lang', lang);
@@ -38,9 +39,10 @@ try {
       }
       if (url.pathname === '/api/fbt-brain/work/preview') return json({ plan: { goal, locale: config.lang, planDigest: 'a'.repeat(64), steps: [{ id: 'market_analyst', label: 'Market Analyst', toolId: 'world.market' }, { id: 'final_judge', label: 'Final Judge', toolId: 'analysis.judge' }] } });
       if (url.pathname === '/api/fbt-brain/work' && req.method() === 'POST') { starts++; created = true; return json({ mission: mission() }); }
-      if (url.pathname === '/api/fbt-brain/work') return json({ available: true, missions: created ? [mission()] : [] });
+      if (url.pathname === '/api/fbt-brain/work') return json({ available: true, health: { checks: { enabled: true, durable: true, worker: true, scheduler: true, healthy: true, notStopped: true } }, missions: created ? [mission()] : [] });
       if (url.pathname.endsWith('/browser-fixture/pause')) { assert.equal(JSON.parse(req.postData()).version, 2); pauses++; status = 'Paused'; return json({ mission: mission() }); }
-      if (url.pathname.endsWith('/tasks/browser-fixture')) return json({ mission: mission(), tasks: [{ id: 't1', agent_id: 'market_analyst', status: 'completed' }, { id: 't2', agent_id: 'final_judge', status: status === 'Completed' ? 'completed' : 'running' }], evidence: [{ id: 'e1', source: 'Controlled browser fixture', status: 'verified', source_url: 'javascript:alert(1)' }] });
+      if (url.pathname.endsWith('/tasks/browser-fixture')) return json({ mission: mission(), tasks: [{ id: 't1', agent_id: 'market_analyst', status: 'completed' }, { id: 't2', agent_id: 'final_judge', status: status === 'Completed' ? 'completed' : 'running' }], insights: { counts: { recordedVerified: 1, receipts: 1, expired: 0, unknownTime: 1 }, coverage: { completed: 1, expected: 2 }, opposingStances: false }, evidence: [{ id: 'e1', source: 'Controlled browser fixture', status: 'verified', source_url: 'javascript:alert(1)' }] });
+      if (url.pathname === '/api/research/openquantum/result') return json({ result: { schema: 'fbt.quantum-counts.v1', sourceMode: 'published-user-import', rawCountsSha256: 'a'.repeat(64), counts: { '00': 66, '01': 8, '10': 2, '11': 52 } } });
       if (url.pathname === '/api/health') return json({});
       if (url.pathname.startsWith('/api/')) return req.respond({ status: 503, contentType: 'application/json', body: '{"ok":false,"code":"OFFLINE_BROWSER_FIXTURE"}' });
       if (url.origin !== new URL(base).origin && !/^(data|blob):/.test(req.url())) return req.abort();
@@ -52,6 +54,8 @@ try {
     await page.waitForSelector('[data-testid="intent-ai-workspace"]', { timeout: 60000 });
     await page.click('[data-testid="intent-ai-workspace"]');
     await page.waitForSelector('#fbt-work-goal');
+    assert.ok(await page.$('[data-testid="work-connections"]'));
+    await page.screenshot({ path: `.scratch/agent-workspace/connections-${config.lang}-${config.width}.png` });
     await page.type('#fbt-work-goal', goal);
     await page.waitForFunction(() => !document.querySelector('.fbt-work-foot button').disabled);
     await page.click('.fbt-work-foot button');
@@ -60,13 +64,14 @@ try {
     await page.click('.fbt-work-card > button');
     await page.waitForSelector('.fbt-work-report progress');
     assert.equal(starts, 1);
+    assert.ok(await page.$('[data-testid="work-evidence-health"]'));
     assert.equal(await page.$eval('progress', el => el.value / el.max), 0.5);
     await page.click('.fbt-work-actions button');
     await page.waitForFunction(() => ['Paused', 'متوقف‌شده'].includes(document.querySelector('.fbt-work-report > small')?.textContent));
     assert.equal(pauses, 1);
     status = 'Completed';
     await page.click('.fbt-workspace > .fbt-work-head:nth-of-type(2) button');
-    await page.waitForSelector('.fbt-work-result');
+    await page.waitForFunction(() => document.querySelector('.fbt-work-report')?.textContent.includes('Browser fixture — not live market data.'));
     assert.equal(await page.$eval('progress', el => el.value / el.max), 1);
     assert.equal(await page.$$eval('.fbt-work-report a', els => els.length), 0);
     const geometry = await page.evaluate(() => {
@@ -152,6 +157,16 @@ try {
     assert.equal(starts, 2, 'fresh-data preview must not run automatically');
     assert.equal(turns.at(-1).context.missionId, 'browser-fixture');
     console.log(`PASS fresh/similar follow-ups ${config.lang}/${config.width}: separate unstarted plans, original report retained, explicit source context restored (HTTP fixtures)`);
+    await page.click('[data-testid="intent-ai-nav-toggle"]');
+    await page.$$eval('.iaos-nav-card', els => els.find(el => /^(Cortex|کورتکس)$/.test(el.querySelector('strong')?.textContent || '')).click());
+    await page.waitForSelector('[data-testid="neuromorphic-cortex-panel"]');
+    await page.$eval('[data-testid="pru-panel"]', el => { el.open = true; });
+    await page.waitForSelector('[data-testid="quantum-source-mode"]');
+    assert.equal(await page.$$eval('[data-testid="openquantum-result-panel"] input', els => els.length), 0);
+    await page.$eval('[data-testid="openquantum-result-panel"]', el => el.scrollIntoView({ block: 'start' }));
+    assert.equal(await page.$eval('[data-testid="openquantum-result-panel"]', el => el.scrollWidth > el.clientWidth + 2), false);
+    await page.screenshot({ path: `.scratch/agent-workspace/quantum-${config.lang}-${config.width}.png` });
+    console.log(`PASS Cortex/Quantum UI ${config.lang}/${config.width}: application result GET, artifact provenance, no file import, no overflow or live-QPU claim`);
     await context.close();
   }
 } finally { await browser.close(); }

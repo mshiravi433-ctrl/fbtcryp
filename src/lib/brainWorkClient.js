@@ -7,7 +7,7 @@ async function call(path, { body, signal } = {}) {
   const timeout = setTimeout(abort, 15000);
   signal?.addEventListener('abort', abort, { once: true });
   try {
-    const res = await fetch(`${apiBase()}/fbt-brain${path}`, { method: body ? 'POST' : 'GET', credentials: 'same-origin', signal: ctrl.signal,
+    const res = await fetch(`${apiBase()}/fbt-brain${path}`, { method: body ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store', signal: ctrl.signal,
       headers: { accept: 'application/json', 'x-fbt-mission-device': missionDeviceId(), ...(body ? { 'content-type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined });
     const json = await res.json();

@@ -112,6 +112,8 @@ describe('Phase 4 — Neuromorphic 2050 UI Console & Chat Room Strip', () => {
     });
 
     // Every Phase-6 surface is populated by the real cognitive cycle.
+    expect(screen.getByTestId('nmc-observation-source').textContent).toContain('BTC');
+    expect(screen.getByTestId('nmc-observation-source').textContent).toContain('نه مدل زبان');
     expect(screen.getByTestId('nmc-brain-action').textContent).not.toBe('—');
     expect(screen.getByTestId('nmc-free-energy').textContent).toMatch(/انرژی آزاد|Free energy/);
     expect(screen.getByTestId('nmc-wm-load').textContent).toMatch(/%/);

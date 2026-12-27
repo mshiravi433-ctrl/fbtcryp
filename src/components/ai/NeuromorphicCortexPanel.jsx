@@ -178,10 +178,10 @@ const NeuromorphicCortexPanel = memo(function NeuromorphicCortexPanel({ locale =
     ? readout.liquidPreview
     : new Array(Math.min(12, LIQUID_SIZE)).fill(0);
 
-  const backendLabel = nm.backend === 'webgpu'
+  const backendLabel = !nm.ready ? '—' : nm.backend === 'webgpu'
     ? `WebGPU WGSL${nm.adapterLabel ? ` · ${nm.adapterLabel}` : ''}`
     : nm.backend === 'cpu-float32'
-      ? (isFa ? 'CPU Float32 (Web Worker)' : 'CPU Float32 (Web Worker)')
+      ? (typeof Worker === 'undefined' ? 'CPU Float32 (main thread)' : 'CPU Float32 (Web Worker)')
       : '—';
 
   const govLabel = gov?.mode
@@ -234,6 +234,11 @@ const NeuromorphicCortexPanel = memo(function NeuromorphicCortexPanel({ locale =
       dir={isFa ? 'rtl' : 'ltr'}
       data-testid="neuromorphic-cortex-panel"
     >
+      <p className="nmc-hint" data-testid="nmc-observation-source">
+        {isFa ? 'حسگر عددی محلی؛ نه مدل زبان یا منبع قیمت. آخرین مشاهده:' : 'Local numeric sensor; not a language model or price source. Last observation:'} <bdi>{nm.lastSymbol || '—'}</bdi>
+        {nm.lastUpdatedAt ? <> · <time dateTime={new Date(nm.lastUpdatedAt).toISOString()}>{new Date(nm.lastUpdatedAt).toLocaleTimeString(isFa ? 'fa' : 'en')}</time></> : null}
+        {nm.lastError || nm.paused ? (isFa ? ' · خوانش قبلی؛ پردازش تازه تأیید نشده' : ' · Previous readout; fresh processing not confirmed') : null}
+      </p>
       {/* Hero Header */}
       <div className="nmc-hero">
         <div className="nmc-hero-title">
