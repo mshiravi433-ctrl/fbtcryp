@@ -1,3 +1,4 @@
+import { observedMarketPrices, observationProvenance } from './aiEvidenceProvenance.js';
 import { renderConversationContext } from './aiConversationContext.js';
 /**
  * FBT INTENT OS — UPGRADE 13: ANSWER GAP + PROVIDER ESCALATION
@@ -435,9 +436,11 @@ function safeContext(context = {}) {
   const history = renderConversationContext(context.recentMessages || []);
   if (history) rows.push(history);
   const market = context.market;
-  if (market?.priceMap && Object.keys(market.priceMap).length) {
-    rows.push(`MARKET(quote cache): ${Object.entries(market.priceMap).map(([s, p]) => Number.isFinite(Number(p)) ? `${s}=${Number(p)}` : `${s}=unavailable`).join(', ')}${market.change24hPct != null ? `, btc24h=${Number(market.change24hPct).toFixed(2)}%` : ''}`);
-  }
+  const prices = observedMarketPrices(context);
+  if (Object.keys(prices).length) {
+    const provenance = observationProvenance(market);
+    rows.push(`MARKET(observed quote cache, source=${provenance.source}, as-of=${new Date(provenance.at).toISOString()}): ${Object.entries(prices).map(([s, p]) => `${s}=${p}`).join(', ')}`);
+  } else if (market?.priceMap) rows.push('MARKET: no current, source-attributed price observation; do not quote a live price.');
   if (Array.isArray(context.yields) && context.yields.length) {
     rows.push(`YIELDS(top): ${context.yields.slice(0, 5).map((y) => `${y.symbol || y.protocol}@${y.apy}%`).join(', ')}`);
   }

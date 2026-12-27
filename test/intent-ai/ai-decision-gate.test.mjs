@@ -34,14 +34,14 @@ import { runCollaborativeAnalysis } from '../../server/aiCollaboration.js';
 
 const THIN = assessEvidence({});
 const RICH = assessEvidence({
-  context: { market: { priceMap: { BTC: 108000 }, dataStatus: 'live' }, portfolio: { totalValueUsd: 10000 } },
-  sources: [{ title: 'a' }, { title: 'b' }, { title: 'c' }],
-  knowledge: [{ id: 'kb' }],
+  context: { market: { priceMap: { BTC: 108000 }, dataStatus: 'live', source: 'fixture', at: Date.now() }, portfolio: { totalValueUsd: 10000, dataStatus: 'observed', source: 'fixture', at: Date.now() } },
+  sources: ['one', 'two', 'three'].map(host => ({ title: 'Attributed source', snippet: 'Evidence excerpt to inspect.', tier: 2, url: `https://${host}.test/report` })),
+  knowledge: [{ id: 'kb', status: 'verified' }],
   comparison: { agreement: '3/3', disagreement: false },
   ledger: { verifiedCount: 2, conflictCount: 0 }
 });
 const PARTIAL = assessEvidence({
-  context: { market: { priceMap: { BTC: 108000 }, dataStatus: 'live' }, portfolio: { totalValueUsd: 10000 } }
+  context: { market: { priceMap: { BTC: 108000 }, dataStatus: 'live', source: 'fixture', at: Date.now() }, portfolio: { totalValueUsd: 10000, dataStatus: 'observed', source: 'fixture', at: Date.now() } }
 });
 
 /* -------------------------------------------------------------------------- */

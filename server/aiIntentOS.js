@@ -1,3 +1,4 @@
+import { evidenceNumber, observedMarketPrices, observationProvenance } from './aiEvidenceProvenance.js';
 import { normalizeConversationContext } from './aiConversationContext.js';
 import { createGroundedReportHandler } from "./guidedReportChat.js";
 import { gatewayRequestLifetime } from './aiRequestLifetime.js';
@@ -266,18 +267,20 @@ function safeMemoryText(v, max = 240) {
 
 /* ------------------------------- market data ------------------------------ */
 
-async function marketContext() {
+export async function marketContext() {
   try {
     /* swr: a warm cache answers instantly and refreshes in the background —
        a chat turn never waits on CoinGecko when a recent read exists. */
-    const { value, stale = false } = await withCache('ai-os:market', 60_000, () => fetchSimplePrices(['bitcoin', 'ethereum', 'solana'], 'usd'), { swr: true });
-    const g = value || {};
-    const price = (row) => (Number.isFinite(Number(row?.usd)) ? Number(row.usd) : null);
+    const { value, stale = false } = await withCache('ai-os:market:v2', 60_000, async () => ({
+      prices: await fetchSimplePrices(['bitcoin', 'ethereum', 'solana'], 'usd'), observedAt: Date.now()
+    }), { swr: true });
+    const g = value?.prices || {};
+    const price = (row) => { const value = evidenceNumber(row?.usd); return value !== null && value > 0 ? value : null; };
     return {
       dataStatus: stale ? 'stale' : 'live',
       source: 'coingecko',
-      at: Date.now(),
-      change24hPct: Number.isFinite(Number(g.bitcoin?.usd_24h_change)) ? Number(g.bitcoin.usd_24h_change) : null,
+      at: value?.observedAt || null,
+      change24hPct: evidenceNumber(g.bitcoin?.usd_24h_change),
       priceMap: { BTC: price(g.bitcoin), ETH: price(g.ethereum), SOL: price(g.solana) }
     };
   } catch {
@@ -285,19 +288,22 @@ async function marketContext() {
   }
 }
 
-async function yieldContext() {
+export async function yieldContext() {
   try {
-    const { value, stale = false } = await withCache('ai-os:yields', 5 * 60_000, fetchYields, { swr: true });
-    const pools = Array.isArray(value?.pools) ? value.pools : (Array.isArray(value) ? value : []);
+    const { value, stale = false } = await withCache('ai-os:yields:v2', 5 * 60_000, async () => ({
+      data: await fetchYields(), observedAt: Date.now()
+    }), { swr: true });
+    const data = value?.data;
+    const pools = Array.isArray(data?.pools) ? data.pools : (Array.isArray(data) ? data : []);
     return pools.slice(0, 40).map((p) => ({
       protocol: p?.protocol || p?.project || null,
       symbol: p?.symbol || p?.token || null,
-      apy: Number.isFinite(Number(p?.apy)) ? Number(p.apy) : null,
+      apy: evidenceNumber(p?.apy),
       riskBand: p?.riskBand || p?.risk || null,
-      tvlUsd: Number.isFinite(Number(p?.tvlUsd)) ? Number(p.tvlUsd) : null,
+      tvlUsd: evidenceNumber(p?.tvlUsd),
       dataStatus: stale ? 'stale' : 'live',
       source: p?.source || p?.protocol || p?.project || 'yield-feed',
-      at: Date.now()
+      at: value?.observedAt || null
     })).filter((r) => r.apy != null);
   } catch {
     return null;
@@ -1513,13 +1519,13 @@ function verifiedGatewayKnowledge(message, locale, freshness) {
 function gatewayEvidenceExcerpt({ context = {}, knowledge = [], research = null } = {}) {
   const lines = [];
   const market = context.market || {};
-  if (market.dataStatus === 'live' || market.dataStatus === 'observed') {
+  if (observationProvenance(market).usable) {
     const snapshot = {
       dataStatus: market.dataStatus,
       source: market.source || null,
       at: market.at || market.asOf || null,
       symbol: market.symbol || null,
-      priceMap: market.priceMap || null,
+      priceMap: observedMarketPrices(context),
       metrics: market.metrics || null
     };
     lines.push(`OBSERVED MARKET SNAPSHOT (as-of ${snapshot.at || 'unknown'}): ${JSON.stringify(snapshot)}`);

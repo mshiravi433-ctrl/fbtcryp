@@ -26,7 +26,7 @@ import {
 } from '../../server/aiClaimLedger.js';
 import { runCollaborativeAnalysis } from '../../server/aiCollaboration.js';
 
-const CONTEXT = { market: { priceMap: { BTC: 108000, ETH: 2500 } } };
+const CONTEXT = { market: { dataStatus: 'live', source: 'fixture-feed', at: Date.now(), priceMap: { BTC: 108000, ETH: 2500 } } };
 
 /* -------------------------------------------------------------------------- */
 /*  A. THE LEDGER                                                             */
@@ -52,7 +52,7 @@ test('verified, consensus-only and conflicting figures are told apart', () => {
   assert.deepEqual(ledger.conflicts[0].values, [105000, 108000]);
   assert.equal(ledger.conflicts[0].toolValue, 108000);
   const block = renderClaimLedger(ledger);
-  assert.match(block, /VERIFIED BY TOOL\/WEB/);
+  assert.match(block, /OBSERVED PRICE MATCHES/);
   assert.match(block, /AI-CONSENSUS ONLY/);
   assert.match(block, /CONFLICTING FIGURES/);
   assert.match(block, /tool data says BTC=108000/);
@@ -162,7 +162,7 @@ test('max: the synthesiser and the reviewer both receive the ledger', async () =
 
   const finalPrompt = fleet.finalCalls()[0].message;
   assert.match(finalPrompt, /ANALYST CLAIM LEDGER/);
-  assert.match(finalPrompt, /VERIFIED BY TOOL\/WEB/);
+  assert.match(finalPrompt, /OBSERVED PRICE MATCHES/);
   assert.match(finalPrompt, /CONFLICTING FIGURES BETWEEN ANALYSTS/);
   assert.match(finalPrompt, /BTC=108000/);
   assert.match(fleet.critiqueCalls()[0].message, /ANALYST CLAIM LEDGER/);

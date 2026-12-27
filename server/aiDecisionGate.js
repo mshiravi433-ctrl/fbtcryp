@@ -1,3 +1,4 @@
+import { observedMarketPrices, observationProvenance, evidenceNumber, eligibleWebSource } from './aiEvidenceProvenance.js';
 /**
  * FBT AI — DECISION GATE (may this turn issue a recommendation at all?)
  * ---------------------------------------------------------------------------
@@ -64,22 +65,24 @@ export function assessEvidence({ context = {}, sources = [], knowledge = [], com
   let score = 0;
 
   const market = context?.market;
-  const hasPrices = Boolean(market?.priceMap && Object.keys(market.priceMap).length);
+  const hasPrices = Object.keys(observedMarketPrices(context)).length > 0;
   const status = market?.dataStatus;
-  if (hasPrices && (!status || status === 'live')) {
+  if (hasPrices) {
     score += 2;
     reasons.push('live_market');
-  } else if (status && status !== 'live') {
+  } else if (market?.priceMap || status) {
     score -= 1;
     reasons.push('stale_market');
   }
 
-  if (Number.isFinite(Number(context?.portfolio?.totalValueUsd))) {
+  if (observationProvenance(context?.portfolio, { client: true }).usable
+      && evidenceNumber(context?.portfolio?.totalValueUsd) !== null) {
     score += 1;
     reasons.push('portfolio');
   }
 
-  const sourceCount = Array.isArray(sources) ? sources.length : 0;
+  const sourceCount = new Set((Array.isArray(sources) ? sources : [])
+    .filter(eligibleWebSource).map(source => new URL(source.url).hostname.toLowerCase().replace(/^www\./, ''))).size;
   if (sourceCount >= 3) {
     score += 2;
     reasons.push('multiple_sources');
@@ -88,7 +91,7 @@ export function assessEvidence({ context = {}, sources = [], knowledge = [], com
     reasons.push('one_source');
   }
 
-  if (Array.isArray(knowledge) && knowledge.length) {
+  if (Array.isArray(knowledge) && knowledge.some(row => row?.id && row?.status === 'verified')) {
     score += 1;
     reasons.push('internal_knowledge');
   }
@@ -97,7 +100,7 @@ export function assessEvidence({ context = {}, sources = [], knowledge = [], com
     const agreement = String(comparison.agreement || '');
     const [agree, total] = agreement.split('/').map(Number);
     if (Number.isFinite(agree) && Number.isFinite(total) && total > 0 && agree === total) {
-      score += 1;
+      if (score > 0) score += 1;
       reasons.push('models_agree');
     }
     if (comparison.disagreement) {
@@ -107,7 +110,7 @@ export function assessEvidence({ context = {}, sources = [], knowledge = [], com
   }
 
   if (ledger) {
-    if (Number(ledger.verifiedCount) > 0) {
+    if (hasPrices && Number(ledger.verifiedCount) > 0) {
       score += 2;
       reasons.push('verified_claims');
     }
@@ -119,7 +122,8 @@ export function assessEvidence({ context = {}, sources = [], knowledge = [], com
 
   const level = score >= 5 ? 'sufficient' : score >= 3 ? 'partial' : 'thin';
   const missing = ['live_market', 'verified_claims'].filter((r) => !reasons.includes(r));
-  return { schema: DECISION_GATE_SCHEMA, level, score, reasons, missing };
+  return { schema: DECISION_GATE_SCHEMA, level, score, reasons, missing,
+    scope: 'evidence-heuristic-not-authorization', factualAccuracyVerified: false };
 }
 
 /**
