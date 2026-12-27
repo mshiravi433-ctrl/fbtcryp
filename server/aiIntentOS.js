@@ -1,3 +1,4 @@
+import { aiExternalConnectionStatus } from './aiExternalConnections.js';
 import { evidenceNumber, observedMarketPrices, observationProvenance } from './aiEvidenceProvenance.js';
 import { normalizeConversationContext } from './aiConversationContext.js';
 import { createGroundedReportHandler } from "./guidedReportChat.js";
@@ -104,7 +105,7 @@ import {
 import { ingestClientData as centralIngestClientData, setPage as centralSetPage } from './central/stateStore.js';
 import { normalizePageContext } from './central/contextEngine.js';
 import { aiConfigured, classifyIntentWithModel } from './ai.js';
-import { fetchSimplePrices } from './providers.js';
+import { fetchSimplePriceSnapshot } from './providers.js';
 import { narrateIntelligence, smartMoneyMonitorHandoff } from './smartMoney/narration.js';
 import { getVerifiedIntelligence } from './smartMoney/intelligence.js';
 import {
@@ -271,14 +272,15 @@ export async function marketContext() {
   try {
     /* swr: a warm cache answers instantly and refreshes in the background —
        a chat turn never waits on CoinGecko when a recent read exists. */
-    const { value, stale = false } = await withCache('ai-os:market:v2', 60_000, async () => ({
-      prices: await fetchSimplePrices(['bitcoin', 'ethereum', 'solana'], 'usd'), observedAt: Date.now()
-    }), { swr: true });
+    const { value, stale = false } = await withCache('ai-os:market:v2', 60_000, () => fetchSimplePriceSnapshot(['bitcoin', 'ethereum', 'solana'], 'usd', { timeoutMs: 7000 }), { swr: true });
     const g = value?.prices || {};
     const price = (row) => { const value = evidenceNumber(row?.usd); return value !== null && value > 0 ? value : null; };
     return {
       dataStatus: stale ? 'stale' : 'live',
-      source: 'coingecko',
+      source: value?.source || null,
+      partial: Boolean(value?.missingIds?.length),
+      missingIds: value?.missingIds || [],
+      providers: value?.providers || null,
       at: value?.observedAt || null,
       change24hPct: evidenceNumber(g.bitcoin?.usd_24h_change),
       priceMap: { BTC: price(g.bitcoin), ETH: price(g.ethereum), SOL: price(g.solana) }
@@ -531,9 +533,9 @@ async function buildAIContext(req, body = {}, opts = {}) {
    */
   const newsContext = async () => {
     try {
-      const { value } = await withCache('ai-os:news', 5 * 60_000, fetchNews, { swr: true });
+      const { value, stale = false } = await withCache('ai-os:news', 5 * 60_000, fetchNews, { swr: true });
       const items = Array.isArray(value?.items) ? value.items : [];
-      return { dataStatus: 'live', at: value?.at || null, items: items.slice(0, 6) };
+      return { dataStatus: stale ? 'stale' : 'live', at: value?.at || null, items: items.slice(0, 6) };
     } catch {
       return { dataStatus: 'unavailable', at: null, items: [] };
     }
@@ -1260,6 +1262,7 @@ router.get('/gateway/providers', (_req, res) => res.json({
  * already knows from the traffic it has served, so a panel can poll it.
  */
 router.get('/gateway/health', async (_req, res) => {
+  res.set('cache-control', 'private, no-store');
   /*
    * THE DAY'S ALLOWANCE IS PART OF THE HEALTH.
    *
@@ -1295,6 +1298,7 @@ router.get('/gateway/health', async (_req, res) => {
   return res.json({
     ok: true,
     schema: 'fbt.ai-gateway-health.v1',
+    externalData: aiExternalConnectionStatus(),
     summary: getFleetSummary(),
     fleet: describeProviderFleet(),
     health: getProviderHealth(),

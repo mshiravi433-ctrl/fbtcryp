@@ -53,16 +53,27 @@ const env = (k) => String(process.env[k] ?? '').trim();
  */
 const health = new Map(); // provider -> { lastSuccessAt, lastFailureAt, lastError, count }
 
+const HEALTH_EVIDENCE_TTL_MS = 5 * 60_000;
+function safeFailureCode(detail) {
+  const text = String(detail?.status || detail?.code || detail || '');
+  const status = text.match(/(?:^|[^0-9])(401|403|404|408|429|5[0-9]{2})(?:[^0-9]|$)/)?.[1];
+  if (status) return `HTTP_${status}`;
+  if (/timeout|timed out|abort/i.test(text)) return 'TIMEOUT';
+  if (/network|fetch failed|econn|enotfound|dns|socket/i.test(text)) return 'NETWORK';
+  return 'UPSTREAM_FAILURE';
+}
+
 function record(provider, outcome, detail = null) {
   const key = String(provider);
   const cur = health.get(key) || { lastSuccessAt: null, lastFailureAt: null, lastError: null, count: 0 };
   cur.count += 1;
+  cur.lastOutcome = outcome;
   if (outcome === 'success') {
     cur.lastSuccessAt = new Date().toISOString();
     cur.lastError = null;
   } else {
     cur.lastFailureAt = new Date().toISOString();
-    cur.lastError = String(detail ?? 'unknown').slice(0, 120);
+    cur.lastError = safeFailureCode(detail);
   }
   health.set(key, cur);
   return cur;
@@ -114,9 +125,12 @@ export function buildProviderStatus({
   facts = {}
 } = {}) {
   const h = healthFor(id);
-  // reachable = we have at least one logged success. We never ASSUME reachable
+  // Reachability requires a fresh successful last outcome, never a past success
+  // followed by a failure, and never inferred
   // from configured alone: a key can be present while the host is down.
-  const reachable = Boolean(h.lastSuccessAt);
+  const successAt = Date.parse(h.lastSuccessAt || '');
+  const evidenceFresh = Number.isFinite(successAt) && Date.now() >= successAt && Date.now() - successAt <= HEALTH_EVIDENCE_TTL_MS;
+  const reachable = Boolean(configured && evidenceFresh && h.lastOutcome === 'success');
   // authenticated = configured AND no recent auth-class failure. A 401 in the
   // last failure flips this false even if earlier calls succeeded.
   const lastWasAuth =
@@ -127,6 +141,9 @@ export function buildProviderStatus({
     id,
     configured: Boolean(configured),
     reachable,
+    evidenceFresh,
+    observationStatus: !h.count ? 'unknown' : !evidenceFresh && h.lastOutcome === 'success' ? 'expired' : reachable ? 'observed-working' : 'unavailable',
+    evidenceExpiresAfterMs: HEALTH_EVIDENCE_TTL_MS,
     authenticated,
     feeReady: feeReady == null ? Boolean(configured) : Boolean(feeReady),
     supportedChains: Array.isArray(supportedChains) ? supportedChains : [],

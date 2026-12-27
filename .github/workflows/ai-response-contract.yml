@@ -4,6 +4,16 @@ on:
     paths:
       - 'server/ai*.js'
       - 'server/openmodel*.js'
+      - 'server/simplePriceSource.js'
+      - 'server/provider*.js'
+      - 'server/news.js'
+      - 'src/components/ai/AiExternalConnections.jsx'
+      - 'src/components/IntentOpsPanels.jsx'
+      - 'src/components/IntentAIUnified.jsx'
+      - 'test/ai-external-*.test.jsx'
+      - 'test/news-server-sweep.test.mjs'
+      - 'test/stock-prices.test.mjs'
+      - 'test/market-provider-fallback-probe.mjs'
       - 'test/ai-*.test.mjs'
       - 'test/intent-ai/ai-completeness.test.mjs'
       - 'test/intent-ai/ai-claim-ledger.test.mjs'
@@ -37,6 +47,8 @@ jobs:
         run: npm run test:ai-response-contract
       - name: Provenance, numeric laundering and snapshot-time regression gates
         run: npm run test:ai-grounding
+      - name: Offline price, search, RSS, provider-status and connection UI gates
+        run: npm run test:ai-external-connections
       - uses: actions/upload-artifact@v4
         if: always()
         with:

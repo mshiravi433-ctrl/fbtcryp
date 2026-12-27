@@ -1,3 +1,4 @@
+import AiExternalConnections from './ai/AiExternalConnections.jsx';
 /**
  * FBT INTENT OS — OPERATIONS / HISTORY / STATUS PANELS.
  * ---------------------------------------------------------------------------
@@ -416,6 +417,7 @@ export function StatusPanel({ open, onClose, status, locale = 'fa' }) {
           <Cell label={L.engine} value={opsText(status?.engine?.durable ? 'status.durableStore' : 'status.memoryStore', locale)} />
           <Cell label={L.cron} value={opsText(status?.engine?.cronSecretSet ? 'status.configured' : 'status.notConfigured', locale)} />
         </div>
+        <AiExternalConnections report={status?.externalData} locale={locale} />
         <p className="iaos-panel-note">
           {opsText('status.note', locale)}
         </p>

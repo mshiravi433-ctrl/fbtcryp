@@ -1,3 +1,5 @@
+import { readAiProviderResponse } from './aiProviderTransport.js';
+import { recordExternalRead, externalErrorCode } from './aiExternalConnections.js';
 /**
  * AI analysis backend — Multi-AI Intelligence Layer (FBT AI Gateway).
  *
@@ -21,6 +23,7 @@ import {
   getProviderKeyInfo,
   getProviderHealth,
   normalizeSecretValue,
+  sanitizePrompt,
   classifyAiError,
   orderByHealth,
   getPreferredProvidersForTask,
@@ -189,28 +192,31 @@ export async function aiSelfTest() {
 
 export const newsConfigured = () => Boolean(jinaKey());
 
-async function req(url, options, timeout = TIMEOUT_MS) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeout);
-  try {
-    const res = await fetch(url, { ...options, signal: ctrl.signal });
-    if (!res.ok) {
-      const body = await res.text().catch(() => '');
-      const err = new Error(`${res.status}: ${body.slice(0, 200)}`);
-      err.status = res.status;
-      throw err;
-    }
-    return await res.json();
-  } finally {
-    clearTimeout(timer);
-  }
+async function req(url, options, timeout = TIMEOUT_MS, signal = null) {
+  const response = await readAiProviderResponse(url, options, { timeoutMs: timeout, signal });
+  if (!response.ok) throw Object.assign(new Error(`Upstream ${response.status}`), { status: response.status });
+  return response.value;
+}
+
+function searchLimit(value) { return Number.isFinite(value) ? Math.max(1, Math.min(8, Math.floor(value))) : 4; }
+function searchRows(rows, limit, retrievalKind) {
+  return (Array.isArray(rows) ? rows : []).filter(row => {
+    if (typeof row?.title !== 'string' || typeof row?.snippet !== 'string' || !row.title.trim() || !row.snippet.trim()) return false;
+    if (typeof row.url !== 'string' || row.url.length > 1000) return false;
+    try { const url = new URL(row.url); return url.protocol === 'https:' && !url.username && !url.password; } catch { return false; }
+  }).slice(0, limit).map(row => ({ title: row.title.slice(0, 160), url: row.url, snippet: row.snippet.slice(0, 400),
+    date: typeof row.date === 'string' && row.date.length <= 64 && Number.isFinite(Date.parse(row.date)) ? row.date : null, retrievedAt: Date.now(), retrievalKind,
+    supportsCurrentEvents: retrievalKind !== 'instant-answer' }));
 }
 
 /* -------------------------------------------------------------------------- */
 /* Jina / DDG News & Web Search                                               */
 /* -------------------------------------------------------------------------- */
 
-export async function fetchNews(query, limit = 6) {
+export async function fetchNews(query, limit = 6, { timeoutMs = 20000, signal = null } = {}) {
+  query = sanitizePrompt(String(query || '')).slice(0, 400).trim();
+  if (!query) return [];
+  limit = searchLimit(limit);
   const key = jinaKey();
   if (!key) return [];
   try {
@@ -224,56 +230,69 @@ export async function fetchNews(query, limit = 6) {
           'X-Respond-With': 'no-content'
         }
       },
-      20000
+      Math.max(1, Math.min(20000, timeoutMs)), signal
     );
 
-    const items = raw?.data ?? [];
-    return items.slice(0, limit).map((d) => ({
-      title: d.title,
-      url: d.url,
-      snippet: (d.description || d.content || '').slice(0, 300),
-      date: d.date ?? null
-    }));
-  } catch (e) {
-    console.warn('[ai] jina search failed:', e.message);
+    const items = searchRows((Array.isArray(raw?.data) ? raw.data : []).map(d => ({
+      title: d?.title, url: d?.url, snippet: typeof (d?.description || d?.content) === 'string' ? (d.description || d.content) : '', date: d?.date ?? null
+    })), limit, 'web-search');
+    recordExternalRead('jina-search', { ok: items.length > 0, count: items.length, code: items.length ? 'OK' : 'NO_USABLE_DATA' });
+    return items;
+  } catch (error) {
+    recordExternalRead('jina-search', { code: externalErrorCode(error) });
+    if (signal?.aborted || error?.code === 'ABORTED') throw Object.assign(new Error('ABORTED'), { code: 'ABORTED' });
     return [];
   }
 }
 
-async function ddgSearch(query, limit = 4) {
+async function ddgSearch(query, limit = 4, { timeoutMs = 8000, signal = null } = {}) {
   try {
     const url = `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1&skip_disambig=1`;
-    const raw = await req(url, { headers: { accept: 'application/json' } }, 8000);
+    const raw = await req(url, { headers: { accept: 'application/json' } }, timeoutMs, signal);
 
     const out = [];
-    if (raw?.AbstractText) {
+    if (typeof raw?.AbstractText === 'string' && raw.AbstractText.trim()) {
       out.push({
-        title: raw.Heading || query,
+        title: typeof raw.Heading === 'string' && raw.Heading ? raw.Heading : query,
         url: raw.AbstractURL || '',
         snippet: String(raw.AbstractText).slice(0, 300)
       });
     }
-    for (const topic of raw?.RelatedTopics ?? []) {
+    const topics = (Array.isArray(raw?.RelatedTopics) ? raw.RelatedTopics : []).flatMap(row => Array.isArray(row?.Topics) ? row.Topics : [row]);
+    for (const topic of topics) {
       if (out.length >= limit) break;
-      if (!topic?.Text) continue;
+      if (typeof topic?.Text !== 'string' || !topic.Text.trim()) continue;
       out.push({
         title: String(topic.Text).split(' - ')[0].slice(0, 120),
         url: topic.FirstURL || '',
         snippet: String(topic.Text).slice(0, 300)
       });
     }
-    return out.slice(0, limit);
-  } catch {
+    const items = searchRows(out, limit, 'instant-answer');
+    recordExternalRead('ddg-instant', { ok: items.length > 0, count: items.length, code: items.length ? 'OK' : 'NO_USABLE_DATA' });
+    return items;
+  } catch (error) {
+    recordExternalRead('ddg-instant', { code: externalErrorCode(error) });
+    if (signal?.aborted || error?.code === 'ABORTED') throw Object.assign(new Error('ABORTED'), { code: 'ABORTED' });
     return [];
   }
 }
 
-export async function webSearch(query, limit = 4) {
+export async function webSearch(query, limit = 4, { timeoutMs = 8000, signal = null } = {}) {
+  query = sanitizePrompt(String(query || '')).slice(0, 400).trim();
+  if (!query) return [];
+  limit = searchLimit(limit);
+  if (signal?.aborted) throw Object.assign(new Error('ABORTED'), { code: 'ABORTED' });
+  const budget = Number.isFinite(timeoutMs) ? Math.max(1, Math.min(20000, timeoutMs)) : 8000;
+  const deadline = Date.now() + budget;
   if (jinaKey()) {
-    const viaJina = await fetchNews(query, limit);
+    const viaJina = await fetchNews(query, limit, { timeoutMs: Math.max(1, Math.floor(budget * 0.6)), signal });
     if (viaJina.length) return viaJina;
   }
-  return ddgSearch(query, limit);
+  if (signal?.aborted) throw Object.assign(new Error('ABORTED'), { code: 'ABORTED' });
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) return [];
+  return ddgSearch(query, limit, { timeoutMs: remaining, signal });
 }
 
 /* -------------------------------------------------------------------------- */

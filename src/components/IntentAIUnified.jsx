@@ -1381,6 +1381,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
   /* Server-side tool registry — the wiring report shown in the Status panel:
      how many tools the AI can actually reach through /v1/ai. */
   const [aiToolsInfo, setAiToolsInfo] = useState(null);
+  const [externalDataStatus, setExternalDataStatus] = useState(null);
   const [monitorDraftOpen, setMonitorDraftOpen] = useState(false);
   const [orderDraftOpen, setOrderDraftOpen] = useState(false);
   const [pendingDraft, setPendingDraft] = useState(null);
@@ -6322,6 +6323,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
       ]);
       setMonitorEngineStatus(ms.status === 'fulfilled' ? ms.value : null);
       setServerReachable(gateway.status === 'fulfilled' && gateway.value?.ok === true);
+      setExternalDataStatus(gateway.status === 'fulfilled' && gateway.value?.ok === true ? gateway.value.externalData || null : null);
       if (orders.status === 'fulfilled') setOrdersFromStore(orders.value);
       if (tools.status === 'fulfilled' && tools.value?.ok) {
         const list = Array.isArray(tools.value.tools) ? tools.value.tools : [];
@@ -8751,6 +8753,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
           automationsCount: automations.length,
           engine: monitorEngineStatus || {},
           aiTools: aiToolsInfo,
+          externalData: externalDataStatus,
           providersActive: providersStatus === 'ready'
             ? aiProviders.filter((p) => p.status === 'ACTIVE').length : null,
           providersTotal: providersStatus === 'ready' ? aiProviders.length : null
