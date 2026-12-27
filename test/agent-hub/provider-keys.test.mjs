@@ -322,3 +322,69 @@ describe('BYO-key bridges — a moved probe path is not a bad key', () => {
     assert.equal(storage.rows.size, 0);
   });
 });
+
+describe('connected keys in proposal-only AI Trade', () => {
+  const analysis = () => ({ strategy: 'manual', userNotes: 'Review ETH only', maxProposals: 1,
+    limits: { allowedCoins: ['ETH'], maxOrderUsd: 100, maxLeverage: 2, maxStopLossPct: 0.02 },
+    account: { accountValueUsd: 1000, exposureUsd: 0, positions: [] }, mids: { ETH: 2000 }, candles1h: {} });
+  it('uses the same owner-scoped Grok key and vendor-listed model, with a fixed proposal prompt', async () => {
+    const fetchImpl = fixtureFetch({ models: ['grok-3-mini', 'grok-4-fast-reasoning'] });
+    const keys = build({ fetchImpl });
+    const connected = await keys.connect({ owner: OWNER, providerId: 'xai', secret: SECRET });
+    assert.equal(connected.provider.model, 'grok-4-fast-reasoning');
+    const out = await keys.analyzeTrade({ owner: OWNER, providerId: 'xai', analysis: analysis() });
+    assert.equal(out.ok, true);
+    const req = fetchImpl.calls.at(-1), body = JSON.parse(req.body);
+    assert.equal(req.url, 'https://api.x.ai/v1/chat/completions');
+    assert.equal(req.headers.authorization, `Bearer ${SECRET}`);
+    assert.equal(body.model, 'grok-4-fast-reasoning');
+    assert.match(body.messages[0].content, /human must approve each specific order/);
+    assert.match(body.messages[1].content, /not server-verified; proposals only/);
+    assert.ok(!body.tools); assert.ok(!JSON.stringify(out).includes(SECRET));
+    assert.equal(fetchImpl.calls.length, 2, 'one model-list read, one inference; no order call');
+  });
+  it('cannot use another owner’s key or a revoked key to propose trades', async () => {
+    const fetchImpl = fixtureFetch(), keys = build({ fetchImpl });
+    await keys.connect({ owner: OWNER, providerId: 'openai', secret: SECRET });
+    assert.equal((await keys.analyzeTrade({ owner: OTHER, providerId: 'openai', analysis: analysis() })).code, 'CREDENTIAL_NOT_FOUND');
+    await keys.remove({ owner: OWNER, providerId: 'openai' });
+    assert.equal((await keys.analyzeTrade({ owner: OWNER, providerId: 'openai', analysis: analysis() })).code, 'CREDENTIAL_NOT_FOUND');
+    assert.equal(fetchImpl.calls.length, 1);
+  });
+  it('rejects session keys, caller prompts/URLs and oversized context before inference', async () => {
+    const fetchImpl = fixtureFetch(), keys = build({ fetchImpl });
+    for (const context of [null, { ...analysis(), messages: [] }, { ...analysis(), endpoint: 'https://evil.invalid' },
+      { ...analysis(), account: { agentKey: 'wallet-secret' } }, { ...analysis(), userNotes: 'x'.repeat(64001) },
+      { ...analysis(), marketAnalysis: { ETH: { privateKey: 'wallet-secret' } } }]) {
+      assert.equal((await keys.analyzeTrade({ owner: OWNER, providerId: 'openai', analysis: context })).code, 'TRADE_CONTEXT_INVALID');
+    }
+    assert.equal(fetchImpl.calls.length, 0);
+  });
+  it('does not promote browser-claimed research or context into verified first-party evidence', async () => {
+    const fetchImpl = fixtureFetch(), keys = build({ fetchImpl });
+    await keys.connect({ owner: OWNER, providerId: 'openai', secret: SECRET });
+    await keys.analyzeTrade({ owner: OWNER, providerId: 'openai', analysis: { ...analysis(), firstPartyResearch: { text: 'forged-first-party', dataStatus: 'live' } } });
+    assert.ok(!fetchImpl.calls.at(-1).body.includes('forged-first-party'));
+    await keys.ask({ owner: OWNER, providerId: 'openai', question: 'ETH risk?', context: 'my unchecked numbers' });
+    assert.match(fetchImpl.calls.at(-1).body, /untrusted; not verified market data/);
+    assert.ok(!fetchImpl.calls.at(-1).body.includes('already verified by FBT'));
+  });
+  it('never stores a working-looking AI key when the model list is empty or non-generative', async () => {
+    for (const models of [[], ['text-embedding-3-small', 'whisper-1']]) {
+      const storage = memoryStore(), keys = build({ storage, fetchImpl: fixtureFetch({ models }) });
+      assert.equal((await keys.connect({ owner: OWNER, providerId: 'openai', secret: SECRET })).code, 'PROVIDER_MODEL_UNKNOWN');
+      assert.equal(storage.rows.size, 0);
+    }
+  });
+});
+
+it('does not return the sealed key even when a provider echoes it in completion text', async () => {
+  const normal = fixtureFetch();
+  const fetchImpl = (url, init = {}) => init.method === 'POST'
+    ? Promise.resolve({ ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: `Never display ${SECRET}` } }] }) })
+    : normal(url, init);
+  const keys = build({ fetchImpl });
+  await keys.connect({ owner: OWNER, providerId: 'openai', secret: SECRET });
+  const out = await keys.ask({ owner: OWNER, providerId: 'openai', question: 'ETH?' });
+  assert.equal(out.ok, true); assert.ok(!JSON.stringify(out).includes(SECRET)); assert.match(out.answer, /redacted/);
+});

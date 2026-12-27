@@ -39,35 +39,34 @@ const base = () => {
 
 async function call(path, { method = 'GET', body = null, timeout = TIMEOUT_MS, headers = {} } = {}) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeout);
+  let timer;
+  const deadline = new Promise(resolve => {
+    timer = setTimeout(() => { ctrl.abort(); resolve({ ok: false, status: 0, code: 'TIMEOUT' }); }, timeout);
+  });
   const device = deviceScope();
   try {
-    const res = await fetch(`${base()}/ai/agent-hub${path}`, {
-      method,
-      signal: ctrl.signal,
-      headers: {
-        accept: 'application/json',
-        ...(body ? { 'content-type': 'application/json' } : {}),
-        ...(device ? { 'x-fbt-device': device } : {}),
-        ...headers
-      },
-      body: body ? JSON.stringify(body) : undefined
-    });
-    const text = await res.text();
-    let json = {};
-    try { json = text ? JSON.parse(text) : {}; } catch { json = { raw: text.slice(0, 200) }; }
-    if (!res.ok) return { ok: false, status: res.status, ...json };
-    return { ok: true, status: res.status, ...json };
+    return await Promise.race([deadline, (async () => {
+      const res = await fetch(`${base()}/ai/agent-hub${path}`, {
+        method, signal: ctrl.signal,
+        headers: {
+          accept: 'application/json',
+          ...(body ? { 'content-type': 'application/json' } : {}),
+          ...(device ? { 'x-fbt-device': device } : {}), ...headers
+        },
+        body: body ? JSON.stringify(body) : undefined
+      });
+      const text = await res.text();
+      let json;
+      try { json = JSON.parse(text); } catch { return { ok: false, status: res.status, code: 'INVALID_RESPONSE' }; }
+      if (!json || typeof json !== 'object' || Array.isArray(json) || (res.ok && json.ok !== true)) return { ok: false, status: res.status, code: 'INVALID_RESPONSE' };
+      return { ...json, ok: res.ok && json.ok === true, status: res.status };
+    })()]);
   } catch (err) {
-    return {
-      ok: false,
-      status: 0,
-      code: err?.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK_UNAVAILABLE',
-      detail: String(err?.message || '').slice(0, 160)
-    };
-  } finally {
-    clearTimeout(timer);
-  }
+    // A native fetch implementation can echo its arguments in an exception.
+    // Never return such messages from credential-bearing requests.
+    return { ok: false, status: 0, code: err?.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK_UNAVAILABLE' };
+  } finally { clearTimeout(timer); }
+
 }
 
 /** A key that is unique per user intent — regenerated when the form is edited. */
@@ -164,4 +163,10 @@ export const askProviderKey = (providerId, { question, context = '' } = {}) =>
     method: 'POST',
     body: { question, context },
     timeout: 35_000
+  });
+
+/** Proposal-only completion with the sealed key; never receives a wallet key. */
+export const analyzeProviderTrade = (providerId, analysis) =>
+  call(`/provider-keys/${encodeURIComponent(providerId)}/trade-analysis`, {
+    method: 'POST', body: { analysis }, timeout: 35_000
   });

@@ -229,7 +229,7 @@ describe('the connectable directory', () => {
     expect(panel.textContent).toContain('ایجنت‌های پیشنهادی');
     expect(panel.textContent).toContain('ارائه‌دهندگان قابل اتصال');
     expect(panel.textContent).toContain('ایجنت‌های بومی FBT');
-    expect(screen.getByTestId('agent-hub-recommendation-key-openai').textContent).toContain('بررسی اتصال');
+    expect(screen.getByTestId('agent-hub-recommendation-key-openai').textContent).toContain('اتصال با کلید API');
   });
 });
 

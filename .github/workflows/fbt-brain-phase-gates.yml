@@ -9,6 +9,18 @@ on:
       - 'server/yieldMonitorReading.js'
       - 'server/yields.js'
       - 'src/components/AgentWork*.jsx'
+      - 'src/components/AgentHub/**'
+      - 'src/components/AiTrade/**'
+      - 'src/lib/hyperliquid/aiClient.js'
+      - 'src/lib/hyperliquid/analystPrompt.js'
+      - 'src/lib/hyperliquid/hubAnalyst.js'
+      - 'src/lib/intent-ai/agentHub/**'
+      - 'src/styles/agent-hub.css'
+      - 'src/styles/provider-logo.css'
+      - 'public/agent-providers/**'
+      - 'server/agentHub/**'
+      - 'test/agent-hub/**'
+      - 'test/ai-trade-ui.test.jsx'
       - 'src/components/IntentAIUnified.jsx'
       - 'src/components/Guided*.jsx'
       - 'src/components/PortfolioResearchSummary.jsx'
@@ -130,6 +142,8 @@ jobs:
         run: npm run test:yield-monitors
       - name: Read-only agent workspace and approval boundaries
         run: npm run test:agent-connections
+      - name: External key dialogs and proposal-only trading bridge (fixture-only)
+        run: npm run test:agent-hub && npm run test:ai-trade
       - name: Mission Control reporting UI
         run: npx vitest run test/mission-control-ui.test.jsx test/personal-memory-controls.test.jsx test/legacy-intent-memory-controls.test.jsx --maxWorkers=2 --no-file-parallelism
       - name: Existing bounded wallet flow and stateless reasoning graph

@@ -235,3 +235,33 @@ describe('Neural Desk: structure', () => {
     expect(container.querySelector('.ai-trade-kpi-level')).toBeNull();
   });
 });
+
+describe('sealed external-agent keys in the existing trading desk', () => {
+  it('discovers Grok without reading its key, keeps analysis locked without a trading session, and clears direct credentials on provider changes', async () => {
+    const fetchBefore = global.fetch;
+    const calls = [];
+    global.fetch = vi.fn(async (url, init = {}) => {
+      calls.push({ url: String(url), method: init.method || 'GET' });
+      return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, providers: [
+        { id: 'xai', name: 'Grok', kind: 'ai', connected: true, model: 'grok-fixture' },
+        { id: 'coingecko', name: 'CoinGecko', kind: 'data', connected: true },
+        { id: 'openai', name: 'OpenAI', kind: 'ai', connected: false }
+      ] }) };
+    });
+    try {
+      render(<AiTradePanel />);
+      fireEvent.click(screen.getByRole('tab', { name: /تحلیل و قوانین/ }));
+      await screen.findByRole('option', { name: /Grok · کلید متصل FBT/ });
+      fireEvent.change(screen.getByTestId('ai-trade-ai-key'), { target: { value: 'fixture-direct-secret' } });
+      fireEvent.change(screen.getByTestId('ai-trade-provider'), { target: { value: 'hub:xai' } });
+      expect(screen.getByTestId('ai-trade-hub-key').textContent).toContain('امضا و کلید معاملاتی ارسال نمی‌شود');
+      expect(screen.queryByTestId('ai-trade-ai-key')).toBeNull(); expect(screen.queryByTestId('ai-trade-model')).toBeNull();
+      expect(screen.getByRole('button', { name: /تحلیل بازار/ }).disabled).toBe(true);
+      expect(screen.queryByRole('option', { name: /CoinGecko/ })).toBeNull();
+      expect(calls.every(c => c.method === 'GET')).toBe(true);
+      fireEvent.change(screen.getByTestId('ai-trade-provider'), { target: { value: 'openai' } });
+      expect(screen.getByTestId('ai-trade-ai-key').value).toBe('');
+      expect(screen.getByTestId('ai-trade-model').value).toBe('');
+    } finally { global.fetch = fetchBefore; }
+  });
+});

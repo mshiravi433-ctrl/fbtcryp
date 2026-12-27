@@ -1,3 +1,6 @@
+import { listProviderKeys } from '../../lib/intent-ai/agentHub/client.js';
+import { requestHubProposals } from '../../lib/hyperliquid/hubAnalyst.js';
+import ProviderLogo from '../AgentHub/ProviderLogo.jsx';
 /**
  * «AI ترید» — NEURAL DESK. The tab on /perp, and the only screen in the app
  * that puts an AI between the reader and a live order book.
@@ -10,8 +13,9 @@
  *   5 تأیید       — every intent is previewed; executes only after a 500 ms hold
  *   6 گزارش       — this session's record, plus realised PnL from Hyperliquid
  *
- * The AI never sends anything. Keys live only in this component's state and
- * are wiped on lock, after 10 minutes idle, or 2 minutes hidden.
+ * The AI never executes anything. Wallet agent/direct BYOK keys live only in this component's state and
+ * are wiped on lock, after 10 minutes idle, or 2 minutes hidden. An optional
+ * Hub provider key remains sealed on the server and can return proposals only.
  *
  * ─── THE DESIGN, AND WHY IT LOOKS LIKE THIS ────────────────────────────────
  * «بهترین و مدرن‌ترین UI/UX را بساز و خیلی مدرن‌تر و خاص‌تر کن از همه نظر»
@@ -92,7 +96,7 @@ const STEP_ICONS = {
 const volText = (v) => (!Number.isFinite(v) ? '–'
   : v >= 1e9 ? `${(v / 1e9).toFixed(1)}B` : v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : `${(v / 1e3).toFixed(0)}K`);
 
-const EMPTY_SESSION = Object.freeze({ address: '', agentKey: '', aiKey: '', aiProvider: 'openai', aiEndpoint: AI_DEFAULT_ENDPOINT, aiModel: '', connected: false });
+const EMPTY_SESSION = Object.freeze({ address: '', agentKey: '', aiKey: '', aiProvider: 'openai', aiHubProvider: '', aiEndpoint: AI_DEFAULT_ENDPOINT, aiModel: '', connected: false });
 
 const num = (v) => (Number.isFinite(v) ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : C.account.unknown);
 const signed = (v) => (Number.isFinite(v) ? `${v >= 0 ? '+' : ''}${v.toLocaleString('en-US', { maximumFractionDigits: 2 })}` : C.account.unknown);
@@ -559,7 +563,7 @@ function LimitsStep({ form, setForm, result, markets, marketsError, marketsLoadi
 /* ── step 4: AI and rules ───────────────────────────────────────────────── */
 function AiStep({
   session, setSession, rules, setRules, onAnalyze, analyzing, gate, lastRun,
-  researchReport, includeResearch, onToggleResearch, onClearResearch
+  researchReport, includeResearch, onToggleResearch, onClearResearch, hubProviders, hubState, onRefreshHub
 }) {
   const setS = (key) => (e) => setSession((s) => ({ ...s, [key]: e.target.value }));
   const setR = (key) => (e) => setRules((r) => normalizeRules({ ...r, [key]: e.target.value }));
@@ -571,40 +575,44 @@ function AiStep({
           <label className="ai-trade-field ai-trade-field-wide"><span className="ai-trade-field-label">ارائه‌دهندهٔ تحلیل</span>
             <span className="ai-trade-input-shell">
               <select
-                value={session.aiProvider || 'openai'}
+                value={session.aiHubProvider ? `hub:${session.aiHubProvider}` : session.aiProvider || 'openai'}
                 data-testid="ai-trade-provider"
-                onChange={(event) => setSession((current) => selectAIProvider(current, event.target.value))}
+                onChange={(event) => setSession((current) => event.target.value.startsWith('hub:') ? { ...current, aiHubProvider: event.target.value.slice(4), aiKey: '', aiModel: '' } : { ...selectAIProvider(current, event.target.value), aiHubProvider: '' })}
               >
+                {session.aiHubProvider && !hubProviders.some(p => p.id === session.aiHubProvider) && <option value={`hub:${session.aiHubProvider}`} disabled>{session.aiHubProvider} · اتصال در دسترس نیست</option>}
+                {hubProviders.map(p => <option key={`hub:${p.id}`} value={`hub:${p.id}`}>{p.name} · کلید متصل FBT</option>)}
                 {Object.values(AI_PROVIDER_PRESETS).map((provider) => (
                   <option key={provider.id} value={provider.id}>{provider.label}</option>
                 ))}
               </select>
             </span>
           </label>
-          <label className="ai-trade-field ai-trade-field-wide"><span className="ai-trade-field-label">{C.ai.keyLabel}</span>
+          {!session.aiHubProvider && <><label className="ai-trade-field ai-trade-field-wide"><span className="ai-trade-field-label">{C.ai.keyLabel}</span>
             <span className="ai-trade-input-shell">
               <span className="ai-trade-input-ico" aria-hidden="true"><IconKey width={16} height={16} /></span>
               <input type="password" dir="ltr" autoComplete="off" spellCheck={false} data-lpignore="true" value={session.aiKey} onChange={setS('aiKey')} placeholder="API key" data-testid="ai-trade-ai-key" />
             </span>
           </label>
           <label className="ai-trade-field"><span className="ai-trade-field-label">{C.ai.modelLabel}</span>
-            <span className="ai-trade-input-shell"><input type="text" dir="ltr" autoComplete="off" value={session.aiModel} onChange={setS('aiModel')} placeholder="model-name" data-testid="ai-trade-model" /></span></label>
+            <span className="ai-trade-input-shell"><input type="text" dir="ltr" autoComplete="off" value={session.aiModel} onChange={setS('aiModel')} placeholder="model-name" data-testid="ai-trade-model" /></span></label></>}
         </div>
-        <p className="ai-trade-small ai-trade-muted">{C.ai.keyHelp}</p>
-        <p className="ai-trade-small ai-trade-muted" data-testid="ai-trade-data-disclosure">{C.ai.dataDisclosure}</p>
-        {session.aiProvider === 'custom' ? (
+        <button type="button" className="ai-trade-btn" onClick={onRefreshHub} disabled={hubState === 'loading'} data-testid="ai-trade-refresh-hub">تازه‌سازی کلیدهای متصل FBT</button>
+        {hubState === 'error' && <p role="status">وضعیت کلیدهای ایجنت خوانده نشد؛ دوباره تلاش کنید.</p>}
+        {session.aiHubProvider ? <div data-testid="ai-trade-hub-key"><ProviderLogo id={session.aiHubProvider} name={hubProviders.find(p => p.id === session.aiHubProvider)?.name} /><p>کلید از ذخیره‌گاه امن FBT استفاده می‌شود و به مرورگر برنمی‌گردد. با زدن تحلیل، خلاصهٔ حساب، محدودیت ریسک و دادهٔ بازار از مرورگر از طریق سرور FBT به همین ارائه‌دهنده ارسال می‌شود و ممکن است از اعتبار API شما مصرف شود. امضا و کلید معاملاتی ارسال نمی‌شود. خروجی فقط پیشنهاد است و نیاز به بررسی و تأیید هر سفارش دارد.</p></div> : <p className="ai-trade-small ai-trade-muted">{C.ai.keyHelp}</p>}
+        {!session.aiHubProvider && <p className="ai-trade-small ai-trade-muted" data-testid="ai-trade-data-disclosure">{C.ai.dataDisclosure}</p>}
+        {!session.aiHubProvider && session.aiProvider === 'custom' ? (
           <p className="ai-trade-small ai-trade-custom-endpoint-warning" data-testid="ai-trade-custom-endpoint-warning">
             کلید در درخواست مستقیم به نشانی سفارشی می‌رود؛ فقط نشانی‌ای را وارد کن که به آن اعتماد داری.
           </p>
         ) : null}
-        {session.aiProvider === 'custom' ? (
+        {!session.aiHubProvider && session.aiProvider === 'custom' ? (
           <details className="ai-trade-adv" open>
             <summary>تنظیمات ارائه‌دهندهٔ سفارشی</summary>
             <label className="ai-trade-field" style={{ marginTop: 10 }}><span className="ai-trade-field-label">{C.ai.endpointLabel}</span>
               <span className="ai-trade-input-shell"><input type="url" dir="ltr" value={session.aiEndpoint} onChange={(event) => setSession((current) => ({ ...current, aiEndpoint: event.target.value, aiKey: '', aiModel: '' }))} placeholder="https://…" data-testid="ai-trade-endpoint" /></span></label>
           </details>
         ) : (
-          <p className="ai-trade-small ai-trade-muted" data-testid="ai-trade-endpoint-preset">نشانی امنِ ارائه‌دهنده: {session.aiEndpoint}</p>
+          !session.aiHubProvider && <p className="ai-trade-small ai-trade-muted" data-testid="ai-trade-endpoint-preset">نشانی امنِ ارائه‌دهنده: {session.aiEndpoint}</p>
         )}
         <div className="ai-trade-actions">
           <button type="button" className="ai-trade-btn ai-trade-btn-primary" onClick={onAnalyze} disabled={analyzing || !!gate}>
@@ -618,6 +626,7 @@ function AiStep({
       </Card>
 
       <Card title="پژوهش زندهٔ ایجنت‌های FBT" kicker="FIRST-PARTY EVIDENCE" icon={<IconDoc width={18} height={18} />} span="ai-trade-span-4" accent="cyan">
+        {session.aiHubProvider && <p className="ai-trade-small ai-trade-muted">در مسیر کلید متصل، گزارش ایجنت ضمیمه نمی‌شود؛ فقط دادهٔ حساب و بازار همین میز ارسال می‌شود.</p>}
         {research ? (
           <div data-testid="ai-trade-research">
             <div className="ai-trade-research-head">
@@ -634,7 +643,8 @@ function AiStep({
             <label className="ai-trade-research-include">
               <input
                 type="checkbox"
-                checked={includeResearch}
+                checked={includeResearch && !session.aiHubProvider}
+                disabled={!!session.aiHubProvider}
                 onChange={(event) => onToggleResearch(event.target.checked)}
                 data-testid="ai-trade-include-research"
               />
@@ -892,6 +902,21 @@ export default function AiTradePanel() {
   const [markets, setMarkets] = useState(null);
   const [marketsError, setMarketsError] = useState(null);
   const [marketsLoading, setMarketsLoading] = useState(false);
+  const [hubProviders, setHubProviders] = useState([]);
+  const [hubState, setHubState] = useState('idle');
+  const hubRead = useRef(0);
+  const refreshHub = async () => {
+    const id = ++hubRead.current;
+    setHubState('loading');
+    const out = await listProviderKeys();
+    if (id !== hubRead.current) return;
+    setHubState(out.ok ? 'ready' : 'error');
+    setHubProviders(out.ok ? (out.providers || []).filter(p => p.connected === true && p.kind === 'ai') : []);
+  };
+  useEffect(() => {
+    if (step === 'ai') void refreshHub();
+    return () => { hubRead.current++; };
+  }, [step]);
   const analysisRound = useRef(0);
 
   useEffect(() => {
@@ -963,7 +988,7 @@ export default function AiTradePanel() {
   }, [hasSecrets]);
 
   const killed = capsResult.ok && capsResult.value.killSwitch;
-  const aiReady = !!session.aiKey && !!session.aiEndpoint.trim() && !!session.aiModel.trim();
+  const aiReady = session.aiHubProvider ? hubState === 'ready' && hubProviders.some(p => p.id === session.aiHubProvider && p.connected) : !!session.aiKey && !!session.aiEndpoint.trim() && !!session.aiModel.trim();
   const status = !session.connected && !hasSecrets ? 'locked'
     : killed ? 'stopped'
       : session.connected && capsResult.ok && aiReady ? 'ready'
@@ -1080,9 +1105,9 @@ export default function AiTradePanel() {
     const stillCurrent = () => generation === sessionGeneration.current;
     if (!aiReady) { setLastRun({ tone: 'error', text: C.ai.needAi }); return; }
     if (!capsResult.ok) { setLastRun({ tone: 'error', text: C.limits.errors[capsResult.errors[0]] || C.ai.needFresh }); return; }
-    const selectedResearch = includeResearch ? normalizeTradeResearch(researchReport) : null;
+    const selectedResearch = includeResearch && !session.aiHubProvider ? normalizeTradeResearch(researchReport) : null;
     if (includeResearch) setIncludeResearch(false); // consent applies to this analysis attempt only
-    if (includeResearch && !selectedResearch) {
+    if (includeResearch && !session.aiHubProvider && !selectedResearch) {
       setLastRun({ tone: 'error', text: 'گزارش انتخاب‌شده تازه نیست؛ از ایجنت داخلی دوباره گزارش زنده بگیر.' });
       return;
     }
@@ -1144,7 +1169,9 @@ export default function AiTradePanel() {
       mids, candles, marketAnalysis: analysisContext, marketConstraints,
       firstPartyResearch: promptResearch, now: promptAt
     });
-    const res = await requestProposals({
+    const requestAnalyst = session.aiHubProvider ? requestHubProposals : requestProposals;
+    const res = await requestAnalyst({
+      providerId: session.aiHubProvider,
       apiKey: session.aiKey.trim(), endpoint: session.aiEndpoint.trim(), model: session.aiModel.trim(), messages,
       limits: {
         allowedCoins: analysisCoins,
@@ -1160,7 +1187,7 @@ export default function AiTradePanel() {
     });
     setAnalyzing(false);
     if (!stillCurrent()) return;
-    if (!res.ok) { setLastRun({ tone: 'error', text: C.ai.errors[res.code] || C.ai.errors.AI_NETWORK }); return; }
+    if (!res.ok) { if (session.aiHubProvider) void refreshHub(); setLastRun({ tone: 'error', text: C.ai.errors[res.code] || (session.aiHubProvider ? `تحلیل ارائه‌دهندهٔ متصل انجام نشد (${res.code}). وضعیت کلید را بررسی کنید.` : C.ai.errors.AI_NETWORK) }); return; }
     if (res.proposals.length === 0) {
       setLastRun({ tone: 'ok', text: res.dropped.length ? C.ai.dropped : C.ai.none });
       return;
@@ -1191,7 +1218,7 @@ export default function AiTradePanel() {
     report: false
   };
   const analyzeGate = !session.connected ? C.needConnect
-    : !aiReady ? C.ai.needAi
+    : !aiReady ? session.aiHubProvider ? 'کلید متصل در دسترس نیست؛ وضعیت اتصال را تازه کنید.' : C.ai.needAi
       : !capsResult.ok ? C.ai.needFresh
         : killed ? C.limits.killSwitchHelp
           : null;
@@ -1298,6 +1325,7 @@ export default function AiTradePanel() {
         {step === 'ai' && (
           <AiStep session={session} setSession={setSession} rules={rules} setRules={setRules}
             onAnalyze={analyze} analyzing={analyzing} gate={analyzeGate} lastRun={lastRun}
+            hubProviders={hubProviders} hubState={hubState} onRefreshHub={refreshHub}
             researchReport={researchReport} includeResearch={includeResearch}
             onToggleResearch={setIncludeResearch}
             onClearResearch={() => { clearQueuedTradeResearch(); setResearchReport(null); setIncludeResearch(false); }} />

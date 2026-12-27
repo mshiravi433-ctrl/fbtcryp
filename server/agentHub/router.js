@@ -299,6 +299,15 @@ export function createAgentHubRouter({ hub, ownerFor, env = process.env, log = (
     });
   }));
 
+  router.post('/provider-keys/:providerId/trade-analysis', handle(async (req, res) => {
+    const owner = ownerOf(req);
+    if (!isStrongOwner(owner)) return fail(res, 401, 'STRONG_OWNER_REQUIRED');
+    if (!hub.providerKeys) return fail(res, 503, 'CREDENTIAL_STORE_UNCONFIGURED');
+    const out = await hub.providerKeys.analyzeTrade({ owner, providerId: req.params.providerId, analysis: req.body?.analysis });
+    if (!out.ok) return fail(res, providerKeyStatus(out.code), out.code);
+    return ok(res, { answer: out.answer, model: out.model, attribution: out.attribution, executionAllowed: false });
+  }));
+
   router.delete('/provider-keys/:providerId', handle(async (req, res) => {
     const owner = ownerOf(req);
     if (!isStrongOwner(owner)) return fail(res, 401, 'STRONG_OWNER_REQUIRED');

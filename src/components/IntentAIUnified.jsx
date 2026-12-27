@@ -231,9 +231,11 @@ import NeuralAgentGraph from './intent-neural/NeuralAgentGraph';
    it costs nothing on first paint; the first-paint budget stays a ratchet
    (scripts/check-first-paint.mjs). */
 import AgentHubPanel from './AgentHub/AgentHubPanel.jsx';
+import ExternalReviewCard from './AgentHub/ExternalReviewCard.jsx';
+import { externalReview } from '../lib/intent-ai/agentHub/collaboration.js';
 import AgentChatDock from './AgentHub/AgentChatDock.jsx';
 import { defaultAgentsView, useAgentHubAvailability } from '../lib/intent-ai/agentHub/availability.js';
-import { agentChatChips, dispatchActiveAgentPrompt, requestAgentPrompt, useActiveAgent } from '../lib/intent-ai/agentHub/activeAgent.js';
+import { clearActiveAgent, agentChatChips, dispatchActiveAgentPrompt, requestAgentPrompt, useActiveAgent } from '../lib/intent-ai/agentHub/activeAgent.js';
 import ChatNeuralCore from './chat/NeuralCore.jsx';
 import { SPECULATION_ENABLED } from '../lib/features.js';
 
@@ -781,6 +783,7 @@ export const ConversationRow = memo(function ConversationRow({
         {!(m.kind === 'os' && m.osEvent) && !m.guidedFinance ? (
           <div className="iaos-msg-text">{m.kind === 'hello' ? t('intentAIOS.hello') : m.content}</div>
         ) : null}
+        {m.externalProviderReview && <ExternalReviewCard value={m.externalProviderReview} fa={fa} />}
         {m.agentWork && ['plan', 'task', 'unavailable', 'control'].includes(m.agentWork.kind) && <Suspense fallback={<div role="status">…</div>}><AgentWorkCard value={m.agentWork} locale={locale} onChange={(work, content) => onWorkChange?.(m.id, work, content)} onPrompt={(prompt) => onWorkPrompt?.(prompt, { missionId: m.agentWork.missionId, symbol: m.agentWork.symbol })} onOpenWorkspace={onOpenWork} /></Suspense>}
         {m.financialReviewRequest && <Suspense fallback={<div role="status">…</div>}><FinancialReviewCard key={m.financialReview?.id || m.id} report={m.financialReview} busy={m.financialReviewBusy} error={m.financialReviewError} locale={locale} onOpenRoute={onOpenRoute} onRefresh={() => onPortfolioPrompt?.('portfolio review')} onHaltControls={onFinancialHalt} /></Suspense>}
         {m.guidedFinance && <Suspense fallback={<div role="status">…</div>}><GuidedFinanceCard
@@ -3116,7 +3119,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
         currentPage,
         walletState,
         portfolioState: aiContext.portfolio,
-        conversation: messages.map(m => ({ role: m.role, content: m.content })).slice(-10),
+        conversation: messages.filter(m => !m.externalProviderReview).map(m => ({ role: m.role, content: m.content })).slice(-10),
         pendingOffer: convStateRef.current.pendingOffer || null,
         locale,
         services: liveModuleServices
@@ -8377,7 +8380,13 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
             </div>
 
             {agentsView === 'external' ? (
-              <AgentHubPanel fa={fa} onActivateInChat={() => setAiTab('chat')} />
+              <AgentHubPanel fa={fa} onActivateInChat={() => setAiTab('chat')} onCollaborate={value => {
+                const report = externalReview(value);
+                if (!report) return;
+                clearActiveAgent();
+                setMessages(prev => [...prev, { id: makeId(), role: 'ai', kind: 'external-reference', content: fa ? 'پاسخ ایجنت خارجی به گفتگو پیوست؛ هنوز درخواستی به FBT ارسال نشده است.' : 'External reply attached; no request has been sent to FBT yet.', externalProviderReview: report, ui: { type: 'TEXT' } }]);
+                setInput(report.question); setAiTab('chat');
+              }} />
             ) : (
             <>
             {/* Neural orchestration graph: desktop only, same live agents. */}
