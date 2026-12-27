@@ -20,6 +20,7 @@ on:
       - 'server/guidedReport*.js'
       - 'test/guided-*'
       - 'src/lib/brainWorkClient.js'
+      - 'src/hooks/useWorkTask.js'
       - 'src/lib/neuromorphic/**'
       - 'src/components/ai/NeuromorphicRoomStrip.jsx'
       - 'src/components/ai/NeuromorphicCortexPanel.jsx'

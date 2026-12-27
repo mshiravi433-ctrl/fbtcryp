@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
 import AgentWorkCard from '../src/components/AgentWorkCard.jsx';
 import AgentWorkspace from '../src/components/AgentWorkspace.jsx';
 import { saveThreadSnapshot, loadThreadSnapshot } from '../src/lib/intent-ai/os/historyStore.js';
 import { workContextFromMessages } from '../src/lib/intent-ai/chat/workConversation.js';
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 const plan = { goal: 'Research BTC technicals and risk', locale: 'en', symbol: 'BTC', planDigest: 'a'.repeat(64), steps: [{ id: 'market_analyst', label: 'Market Analyst', toolId: 'world.market' }] };
 const value = { kind: 'plan', goal: plan.goal, symbol: 'BTC', plan };
 const mission = { id: 'job-1', goal: plan.goal, status: 'Running', input: { symbol: 'BTC' }, version: 9 };
@@ -108,4 +108,117 @@ it('offers multi-part and evidence-quality follow-ups without executing or refre
   fireEvent.click(screen.getByRole('button', { name: 'Gaps and reliability' }));
   expect(prompt).toHaveBeenLastCalledWith('What is missing and how reliable is this report?');
   expect(a.start).not.toHaveBeenCalled(); expect(a.command).not.toHaveBeenCalled(); expect(a.preview).not.toHaveBeenCalled();
+});
+
+it('ignores a late start when the same mounted card receives a different approved plan', async () => {
+  let finish, signal;
+  const a = api({ start: vi.fn((_plan, s) => { signal = s; return new Promise(resolve => { finish = resolve; }); }) }), change = vi.fn();
+  const view = render(<AgentWorkCard value={value} locale="en" api={a} onChange={change} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm and start research' }));
+  const next = { kind: 'plan', goal: 'Research ETH', symbol: 'ETH', plan: { ...plan, goal: 'Research ETH', symbol: 'ETH', planDigest: 'b'.repeat(64) } };
+  view.rerender(<AgentWorkCard value={next} locale="en" api={a} onChange={change} />);
+  expect(signal.aborted).toBe(true);
+  await act(async () => finish({ mission }));
+  expect(change).not.toHaveBeenCalled();
+  expect(screen.queryByRole('progressbar')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Confirm and start research' }).disabled).toBe(false);
+});
+it('ignores a late command review after changing the mounted task', async () => {
+  let finish;
+  const a = api({ turn: vi.fn(() => new Promise(resolve => { finish = resolve; })) }), change = vi.fn();
+  const view = render(<AgentWorkCard value={control} locale="en" api={a} onChange={change} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm pause research' }).disabled).toBe(false));
+  fireEvent.click(screen.getByRole('button', { name: 'Review command again' }));
+  const other = { kind: 'plan', goal: 'Research ETH', plan: { ...plan, goal: 'Research ETH' } };
+  view.rerender(<AgentWorkCard value={other} locale="en" api={a} onChange={change} />);
+  await act(async () => finish({ handled: true, agentWork: control, content: 'OLD TASK' }));
+  expect(change).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('chat-work-control')).toBeNull();
+});
+it('does not treat malformed start receipts as a successful registration', async () => {
+  const a = api({ start: vi.fn().mockResolvedValue({ mission: { id: 'other', goal: 'Wrong goal' } }) }), change = vi.fn();
+  render(<AgentWorkCard value={value} locale="en" api={a} onChange={change} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm and start research' }));
+  await screen.findByRole('alert');
+  expect(change).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Confirm and start research' }).disabled).toBe(false);
+});
+it('retains progress after a read failure but blocks commands until fresh status returns', async () => {
+  vi.useFakeTimers(); const a = api();
+  render(<AgentWorkCard value={{ kind: 'task', missionId: 'job-1' }} locale="en" api={a} />);
+  await act(async () => { await Promise.resolve(); });
+  a.detail.mockRejectedValueOnce(Error('private-credential'));
+  await act(async () => { await vi.advanceTimersByTimeAsync(5001); });
+  expect(screen.getByRole('progressbar').value).toBe(1);
+  expect(screen.getByRole('button', { name: 'Pause' }).disabled).toBe(true);
+  expect(document.body.textContent).not.toContain('private-credential');
+  await act(async () => { await vi.advanceTimersByTimeAsync(15001); });
+  expect(screen.getByRole('button', { name: 'Pause' }).disabled).toBe(false);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+it('blocks a confirmation when its last task read failed, even if the cached version matches', async () => {
+  vi.useFakeTimers(); const a = api();
+  render(<AgentWorkCard value={control} locale="en" api={a} />);
+  await act(async () => { await Promise.resolve(); });
+  expect(screen.getByRole('button', { name: 'Confirm pause research' }).disabled).toBe(false);
+  a.detail.mockRejectedValueOnce(Error('OFFLINE'));
+  await act(async () => { await vi.advanceTimersByTimeAsync(5001); });
+  expect(screen.getByRole('button', { name: 'Confirm pause research' }).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm pause research' }));
+  expect(a.command).not.toHaveBeenCalled();
+});
+it('retries a failed initial status read without starting or recreating the task', async () => {
+  const a = api({ detail: vi.fn().mockRejectedValueOnce(Error('OFFLINE')).mockResolvedValue(response()) });
+  render(<AgentWorkCard value={{ kind: 'task', missionId: 'job-1' }} locale="en" api={a} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry status' }));
+  await screen.findByRole('progressbar');
+  expect(a.detail).toHaveBeenCalledTimes(2); expect(a.start).not.toHaveBeenCalled();
+});
+it('does not poll invisible reference-only cards and slows terminal reports to one minute', async () => {
+  vi.useFakeTimers(); const a = api({ detail: vi.fn().mockResolvedValue({ ...response(), mission: { ...mission, status: 'Completed' } }) });
+  const view = render(<AgentWorkCard value={{ kind: 'reference', missionId: 'job-1' }} locale="en" api={a} />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(60001); });
+  expect(a.detail).not.toHaveBeenCalled();
+  view.rerender(<AgentWorkCard value={{ kind: 'task', missionId: 'job-1' }} locale="en" api={a} />);
+  await act(async () => { await Promise.resolve(); });
+  expect(a.detail).toHaveBeenCalledTimes(1);
+  await act(async () => { await vi.advanceTimersByTimeAsync(59000); });
+  expect(a.detail).toHaveBeenCalledTimes(1);
+  await act(async () => { await vi.advanceTimersByTimeAsync(1001); });
+  expect(a.detail).toHaveBeenCalledTimes(2);
+});
+it('never overlaps slow status requests or accepts a different task response', async () => {
+  vi.useFakeTimers(); let finish;
+  const a = api({ detail: vi.fn(() => new Promise(resolve => { finish = resolve; })) });
+  render(<AgentWorkCard value={{ kind: 'task', missionId: 'job-1' }} locale="en" api={a} />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
+  expect(a.detail).toHaveBeenCalledTimes(1);
+  await act(async () => finish({ ...response(), mission: { ...mission, id: 'WRONG' } }));
+  expect(screen.queryByRole('progressbar')).toBeNull();
+  expect(screen.getByRole('alert')).toBeTruthy();
+});
+it('aborts hidden reads and refreshes on return without accepting a late hidden response', async () => {
+  vi.useFakeTimers(); let finish;
+  const a = api({ detail: vi.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })).mockResolvedValue(response()) });
+  render(<AgentWorkCard value={{ kind: 'task', missionId: 'job-1' }} locale="en" api={a} />);
+  const signal = a.detail.mock.calls[0][1];
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+  fireEvent(document, new Event('visibilitychange'));
+  expect(signal.aborted).toBe(true);
+  await act(async () => finish(response()));
+  await act(async () => { await vi.advanceTimersByTimeAsync(60001); });
+  expect(screen.queryByRole('progressbar')).toBeNull(); expect(a.detail).toHaveBeenCalledTimes(1);
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+  fireEvent(document, new Event('visibilitychange'));
+  await act(async () => { await Promise.resolve(); });
+  expect(screen.getByRole('progressbar')).toBeTruthy(); expect(a.detail).toHaveBeenCalledTimes(2);
+});
+it('does not offer confirmations for terminal or unknown task states', async () => {
+  for (const status of ['Completed', 'Unknown']) {
+    const a = api({ detail: vi.fn().mockResolvedValue({ ...response(), mission: { ...mission, status } }) });
+    const view = render(<AgentWorkCard value={control} locale="en" api={a} />);
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByRole('button', { name: 'Confirm pause research' }).disabled).toBe(true);
+    view.unmount();
+  }
 });
