@@ -26,6 +26,15 @@ on:
       - 'test/intent-ai/intent-memory-continuity-probe.mjs'
       - 'test/openmodel-*.test.mjs'
       - 'test/fixtures/ai-response-contract-*.json'
+      - 'test/fixtures/ai-social-*.json'
+      - 'test/fixtures/isolated-runtime.env'
+      - 'test/intent-ai/auto-tier*.test.mjs'
+      - 'test/intent-ai/phase-status-summary-and-cron-jobs.test.mjs'
+      - 'scripts/probe-autotier.mjs'
+      - 'scripts/find-missing-awaits.mjs'
+      - 'scripts/lib/await-lint-scope.mjs'
+      - 'test/intent-ai/await-lint.test.mjs'
+      - 'test/intent-ai/ai-intelligence-ui-probe.mjs'
       - 'scripts/evaluate-ai-response-contract.mjs'
       - 'package*.json'
       - '.github/workflows/ai-response-contract.yml'
@@ -47,6 +56,10 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Offline transport, history and gold-contract gates
         run: npm run test:ai-response-contract
+      - name: Isolated runtime, exact cron registry and CPU tier-budget regressions
+        run: node --test test/intent-ai/auto-tier-evidence-route-runtime.test.mjs test/intent-ai/phase-status-summary-and-cron-jobs.test.mjs && node --test test/intent-ai/auto-tier-runtime.test.mjs && node --test test/intent-ai/await-lint.test.mjs
+      - name: Automatic-depth and guarded evidence UI wiring
+        run: node test/intent-ai/ai-intelligence-ui-probe.mjs
       - name: Provenance, numeric laundering and snapshot-time regression gates
         run: npm run test:ai-grounding
       - name: Offline price, search, RSS, provider-status and connection UI gates

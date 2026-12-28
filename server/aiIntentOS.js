@@ -1,10 +1,10 @@
+import { resolveReplyLanguage, gatewayLanguageInstruction } from './aiReplyLanguage.js';
 import { localSocialAcknowledgement } from '../src/lib/intent-ai/os/conversation/turnUnderstanding.js';
 import { aiExternalConnectionStatus } from './aiExternalConnections.js';
 import { evidenceNumber, observedMarketPrices, observationProvenance } from './aiEvidenceProvenance.js';
 import { normalizeConversationContext } from './aiConversationContext.js';
 import { createGroundedReportHandler } from "./guidedReportChat.js";
 import { gatewayRequestLifetime } from './aiRequestLifetime.js';
-import { gatewayLanguageInstruction } from './aiReplyLanguage.js';
 /**
  * FBT INTENT AI OS — the unified AI gateway (V1).
  * ---------------------------------------------------------------------------
@@ -194,7 +194,6 @@ import { hybridKnowledgeSearch, semanticKnowledgeReport } from '../src/lib/inten
    escalation ladder spends the REST of the fleet when the deterministic reply
    has nothing. Execution authority is untouched (§67). */
 import { composeSocialTurn } from './aiSocial.js';
-import { respondIn } from '../src/lib/intent-ai/os/conversation/languageSense.js';
 import { isConversationalOnly, isBareWhatsUp, BARE_WHATS_UP_REPLY } from '../src/lib/intent-ai/chat/conversationRoute.js';
 import { answerGap, escalateToProviders, ESCALATION_SCHEMA } from './aiEscalation.js';
 import { fetchNews } from './news.js';
@@ -2519,12 +2518,13 @@ function rememberDurableTurn(req, { message, goalDetected = false, intentType = 
 router.post('/chat', async (req, res) => {
   const message = String(req.body?.message || '').slice(0, MAX_MESSAGE);
   if (!message.trim()) return res.status(400).json({ ok: false, error: 'EMPTY_MESSAGE' });
+  const responseLanguage = resolveReplyLanguage({ message, locale: safe(req.body?.locale, 16) || 'fa' }).lang;
   // Same research conversation service as the independent Brain/workspace API.
   // Do not reuse the legacy AI-device hash for durable mission ownership.
   if (req.body?.agentWork || ((req.get('x-fbt-mission-device') || req.tgUser?.id) && workTurnKind(message))) {
     try {
       const owner = workOwnerIdentity({ device: req.get('x-fbt-mission-device'), telegramId: req.tgUser?.id, secret: process.env.MISSION_CONTROL_SECRET });
-      const turn = await getFbtBrain().workTurn({ owner, message, locale: safe(req.body?.locale, 5) || 'fa', context: req.body?.agentWork });
+      const turn = await getFbtBrain().workTurn({ owner, message, locale: responseLanguage, context: req.body?.agentWork });
       if (turn.handled) return res.json(asWorkChatReply(turn));
     } catch (error) { return res.status(error.status || 503).json({ ok: false, error: error.code || 'WORKER_UNAVAILABLE' }); }
   }
@@ -2533,23 +2533,23 @@ router.post('/chat', async (req, res) => {
     suggestions: [], executed: false, broadcasts: false, requiresUserSignature: false
   }, at: nowMs() });
   // Exact standalone acknowledgements stay free; never swallow mixed tasks.
-  const socialAck = localSocialAcknowledgement({ message, locale: safe(req.body?.locale, 5) || 'fa' });
+  const socialAck = localSocialAcknowledgement({ message, locale: responseLanguage });
   if (socialAck) return res.json({ ok: true, schema: 'fbt.ai-chat.v1', reply: {
-    text: socialAck, message: socialAck, ui: { type: 'TEXT' }, actions: [],
+    language: responseLanguage, text: socialAck, message: socialAck, ui: { type: 'TEXT' }, actions: [],
     suggestions: [], executed: false, broadcasts: false, requiresUserSignature: false
   }, at: nowMs() });
   // These are conversational, not market or execution requests. Re-check on
   // the server instead of trusting a browser hint, and never grant authority.
   if (isConversationalOnly(message)) {
     const answer = await escalateToProviders({
-      message, locale: safe(req.body?.locale, 5) || 'fa', taskType: 'general', deadlineMs: 18000,
+      message, locale: responseLanguage, taskType: 'general', deadlineMs: 18000,
       context: { recentMessages: Array.isArray(req.body?.messages) ? req.body.messages.slice(-24) : [] },
-      systemPrompt: 'You are FBT, a helpful conversational assistant. Respond directly and empathetically in the language of the user. For relationship questions give concrete, respectful advice. For insults remain calm and do not retaliate. Answer any substantive request; distinguish quoted abuse, self-criticism and criticism of your prior answer. Do not replace a concrete correction with a generic offer to help. Do not invent current events, account data or product facts. Never request secrets or claim to execute transactions.'
+      systemPrompt: 'You are FBT, a helpful conversational assistant. Respond directly and empathetically, following the reply-language contract. For relationship questions give concrete, respectful advice. For insults remain calm and do not retaliate. Answer any substantive request; distinguish quoted abuse, self-criticism and criticism of your prior answer. Do not replace a concrete correction with a generic offer to help. Do not invent current events, account data or product facts. Never request secrets or claim to execute transactions.'
     }).catch(() => null);
     if (!answer?.ok) return res.status(503).json({ ok: false, error: 'AI_UNAVAILABLE' });
     return res.json({ ok: true, schema: 'fbt.ai-chat.v1', reply: {
       text: stripInternalLeaks(answer.answer), message: stripInternalLeaks(answer.answer), ui: { type: 'TEXT' }, actions: [],
-      suggestions: [], provider: answer.answeredBy, executed: false, broadcasts: false,
+      suggestions: [], language: responseLanguage, provider: answer.answeredBy, executed: false, broadcasts: false,
       requiresUserSignature: false
     }, at: nowMs() });
   }
@@ -2557,7 +2557,7 @@ router.post('/chat', async (req, res) => {
      human is waiting for an answer that could use it. */
   const turnStartedAt = Date.now();
   const context = await buildAIContext(req, req.body || {}, { longTermQuery: message });
-  const locale = safe(req.body?.locale, 5) || null;
+  const locale = responseLanguage;
   const conversationId = safe(req.body?.conversationId, 64) || null;
   context.conversationId = conversationId;
   context.recentMessages = normalizeConversationContext(req.body?.messages).turns;
@@ -2936,7 +2936,7 @@ router.post('/chat', async (req, res) => {
   const productRead = detectProductQuestion(message)
     ? answerProduct({ message, locale: locale || 'fa' })
     : null;
-  const replyLang = respondIn(message, { declared: locale || 'fa' }).lang;
+  const replyLang = responseLanguage;
   const deterministicLocale = replyLang === 'fa' ? 'fa' : 'en';
   const human = formatHumanResponse({
     message,
@@ -3116,6 +3116,7 @@ router.post('/chat', async (req, res) => {
    * money (§67).
    */
   const socialTurn = composeSocialTurn({
+    replyLanguage: responseLanguage,
     u5,
     human,
     context,

@@ -28,7 +28,7 @@
  *   - the reply language is what the user wrote, not what the app displays
  */
 
-import { renderSocialReply } from '../src/lib/intent-ai/os/conversation/socialVoice.js';
+import { renderSocialReply, VOICE_LOCALES } from '../src/lib/intent-ai/os/conversation/socialVoice.js';
 import { buildEconomicBrief } from '../src/lib/intent-ai/os/conversation/economicBrief.js';
 import { SOCIAL_ACTS } from '../src/lib/intent-ai/os/conversation/socialIntent.js';
 
@@ -48,7 +48,7 @@ const SMALL_TALK_KINDS = new Set(['GREETING', 'THANKS', 'CASUAL']);
  * @returns {{handled: boolean, text?: string, social?: object, brief?: object,
  *   skipCollaboration?: boolean, providerCalls: 0, schema: string}}
  */
-export function composeSocialTurn({ u5 = null, human = null, context = {}, locale = 'fa', now = Date.now(), transparency = false } = {}) {
+export function composeSocialTurn({ u5 = null, human = null, context = {}, locale = 'fa', replyLanguage = null, now = Date.now(), transparency = false } = {}) {
   const social = u5?.social || null;
   const notHandled = { handled: false, providerCalls: 0, schema: SOCIAL_TURN_SCHEMA };
   if (!social || !social.social || !social.pure) return notHandled;
@@ -60,7 +60,8 @@ export function composeSocialTurn({ u5 = null, human = null, context = {}, local
     return { ...notHandled, reason: 'EXECUTION_TURN_OWNS_REPLY' };
   }
 
-  const lang = social.lang || String(locale || 'fa').toLowerCase().split('-')[0] || 'en';
+  const lang = VOICE_LOCALES.includes(replyLanguage) ? replyLanguage
+    : social.lang || String(locale || 'fa').toLowerCase().split('-')[0] || 'en';
   const seed = `${social.act}:${context?.conversationSeed || ''}:${Math.floor(Number(now) / 3_600_000)}`;
 
   /* ── WHATS_UP → warmth + economic brief ─────────────────────────────────── */

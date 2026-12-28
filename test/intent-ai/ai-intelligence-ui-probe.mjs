@@ -82,8 +82,11 @@ assert.ok(policy.includes('providerAnswered'), 'the no-provider outcome is disti
 assert.ok(policy.includes('clarificationOnly'), 'the incomplete-input path preserves one slot question');
 assert.ok(policy.includes('internalSynthesis'), 'internal synthesis is not counted unless independently grounded');
 assert.ok(route.includes("from './aiEvidenceFallback.js'"), 'the real chat route uses the evidence policy');
-assert.ok(route.includes('const evidenceFallbackApplied = Boolean(evidenceRequired && !answerEvidence.available)'),
+assert.ok(route.includes('const evidenceFallbackApplied = Boolean(evidenceRequired && !answerEvidence.available && !planCardAnswered)'),
   'a required but unsupported response is replaced before shipping');
+assert.ok(route.includes("['STRATEGY_PLAN_CARD', 'GOAL_PLAN_CARD'].includes(String(human.ui?.type || ''))")
+  && route.includes('Boolean(human.strategyRequest || human.goalRequest || human.goalDetected === true)'),
+  'the sole plan-card exception must be a recognized plan restating an actual user request');
 assert.ok(route.includes('fallbackApplied: evidenceFallbackApplied'), 'the reply reports when the evidence gate changed it');
 assert.ok(route.includes('pendingIntent: Boolean(pendingIntent)'), 'pending execution is excluded from the factual-answer fallback');
 assert.ok(route.includes('actionPlan: Boolean(human.actionPlan)'), 'staged financial actions keep their confirmation path');

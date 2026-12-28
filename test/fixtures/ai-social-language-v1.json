@@ -1,0 +1,103 @@
+{
+  "schema": "fbt.social-language-corpus.v1",
+  "version": "1.0.0",
+  "scope": "offline-cues-and-language-contract-not-live-model-quality",
+  "locales": [
+    {
+      "lang": "fa",
+      "thanks": "ممنون",
+      "correction": "منظورم این نبود",
+      "clarification": "متوجه نشدم",
+      "answer": "متوجه شدم؛ منظورت را دوباره بررسی می‌کنم.",
+      "action": "نفهمیدم، انتقال بده"
+    },
+    {
+      "lang": "en",
+      "thanks": "Thank you",
+      "correction": "You misunderstood",
+      "clarification": "I don't understand",
+      "answer": "Understood; I will revisit what you meant.",
+      "action": "You misunderstood, transfer it"
+    },
+    {
+      "lang": "ar",
+      "thanks": "شكرًا",
+      "correction": "هذا ليس ما قصدته",
+      "clarification": "لم أفهم",
+      "answer": "فهمت، سأراجع معنى سؤالك بدلًا من تكرار الإجابة السابقة، ثم أوضح النقطة المقصودة بمثال بسيط.",
+      "action": "لم أفهم، تحويل المال"
+    },
+    {
+      "lang": "tr",
+      "thanks": "Teşekkürler",
+      "correction": "bunu kastetmedim",
+      "clarification": "anlamadım",
+      "answer": "Anladım, ne demek istediğini yeniden değerlendireceğim.",
+      "action": "anlamadım, gönder"
+    },
+    {
+      "lang": "ru",
+      "thanks": "Спасибо",
+      "correction": "я не это имел в виду",
+      "clarification": "я не понимаю",
+      "answer": "Понятно, я ещё раз уточню смысл вашего вопроса.",
+      "action": "я не понимаю, купить еще"
+    },
+    {
+      "lang": "zh",
+      "thanks": "谢谢",
+      "correction": "我不是这个意思",
+      "clarification": "我不明白",
+      "answer": "明白了，你希望我重新理解问题，而不是重复之前的回答。我会用简单的例子解释，并说明哪些信息还不确定。",
+      "action": "我不明白，买一些"
+    },
+    {
+      "lang": "hi",
+      "thanks": "धन्यवाद",
+      "correction": "मेरा मतलब यह नहीं था",
+      "clarification": "मुझे समझ नहीं आया",
+      "answer": "समझ गया। मैं आपके सवाल का आशय फिर से देखूँगा।",
+      "action": "मुझे समझ नहीं आया, खरीद"
+    },
+    {
+      "lang": "ur",
+      "thanks": "شکریہ",
+      "correction": "میرا مطلب یہ نہیں تھا",
+      "clarification": "مجھے سمجھ نہیں آیا",
+      "answer": "سمجھ گیا، میں آپ کی بات کا مطلب دوبارہ دیکھوں گا۔",
+      "action": "مجھے سمجھ نہیں آیا، بھیج"
+    },
+    {
+      "lang": "id",
+      "thanks": "Terima kasih",
+      "correction": "bukan itu maksud saya",
+      "clarification": "saya tidak mengerti",
+      "answer": "Baik, saya akan meninjau kembali maksud pertanyaan Anda.",
+      "action": "saya tidak mengerti, beli lagi"
+    },
+    {
+      "lang": "es",
+      "thanks": "Gracias",
+      "correction": "no es lo que quise decir",
+      "clarification": "no entiendo",
+      "answer": "Entendido, revisaré lo que querías decir.",
+      "action": "no entiendo, comprar más"
+    },
+    {
+      "lang": "pt",
+      "thanks": "Obrigado",
+      "correction": "não foi isso que eu quis dizer",
+      "clarification": "não entendi",
+      "answer": "Entendi. Vou rever o sentido da sua pergunta.",
+      "action": "não entendi, vender tudo"
+    },
+    {
+      "lang": "fr",
+      "thanks": "Merci",
+      "correction": "ce n’est pas ce que je voulais dire",
+      "clarification": "je ne comprends pas",
+      "answer": "D’accord, je vais reprendre le sens de votre question.",
+      "action": "je ne comprends pas, acheter encore"
+    }
+  ]
+}
