@@ -1,3 +1,4 @@
+import { understandTurn, renderTurnUnderstanding, localSocialAcknowledgement } from '../src/lib/intent-ai/os/conversation/turnUnderstanding.js';
 /**
  * FBT SMART INTENT OS — AI UPGRADE 5: COLLABORATIVE INTELLIGENCE ENGINE
  * ---------------------------------------------------------------------------
@@ -485,13 +486,14 @@ const ROLE_TASK = {
   [AI_ROLES.FINAL_ANSWER_AI]: 'reasoning'
 };
 
-async function runRole({ role, message, contextBlock, locale, deps, maxTokens = 600, fleet = null, seat = 0, intelligence = null, systemOverride = null, counterCase = false, economistLens = '', socialBrief = '', strategyBrief = '', decisionBrief = '', dialogueBrief = '', professorBrief = '', researchBrief = '', marketBrief = '', requestBrief = '', emotionBrief = '', situationBrief = '', discourseBrief = '', productBrief = '', partialBrief = '', turnBudget = null }) {
+async function runRole({ role, message, contextBlock, locale, deps, maxTokens = 600, fleet = null, seat = 0, intelligence = null, systemOverride = null, counterCase = false, economistLens = '', socialBrief = '', strategyBrief = '', decisionBrief = '', dialogueBrief = '', professorBrief = '', researchBrief = '', marketBrief = '', requestBrief = '', emotionBrief = '', situationBrief = '', discourseBrief = '', productBrief = '', partialBrief = '', turnBudget = null, turnBrief = '' }) {
   /*
    * ─── DEEP REASONING CONTRACT (smartest mode only) ─────────────────────────
    * The role prompts are shared by every mode, so the extra discipline lives
    * here: identify the deciding facts first, weigh the counter-case, and never
    * introduce a number/price/date that the evidence block does not contain.
-   * `balanced` and `swift` send the exact prompt they always did.
+   * `balanced` and `swift` omit deep reasoning, but still share the
+   * bounded conversational understanding contract.
    */
   const deepReasoning = getIntelligenceProfile(intelligence).id === 'max'
     ? '\nDEEP REASONING (FBT smartest mode): before answering, identify the 2-3 facts that actually decide this question and reason from them. Name the strongest counter-argument against your own conclusion. Never introduce a number, price, date, balance or percentage that is absent from the provided data; write "not readable" instead of a guess. If the evidence is thin, say which specific reading would settle it.'
@@ -517,12 +519,13 @@ async function runRole({ role, message, contextBlock, locale, deps, maxTokens = 
   const counterCaseContract = counterCase
     ? '\nRED TEAM (you hold the dissenting seat): the other analysts will argue the obvious reading of this data. Assume that reading is WRONG and build the strongest case the evidence can actually support for the opposite conclusion. Do not hedge into "both sides"; give the counter-conclusion, the evidence that would have to be true for it, and the single reading that would settle which side is right. You may not introduce any number that is absent from the provided data.'
     : '';
-  const system = systemOverride
+  const roleSystem = systemOverride
     ? `${systemOverride}\n${ANALYSIS_JSON_SHAPE}${deepReasoning}${reasoningContract}`
     /* The economist's lens is a reasoning contract, not a costume: it rides on
        the specialists and the synthesiser, never on the reviewer (whose job is
        to break the draft, not to reason about the economy). */
     : `${ROLE_PROMPTS[role] || ROLE_PROMPTS[AI_ROLES.FINAL_ANSWER_AI]}\n${ANALYSIS_JSON_SHAPE}${deepReasoning}${reasoningContract}${counterCaseContract}${socialBrief ? `\n${socialBrief}` : ''}${economistLens ? `\n${economistLens}` : ''}${strategyBrief ? `\n${strategyBrief}` : ''}${decisionBrief ? `\n${decisionBrief}` : ''}${dialogueBrief ? `\n${dialogueBrief}` : ''}${professorBrief ? `\n${professorBrief}` : ''}${researchBrief ? `\n${researchBrief}` : ''}${marketBrief ? `\n${marketBrief}` : ''}${requestBrief ? `\n${requestBrief}` : ''}${emotionBrief ? `\n${emotionBrief}` : ''}${situationBrief ? `\n${situationBrief}` : ''}${discourseBrief ? `\n${discourseBrief}` : ''}${productBrief ? `\n${productBrief}` : ''}${partialBrief ? `\n${partialBrief}` : ''}`;
+  const system = [roleSystem, turnBrief].filter(Boolean).join('\n');
   /*
    * ─── THE USER'S LANGUAGE, NOT THE APP'S TWO ─────────────────────────────
    * This line used to be a ternary: Persian or English. Everything a Turkish,
@@ -926,7 +929,7 @@ export function collaborativeAnswerCacheKey({ message = '', context = {}, locale
       turns: normalizeConversationContext(context.recentMessages || []).turns },
     // Every answer-shaping input belongs in identity, not only the portfolio.
     // A quoted preference or tool price must not reuse another owner's draft.
-    groundTruth: { contract: 'collaboration-evidence-v3', owner, context, entities, analysis, transparency,
+    groundTruth: { contract: 'collaboration-evidence-v4-conversation', owner, context, entities, analysis, transparency,
       observationFreshness: { market: observationProvenance(context.market).usable,
         portfolio: observationProvenance(context.portfolio, { client: true }).usable,
         yields: (Array.isArray(context.yields) ? context.yields : []).slice(0, 40).map(row => observationProvenance(row).usable) } },
@@ -1281,6 +1284,11 @@ async function runCollaborativeAnalysisInner({
    * message leaves unsaid. The brief tells the specialists how to answer this
    * PERSON; an unremarkable question renders nothing and keeps its prompt.
    */
+  const conversationalRead = understandTurn({ message, messages: context.recentMessages });
+  const turnBrief = renderTurnUnderstanding(conversationalRead);
+  const needsContextualReply = conversationalRead.feedback.repairRequested
+    || ['clarification', 'reported_abuse', 'directed_abuse', 'playful', 'disengage'].includes(conversationalRead.act)
+    || conversationalRead.selfCritical;
   const socialRead = mode === 'max' && plan.level >= 2
     ? readSocialContext({ message, locale, history: context?.conversationSummary || '' })
     : null;
@@ -1775,7 +1783,10 @@ async function runCollaborativeAnalysisInner({
     return result;
   }
 
-  if (plan.level === 1 || !externalConfigured) {
+  const socialAck = localSocialAcknowledgement({ message, locale });
+  if (socialAck && plan.level === 1) {
+    result.answer = socialAck;
+  } else if (plan.level === 1 || !externalConfigured) {
     /*
      * A short message that discloses a state («ناراحتم», «خسته شدم») is not a
      * shrug. In the smartest mode it gets one real, careful reply instead of
@@ -1788,7 +1799,7 @@ async function runCollaborativeAnalysisInner({
       && Number(emotionRead?.intensity) >= 0.4
       && plan.conversationKind === CONVERSATION_KINDS.CASUAL;
     if (disclosing) {
-      const single = await withDeadline(runRole({
+      const single = await withDeadline(runRole({ turnBrief,
         turnBudget,
         role: AI_ROLES.CONVERSATION_AI,
         message,
@@ -1809,14 +1820,14 @@ async function runCollaborativeAnalysisInner({
         result.answer = naturalConversationReply(plan.conversationKind, isFa, { locale, social: plan.social }) || result.answer || '';
         result.degraded = true;
       }
-    } else if (!isDistressTurn && (plan.conversationKind === CONVERSATION_KINDS.GREETING || plan.conversationKind === CONVERSATION_KINDS.THANKS || plan.conversationKind === CONVERSATION_KINDS.CASUAL)) {
+    } else if (!isDistressTurn && !needsContextualReply && (plan.conversationKind === CONVERSATION_KINDS.GREETING || plan.conversationKind === CONVERSATION_KINDS.THANKS || plan.conversationKind === CONVERSATION_KINDS.CASUAL)) {
       const socialLine = naturalConversationReply(plan.conversationKind, isFa, { locale, social: plan.social });
       result.answer = socialLine || result.answer || '';
       result.degraded = !externalConfigured && plan.level > 1;
     } else if (!externalConfigured) {
       applyDegraded();
     } else {
-      const single = await withDeadline(runRole({ role: AI_ROLES.CONVERSATION_AI, message, contextBlock, locale, deps: D, maxTokens: tokensFor(400, 'fast'), fleet, seat: 0, intelligence: mode, turnBudget }), null);
+      const single = await withDeadline(runRole({ turnBrief, role: AI_ROLES.CONVERSATION_AI, message, contextBlock, locale, deps: D, maxTokens: tokensFor(400, 'fast'), fleet, seat: 0, intelligence: mode, turnBudget }), null);
       if (single?.ok) {
         analyses.push(single);
         result.answer = single.answer;
@@ -1829,7 +1840,7 @@ async function runCollaborativeAnalysisInner({
       : plan.taskTypes.includes('crypto-analysis') || plan.taskTypes.includes('research') ? AI_ROLES.CRYPTO_RESEARCH_AI
       : plan.taskTypes.includes('risk') ? AI_ROLES.RISK_AI
       : AI_ROLES.CRYPTO_RESEARCH_AI;
-    const single = await withDeadline(runRole({ role, message, contextBlock, locale, deps: D, maxTokens: tokensFor(600), fleet, seat: 0, intelligence: mode, emotionBrief, situationBrief, discourseBrief, productBrief, partialBrief, turnBudget }), null);
+    const single = await withDeadline(runRole({ turnBrief, role, message, contextBlock, locale, deps: D, maxTokens: tokensFor(600), fleet, seat: 0, intelligence: mode, emotionBrief, situationBrief, discourseBrief, productBrief, partialBrief, turnBudget }), null);
     if (single?.ok) { analyses.push(single); result.answer = single.answer; }
     else { applyDegraded(); }
   } else if (plan.level === 3) {
@@ -1838,7 +1849,7 @@ async function runCollaborativeAnalysisInner({
        analyses are genuinely different providers, not one model twice. */
     const roles = pickAnalysisRoles(plan, 2);
     const settled = await withDeadline(
-      Promise.all(roles.map((r, i) => runRole({ role: r, message, contextBlock, locale, deps: D, maxTokens: tokensFor(600), fleet, seat: i, intelligence: mode, socialBrief, strategyBrief, decisionBrief, dialogueBrief, professorBrief, researchBrief, marketBrief, requestBrief, emotionBrief, situationBrief, discourseBrief, productBrief, partialBrief, turnBudget }))),
+      Promise.all(roles.map((r, i) => runRole({ turnBrief, role: r, message, contextBlock, locale, deps: D, maxTokens: tokensFor(600), fleet, seat: i, intelligence: mode, socialBrief, strategyBrief, decisionBrief, dialogueBrief, professorBrief, researchBrief, marketBrief, requestBrief, emotionBrief, situationBrief, discourseBrief, productBrief, partialBrief, turnBudget }))),
       []
     );
     analyses.push(...(settled || []).filter(Boolean));
@@ -1860,7 +1871,7 @@ async function runCollaborativeAnalysisInner({
     const wantedAnalyses = Math.max(baseAnalyses, Math.min(5, Number(modeProfile.analysesCount) || baseAnalyses));
     const roles = pickAnalysisRoles(plan, wantedAnalyses, wantedAnalyses);
     const settled = await withDeadline(
-      Promise.all(roles.map((r, i) => runRole({
+      Promise.all(roles.map((r, i) => runRole({ turnBrief,
         turnBudget,
         role: r,
         message,
@@ -1919,7 +1930,7 @@ async function runCollaborativeAnalysisInner({
     if (valid.length >= 2 && !overBudget() && !verificationSkippedForBudget) {
       /* Cross-examination: the verification role sees the other analyses. */
       const digest = valid.map((a) => `[${a.role}] ${String(a.answer).slice(0, 400)}`).join('\n\n');
-      const verifier = await withDeadline(runRole({
+      const verifier = await withDeadline(runRole({ turnBrief,
         turnBudget,
         role: AI_ROLES.VERIFICATION_AI,
         message: `${message}\n\nCANDIDATE ANALYSES TO CHALLENGE:\n${digest}`,
@@ -2014,7 +2025,7 @@ async function runCollaborativeAnalysisInner({
       const revisionRule = modeProfile.selfCritique
         ? '\n\nHARD RULE: do not introduce a number, price, date or percentage that is absent from the data above. If two analyses disagree, state which evidence wins and what remains unknown.'
         : '';
-      const finalRole = await withDeadline(runRole({
+      const finalRole = await withDeadline(runRole({ turnBrief,
         turnBudget,
         role: AI_ROLES.FINAL_ANSWER_AI,
         /* The paths ride along with the conclusions. */
@@ -2195,7 +2206,7 @@ async function runCollaborativeAnalysisInner({
             intelligence: mode,
             systemOverride: CRITIQUE_SYSTEM
           };
-          const critic = await withDeadline(runRole({ ...criticRole, turnBudget }), null, critiqueBudget);
+          const critic = await withDeadline(runRole({ turnBrief, ...criticRole, turnBudget }), null, critiqueBudget);
           const repaired = String(critic?.answer || '').trim();
           const substantial = repaired.length >= 40 && (
             draft.length < 200 ? repaired.length >= 40 : repaired.length >= Math.round(draft.length * 0.6)

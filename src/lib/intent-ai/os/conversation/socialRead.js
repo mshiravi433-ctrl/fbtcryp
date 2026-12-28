@@ -1,3 +1,4 @@
+import { unnegatedAffectText, understandTurn } from './turnUnderstanding.js';
 import { matchFoldedPhrase, matchAnyTerm } from '../regexCache.js';
 
 /**
@@ -28,7 +29,8 @@ import { matchFoldedPhrase, matchAnyTerm } from '../regexCache.js';
  * answer; when the read is unremarkable it returns '' so an ordinary, neutral
  * question keeps the exact prompt it always had.
  *
- * Only the smartest mode sends the brief (balanced/swift stay byte-identical).
+ * Only the smartest mode sends this detailed brief. The separate bounded
+ * turn-understanding contract is shared across modes.
  */
 
 export const SOCIAL_READ_SCHEMA = 'fbt.ai-social-read.v1';
@@ -39,7 +41,7 @@ const PERSIAN_DIGITS = /[\u06F0-\u06F9]/g;
 function fold(text) {
   return String(text || '')
     .replace(PERSIAN_DIGITS, (d) => String(d.charCodeAt(0) - 0x06F0))
-    .replace(/\u200c/g, '')
+    .replace(/\u200c/g, ' ')
     .replace(/[\u064a\u0649]/g, 'ی')
     .replace(/\u0643/g, 'ک')
     .toLowerCase()
@@ -80,7 +82,7 @@ const INFORMAL = [
 ];
 
 const HOSTILE = [
-  'احمق', 'بیفایده', 'چرت', 'مزخرف', 'مسخره', 'کلاهبردار', 'دروغگو', 'چی داری میگی',
+  'احمق', 'بیفایده', 'بی فایده', 'چرت', 'مزخرف', 'مسخره', 'کلاهبردار', 'دروغگو', 'چی داری میگی',
   'idiot', 'stupid', 'useless', 'trash', 'garbage', 'scam', 'liar', 'nonsense'
 ];
 
@@ -230,7 +232,8 @@ function significantWords(raw) {
  */
 export function readSocialContext({ message = '', locale = 'fa', history = '' } = {}) {
   const raw = String(message || '').trim();
-  const text = fold(raw);
+  const text = fold(unnegatedAffectText(raw));
+  const turn = understandTurn({ message: raw });
   const historyText = fold(history);
   const signals = [];
 
@@ -238,7 +241,10 @@ export function readSocialContext({ message = '', locale = 'fa', history = '' } 
   const informalHits = INFORMAL.filter((w) => phrase(text, w)).length;
   const register = formalHits > informalHits ? 'formal' : informalHits > formalHits ? 'informal' : 'neutral';
 
-  const tone = detectTone(text);
+  let tone = detectTone(text);
+  if (tone === 'hostile' && ['self', 'third_party', 'quoted_or_negated'].includes(turn.target)) tone = 'neutral';
+  if (tone === 'hostile' && turn.act === 'playful') tone = 'playful';
+  if (turn.feedback.repairRequested && turn.toneCue === 'frustrated') tone = 'frustrated';
   if (tone !== 'neutral') signals.push(`tone:${tone}`);
 
   const distress = anyPhrase(text, DISTRESS);

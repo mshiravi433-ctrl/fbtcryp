@@ -1,3 +1,4 @@
+import { unnegatedAffectText, understandTurn } from '../src/lib/intent-ai/os/conversation/turnUnderstanding.js';
 import { matchTerm, countMatchingTerms } from '../src/lib/intent-ai/os/regexCache.js';
 
 /**
@@ -91,9 +92,9 @@ const ANGER = [
 ];
 
 const SHAME = [
-  'احمقم', 'احمق', 'خنگم', 'خنگ', 'بی‌عقل', 'بی عقلم', 'نادان', 'تقصیر خودم', 'خودمو نمی‌بخشم',
+  'احمقم', 'خنگم', 'بی عقلم', 'تقصیر خودم', 'خودمو نمی‌بخشم',
   'چرا این‌کارو کردم', 'چرا این کارو کردم', 'خجالت', 'شرمنده',
-  'stupid', 'idiot', 'my fault', 'ashamed', 'embarrassed', 'i am dumb', "i'm dumb"
+  "i am stupid", "i'm stupid", "i am an idiot", "i'm an idiot", 'my fault', 'ashamed', 'embarrassed', 'i am dumb', "i'm dumb"
 ];
 
 const HOPE = ['امیدوار', 'امید', 'انشالله', 'ان شاالله', 'باور دارم', 'میشه', 'hopeful', 'hope', 'believe it will'];
@@ -116,11 +117,6 @@ const BOOSTERS = [
   'very', 'really', 'so much', 'extremely', 'totally', 'completely'
 ];
 const DIMINISHERS = ['کمی', 'یه ذره', 'یکم', 'کم', 'تقریباً', 'a bit', 'a little', 'slightly', 'somewhat'];
-
-const NEGATED = [
-  'نگران نیستم', 'نمی‌ترسم', 'نمیترسم', 'ترسی ندارم', 'مشکلی نیست', 'عصبانی نیستم', 'ناراحت نیستم',
-  'خوشحال نیستم', 'امیدوار نیستم', 'not worried', 'not afraid', "don't worry", 'not angry', 'not sad'
-];
 
 const PLATFORM_TARGET = ['برنامه', 'اپلیکیشن', 'اپ', 'سایت', 'پلتفرم', 'صرافی', 'پشتیبانی', 'شما', 'شماها', 'fbt', 'app', 'platform', 'support', 'you'];
 const MARKET_TARGET = ['بازار', 'قیمت', 'بیت‌کوین', 'بیت کوین', 'اتریوم', 'سیگنال', 'market', 'price', 'btc', 'eth'];
@@ -150,8 +146,7 @@ function intensityOf(text, categories) {
   if (!hits) return { hits: 0, intensity: 0 };
   const boosters = countHits(text, BOOSTERS);
   const diminishers = countHits(text, DIMINISHERS);
-  const negated = countHits(text, NEGATED);
-  const raw = 0.35 + Math.min(hits, 4) * 0.12 + boosters * 0.08 - diminishers * 0.2 - negated * 0.3;
+  const raw = 0.35 + Math.min(hits, 4) * 0.12 + boosters * 0.08 - diminishers * 0.2;
   return { hits, intensity: Math.max(0, Math.min(1, Number(raw.toFixed(2)))) };
 }
 
@@ -189,13 +184,14 @@ const NEEDS = {
  */
 export function readEmotion({ message = '', locale = 'fa', history = '', social = null } = {}) {
   const raw = String(message || '');
-  const text = fold(raw);
+  const text = fold(unnegatedAffectText(raw));
+  const turn = understandTurn({ message: raw });
 
   const categories = { fear: FEAR, grief: GRIEF, anger: ANGER, shame: SHAME, hope: HOPE, relief: RELIEF, joy: JOY, loneliness: LONELY, burnout: BURNOUT };
   const scores = {};
   for (const [name, list] of Object.entries(categories)) {
     const hits = countHits(text, list);
-    if (hits) scores[name] = hits;
+    if (hits && !(name === 'shame' && ['assistant', 'third_party', 'quoted_or_negated'].includes(turn.target))) scores[name] = hits;
   }
 
   const { intensity } = intensityOf(text, categories);
@@ -205,11 +201,8 @@ export function readEmotion({ message = '', locale = 'fa', history = '', social 
      position, not a reading error. */
   const mixed = ranked.slice(1).filter(([, hits]) => hits > 0).map(([name]) => name).slice(0, 3);
 
-  const negatedAll = countHits(text, NEGATED);
   const despair = countHits(text, DESPAIR);
-  const effectiveIntensity = negatedAll && ranked.length <= negatedAll
-    ? Math.max(0, Number((intensity - 0.4).toFixed(2)))
-    : Math.min(1, Number((intensity + despair * 0.25).toFixed(2)));
+  const effectiveIntensity = ranked.length ? Math.min(1, Number((intensity + despair * 0.25).toFixed(2))) : 0;
 
   const selfDirected = primary === 'shame' || has(text, 'تقصیر خودم') || has(text, 'خودمو') || has(text, 'my fault');
   const otherDirected = ['anger', 'fear', 'grief'].includes(primary) ? causeOf(text, primary) : null;
