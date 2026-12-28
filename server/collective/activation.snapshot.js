@@ -5,25 +5,25 @@
  * Contains public addresses and chain-bound verification facts only.
  * No private key, credentialed RPC, keeper secret or user data is published.
  *
- * run 47834637864 · commit be796cc · 2026-12-07T13:51:50.809Z
+ * run 52289009914 · commit 1d616c5 · 2026-12-28T11:53:36.869Z
  */
 export const ACTIVATION_SNAPSHOT = Object.freeze({
   "schema": "fbt.collective.activation.snapshot.v1",
-  "generatedAt": "2026-12-07T13:51:50.809Z",
+  "generatedAt": "2026-12-28T11:53:36.869Z",
   "source": "github-actions",
   "repo": "mshiravi433-ctrl/fbtcryp",
-  "commit": "be796ccafcc76bc2bbe1a57deb4b35b726b02415",
+  "commit": "1d616c52438ae01ea1614849f88e7765ce0c0684",
   "workflow": "collective-activation.yml",
   "run": {
-    "id": 47834637864,
-    "number": 24,
-    "url": "https://github.com/mshiravi433-ctrl/fbtcryp/actions/runs/47834637864",
+    "id": 52289009914,
+    "number": 27,
+    "url": "https://github.com/mshiravi433-ctrl/fbtcryp/actions/runs/52289009914",
     "event": "schedule",
     "conclusion": "success",
-    "headSha": "be796ccafcc76bc2bbe1a57deb4b35b726b02415",
-    "createdAt": "2026-12-07T13:49:52.000Z",
-    "updatedAt": "2026-12-07T13:51:50.809Z",
-    "durationSeconds": 119
+    "headSha": "1d616c52438ae01ea1614849f88e7765ce0c0684",
+    "createdAt": "2026-12-28T11:52:06.000Z",
+    "updatedAt": "2026-12-28T11:53:36.869Z",
+    "durationSeconds": 91
   },
   "checks": [
     {
@@ -48,7 +48,7 @@ export const ACTIVATION_SNAPSHOT = Object.freeze({
       "id": "rehearsal",
       "label": "Full local rehearsal (deploy → timelock → activate → deposit)",
       "ok": true,
-      "detail": "23 transactions · vault created · gas 23658989 units"
+      "detail": "23 transactions · vault created · gas 23658941 units"
     }
   ],
   "artifacts": [
