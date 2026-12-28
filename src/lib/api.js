@@ -99,7 +99,8 @@ async function fetchJson(url, { timeout = 12000, withMeta = false } = {}) {
 const EMPTY_TTL_MS = 4000;
 
 /** Try our backend, then live public providers, then the offline snapshot. */
-async function resilient(key, { backend, direct, fallback, ttl = 30000 }) {
+async function resilient(key, options) {
+  const { ttl = 30000 } = options;
   const cached = memo.get(key);
   if (cached) {
     /*
@@ -114,8 +115,9 @@ async function resilient(key, { backend, direct, fallback, ttl = 30000 }) {
     if (Date.now() - cached.at < maxAge) return cached.data;
   }
 
-  if (pendingReads.has(key)) return pendingReads.get(key);
-  const task = Promise.resolve().then(() => readResilient(key, { backend, direct, fallback }, task));
+  const active = pendingReads.get(key);
+  if (active) return active;
+  const task = Promise.resolve().then(() => readResilient(key, options, task));
   pendingReads.set(key, task);
   try { return await task; }
   finally { if (pendingReads.get(key) === task) pendingReads.delete(key); }

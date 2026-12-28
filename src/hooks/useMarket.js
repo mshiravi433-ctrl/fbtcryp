@@ -30,8 +30,7 @@ export function usePoll(fn, deps = [], intervalMs = 30000) {
     if (pending.current) return pending.current;
     const fn = fnRef.current;
     const id = ++requestId.current;
-    const task = Promise.resolve().then(async () => {
-      if (!alive.current || id !== requestId.current) return;
+    const task = (async () => {
       try {
         const d = await fn();
         if (!alive.current || id !== requestId.current) return;
@@ -43,7 +42,7 @@ export function usePoll(fn, deps = [], intervalMs = 30000) {
       } finally {
         if (alive.current && id === requestId.current) setLoading(false);
       }
-    });
+    })();
     pending.current = task;
     void task.finally(() => { if (pending.current === task) pending.current = null; });
     return task;
