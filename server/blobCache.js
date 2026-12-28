@@ -253,14 +253,17 @@ async function vercelSetEntry(path, entry, ttlMs) {
  * fall through on a Redis miss: doing so would turn every legitimate cache
  * miss into another billable/blocked Blob Advanced Request.
  */
-export async function blobGet(key) {
+async function blobEntry(key) {
   const path = safeKey(key);
   const entry = upstashConfigured()
     ? await upstashGetEntry(path)
     : await vercelGetEntry(path);
-  if (!entry || typeof entry.expires !== 'number' || Date.now() > entry.expires) return null;
-  return entry.value;
+  if (!entry || !Object.hasOwn(entry, 'value') || !Number.isFinite(entry.expires) || Date.now() >= entry.expires) return null;
+  return entry;
 }
+
+/** Preserve the public value-only contract for existing consumers. */
+export async function blobGet(key) { return (await blobEntry(key))?.value ?? null; }
 
 /** Upstash fully suppresses Blob writes when both credentials still exist. */
 export async function blobSet(key, value, ttlMs) {
@@ -286,31 +289,58 @@ export async function blobSet(key, value, ttlMs) {
  * after a provider had already recovered. A degraded value is now kept just
  * long enough to stop a retry storm, then re-attempted.
  */
+// A memo is a cache namespace: never join two independent in-memory stores.
+const pendingByMemo = new WeakMap();
+const pendingWithoutMemo = new Map();
+function pendingFor(memo) {
+  if (!memo || typeof memo !== 'object') return pendingWithoutMemo;
+  let pending = pendingByMemo.get(memo);
+  if (!pending) { pending = new Map(); pendingByMemo.set(memo, pending); }
+  return pending;
+}
+
+/** Register the existing best-effort cache write with Fluid's request
+ * lifecycle. Detached writes can otherwise be frozen immediately after JSON
+ * is sent, leaving the next cold instance to recompute the same result. */
+function retainCacheWrite(promise) {
+  const safe = promise.catch(() => {});
+  try {
+    const context = globalThis[Symbol.for('@vercel/request-context')]?.get?.();
+    if (typeof context?.waitUntil === 'function') context.waitUntil(safe);
+  } catch { /* Local/container hosts keep the same non-blocking behavior. */ }
+}
+
 export async function withPersistentCache(key, ttlMs, producer, memo, opts = {}) {
   const ttlFor = (value) => {
     if (typeof opts.ttlForValue !== 'function') return ttlMs;
     const t = Number(opts.ttlForValue(value));
     return Number.isFinite(t) && t > 0 ? Math.min(t, ttlMs) : ttlMs;
   };
-
-  // 1. hot path — same warm function instance
   const local = memo?.get(key);
   if (local && Date.now() < local.expires) {
     return { value: local.value, cached: true, tier: 'memory' };
   }
 
-  // 2. survives cold starts
-  const stored = await blobGet(key);
-  if (stored) {
-    memo?.set(key, { value: stored, expires: Date.now() + ttlFor(stored), at: Date.now() });
-    return { value: stored, cached: true, tier: upstashConfigured() ? 'upstash' : 'blob' };
-  }
-
-  // 3. actually generate — the expensive path we're trying to avoid
-  const value = await producer();
-  const ttl = ttlFor(value);
-  memo?.set(key, { value, expires: Date.now() + ttl, at: Date.now() });
-  blobSet(key, value, ttl).catch(() => {});
-
-  return { value, cached: false, tier: 'generated', ttlMs: ttl };
+  // Join BEFORE the durable read, not just before the producer. Otherwise a
+  // cold burst also duplicates Redis/Blob reads and their JSON parsing.
+  const pending = pendingFor(memo);
+  if (pending.has(key)) return pending.get(key);
+  const task = Promise.resolve().then(async () => {
+    const stored = await blobEntry(key);
+    if (stored) {
+      const now = Date.now();
+      // Do not give an old persisted result a brand new full local lifetime.
+      memo?.set(key, { value: stored.value, expires: Math.min(stored.expires, now + ttlFor(stored.value)), at: stored.at ?? now });
+      return { value: stored.value, cached: true, tier: upstashConfigured() ? 'upstash' : 'blob' };
+    }
+    const value = await producer();
+    const ttl = ttlFor(value);
+    memo?.set(key, { value, expires: Date.now() + ttl, at: Date.now() });
+    // Durability remains best-effort; no new write/lease or payment behavior.
+    retainCacheWrite(blobSet(key, value, ttl));
+    return { value, cached: false, tier: 'generated', ttlMs: ttl };
+  });
+  pending.set(key, task);
+  try { return await task; }
+  finally { if (pending.get(key) === task) pending.delete(key); }
 }

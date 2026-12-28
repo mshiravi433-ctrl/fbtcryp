@@ -45,6 +45,7 @@
 
 /** Per-instance accumulator. Keyed by `METHOD /path` with ids collapsed. */
 const routes = new Map();
+const MAX_ROUTE_ROWS = 256;
 /** When this instance started measuring (= module evaluation done). */
 const bootedAt = Date.now();
 /** CPU spent getting here: filled by markColdStart() from api/index.js. */
@@ -64,7 +65,7 @@ let totalCalls = 0;
  * instance is short-lived, so it cannot grow without limit.
  */
 export function routeKey(req) {
-  const path = String(req.path || req.url || '/')
+  const path = String(req.path || req.url || '/').split(/[?#]/, 1)[0].slice(0, 512)
     .replace(/\/[0-9a-f]{16,}/gi, '/:id')
     .replace(/\/[A-Za-z0-9]{20,}/g, '/:id')
     .replace(/\/\d+/g, '/:n')
@@ -73,6 +74,7 @@ export function routeKey(req) {
 }
 
 function bump(key, cpuMs, wallMs, status) {
+  if (!routes.has(key) && routes.size >= MAX_ROUTE_ROWS - 1) key = 'OTHER /:overflow';
   const row = routes.get(key) || { cpuMs: 0, calls: 0, maxCpuMs: 0, wallMs: 0, errors: 0 };
   row.cpuMs += cpuMs;
   row.calls += 1;
@@ -178,7 +180,10 @@ export function cpuSnapshot() {
   return {
     ok: true,
     scope: 'this-instance-only',
-    note: 'Fluid Active CPU, measured with process.cpuUsage deltas. I/O wait is not counted, exactly as on the bill. Per-instance: several warm instances each keep their own table.',
+    note: 'Process CPU deltas, not a provider billing reading. Concurrent request deltas overlap and their route total can overcount. Per-instance only; use provider Usage for the account quota.',
+    providerUsageVerified: false,
+    routeTotalsMayOverlap: true,
+    maxTrackedRoutes: MAX_ROUTE_ROWS,
     bootedAt: new Date(bootedAt).toISOString(),
     uptimeSec: upSec,
     coldStartCpuMs: coldStartMs,
@@ -189,6 +194,8 @@ export function cpuSnapshot() {
       avgCpuMs: totalCalls ? Math.round((totalCpuMs / totalCalls) * 100) / 100 : 0
     },
     budget: {
+      source: 'historical-default-not-verified-account-limit',
+      providerLimitVerified: false,
       includedHoursPer30Days: 4,
       includedSecPerDay: Math.round((4 * 3600) / 30),
       extrapolatedSecPerDayIfConstant: Math.round(perDaySec),
