@@ -9,6 +9,14 @@
     }
   },
   "rewrites": [
+    {"source": "/api/global", "destination": "/api/market"},
+    {"source": "/api/markets", "destination": "/api/market"},
+    {"source": "/api/trending", "destination": "/api/market"},
+    {"source": "/api/search", "destination": "/api/market"},
+    {"source": "/api/chart/:id", "destination": "/api/market"},
+    {"source": "/api/ohlc/:id", "destination": "/api/market"},
+    {"source": "/api/volume/:id", "destination": "/api/market"},
+    {"source": "/api/category/:slug", "destination": "/api/market"},
     {
       "source": "/api/(.*)",
       "destination": "/api/index"
@@ -136,6 +144,7 @@
     }
   ],
   "functions": {
+    "api/market.js": { "maxDuration": 60 },
     "api/index.js": {
       "maxDuration": 60,
       "includeFiles": "{public/kronos-local/**,node_modules/onnxruntime-web/dist/ort.node.min.mjs,node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs,node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm,node_modules/onnxruntime-common/dist/**}"
