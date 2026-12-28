@@ -2,6 +2,13 @@ name: CPU efficiency regression gates
 on:
   pull_request:
     paths:
+      - 'api/market.js'
+      - 'server/app.js'
+      - 'server/marketRead*.js'
+      - 'server/publicCacheResponse.js'
+      - 'server/apiRateLimit.js'
+      - 'server/providers.js'
+      - 'vercel.json'
       - 'server/blobCache.js'
       - 'server/cpuMeter.js'
       - 'src/lib/api.js'
@@ -10,6 +17,7 @@ on:
       - 'test/cpu-*'
       - 'test/visibility-poll.test.js'
       - 'scripts/measure-cache-coalescing.mjs'
+      - 'scripts/measure-market-entry-cpu.mjs'
       - 'package*.json'
       - '.github/workflows/cpu-efficiency.yml'
   workflow_dispatch:
@@ -35,7 +43,11 @@ jobs:
         run: npm run test:cpu-efficiency
       - name: Synthetic work-count and process-CPU comparison (not a billing estimate)
         run: mkdir -p .scratch && node scripts/measure-cache-coalescing.mjs > .scratch/cpu-cache-benchmark.json
+      - name: Fresh-process CPU comparison and market graph isolation gate
+        run: node scripts/measure-market-entry-cpu.mjs > .scratch/market-entry-benchmark.json
       - uses: actions/upload-artifact@v4
         with:
           name: offline-cpu-cache-benchmark
-          path: .scratch/cpu-cache-benchmark.json
+          path: |
+            .scratch/cpu-cache-benchmark.json
+            .scratch/market-entry-benchmark.json

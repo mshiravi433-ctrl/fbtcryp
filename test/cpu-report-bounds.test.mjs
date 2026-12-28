@@ -5,6 +5,7 @@ import { cpuMeter, cpuSnapshot, routeKey, resetCpuMeter } from '../server/cpuMet
 afterEach(resetCpuMeter);
 test('diagnostics never present a local approximate reading as verified account quota', () => {
   const report = cpuSnapshot();
+  assert.match(report.coldStartScope, /excludes earlier static linking/);
   assert.equal(report.scope, 'this-instance-only');
   assert.equal(report.providerUsageVerified, false); assert.equal(report.routeTotalsMayOverlap, true);
   assert.equal(report.budget.providerLimitVerified, false);

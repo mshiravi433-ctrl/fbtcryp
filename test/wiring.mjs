@@ -23,7 +23,15 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-const read = (p) => readFileSync(p, 'utf8');
+const read = (p) => {
+  const source = readFileSync(p, 'utf8');
+  // Follow the canonical public route registration at its real mount point.
+  // Both server hosts use this file; an app.js-only scan would call these
+  // routes missing after the CPU-isolation extraction.
+  return p === 'server/app.js'
+    ? source.replace('registerMarketReadRoutes(app);', readFileSync('server/marketReadRoutes.js', 'utf8'))
+    : source;
+};
 
 /* The Stocks screen keeps its state and effects in the lazy page while its
    render-only panels live beside it; audit the rendered source tree as one. */

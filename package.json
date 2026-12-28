@@ -4,7 +4,7 @@
   "version": "1.40.0",
   "type": "module",
   "scripts": {
-    "test:cpu-efficiency": "node --test test/cpu-persistent-cache.test.mjs test/cpu-report-bounds.test.mjs && node test/upstash-store-probe.mjs && vitest run test/cpu-client-reads.test.jsx test/visibility-poll.test.js test/market-category-api.test.js --maxWorkers=1 --no-file-parallelism",
+    "test:cpu-efficiency": "node --test test/cpu-persistent-cache.test.mjs test/cpu-report-bounds.test.mjs test/cpu-market-entry.test.mjs test/market-category-route.test.mjs test/market-speed.test.mjs && node test/upstash-store-probe.mjs && vitest run test/cpu-client-reads.test.jsx test/visibility-poll.test.js test/market-category-api.test.js --maxWorkers=1 --no-file-parallelism",
     "test:guided-domains": "vitest run test/portfolio-news-rewrite.test.js test/portfolio-research-summary.test.jsx test/guided-domain-rewrite.test.js test/guided-domain-workspace.test.jsx --maxWorkers=1 --no-file-parallelism",
     "train:ai-foundations": "node scripts/train-fbt-foundations.mjs",
     "test:ai-external-connections": "node --test test/ai-external-data.test.mjs test/ai-external-search.test.mjs test/ai-external-news-deadline.test.mjs test/ai-external-provider-status.test.mjs test/news-server-sweep.test.mjs test/stock-prices.test.mjs && node test/market-provider-fallback-probe.mjs && vitest run test/ai-external-connections-ui.test.jsx --maxWorkers=1 --no-file-parallelism",
