@@ -19,7 +19,7 @@
  * careless client gets, and the expensive form should have to be asked
  * for by name.
  *
- * ─── 2. THE DAILY CRON HAS ELEVEN NAMED JOBS ─────────────────────────────
+ * ─── 2. THE DAILY CRON HAS FOURTEEN NAMED JOBS ─────────────────────────────
  *
  * `/api/cron/daily` was 563 ms of CPU — 66 % of all cron CPU — and it
  * was ONE number. Now the eleven jobs are a registry, each with its own
@@ -28,7 +28,21 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 
+// No developer .env, external notifications, inference or remote reads in this gate.
+const originalFetch = globalThis.fetch;
+const saved = { DOTENV_CONFIG_PATH: process.env.DOTENV_CONFIG_PATH, CRON_SECRET: process.env.CRON_SECRET };
+process.env.DOTENV_CONFIG_PATH = fileURLToPath(new URL('../fixtures/isolated-runtime.env', import.meta.url));
+globalThis.fetch = (url, ...args) => /^http:\/\/(?:127\.0\.0\.1|localhost)(?::|\/)/.test(String(url))
+  ? originalFetch(url, ...args) : Promise.reject(new Error('EXTERNAL_NETWORK_DISABLED_BY_CRON_TEST'));
+test.after(() => {
+  globalThis.fetch = originalFetch;
+  for (const [key, value] of Object.entries(saved)) {
+    if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  }
+});
+const EXPECTED_JOBS = ['certifications', 'fcm-promo', 'fleet-probe', 'monitors', 'ops-probe', 'phase-execution', 'plugin-watch', 'price-watch', 'reputation', 'self-probe', 'smart-money', 'stage3-probe', 'watch', 'web-promo'];
 const CRON_SECRET = 'phase-status-contract-secret';
 process.env.CRON_SECRET = CRON_SECRET;
 
@@ -125,7 +139,7 @@ test('the summary route works under its own name', async () => {
   }
 });
 
-test('the daily cron runs twelve named jobs, each with its own cost', async () => {
+test('the daily cron runs fourteen named jobs, each with its own cost', async () => {
   const { get, close } = await boot();
   try {
     const res = await get('/api/cron/daily', { authorization: `Bearer ${CRON_SECRET}` });
@@ -133,10 +147,9 @@ test('the daily cron runs twelve named jobs, each with its own cost', async () =
     const body = JSON.parse(await res.text());
 
     assert.ok(Array.isArray(body.jobs), 'the daily route must report the jobs it ran');
-    /* Twelve since §5.24.16: the plugin watcher is a job in the registry, so
-       its own cost is visible beside the others instead of hiding inside the
-       route that used to run everything in one Promise.allSettled. */
-    assert.equal(body.jobs.length, 12, 'there are twelve daily jobs');
+    // Include both later additions (fleet-probe and phase-execution); keep
+    // exact names and per-job attribution, not merely a permissive count.
+    assert.equal(body.jobs.length, EXPECTED_JOBS.length);
     for (const job of body.jobs) {
       assert.equal(typeof job.name, 'string');
       assert.equal(typeof job.ms, 'number');
@@ -144,11 +157,7 @@ test('the daily cron runs twelve named jobs, each with its own cost', async () =
     }
     /* The names are stable — a schedule depends on them. */
     const names = body.jobs.map((j) => j.name).sort();
-    assert.deepEqual(names, [
-      'certifications', 'fcm-promo', 'monitors', 'ops-probe', 'plugin-watch',
-      'price-watch', 'reputation', 'self-probe', 'smart-money', 'stage3-probe',
-      'watch', 'web-promo'
-    ]);
+    assert.deepEqual(names, EXPECTED_JOBS);
   } finally {
     await close();
   }
@@ -174,7 +183,8 @@ test('an unknown daily job is a 404 that says what is available', async () => {
     assert.equal(res.status, 404);
     const body = JSON.parse(await res.text());
     assert.equal(body.error, 'UNKNOWN_JOB');
-    assert.ok(Array.isArray(body.available) && body.available.length === 12);
+    assert.ok(Array.isArray(body.available));
+    assert.deepEqual([...body.available].sort(), EXPECTED_JOBS);
   } finally {
     await close();
   }

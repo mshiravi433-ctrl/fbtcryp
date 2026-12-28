@@ -1,3 +1,5 @@
+import { understandTurn } from '../os/conversation/turnUnderstanding.js';
+import { classifySocialAct } from '../os/conversation/socialIntent.js';
 /** Narrow, non-transactional conversation routing. Financial or product words
  * always win over social words, so mixed requests stay in the normal intent and
  * confirmation pipeline. Shared by browser and server; hints are never trusted. */
@@ -9,7 +11,11 @@ const INSULT = /(?:احمق|نادان|بی\s*شعور|بی\s*عرضه|لعنت�
 const FEEDBACK = /(?:اشتباه فهمیدی|منظورم (?:این|اون|آن) نبود|به سوالم جواب ندادی|نفهمیدم|متوجه نشدم|گیج شدم|ساده تر بگو|عصبانی نیستم|ناراحتم|نگرانم|کلافه ام|آفرین|دمت گرم|\b(?:you misunderstood|not what i (?:meant|asked)|i meant|i don't understand|i'm confused|well done|keep it up|i'm worried|i am worried|i'm not angry)\b)/iu;
 export function isConversationalOnly(text) {
   const message = String(text || '').trim();
-  return Boolean(message && message.length <= 1500 && !BLOCKED.test(message) && (RELATIONSHIP.test(message) || INSULT.test(message) || FEEDBACK.test(message)));
+  if (!message || message.length > 1500 || BLOCKED.test(message)) return false;
+  const act = understandTurn({ message }).act;
+  const candidate = RELATIONSHIP.test(message) || INSULT.test(message) || FEEDBACK.test(message)
+    || ['correction', 'clarification', 'complaint', 'apology', 'encouragement'].includes(act);
+  return Boolean(candidate && !classifySocialAct(message).guard.blocks);
 }
 
 /** Bare colloquial "what's up" is ambiguous, not a request for market news. */

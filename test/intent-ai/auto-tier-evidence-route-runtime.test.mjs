@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import http from 'node:http';
+import { fileURLToPath } from 'node:url';
 
 const ENV_KEYS = [
-  'NODE_ENV', 'RATE_LIMIT', 'FBT_AI_PROVIDERS', 'FBT_AI_INTELLIGENCE', 'AI_ORCHESTRATOR',
+  'DOTENV_CONFIG_PATH', 'INTENT_AI_DB', 'NODE_ENV', 'RATE_LIMIT', 'FBT_AI_PROVIDERS', 'FBT_AI_INTELLIGENCE', 'AI_ORCHESTRATOR',
   'OPENROUTER_API_KEY', 'OPENROUTER_KEY', 'OPEN_ROUTER_API_KEY',
   'OPENAI_API_KEY', 'OPENAI_KEY', 'XAI_API_KEY', 'GROK_API_KEY', 'XAI_KEY',
   'GROQ_API_KEY', 'GROQ_KEY', 'GEMINI_API_KEY', 'GOOGLE_AI_API_KEY', 'GOOGLE_API_KEY',
@@ -13,12 +14,13 @@ const ENV_KEYS = [
 ];
 const savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
 const originalFetch = globalThis.fetch;
+process.env.DOTENV_CONFIG_PATH = fileURLToPath(new URL('../fixtures/isolated-runtime.env', import.meta.url));
 process.env.NODE_ENV = 'test';
 process.env.RATE_LIMIT = '100000';
 process.env.FBT_AI_PROVIDERS = 'internal';
 process.env.AI_ORCHESTRATOR = '0';
 for (const key of ENV_KEYS) {
-  if (!['NODE_ENV', 'RATE_LIMIT', 'FBT_AI_PROVIDERS', 'AI_ORCHESTRATOR'].includes(key)) delete process.env[key];
+  if (!['DOTENV_CONFIG_PATH', 'NODE_ENV', 'RATE_LIMIT', 'FBT_AI_PROVIDERS', 'AI_ORCHESTRATOR'].includes(key)) delete process.env[key];
 }
 /* Make every optional market/provider read fail fast and deterministically. */
 globalThis.fetch = async () => { throw new Error('NETWORK_DISABLED_BY_TEST'); };

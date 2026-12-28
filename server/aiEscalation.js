@@ -1,3 +1,4 @@
+import { resolveReplyLanguage, renderReplyLanguage } from './aiReplyLanguage.js';
 import { understandTurn, renderTurnUnderstanding } from '../src/lib/intent-ai/os/conversation/turnUnderstanding.js';
 import { observedMarketPrices, observationProvenance } from './aiEvidenceProvenance.js';
 import { renderConversationContext } from './aiConversationContext.js';
@@ -280,13 +281,14 @@ export async function escalateToProviders({
     };
   }
 
+  const replyLanguage = resolveReplyLanguage({ message: String(message || ''), locale });
   const safeMessage = sanitizePrompt(String(message || '').slice(0, 1800));
   const contextBlock = safeContext(context);
   const turnBrief = renderTurnUnderstanding(understandTurn({ message: safeMessage, messages: context.recentMessages }));
   const user = [
     `USER MESSAGE: ${safeMessage}`,
     contextBlock,
-    `Answer in the language of the user message (declared locale: ${String(locale || 'unknown')}).`
+    `Final response language: ${replyLanguage.lang}.`
   ].filter(Boolean).join('\n\n');
 
   const tried = [];
@@ -302,7 +304,7 @@ export async function escalateToProviders({
       /* The provider's own client gets the same budget, so the socket is closed
          and not left to bill us for an answer nobody will read. */
       res = await withDeadline(ask(providerId, {
-        system: [systemPrompt || ASK_SYSTEM, turnBrief].filter(Boolean).join('\n'),
+        system: [systemPrompt || ASK_SYSTEM, turnBrief, renderReplyLanguage(replyLanguage)].filter(Boolean).join('\n'),
         user,
         temperature: 0.2,
         maxTokens,

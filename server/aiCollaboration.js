@@ -1,3 +1,4 @@
+import { resolveReplyLanguage, renderReplyLanguage } from './aiReplyLanguage.js';
 import { understandTurn, renderTurnUnderstanding, localSocialAcknowledgement } from '../src/lib/intent-ai/os/conversation/turnUnderstanding.js';
 /**
  * FBT SMART INTENT OS — AI UPGRADE 5: COLLABORATIVE INTELLIGENCE ENGINE
@@ -525,7 +526,7 @@ async function runRole({ role, message, contextBlock, locale, deps, maxTokens = 
        the specialists and the synthesiser, never on the reviewer (whose job is
        to break the draft, not to reason about the economy). */
     : `${ROLE_PROMPTS[role] || ROLE_PROMPTS[AI_ROLES.FINAL_ANSWER_AI]}\n${ANALYSIS_JSON_SHAPE}${deepReasoning}${reasoningContract}${counterCaseContract}${socialBrief ? `\n${socialBrief}` : ''}${economistLens ? `\n${economistLens}` : ''}${strategyBrief ? `\n${strategyBrief}` : ''}${decisionBrief ? `\n${decisionBrief}` : ''}${dialogueBrief ? `\n${dialogueBrief}` : ''}${professorBrief ? `\n${professorBrief}` : ''}${researchBrief ? `\n${researchBrief}` : ''}${marketBrief ? `\n${marketBrief}` : ''}${requestBrief ? `\n${requestBrief}` : ''}${emotionBrief ? `\n${emotionBrief}` : ''}${situationBrief ? `\n${situationBrief}` : ''}${discourseBrief ? `\n${discourseBrief}` : ''}${productBrief ? `\n${productBrief}` : ''}${partialBrief ? `\n${partialBrief}` : ''}`;
-  const system = [roleSystem, turnBrief].filter(Boolean).join('\n');
+  const system = [roleSystem, turnBrief, renderReplyLanguage({ lang: locale })].filter(Boolean).join('\n');
   /*
    * ─── THE USER'S LANGUAGE, NOT THE APP'S TWO ─────────────────────────────
    * This line used to be a ternary: Persian or English. Everything a Turkish,
@@ -929,7 +930,7 @@ export function collaborativeAnswerCacheKey({ message = '', context = {}, locale
       turns: normalizeConversationContext(context.recentMessages || []).turns },
     // Every answer-shaping input belongs in identity, not only the portfolio.
     // A quoted preference or tool price must not reuse another owner's draft.
-    groundTruth: { contract: 'collaboration-evidence-v4-conversation', owner, context, entities, analysis, transparency,
+    groundTruth: { contract: 'collaboration-evidence-v5-social-language', owner, context, entities, analysis, transparency,
       observationFreshness: { market: observationProvenance(context.market).usable,
         portfolio: observationProvenance(context.portfolio, { client: true }).usable,
         yields: (Array.isArray(context.yields) ? context.yields : []).slice(0, 40).map(row => observationProvenance(row).usable) } },
@@ -980,6 +981,7 @@ export async function runCollaborativeAnalysis({
    *      user's portfolio-grounded answer to another user, which is a
    *      privacy leak and not merely a wrong answer.
    */
+  locale = resolveReplyLanguage({ message, locale }).lang;
   context = { ...context, recentMessages: normalizeConversationContext(context.recentMessages || []).turns };
   const cacheKey = collaborativeAnswerCacheKey({ message, context, locale, intentType, intelligence, analysis, entities, owner, transparency });
 
@@ -2654,7 +2656,7 @@ export function formatEmotionalAcknowledgement({ emotion = {}, fomo = {}, locale
  */
 function naturalConversationReply(kind, isFa, { locale = null, social = null } = {}) {
   const act = social?.act || (kind === CONVERSATION_KINDS.THANKS ? SOCIAL_ACTS.THANKS : kind === CONVERSATION_KINDS.CASUAL ? SOCIAL_ACTS.SMALL_TALK : SOCIAL_ACTS.GREETING);
-  const lang = social?.lang || (isFa ? 'fa' : String(locale || 'en').toLowerCase().split('-')[0]) || 'en';
+  const lang = String(locale || social?.lang || (isFa ? 'fa' : 'en')).toLowerCase().split('-')[0];
   const rendered = renderSocialReply({ act, lang, seed: `${act}:${lang}` });
   return rendered.ok ? rendered.text : null;
 }
