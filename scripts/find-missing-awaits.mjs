@@ -21,6 +21,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { changedToAsyncNames } from './lib/await-lint-scope.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const SCAN_DIRS = ['server', 'src', 'test', 'scripts'];
@@ -71,21 +72,7 @@ const CHANGED_TO_ASYNC = (() => {
       cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024
     });
   } catch { return names; }
-  const re = /^[+-]\s*export\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/gm;
-  let m;
-  const added = new Set();
-  const removed = new Set();
-  while ((m = re.exec(diff))) {
-    const sign = diff[m.index] === '+' ? added : removed;
-    sign.add(m[1]);
-  }
-  for (const name of added) {
-    /* It became async here: it was exported as a sync function before and
-       is exported as an async one now. */
-    if (!removed.has(name)) continue;
-    names.add(name);
-  }
-  return names;
+  return changedToAsyncNames(diff);
 })();
 
 /*

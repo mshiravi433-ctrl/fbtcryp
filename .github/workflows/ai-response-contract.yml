@@ -31,6 +31,9 @@ on:
       - 'test/intent-ai/auto-tier*.test.mjs'
       - 'test/intent-ai/phase-status-summary-and-cron-jobs.test.mjs'
       - 'scripts/probe-autotier.mjs'
+      - 'scripts/find-missing-awaits.mjs'
+      - 'scripts/lib/await-lint-scope.mjs'
+      - 'test/intent-ai/await-lint.test.mjs'
       - 'scripts/evaluate-ai-response-contract.mjs'
       - 'package*.json'
       - '.github/workflows/ai-response-contract.yml'
@@ -53,7 +56,7 @@ jobs:
       - name: Offline transport, history and gold-contract gates
         run: npm run test:ai-response-contract
       - name: Isolated runtime, exact cron registry and CPU tier-budget regressions
-        run: node --test test/intent-ai/auto-tier-evidence-route-runtime.test.mjs test/intent-ai/phase-status-summary-and-cron-jobs.test.mjs && node --test test/intent-ai/auto-tier-runtime.test.mjs
+        run: node --test test/intent-ai/auto-tier-evidence-route-runtime.test.mjs test/intent-ai/phase-status-summary-and-cron-jobs.test.mjs && node --test test/intent-ai/auto-tier-runtime.test.mjs && node --test test/intent-ai/await-lint.test.mjs
       - name: Provenance, numeric laundering and snapshot-time regression gates
         run: npm run test:ai-grounding
       - name: Offline price, search, RSS, provider-status and connection UI gates

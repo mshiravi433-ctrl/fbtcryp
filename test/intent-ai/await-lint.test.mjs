@@ -15,6 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { writeFileSync, unlinkSync } from 'node:fs';
+import { changedToAsyncNames } from '../../scripts/lib/await-lint-scope.mjs';
 
 const ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const SCRIPT = join(ROOT, 'scripts', 'find-missing-awaits.mjs');
@@ -92,4 +93,18 @@ test('an empty diff narrows the lint to nothing, and says so', () => {
   assert.match(out, /nothing to check/, '…and the narrowed scope must be announced, not silent');
   assert.doesNotMatch(out, /call site\(s\) may be missing an await/,
     'the whole-tree fallback must never run again');
+});
+
+// Deterministic scope regression; independent of the session branch/base.
+test('scope distinguishes actual async conversions from sync or async formatting edits', () => {
+  const diff = [
+    '-export function unchanged(a) {', '+export function unchanged({ a }) {',
+    '-export async function alreadyAsync(a) {', '+export async function alreadyAsync({ a }) {',
+    '-export function converted(a) {', '+export async function converted(a) {',
+    '-export const arrow = () => 1;', '+export const arrow = async () => 1;',
+    '-export const alreadyArrow = async () => 1;', '+export const alreadyArrow = async () => 2;',
+    '+export async function brandNew() {',
+  ].join('\n');
+  assert.deepEqual([...changedToAsyncNames(diff)].sort(), ['arrow', 'converted']);
+  assert.equal(changedToAsyncNames('').size, 0);
 });
