@@ -31,7 +31,11 @@ const toolsMod = await import('../../mcp/src/tools.mjs');
 const { createSession, parseMessage, SUPPORTED_PROTOCOL_VERSIONS } = await import('../../mcp/src/protocol.mjs');
 const { resolveHttpGuard } = await import('../../mcp/src/cli.mjs');
 
-const serverSrc = readFileSync(new URL('../../server/app.js', import.meta.url), 'utf8');
+// Follow the canonical read handlers at their actual app mount, not an
+// independent route catalogue that could claim nonexistent endpoints.
+const appSrc = readFileSync(new URL('../../server/app.js', import.meta.url), 'utf8');
+const serverSrc = appSrc.replace('registerMarketReadRoutes(app);',
+  readFileSync(new URL('../../server/marketReadRoutes.js', import.meta.url), 'utf8'));
 const tools = toolsMod.TOOLS;
 
 /* -------------------------------------------------------------------------- */

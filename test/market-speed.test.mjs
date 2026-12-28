@@ -57,7 +57,7 @@ test('compactMarketRows is a no-op on short or missing series', () => {
 });
 
 test('the /api/markets route serves the thinned rows', () => {
-  const app = read('server/app.js');
+  const app = read('server/marketReadRoutes.js');
   const route = app.slice(app.indexOf("app.get('/api/markets'"), app.indexOf("app.get('/api/trending'"));
   assert.match(route, /compactMarketRows\(await fetchMarkets/, 'route must thin inside the cached producer');
 });
@@ -97,7 +97,7 @@ test('a short hourly series reports the window it actually has', () => {
 
 test('MARKET_PAGE_SIZE never exceeds the server clamp', () => {
   const market = read('src/pages/Market.jsx');
-  const app = read('server/app.js');
+  const app = read('server/marketReadRoutes.js');
   /*
    * The page now takes its size from lib/marketRoute.js (`MARKET_PAGE_ROWS`),
    * so that the header's poll on this route hits the same memo key instead of

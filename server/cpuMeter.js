@@ -136,7 +136,7 @@ export function markColdStart(ms) {
     coldStartMs = Math.round(value * 10) / 10;
     /* Same unit as the report, so a log line answers «how expensive is a fresh
        instance» without opening the JSON. */
-    console.log(`[cpu] cold start module graph: ${coldStartMs} ms of CPU`);
+    console.log(`[cpu] cold start module evaluation: ${coldStartMs} ms of CPU`);
     return coldStartMs;
   }
   return coldStartMs;
@@ -187,6 +187,7 @@ export function cpuSnapshot() {
     bootedAt: new Date(bootedAt).toISOString(),
     uptimeSec: upSec,
     coldStartCpuMs: coldStartMs,
+    coldStartScope: 'module-evaluation-delta; excludes earlier static linking/compilation and runtime bootstrap',
     totals: {
       calls: totalCalls,
       cpuMs: Math.round(totalCpuMs * 10) / 10,
