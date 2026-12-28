@@ -1,3 +1,4 @@
+import { understandTurn, renderTurnUnderstanding } from '../src/lib/intent-ai/os/conversation/turnUnderstanding.js';
 import { observedMarketPrices, observationProvenance } from './aiEvidenceProvenance.js';
 import { renderConversationContext } from './aiConversationContext.js';
 /**
@@ -281,6 +282,7 @@ export async function escalateToProviders({
 
   const safeMessage = sanitizePrompt(String(message || '').slice(0, 1800));
   const contextBlock = safeContext(context);
+  const turnBrief = renderTurnUnderstanding(understandTurn({ message: safeMessage, messages: context.recentMessages }));
   const user = [
     `USER MESSAGE: ${safeMessage}`,
     contextBlock,
@@ -300,7 +302,7 @@ export async function escalateToProviders({
       /* The provider's own client gets the same budget, so the socket is closed
          and not left to bill us for an answer nobody will read. */
       res = await withDeadline(ask(providerId, {
-        system: systemPrompt || ASK_SYSTEM,
+        system: [systemPrompt || ASK_SYSTEM, turnBrief].filter(Boolean).join('\n'),
         user,
         temperature: 0.2,
         maxTokens,

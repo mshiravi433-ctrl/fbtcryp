@@ -1,3 +1,4 @@
+import { localSocialAcknowledgement } from '../src/lib/intent-ai/os/conversation/turnUnderstanding.js';
 import { aiExternalConnectionStatus } from './aiExternalConnections.js';
 import { evidenceNumber, observedMarketPrices, observationProvenance } from './aiEvidenceProvenance.js';
 import { normalizeConversationContext } from './aiConversationContext.js';
@@ -2531,13 +2532,19 @@ router.post('/chat', async (req, res) => {
     text: BARE_WHATS_UP_REPLY, message: BARE_WHATS_UP_REPLY, ui: { type: 'TEXT' }, actions: [],
     suggestions: [], executed: false, broadcasts: false, requiresUserSignature: false
   }, at: nowMs() });
+  // Exact standalone acknowledgements stay free; never swallow mixed tasks.
+  const socialAck = localSocialAcknowledgement({ message, locale: safe(req.body?.locale, 5) || 'fa' });
+  if (socialAck) return res.json({ ok: true, schema: 'fbt.ai-chat.v1', reply: {
+    text: socialAck, message: socialAck, ui: { type: 'TEXT' }, actions: [],
+    suggestions: [], executed: false, broadcasts: false, requiresUserSignature: false
+  }, at: nowMs() });
   // These are conversational, not market or execution requests. Re-check on
   // the server instead of trusting a browser hint, and never grant authority.
   if (isConversationalOnly(message)) {
     const answer = await escalateToProviders({
       message, locale: safe(req.body?.locale, 5) || 'fa', taskType: 'general', deadlineMs: 18000,
       context: { recentMessages: Array.isArray(req.body?.messages) ? req.body.messages.slice(-24) : [] },
-      systemPrompt: 'You are FBT, a helpful conversational assistant. Respond directly and empathetically in the language of the user. For relationship questions give concrete, respectful advice. For insults remain calm, do not retaliate, and ask how you can help. Do not invent current events, account data or product facts. Never request secrets or claim to execute transactions.'
+      systemPrompt: 'You are FBT, a helpful conversational assistant. Respond directly and empathetically in the language of the user. For relationship questions give concrete, respectful advice. For insults remain calm and do not retaliate. Answer any substantive request; distinguish quoted abuse, self-criticism and criticism of your prior answer. Do not replace a concrete correction with a generic offer to help. Do not invent current events, account data or product facts. Never request secrets or claim to execute transactions.'
     }).catch(() => null);
     if (!answer?.ok) return res.status(503).json({ ok: false, error: 'AI_UNAVAILABLE' });
     return res.json({ ok: true, schema: 'fbt.ai-chat.v1', reply: {

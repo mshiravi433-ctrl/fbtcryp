@@ -1,3 +1,4 @@
+import { understandTurn, localSocialAcknowledgement } from '../src/lib/intent-ai/os/conversation/turnUnderstanding.js';
 /**
  * FBT AI — INTERNAL DEEP REASONING SYNTHESIZER
  * ---------------------------------------------------------------------------
@@ -299,6 +300,24 @@ export function synthesizeInternalAnswer({
     };
   }
 
+  const turn = understandTurn({ message, messages: context?.recentMessages });
+  const socialAck = localSocialAcknowledgement({ message, locale });
+  if (socialAck || turn.act === 'disengage') return {
+    ok: true, schema: INTERNAL_REASONER_SCHEMA,
+    answer: socialAck || (isFa ? 'باشه، این گفت‌وگو را ادامه نمی‌دهم؛ این پیام هیچ سفارش یا تراکنشی را لغو نمی‌کند.' : 'Understood — I’ll leave this conversation here. This does not cancel any order or transaction.'),
+    knowledgeUsed: false, internalSynthesis: true,
+  };
+
+  // A bare correction has no financial topic. Do not let broad corpus
+  // matches turn “that is not what I meant” into unsolicited trading advice.
+  if ((turn.feedback.repairRequested || turn.act === 'clarification') && !turn.hasTask) return {
+    ok: true, schema: INTERNAL_REASONER_SCHEMA,
+    answer: isFa
+      ? 'می‌خواهی پاسخ قبلی اصلاح یا روشن‌تر شود. کدام بخش یا نتیجه را باید بازبینی کنم؟'
+      : 'You’re asking me to correct or clarify the earlier answer. Which part or result should I revisit?',
+    knowledgeUsed: false, internalSynthesis: true,
+  };
+
   /* ── 2. Indirect refusal: accept gracefully without pushing ─────────── */
   if (socialRead?.pragmatics?.indirectRefusal) {
     return {
@@ -475,6 +494,13 @@ export function synthesizeInternalAnswer({
 
   /* ── 11. Nothing grounded matched → yield back to honest empty-fleet notice */
   if (!sections.length) {
+    if (turn.feedback.repairRequested || turn.act === 'clarification') return {
+      ok: true, schema: INTERNAL_REASONER_SCHEMA,
+      answer: isFa
+        ? 'می‌خواهی پاسخ قبلی اصلاح یا روشن‌تر شود. الان پاسخ قابل‌اتکایی برای اصلاح آن ندارم؛ کدام بخش یا نتیجه را باید بازبینی کنم؟'
+        : 'You’re asking me to correct or clarify the earlier answer. I don’t have a reliable correction available right now; which part or result should I revisit?',
+      knowledgeUsed: false, internalSynthesis: true,
+    };
     return {
       ok: false,
       schema: INTERNAL_REASONER_SCHEMA,

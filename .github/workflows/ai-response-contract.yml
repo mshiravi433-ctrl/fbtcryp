@@ -2,6 +2,8 @@ name: AI response contract
 on:
   pull_request:
     paths:
+      - 'src/lib/intent-ai/os/conversation/*.js'
+      - 'src/lib/intent-ai/chat/conversationRoute.js'
       - 'server/ai*.js'
       - 'server/openmodel*.js'
       - 'server/simplePriceSource.js'

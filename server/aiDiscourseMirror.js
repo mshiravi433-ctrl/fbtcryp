@@ -1,3 +1,4 @@
+import { directTurnText, understandTurn } from '../src/lib/intent-ai/os/conversation/turnUnderstanding.js';
 import { matchTerm, countMatchingTerms } from '../src/lib/intent-ai/os/regexCache.js';
 
 /**
@@ -36,7 +37,8 @@ import { matchTerm, countMatchingTerms } from '../src/lib/intent-ai/os/regexCach
  * the user's level, profanity where the user used none, mirrors of abuse, and a
  * cold institutional reply to a warm message.
  *
- * Smartest mode, level 2+. balanced/swift keep the prompt they always had.
+ * This detailed mirror stays in smartest mode. The bounded conversational
+ * understanding contract is separate and shared across modes.
  */
 
 export const DISCOURSE_SCHEMA = 'fbt.ai-discourse.v1';
@@ -144,18 +146,23 @@ function readProfanity(text) {
  */
 export function readDiscourse({ message = '', locale = 'fa', social = null, emotion = null } = {}) {
   const raw = String(message || '');
-  const text = fold(raw);
+  const text = fold(directTurnText(raw));
+  const turn = understandTurn({ message: raw });
 
   const warmthHits = countHits(text, WARM) + countHits(text, AFFECTION);
   const playHits = countHits(text, PLAY);
   const commandHits = countHits(text, COMMAND);
   const exclamations = (raw.match(/[!]{1,}/g) || []).length;
   const profanity = readProfanity(text);
+  if (['self', 'third_party', 'quoted_or_negated'].includes(turn.target)) {
+    profanity.level = 0;
+    profanity.targetedAtAssistant = false;
+  }
   const emoji = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(raw);
   const words = text.split(/\s+/).filter(Boolean).length;
   const imperativeOpen = /^(?:بگو|بذار|بده|بهم بگو|الان|فقط|tell|give|do|just)\b/u.test(text) || /^(?:بگو|بذار|بده|بهم|الان|فقط)/u.test(text);
 
-  const warmth = warmthHits > 0 && warmthHits >= profanity.level ? 'warm' : 'none';
+  const warmth = !turn.feedback.repairRequested && warmthHits > 0 && warmthHits >= profanity.level ? 'warm' : 'none';
   const playful = playHits > 0;
   const commanding = commandHits > 0 || (imperativeOpen && words <= 8);
 
