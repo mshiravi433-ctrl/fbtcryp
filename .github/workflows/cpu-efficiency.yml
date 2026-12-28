@@ -1,0 +1,41 @@
+name: CPU efficiency regression gates
+on:
+  pull_request:
+    paths:
+      - 'server/blobCache.js'
+      - 'server/cpuMeter.js'
+      - 'src/lib/api.js'
+      - 'src/hooks/useMarket.js'
+      - 'src/lib/visibilityPoll.js'
+      - 'test/cpu-*'
+      - 'test/visibility-poll.test.js'
+      - 'scripts/measure-cache-coalescing.mjs'
+      - 'package*.json'
+      - '.github/workflows/cpu-efficiency.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cpu-efficiency-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  offline-efficiency:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DOTENV_CONFIG_PATH: /dev/null
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Concurrent reads, expiry, refresh and storage-boundary tests
+        run: npm run test:cpu-efficiency
+      - name: Synthetic work-count and process-CPU comparison (not a billing estimate)
+        run: mkdir -p .scratch && node scripts/measure-cache-coalescing.mjs > .scratch/cpu-cache-benchmark.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-cpu-cache-benchmark
+          path: .scratch/cpu-cache-benchmark.json

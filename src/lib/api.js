@@ -40,6 +40,7 @@ const PUBLIC_CG = 'https://api.coingecko.com/api/v3';
 const PUBLIC_COINLORE = 'https://api.coinlore.net/api';
 
 const memo = new Map();
+const pendingReads = new Map();
 
 async function fetchJson(url, { timeout = 12000, withMeta = false } = {}) {
   const ctrl = new AbortController();
@@ -98,7 +99,8 @@ async function fetchJson(url, { timeout = 12000, withMeta = false } = {}) {
 const EMPTY_TTL_MS = 4000;
 
 /** Try our backend, then live public providers, then the offline snapshot. */
-async function resilient(key, { backend, direct, fallback, ttl = 30000 }) {
+async function resilient(key, options) {
+  const { ttl = 30000 } = options;
   const cached = memo.get(key);
   if (cached) {
     /*
@@ -113,13 +115,23 @@ async function resilient(key, { backend, direct, fallback, ttl = 30000 }) {
     if (Date.now() - cached.at < maxAge) return cached.data;
   }
 
+  const active = pendingReads.get(key);
+  if (active) return active;
+  const task = Promise.resolve().then(() => readResilient(key, options, task));
+  pendingReads.set(key, task);
+  try { return await task; }
+  finally { if (pendingReads.get(key) === task) pendingReads.delete(key); }
+}
+
+async function readResilient(key, { backend, direct, fallback }, task) {
+  const current = () => pendingReads.get(key) === task;
   let lastError = null;
   for (const attempt of [backend, direct]) {
     if (!attempt) continue;
     try {
       const data = await attempt();
       if (data) {
-        memo.set(key, { at: Date.now(), data, partial: Array.isArray(data) && data.some((row) => row?.classificationFallback) });
+        if (current()) memo.set(key, { at: Date.now(), data, partial: Array.isArray(data) && data.some((row) => row?.classificationFallback) });
         return data;
       }
     } catch (err) {
@@ -139,7 +151,7 @@ async function resilient(key, { backend, direct, fallback, ttl = 30000 }) {
    * for 30 seconds while the network recovered without us.
    */
   const empty = data == null || (Array.isArray(data) && data.length === 0);
-  memo.set(key, { at: Date.now(), data, stale: true, empty, error: lastError });
+  if (current()) memo.set(key, { at: Date.now(), data, stale: true, empty, error: lastError });
   return data;
 }
 
@@ -158,11 +170,13 @@ export function lastFetchFailed(key) {
 
 /** Forget one key so the next call is guaranteed to hit the network. */
 export function invalidate(key) {
+  pendingReads.delete(key);
   memo.delete(key);
 }
 
 /** Clear all in-memory memoized API responses. */
 export function clearApiCache() {
+  pendingReads.clear();
   memo.clear();
 }
 
@@ -848,7 +862,7 @@ export function getScenarioDailyCloses(id) {
 }
 
 export function getOhlc(id, days = 30, vs = 'usd') {
-  return resilient(`ohlc:${id}:${days}`, {
+  return resilient(`ohlc:${id}:${days}:${vs}`, {
     ttl: 60000,
     backend: () => fetchJson(`${apiBase()}/ohlc/${id}?days=${days}&vs=${vs}`),
     direct: async () => {
@@ -951,7 +965,7 @@ export async function postTokenForecast(candles, { predLen, timeout = 35000, sig
 }
 
 export function getChart(id, days = 1, vs = 'usd') {
-  return resilient(`chart:${id}:${days}`, {
+  return resilient(`chart:${id}:${days}:${vs}`, {
     ttl: 60000,
     backend: async () => {
       const { data, stale } = await fetchJson(`${apiBase()}/chart/${id}?days=${days}&vs=${vs}`, { withMeta: true });

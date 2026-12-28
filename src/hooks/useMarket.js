@@ -21,25 +21,31 @@ export function usePoll(fn, deps = [], intervalMs = 30000) {
   const [updatedAt, setUpdatedAt] = useState(0);
   const alive = useRef(true);
   const requestId = useRef(0);
+  const pending = useRef(null);
   const fnRef = useRef(fn);
   fnRef.current = fn;
 
-  const run = useCallback(async () => {
-    // A request from the previous asset must not be allowed to paint after a
-    // picker change. `alive` alone is insufficient because the next effect
-    // sets the same ref back to true before the old request resolves.
+  // Intervals, focus and refresh join one read; cleanup starts a new generation.
+  const run = useCallback(() => {
+    if (pending.current) return pending.current;
+    const fn = fnRef.current;
     const id = ++requestId.current;
-    try {
-      const d = await fnRef.current();
-      if (!alive.current || id !== requestId.current) return;
-      setData(d);
-      setUpdatedAt(Date.now());
-      setError(null);
-    } catch (e) {
-      if (alive.current && id === requestId.current) setError(e);
-    } finally {
-      if (alive.current && id === requestId.current) setLoading(false);
-    }
+    const task = (async () => {
+      try {
+        const d = await fn();
+        if (!alive.current || id !== requestId.current) return;
+        setData(d);
+        setUpdatedAt(Date.now());
+        setError(null);
+      } catch (e) {
+        if (alive.current && id === requestId.current) setError(e);
+      } finally {
+        if (alive.current && id === requestId.current) setLoading(false);
+      }
+    })();
+    pending.current = task;
+    void task.finally(() => { if (pending.current === task) pending.current = null; });
+    return task;
   }, []);
 
   useEffect(() => {
@@ -69,6 +75,7 @@ export function usePoll(fn, deps = [], intervalMs = 30000) {
       // Invalidate in-flight work before the next dependency-driven effect
       // marks this hook alive again.
       requestId.current += 1;
+      pending.current = null;
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
       offBus();
