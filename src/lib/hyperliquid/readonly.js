@@ -15,10 +15,12 @@
  * fetch implementation is injectable so tests never touch the network.
  */
 
+import { networkForSigning } from './network.js';
+
 export const HL_INFO_URL = 'https://api.hyperliquid.xyz/info';
 export const HL_READONLY_SCHEMA = 'fbt.hyperliquid-readonly.v1';
 
-export const HL_INFO_TYPES = Object.freeze(['clearinghouseState', 'openOrders', 'userFills', 'allMids']);
+export const HL_INFO_TYPES = Object.freeze(['clearinghouseState', 'openOrders', 'userFills', 'allMids', 'extraAgents', 'orderStatus']);
 
 export const HL_ERRORS = Object.freeze({
   BAD_ADDRESS: 'HL_BAD_ADDRESS',
@@ -41,10 +43,14 @@ export function isValidHlAddress(value) {
  * The POST body for an info request. `allMids` takes no user; every other
  * type here is per-account.
  */
-export function buildInfoRequest(type, user = null) {
+export function buildInfoRequest(type, user = null, oid = null) {
   if (!HL_INFO_TYPES.includes(type)) return { ok: false, code: HL_ERRORS.BAD_TYPE };
   if (type === 'allMids') return { ok: true, body: { type } };
   if (!isValidHlAddress(user)) return { ok: false, code: HL_ERRORS.BAD_ADDRESS };
+  if (type === 'orderStatus') {
+    if (!(typeof oid === 'string' && /^0x[0-9a-f]{32}$/.test(oid))) return { ok: false, code: HL_ERRORS.BAD_TYPE };
+    return { ok: true, body: { type, user, oid } };
+  }
   return { ok: true, body: { type, user } };
 }
 
@@ -80,6 +86,7 @@ export function parseAccountSummary(raw) {
   return {
     ok: true,
     schema: HL_READONLY_SCHEMA,
+    positionsComplete: Array.isArray(raw.assetPositions) && raw.assetPositions.every(e => e?.position && typeof e.position.coin === 'string' && num(e.position.szi) !== null),
     accountValueUsd: num(ms.accountValue),
     marginUsedUsd: num(ms.totalMarginUsed),
     notionalPositionUsd: num(ms.totalNtlPos),
@@ -95,9 +102,11 @@ export function parseAccountSummary(raw) {
 export async function fetchHyperliquidInfo(type, user = null, {
   fetchImpl = globalThis.fetch,
   timeoutMs = 8000,
-  url = HL_INFO_URL
+  oid = null,
+  isMainnet = true,
+  url = networkForSigning(isMainnet).infoUrl
 } = {}) {
-  const req = buildInfoRequest(type, user);
+  const req = buildInfoRequest(type, user, oid);
   if (!req.ok) return req;
   if (typeof fetchImpl !== 'function') return { ok: false, code: HL_ERRORS.NETWORK };
 

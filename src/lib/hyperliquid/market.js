@@ -5,7 +5,8 @@
  * order. Missing or malformed data becomes null, never zero.
  */
 
-import { HL_INFO_URL, HL_ERRORS } from './readonly.js';
+import { networkForSigning } from './network.js';
+import { HL_ERRORS } from './readonly.js';
 
 export const HL_MARKET_TYPES = Object.freeze(['meta', 'metaAndAssetCtxs', 'allMids', 'candleSnapshot', 'userFillsByTime']);
 
@@ -15,7 +16,7 @@ export const HL_COIN_NAME = /^[A-Za-z0-9]{1,16}$/;
 const CANDLE_INTERVAL_MS = Object.freeze({ '1h': 3600000, '4h': 14400000, '1d': 86400000 });
 export const AI_ANALYSIS_MIN_CLOSED_BARS = 26;
 
-async function postInfo(body, { fetchImpl = globalThis.fetch, timeoutMs = 8000, url = HL_INFO_URL } = {}) {
+async function postInfo(body, { fetchImpl = globalThis.fetch, timeoutMs = 8000, isMainnet = true, url = networkForSigning(isMainnet).infoUrl } = {}) {
   if (!HL_MARKET_TYPES.includes(body?.type)) return { ok: false, code: HL_ERRORS.BAD_TYPE };
   if (typeof fetchImpl !== 'function') return { ok: false, code: HL_ERRORS.NETWORK };
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
@@ -240,7 +241,9 @@ export async function fetchCandles(coin, { interval = '1h', count = 48, now = Da
 export async function fetchRealisedSince(user, startTime, options) {
   const res = await postInfo({ type: 'userFillsByTime', user, startTime }, options);
   if (!res.ok) return res;
-  if (!Array.isArray(res.data)) return { ok: false, code: HL_ERRORS.BAD_RESPONSE };
+  // The exchange caps this response at 2000 fills. A saturated page is not
+  // proof that the whole loss window was read; never price new risk from it.
+  if (!Array.isArray(res.data) || res.data.length >= 2000) return { ok: false, code: HL_ERRORS.BAD_RESPONSE };
   let realised = 0;
   let fees = 0;
   let count = 0;

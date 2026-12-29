@@ -18,6 +18,7 @@
  * (6 - szDecimals) decimals; sizes use szDecimals decimals.
  */
 
+import { networkForSigning } from './network.js';
 import { signL1Action } from './signing.js';
 import { checkOrderAgainstCaps } from './caps.js';
 import { MIN_MARKET_VOLUME_USD, MAX_ORDER_SHARE_OF_VOLUME } from './engine.js';
@@ -78,7 +79,7 @@ export function toWire(x) {
   return trimmed === '-0' ? '0' : trimmed;
 }
 
-export function orderAction({ asset, isBuy, px, sz, reduceOnly = false, tif = 'Ioc' }) {
+export function orderAction({ asset, isBuy, px, sz, reduceOnly = false, tif = 'Ioc', cloid }) {
   return {
     type: 'order',
     orders: [{
@@ -87,7 +88,8 @@ export function orderAction({ asset, isBuy, px, sz, reduceOnly = false, tif = 'I
       p: toWire(px),
       s: toWire(sz),
       r: reduceOnly,
-      t: { limit: { tif } }
+      t: { limit: { tif } },
+      ...(cloid ? { c: cloid } : {})
     }],
     grouping: 'na'
   };
@@ -145,11 +147,16 @@ export function parseOrderStatuses(response) {
 /** Signs and posts one L1 action. Returns the parsed response or an error code. */
 export async function postL1Action(privateKey, action, nonce, {
   fetchImpl = globalThis.fetch,
-  url = HL_EXCHANGE_URL,
+  url,
   timeoutMs = 10000,
   isMainnet = true,
   canSubmit = () => true
 } = {}) {
+  let network;
+  try { network = networkForSigning(isMainnet); } catch { return { ok: false, code: HL_EXEC_CODES.BAD_INPUT }; }
+  // Custom hosts are not accepted for signed orders. Tests inject transport, not a destination.
+  if (url !== undefined && url !== network.exchangeUrl) return { ok: false, code: HL_EXEC_CODES.BAD_INPUT };
+  url = network.exchangeUrl;
   const authorized = () => { try { return canSubmit() === true; } catch { return false; } };
   if (!authorized()) return { ok: false, code: HL_EXEC_CODES.CANCELLED };
   if (typeof fetchImpl !== 'function') return { ok: false, code: HL_ERRORS.NETWORK };
@@ -197,12 +204,12 @@ export async function postL1Action(privateKey, action, nonce, {
  */
 export async function executeIntent({
   privateKey, intent, market, mid, caps, state, nextNonce,
-  fetchImpl, isMainnet = true, slippage = HL_DEFAULT_SLIPPAGE, canSubmit = () => true
+  fetchImpl, isMainnet = true, slippage = HL_DEFAULT_SLIPPAGE, canSubmit = () => true, entryCloid
 }) {
   const net = { fetchImpl, isMainnet };
-  const report = { ok: false, code: null, entry: null, stop: null, closed: false, steps: [] };
+  const report = { ok: false, code: null, entry: null, stop: null, closed: false, entryAttempted: false, steps: [] };
 
-  if (!intent || !['long', 'short'].includes(intent.side) || !Number.isInteger(intent.leverage)
+  if ((entryCloid !== undefined && !/^0x[0-9a-f]{32}$/.test(entryCloid)) || !intent || !['long', 'short'].includes(intent.side) || !Number.isInteger(intent.leverage)
       || !Number.isFinite(mid) || !Number.isFinite(slippage) || slippage < 0 || slippage > 0.05
       || typeof nextNonce !== 'function') return { ...report, code: HL_EXEC_CODES.BAD_INPUT };
 
@@ -243,8 +250,9 @@ export async function executeIntent({
   if (!lev.ok || lev.data?.status !== 'ok') return { ...report, code: lev.code === HL_EXEC_CODES.CANCELLED ? lev.code : HL_EXEC_CODES.LEVERAGE_FAILED };
 
   // 2. entry: IOC limit at mid ± slippage
-  const entry = await postL1Action(privateKey, orderAction({ asset: market.asset, isBuy, px: entryPx, sz, tif: 'Ioc' }), nextNonce(), openingNet);
-  if (!entry.ok) return { ...report, code: entry.code, steps: [...report.steps, { step: 'entry', ok: false }] };
+  report.entryAttempted = true;
+  const entry = await postL1Action(privateKey, orderAction({ asset: market.asset, isBuy, px: entryPx, sz, tif: 'Ioc', cloid: entryCloid }), nextNonce(), openingNet);
+  if (!entry.ok) return { ...report, code: entry.code, needsReconciliation: entry.code !== HL_EXEC_CODES.CANCELLED && entry.code !== HL_EXEC_CODES.REJECTED, steps: [...report.steps, { step: 'entry', ok: false }] };
   const entryStatus = parseOrderStatuses(entry.data)[0];
   report.steps.push({ step: 'entry', ok: entryStatus.kind === 'filled' });
   if (!isConfirmedFill(entryStatus)) {
@@ -260,7 +268,7 @@ export async function executeIntent({
     ? await postL1Action(privateKey, stopAction({ asset: market.asset, isBuy: !isBuy, triggerPx: stopPx, sz: filledSz }), nextNonce(), net)
     : { ok: false, code: HL_EXEC_CODES.BAD_PRICE };
   const stopStatus = stop.ok ? parseOrderStatuses(stop.data)[0] : { kind: 'error', error: stop.code };
-  const stopPlaced = stopStatus.kind === 'resting' || stopStatus.kind === 'filled';
+  const stopPlaced = (stopStatus.kind === 'resting' && validOrderId(stopStatus.oid)) || isConfirmedFill(stopStatus);
   report.steps.push({ step: 'stop', ok: stopPlaced });
   if (stopPlaced) {
     report.stop = { oid: stopStatus.oid, triggerPx: stopPx };

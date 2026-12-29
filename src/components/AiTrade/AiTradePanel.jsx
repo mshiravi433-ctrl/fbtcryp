@@ -1,3 +1,7 @@
+import { reconcilePilotAttempt } from '../../lib/hyperliquid/pilotReconciliation.js';
+import PilotControls, { pilotMessage, PILOT_STATUS } from './PilotControls.jsx';
+import { tradeNetwork } from '../../lib/hyperliquid/network.js';
+import { armPilot, validatePilotTicket, readPilotAuthority, reservePilotAttempt, finishPilotAttempt, readPilotJournal, withPilotLock } from '../../lib/hyperliquid/pilot.js';
 import { listProviderKeys } from '../../lib/intent-ai/agentHub/client.js';
 import { requestHubProposals } from '../../lib/hyperliquid/hubAnalyst.js';
 import ProviderLogo from '../AgentHub/ProviderLogo.jsx';
@@ -120,10 +124,11 @@ function formFromDefaults() {
  * Reads everything the caps and the rules need, in one go. Anything that cannot
  * be read becomes null, and caps then refuse (fail closed).
  */
-async function readFresh(address, now = Date.now()) {
+async function readFresh(address, now = Date.now(), network = 'testnet') {
+  const options = { isMainnet: tradeNetwork(network).isMainnet };
   const [summary, fills] = await Promise.all([
-    readAccountSummary(address),
-    fetchRealisedSince(address, startOfLocalDay(now))
+    readAccountSummary(address, options),
+    fetchRealisedSince(address, startOfLocalDay(now), options)
   ]);
   if (!summary.ok) return { ok: false, code: summary.code };
   if (!fills.ok) return { ok: false, code: fills.code };
@@ -132,7 +137,7 @@ async function readFresh(address, now = Date.now()) {
     : null;
   return {
     ok: true,
-    at: now,
+    at: Date.now(),
     summary,
     fills,
     state: {
@@ -274,7 +279,7 @@ function RiskDial({ value, label, caption, toneName }) {
 }
 
 /* ── step 1: connect ────────────────────────────────────────────────────── */
-function ConnectStep({ session, setSession, onConnect, busy, error }) {
+function ConnectStep({ session, setSession, onConnect, busy, error, network, onNetwork }) {
   const addressOk = isValidHlAddress(session.address.trim());
   const keyCheck = session.agentKey ? validateAgentKeyFormat(session.agentKey) : null;
   const keyOk = keyCheck?.ok === true;
@@ -300,6 +305,13 @@ function ConnectStep({ session, setSession, onConnect, busy, error }) {
     <div className="ai-trade-bento">
       <Card title={C.connect.title} kicker="STATION 01" icon={<IconKey width={18} height={18} />} span="ai-trade-span-2" accent="cyan">
         <p className="ai-trade-muted">{C.connect.help}</p>
+        <label className="ai-trade-field"><span>شبکهٔ پایلوت</span>
+          <select value={network} onChange={e => onNetwork(e.target.value)}>
+            <option value="testnet">Testnet — دارایی آزمایشی</option>
+            <option value="mainnet">Mainnet — پول واقعی</option>
+          </select>
+        </label>
+        <p className="ai-trade-small">حساب، API wallet و موجودی باید متعلق به همین شبکه باشند. انتخاب شبکه هیچ سفارشی ارسال نمی‌کند.</p>
         <div className="ai-trade-form">
           <label className="ai-trade-field ai-trade-field-wide">
             <span className="ai-trade-field-label">{C.connect.addressLabel}</span>
@@ -395,8 +407,8 @@ function AccountStep({ session, account, onRefresh, refreshing, dailyLoss, onGo 
             <p className="ai-trade-small ai-trade-muted">
               {used ? `${num(used.loss)} از ${num(dailyLoss)} دلار` : C.account.unknown}
             </p>
-            <span className="ai-trade-tag" data-tone={used && used.pct >= 70 ? 'down' : 'up'}>
-              {used && used.pct >= 70 ? 'نزدیک سقف' : 'در محدودهٔ امن'}
+            <span className="ai-trade-tag" data-tone={!used || used.pct >= 70 ? 'down' : 'up'}>
+              {!used ? 'دادهٔ ریسک نامشخص' : used.pct >= 70 ? 'نزدیک سقف' : 'زیر سقف تنظیم‌شده؛ نه تضمین ایمنی'}
             </span>
           </div>
         </div>
@@ -720,6 +732,7 @@ function PendingCard({ item, onApprove, onReject, now, approvalBusy }) {
 
         <dl className="ai-trade-facts">
           <div><dt>{C.approve.labels.marketMax}</dt><dd>{preview.marketMaxLeverage ? `${preview.marketMaxLeverage}x` : C.account.unknown}</dd></div>
+          <div><dt>قیمت مبنای تأیید · لغزش حداکثر ۰٫۵٪</dt><dd>{num(item.pilotTicket?.reviewedMid)}</dd></div>
           <div><dt>{C.approve.labels.margin}</dt><dd>{num(preview.marginUsd)}$</dd></div>
           <div><dt>{C.approve.labels.stop}</dt><dd>{preview.estimatedStopPx ? `${num(preview.estimatedStopPx)} (${(intent.stopLossPct * 100).toFixed(1)}%)` : C.account.unknown}</dd></div>
           <div><dt>{C.approve.labels.worst}</dt><dd className="ai-trade-ticket-worst">{num(preview.worstCaseLossUsd)}$</dd></div>
@@ -792,10 +805,11 @@ function ApproveStep({ pending, onApprove, onReject, approvalBusy }) {
 
 /* ── step 6: report ─────────────────────────────────────────────────────── */
 function ReportStep({ ledger, account, onRefresh, refreshing }) {
-  const executed = ledger.entries.filter((e) => e.status === 'executed');
+  const executed = ledger.entries.filter((e) => e.status === 'executed' || Number.isFinite(e.entryPx));
   const fills = account?.ok ? account.fills : null;
   const rejected = ledger.entries.filter((e) => e.status === 'rejected').length;
   const failed = ledger.entries.filter((e) => e.status === 'failed').length;
+  const uncertain = ledger.entries.filter((e) => e.status === 'uncertain').length;
   return (
     <div className="ai-trade-bento">
       <Kpi label={C.report.executed} value={String(executed.length)} icon={<IconCheck width={14} height={14} />} />
@@ -804,11 +818,12 @@ function ReportStep({ ledger, account, onRefresh, refreshing }) {
       <Kpi label={C.report.fills} value={String(fills?.fillCount ?? C.account.unknown)} />
       <Card title={C.report.title} kicker="SESSION LEDGER" icon={<IconDoc width={18} height={18} />} span="ai-trade-span-4" accent="cyan"
         action={<button type="button" className="ai-trade-btn ai-trade-btn-ghost ai-trade-btn-sm" onClick={onRefresh} disabled={refreshing}>{C.report.refresh}</button>}>
-        {(rejected + failed) > 0 && (
+        {(rejected + failed + uncertain) > 0 && (
           <div className="ai-trade-ledger-sum">
             <span className="ai-trade-tag" data-tone="up">{C.approve.statusLabels.executed}: {executed.length}</span>
             <span className="ai-trade-tag" data-tone="down">{C.approve.statusLabels.rejected}: {rejected}</span>
             <span className="ai-trade-tag" data-tone="down">{C.approve.statusLabels.failed}: {failed}</span>
+            {uncertain > 0 && <span className="ai-trade-tag" data-tone="down">{C.approve.statusLabels.uncertain}: {uncertain}</span>}
           </div>
         )}
         {ledger.entries.length === 0
@@ -874,6 +889,12 @@ function Core({ tone: coreTone }) {
 /* ── the tab ────────────────────────────────────────────────────────────── */
 export default function AiTradePanel() {
   const [step, setStep] = useState('connect');
+  const [network, setNetwork] = useState('testnet');
+  const [pilotScope, setPilotScope] = useState(null);
+  const [pilotError, setPilotError] = useState(null);
+  const [pilotEntries, setPilotEntries] = useState([]);
+  const pilotRef = useRef(null);
+  pilotRef.current = pilotScope;
   const [session, setSessionState] = useState(EMPTY_SESSION);
   const sessionGeneration = useRef(0);
   const setSession = (update) => {
@@ -891,6 +912,7 @@ export default function AiTradePanel() {
   const [refreshing, setRefreshing] = useState(false);
   const [connectError, setConnectError] = useState(null);
   const [ledger, setLedger] = useState(createLedger);
+  const activeLedger = useMemo(() => ({ entries: ledger.entries.filter(e => e.account === session.address.trim().toLowerCase() && e.network === network) }), [ledger, session.address, network]);
   const [researchReport, setResearchReport] = useState(null);
   const [includeResearch, setIncludeResearch] = useState(false);
   const [pending, setPending] = useState([]);
@@ -934,8 +956,10 @@ export default function AiTradePanel() {
   const loadMarkets = async () => {
     setMarketsLoading(true);
     setMarketsError(null);
-    const res = await fetchMarkets();
+    const generation = sessionGeneration.current;
+    const res = await fetchMarkets({ isMainnet: tradeNetwork(network).isMainnet });
     setMarketsLoading(false);
+    if (generation !== sessionGeneration.current) return { ok: false, code: 'HL_NETWORK' };
     if (!res.ok) { setMarketsError(res.code); return { ok: false, code: res.code }; }
     setMarkets(res.markets);
     return { ok: true, markets: res.markets };
@@ -948,6 +972,8 @@ export default function AiTradePanel() {
 
   const hasSecrets = !!(session.agentKey || session.aiKey);
   const lock = (notice = '') => {
+    pilotRef.current = null;
+    setPilotScope(null);
     setSession((s) => ({
       ...EMPTY_SESSION,
       aiProvider: s.aiProvider || 'openai',
@@ -991,7 +1017,7 @@ export default function AiTradePanel() {
   const aiReady = session.aiHubProvider ? hubState === 'ready' && hubProviders.some(p => p.id === session.aiHubProvider && p.connected) : !!session.aiKey && !!session.aiEndpoint.trim() && !!session.aiModel.trim();
   const status = !session.connected && !hasSecrets ? 'locked'
     : killed ? 'stopped'
-      : session.connected && capsResult.ok && aiReady ? 'ready'
+      : session.connected && capsResult.ok && aiReady && pilotScope && Date.now() < pilotScope.expiresAt ? 'ready'
         : 'connected';
   const statusText = C.statusLabel[status];
   const statusTone = status === 'locked' ? undefined : status;
@@ -999,8 +1025,10 @@ export default function AiTradePanel() {
   const refresh = async () => {
     if (!session.connected) return null;
     setRefreshing(true);
-    const fresh = await readFresh(session.address.trim());
+    const generation = sessionGeneration.current;
+    const fresh = await readFresh(session.address.trim(), Date.now(), network);
     setRefreshing(false);
+    if (generation !== sessionGeneration.current) return null;
     setAccount(fresh.ok ? fresh : { ok: false, code: fresh.code, at: Date.now() });
     return fresh;
   };
@@ -1009,19 +1037,21 @@ export default function AiTradePanel() {
     setConnectError(null);
     setRefreshing(true);
     const generation = sessionGeneration.current;
-    const fresh = await readFresh(session.address.trim());
+    const fresh = await readFresh(session.address.trim(), Date.now(), network);
     setRefreshing(false);
     if (generation !== sessionGeneration.current) return;
     if (!fresh.ok) { setConnectError(fresh.code); return; }
     setSession((s) => ({ ...s, connected: true }));
     setAccount(fresh);
+    const saved = readPilotJournal(window.localStorage);
+    if (saved.ok) setPilotEntries(saved.entries); else setPilotError(saved.code);
     loadMarkets();
     setStep('account');
   };
 
   const setPendingItem = (id, patch) => setPending((list) => list.map((p) => (p.id === id ? { ...p, ...patch } : p)));
 
-  const approve = async (id) => {
+  const approveLocked = async (id) => {
     if (approvalInFlight.current || !session.connected) return;
     const item = pending.find((p) => p.id === id);
     const gate = item && approvePending(item, { now: Date.now() });
@@ -1037,12 +1067,16 @@ export default function AiTradePanel() {
       && currentAuthority.current?.session.connected === true
       && currentAuthority.current.caps === capsSignature
       && currentAuthority.current.rules === rulesSignature
-      && Date.now() < item.expiresAt;
+      && Date.now() < item.expiresAt
+      && pilotRef.current === scope
+      && Date.now() < (scope?.expiresAt ?? 0);
+    const scope = pilotRef.current;
     const coin = item.intent.coin;
+    let reserved = false;
     let resultRecorded = false;
     const fail = (message, code) => {
-      setPendingItem(id, { status: 'failed', failed: true, resultText: message });
-      setLedger((l) => recordEntry(l, { id, at: now, coin, side: item.intent.side, notionalUsd: item.intent.notionalUsd, status: 'failed', message, code }));
+      setPendingItem(id, { status: reserved ? 'uncertain' : 'failed', failed: true, resultText: message });
+      setLedger((l) => recordEntry(l, { id, account: session.address.trim().toLowerCase(), network, at: now, coin, side: item.intent.side, notionalUsd: item.intent.notionalUsd, status: reserved ? 'uncertain' : 'failed', message, code }));
     };
     try {
       if (!capsResult.ok) {
@@ -1050,9 +1084,11 @@ export default function AiTradePanel() {
         fail(C.limits.errors[code] || C.ai.needFresh, code);
         return;
       }
+      if (!canSubmit()) { fail(pilotMessage('PILOT_REARM_REQUIRED'), 'PILOT_REARM_REQUIRED'); return; }
       // Serialize approvals and read again at execution time so two held tickets
       // cannot both pass the exposure and daily-loss checks against one snapshot.
-      const fresh = await readFresh(session.address.trim(), now);
+      const fresh = await readFresh(session.address.trim(), now, network);
+      if (!canSubmit()) { fail(pilotMessage('PILOT_REARM_REQUIRED'), 'PILOT_REARM_REQUIRED'); return; }
       if (!fresh.ok) { fail(C.account.errors[fresh.code] || C.exec.HL_EXEC_NETWORK, fresh.code); return; }
       setAccount(fresh);
       const mk = await loadMarkets();
@@ -1061,42 +1097,108 @@ export default function AiTradePanel() {
       const mid = usableMarketPrice(market) ?? 0;
       const preview = buildPreview(item.intent, {
         mid, caps: capsResult.value, state: fresh.state, rules,
-        tradesToday: tradesSince(ledger, startOfLocalDay(now)), lastTradeAtByCoin: lastTradeTimes(ledger), now, market
+        tradesToday: tradesSince(activeLedger, startOfLocalDay(now)), lastTradeAtByCoin: lastTradeTimes(activeLedger), now, market
       });
       if (!preview.canApprove) {
         const code = !preview.capsOk ? preview.capsCode : !preview.rulesOk ? preview.rulesCode : !preview.marketOk ? preview.marketCode : 'NO_PRICE';
         fail(C.approve.errors[code] || C.exec.HL_EXEC_NO_PRICE, code);
         return;
       }
-      const report = await executeIntent({
-        privateKey: session.agentKey.trim(), intent: item.intent, market, mid,
-        caps: capsResult.value, state: fresh.state, nextNonce: nextNonce.current, canSubmit
+      const ticket = validatePilotTicket({ item, account: session.address.trim(), network, caps: capsResult.value, rules, mid });
+      if (!ticket.ok) { setPilotError(ticket.code); fail(pilotMessage(ticket.code), ticket.code); return; }
+      if (!canSubmit()) { fail(pilotMessage('PILOT_REARM_REQUIRED'), 'PILOT_REARM_REQUIRED'); return; }
+      const agent = await agentAddressAsync(session.agentKey.trim());
+      const authority = await readPilotAuthority({ account: session.address.trim(), agent, network });
+      if (!authority.ok) { setPilotError(authority.code); fail(pilotMessage(authority.code), authority.code); return; }
+      if (!canSubmit()) { fail(pilotMessage('PILOT_REARM_REQUIRED'), 'PILOT_REARM_REQUIRED'); return; }
+      const reservation = reservePilotAttempt({
+        storage: window.localStorage, scope, account: session.address.trim(), network,
+        caps: capsResult.value, rules, intent: item.intent, authority, summary: fresh.summary,
+        id, cloid: `0x${globalThis.crypto.randomUUID().replace(/-/g, '')}`, accountReadAt: fresh.at, now: Date.now()
       });
+      if (!reservation.ok) { setPilotError(reservation.code); fail(pilotMessage(reservation.code), reservation.code); return; }
+      reserved = true;
+      setPilotEntries(reservation.entries);
+      const report = await executeIntent({
+        privateKey: session.agentKey.trim(), intent: item.intent, market, mid: ticket.reviewedMid,
+        caps: capsResult.value, state: fresh.state, nextNonce: nextNonce.current, canSubmit, isMainnet: tradeNetwork(network).isMainnet, entryCloid: reservation.entries.find(e => e.id === id).cloid
+      });
+      const saved = finishPilotAttempt({ storage: window.localStorage, id, report });
+      if (saved.ok) setPilotEntries(saved.entries);
+      const needsReview = !saved.ok || saved.entries?.some(e => e.id === id && e.status === 'review-required');
+      if (needsReview) {
+        setPilotError(saved.ok ? 'PILOT_RECONCILIATION_REQUIRED' : saved.code);
+        pilotRef.current = null;
+        setPilotScope(null);
+      }
       const filled = isConfirmedFill(report.entry);
       const entryPx = report.entry?.avgPx ?? null;
       const stopPx = report.stop?.triggerPx ?? null;
       const message = report.ok ? null : (C.exec[report.code] || C.exec.HL_EXEC_REJECTED);
       setLedger((l) => recordEntry(l, {
-        id, at: now, coin, side: item.intent.side, notionalUsd: item.intent.notionalUsd,
-        status: filled ? 'executed' : 'failed', code: report.code, message, entryPx, stopPx
+        id, account: session.address.trim().toLowerCase(), network, at: now, coin, side: item.intent.side, notionalUsd: item.intent.notionalUsd,
+        status: needsReview ? 'uncertain' : filled ? 'executed' : 'failed', code: report.code, message, entryPx, stopPx
       }));
       setPendingItem(id, report.ok
         ? { status: 'executed', resultText: `اجرا شد. ورود ${num(entryPx)} · حد ضرر ${num(stopPx)}` }
-        : { status: filled ? 'executed' : 'failed', failed: !filled || !report.stop, resultText: message });
+        : { status: needsReview ? 'uncertain' : filled ? 'executed' : 'failed', failed: !filled || !report.stop, resultText: message });
       resultRecorded = true;
-      try { await refresh(); } catch { /* the execution result remains authoritative */ }
+      try { if (generation === sessionGeneration.current) await refresh(); } catch { /* the execution result remains authoritative */ }
     } catch {
-      if (!resultRecorded) fail(C.exec.HL_EXEC_NETWORK, 'APPROVAL_FAILED');
+      if (!resultRecorded) {
+        if (reserved) { pilotRef.current = null; setPilotScope(null); setPilotError('PILOT_RECONCILIATION_REQUIRED'); }
+        fail(reserved ? pilotMessage('PILOT_RECONCILIATION_REQUIRED') : C.exec.HL_EXEC_NETWORK, 'APPROVAL_FAILED');
+      }
     } finally {
       approvalInFlight.current = false;
       setApprovalBusy(false);
     }
   };
 
+  const approve = async id => {
+    try {
+      const out = await withPilotLock(globalThis.navigator?.locks, () => approveLocked(id));
+      if (out?.ok === false) setPilotError(out.code);
+    } catch { setPilotError('PILOT_STORAGE_UNAVAILABLE'); }
+  };
+  const registerPilot = input => {
+    if (!session.connected || !capsResult.ok) { setPilotError('PILOT_REARM_REQUIRED'); return; }
+    const result = armPilot({ ...input, account: session.address.trim(), network, caps: capsResult.value, rules });
+    if (!result.ok) { setPilotError(result.code); return; }
+    const journal = readPilotJournal(window.localStorage);
+    if (!journal.ok) { setPilotError(journal.code); return; }
+    if (typeof globalThis.navigator?.locks?.request !== 'function' || typeof globalThis.crypto?.randomUUID !== 'function') { setPilotError('PILOT_BROWSER_LOCK_UNAVAILABLE'); return; }
+    if (journal.entries.some(e => e.account === result.scope.account && e.network === network && ['reserved', 'review-required'].includes(e.status))) {
+      setPilotError('PILOT_RECONCILIATION_REQUIRED'); return;
+    }
+    setPilotError(null);
+    setPilotEntries(journal.entries);
+    setPilotScope(result.scope);
+    pilotRef.current = result.scope;
+  };
+  const reconcile = async id => {
+    try {
+      const out = await withPilotLock(globalThis.navigator?.locks, () => reconcilePilotAttempt({ storage: window.localStorage, id }));
+      if (!out?.ok) { setPilotError(out?.code || 'PILOT_RECONCILIATION_REQUIRED'); return; }
+      setPilotEntries(out.entries);
+      setPilotError(null);
+    } catch { setPilotError('PILOT_RECONCILIATION_REQUIRED'); }
+  };
+  const changeNetwork = value => {
+    if (!['mainnet', 'testnet'].includes(value)) return;
+    lock(C.lockNotice);
+    setNetwork(value);
+    setMarkets(null);
+    setPilotEntries([]);
+    setPilotError(null);
+    setLedger(createLedger());
+    setLastRun(null);
+  };
+
   const reject = (id) => {
     setPendingItem(id, { status: 'rejected' });
     const item = pending.find((p) => p.id === id);
-    if (item) setLedger((l) => recordEntry(l, { id, at: Date.now(), coin: item.intent.coin, side: item.intent.side, notionalUsd: item.intent.notionalUsd, status: 'rejected' }));
+    if (item) setLedger((l) => recordEntry(l, { id, account: session.address.trim().toLowerCase(), network, at: Date.now(), coin: item.intent.coin, side: item.intent.side, notionalUsd: item.intent.notionalUsd, status: 'rejected' }));
   };
 
   const analyze = async () => {
@@ -1113,7 +1215,7 @@ export default function AiTradePanel() {
     }
     setAnalyzing(true);
     const now = Date.now();
-    const fresh = await readFresh(session.address.trim(), now);
+    const fresh = await readFresh(session.address.trim(), now, network);
     if (!stillCurrent()) { setAnalyzing(false); return; }
     if (!fresh.ok) { setAnalyzing(false); setLastRun({ tone: 'error', text: C.account.errors[fresh.code] || C.account.errors.HL_NETWORK }); return; }
     setAccount(fresh);
@@ -1128,7 +1230,7 @@ export default function AiTradePanel() {
     const offset = (analysisRound.current * TOP_ANALYSIS_COINS) % pool.length;
     analysisRound.current += 1;
     const batch = [...pool.slice(offset), ...pool.slice(0, offset)].slice(0, TOP_ANALYSIS_COINS);
-    const candleSets = await Promise.all(batch.map((c) => fetchCandles(c, { interval: '1h', count: 48, now })));
+    const candleSets = await Promise.all(batch.map((c) => fetchCandles(c, { interval: '1h', count: 48, now }, { isMainnet: tradeNetwork(network).isMainnet })));
     if (!stillCurrent()) { setAnalyzing(false); return; }
     const marketAnalysis = Object.fromEntries(batch.map((coin, index) => [
       coin,
@@ -1195,15 +1297,16 @@ export default function AiTradePanel() {
     /* The approval clock starts when the proposal reaches the user, not when
        market reads began; an AI request can take most of the 60-second TTL. */
     const proposalAt = Date.now();
-    const tradesToday = tradesSince(ledger, startOfLocalDay(proposalAt));
-    const lastAt = lastTradeTimes(ledger);
+    const tradesToday = tradesSince(activeLedger, startOfLocalDay(proposalAt));
+    const lastAt = lastTradeTimes(activeLedger);
     const items = res.proposals.map((intent, i) => {
       const market = mk.markets[intent.coin];
       const preview = buildPreview(intent, {
         mid: usableMarketPrice(market) ?? 0, caps, state: fresh.state, rules,
         tradesToday, lastTradeAtByCoin: lastAt, now: proposalAt, market
       });
-      return createPending(intent, preview, { id: `${proposalAt}-${i}`, now: proposalAt });
+      return { ...createPending(intent, preview, { id: globalThis.crypto.randomUUID(), now: proposalAt }),
+        pilotTicket: { account: session.address.trim().toLowerCase(), network, caps: JSON.stringify(caps), rules: JSON.stringify(rules), reviewedMid: usableMarketPrice(market) } };
     });
     setPending((list) => [...items, ...list].slice(0, 20));
     setLastRun({ tone: 'ok', text: `${C.ai.done}${res.dropped.length ? ` ${C.ai.dropped}` : ''}` });
@@ -1282,6 +1385,21 @@ export default function AiTradePanel() {
         </div>
       )}
 
+      <aside className="ai-trade-note" role="status" data-testid="ai-trade-network-status">
+        {network === 'mainnet' ? 'Mainnet — پول واقعی؛ هر ورود تأیید جداگانه می‌خواهد.' : 'Testnet — اتصال واقعی به محیط آزمایشی صرافی، بدون پول واقعی.'}
+      </aside>
+      {pilotError && step !== 'limits' && <p className="ai-trade-error" role="alert">{pilotMessage(pilotError)}</p>}
+      {step === 'limits' && <PilotControls network={network} scope={pilotScope} enabled={session.connected && capsResult.ok}
+        onArm={registerPilot} onDisarm={() => { pilotRef.current = null; setPilotScope(null); }} error={pilotError} />}
+      {step === 'report' && <section className="ai-trade-card" aria-label="دفتر پایلوت بدون کلید">
+        <h2>دفتر پایلوت همین مرورگر</h2>
+        <p>اطلاعات ذخیره‌شده اثبات مستقل صرافی نیست؛ وضعیت نامشخص باید در صرافی بررسی شود. این دفتر کلید یا متن تحلیل ندارد.</p>
+        {pilotEntries.filter(e => e.account === session.address.trim().toLowerCase() && e.network === network).map(e => <p key={e.id} dir="ltr">
+          {e.coin} · {e.notionalUsd} USD · {PILOT_STATUS[e.status]} · entry: {e.entryOid || '—'} · stop: {e.stopOid || '—'}
+          {' '}<button type="button" className="ai-trade-btn" onClick={() => reconcile(e.id)}>بررسی فقط‌خواندنی نتیجه در صرافی</button>
+        </p>)}
+      </section>}
+
       <nav className="ai-trade-rail" role="tablist" aria-label={AI_TRADE_TAB_LABEL}>
         {STEPS.map((id, i) => {
           const Icon = STEP_ICONS[id];
@@ -1313,7 +1431,7 @@ export default function AiTradePanel() {
 
       <div className="ai-trade-stage" role="tabpanel" id={`ai-panel-${step}`} aria-labelledby={`ai-tab-${step}`} key={step}>
         {step === 'connect' && (
-          <ConnectStep session={session} setSession={setSession} onConnect={connect} busy={refreshing} error={connectError} />
+          <ConnectStep session={session} setSession={setSession} onConnect={connect} busy={refreshing} error={connectError} network={network} onNetwork={changeNetwork} />
         )}
         {step === 'account' && (
           <AccountStep session={session} account={account} onRefresh={refresh} refreshing={refreshing} dailyLoss={dailyLoss} onGo={() => setStep('connect')} />
@@ -1330,9 +1448,10 @@ export default function AiTradePanel() {
             onToggleResearch={setIncludeResearch}
             onClearResearch={() => { clearQueuedTradeResearch(); setResearchReport(null); setIncludeResearch(false); }} />
         )}
+        {step === 'approve' && !pilotScope && <p className="ai-trade-error">{pilotMessage('PILOT_REARM_REQUIRED')}</p>}
         {step === 'approve' && <ApproveStep pending={pending} onApprove={approve} onReject={reject} approvalBusy={approvalBusy} />}
         {step === 'report' && (
-          <ReportStep ledger={ledger} account={account} onRefresh={refresh} refreshing={refreshing} />
+          <ReportStep ledger={activeLedger} account={account} onRefresh={refresh} refreshing={refreshing} />
         )}
       </div>
 
