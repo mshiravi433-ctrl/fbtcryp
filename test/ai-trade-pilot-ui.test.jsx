@@ -131,3 +131,20 @@ it('limits changed after analysis invalidate the actual UI approval before any r
   fireEvent.click(screen.getByRole('tab', { name: /تأیید/ })); await hold();
   expect(mocks.execute).not.toHaveBeenCalled(); expect(localStorage.getItem(PILOT_STORAGE_KEY)).toBeNull();
 });
+it('late execution reports stay bound to the old network/account and cannot refresh a locked replacement session', async () => {
+  let finish;
+  mocks.execute.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  const before = mocks.read.mock.calls.length;
+  await connected(); await limits(); await analyze(); await hold();
+  expect(mocks.execute).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('tab', { name: /اتصال/ })); change('شبکهٔ پایلوت', 'mainnet');
+  const reads = mocks.read.mock.calls.length;
+  expect(reads).toBeGreaterThan(before);
+  await act(async () => { finish({ ok: true, entryAttempted: true, entry: { kind: 'filled', oid: 12, totalSz: 0.03, avgPx: 3000 }, stop: { oid: 13, triggerPx: 2940 } }); });
+  expect(mocks.read).toHaveBeenCalledTimes(reads); // no old-address refresh after lock
+  const journal = JSON.parse(localStorage.getItem(PILOT_STORAGE_KEY));
+  expect(journal.entries[0].network).toBe('testnet'); expect(journal.entries[0].status).toBe('protected');
+  fireEvent.click(screen.getByRole('tab', { name: /گزارش/ }));
+  expect(document.querySelector('.ai-trade-tl')).toBeNull();
+  expect(screen.getByTestId('ai-trade-network-status').textContent).toContain('Mainnet');
+});

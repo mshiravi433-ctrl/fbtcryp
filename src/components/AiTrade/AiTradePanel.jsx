@@ -912,6 +912,7 @@ export default function AiTradePanel() {
   const [refreshing, setRefreshing] = useState(false);
   const [connectError, setConnectError] = useState(null);
   const [ledger, setLedger] = useState(createLedger);
+  const activeLedger = useMemo(() => ({ entries: ledger.entries.filter(e => e.account === session.address.trim().toLowerCase() && e.network === network) }), [ledger, session.address, network]);
   const [researchReport, setResearchReport] = useState(null);
   const [includeResearch, setIncludeResearch] = useState(false);
   const [pending, setPending] = useState([]);
@@ -1075,7 +1076,7 @@ export default function AiTradePanel() {
     let resultRecorded = false;
     const fail = (message, code) => {
       setPendingItem(id, { status: reserved ? 'uncertain' : 'failed', failed: true, resultText: message });
-      setLedger((l) => recordEntry(l, { id, at: now, coin, side: item.intent.side, notionalUsd: item.intent.notionalUsd, status: reserved ? 'uncertain' : 'failed', message, code }));
+      setLedger((l) => recordEntry(l, { id, account: session.address.trim().toLowerCase(), network, at: now, coin, side: item.intent.side, notionalUsd: item.intent.notionalUsd, status: reserved ? 'uncertain' : 'failed', message, code }));
     };
     try {
       if (!capsResult.ok) {
@@ -1083,9 +1084,11 @@ export default function AiTradePanel() {
         fail(C.limits.errors[code] || C.ai.needFresh, code);
         return;
       }
+      if (!canSubmit()) { fail(pilotMessage('PILOT_REARM_REQUIRED'), 'PILOT_REARM_REQUIRED'); return; }
       // Serialize approvals and read again at execution time so two held tickets
       // cannot both pass the exposure and daily-loss checks against one snapshot.
       const fresh = await readFresh(session.address.trim(), now, network);
+      if (!canSubmit()) { fail(pilotMessage('PILOT_REARM_REQUIRED'), 'PILOT_REARM_REQUIRED'); return; }
       if (!fresh.ok) { fail(C.account.errors[fresh.code] || C.exec.HL_EXEC_NETWORK, fresh.code); return; }
       setAccount(fresh);
       const mk = await loadMarkets();
@@ -1094,7 +1097,7 @@ export default function AiTradePanel() {
       const mid = usableMarketPrice(market) ?? 0;
       const preview = buildPreview(item.intent, {
         mid, caps: capsResult.value, state: fresh.state, rules,
-        tradesToday: tradesSince(ledger, startOfLocalDay(now)), lastTradeAtByCoin: lastTradeTimes(ledger), now, market
+        tradesToday: tradesSince(activeLedger, startOfLocalDay(now)), lastTradeAtByCoin: lastTradeTimes(activeLedger), now, market
       });
       if (!preview.canApprove) {
         const code = !preview.capsOk ? preview.capsCode : !preview.rulesOk ? preview.rulesCode : !preview.marketOk ? preview.marketCode : 'NO_PRICE';
@@ -1133,14 +1136,14 @@ export default function AiTradePanel() {
       const stopPx = report.stop?.triggerPx ?? null;
       const message = report.ok ? null : (C.exec[report.code] || C.exec.HL_EXEC_REJECTED);
       setLedger((l) => recordEntry(l, {
-        id, at: now, coin, side: item.intent.side, notionalUsd: item.intent.notionalUsd,
+        id, account: session.address.trim().toLowerCase(), network, at: now, coin, side: item.intent.side, notionalUsd: item.intent.notionalUsd,
         status: needsReview ? 'uncertain' : filled ? 'executed' : 'failed', code: report.code, message, entryPx, stopPx
       }));
       setPendingItem(id, report.ok
         ? { status: 'executed', resultText: `اجرا شد. ورود ${num(entryPx)} · حد ضرر ${num(stopPx)}` }
         : { status: needsReview ? 'uncertain' : filled ? 'executed' : 'failed', failed: !filled || !report.stop, resultText: message });
       resultRecorded = true;
-      try { await refresh(); } catch { /* the execution result remains authoritative */ }
+      try { if (generation === sessionGeneration.current) await refresh(); } catch { /* the execution result remains authoritative */ }
     } catch {
       if (!resultRecorded) {
         if (reserved) { pilotRef.current = null; setPilotScope(null); setPilotError('PILOT_RECONCILIATION_REQUIRED'); }
@@ -1195,7 +1198,7 @@ export default function AiTradePanel() {
   const reject = (id) => {
     setPendingItem(id, { status: 'rejected' });
     const item = pending.find((p) => p.id === id);
-    if (item) setLedger((l) => recordEntry(l, { id, at: Date.now(), coin: item.intent.coin, side: item.intent.side, notionalUsd: item.intent.notionalUsd, status: 'rejected' }));
+    if (item) setLedger((l) => recordEntry(l, { id, account: session.address.trim().toLowerCase(), network, at: Date.now(), coin: item.intent.coin, side: item.intent.side, notionalUsd: item.intent.notionalUsd, status: 'rejected' }));
   };
 
   const analyze = async () => {
@@ -1294,8 +1297,8 @@ export default function AiTradePanel() {
     /* The approval clock starts when the proposal reaches the user, not when
        market reads began; an AI request can take most of the 60-second TTL. */
     const proposalAt = Date.now();
-    const tradesToday = tradesSince(ledger, startOfLocalDay(proposalAt));
-    const lastAt = lastTradeTimes(ledger);
+    const tradesToday = tradesSince(activeLedger, startOfLocalDay(proposalAt));
+    const lastAt = lastTradeTimes(activeLedger);
     const items = res.proposals.map((intent, i) => {
       const market = mk.markets[intent.coin];
       const preview = buildPreview(intent, {
@@ -1448,7 +1451,7 @@ export default function AiTradePanel() {
         {step === 'approve' && !pilotScope && <p className="ai-trade-error">{pilotMessage('PILOT_REARM_REQUIRED')}</p>}
         {step === 'approve' && <ApproveStep pending={pending} onApprove={approve} onReject={reject} approvalBusy={approvalBusy} />}
         {step === 'report' && (
-          <ReportStep ledger={ledger} account={account} onRefresh={refresh} refreshing={refreshing} />
+          <ReportStep ledger={activeLedger} account={account} onRefresh={refresh} refreshing={refreshing} />
         )}
       </div>
 
