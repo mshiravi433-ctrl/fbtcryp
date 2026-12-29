@@ -176,6 +176,7 @@ export const AI_TRADE_COPY = Object.freeze({
       executing: 'در حال ارسال',
       executed: 'اجرا شد',
       failed: 'اجرا نشد',
+      uncertain: 'نتیجه نامشخص؛ بررسی صرافی لازم است',
       rejected: 'رد شد',
       expired: 'منقضی شد'
     }),

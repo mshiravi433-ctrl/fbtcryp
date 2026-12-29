@@ -127,3 +127,17 @@ test('missing status or order identifiers never prove an entry or a stop', () =>
     assert.equal(parseOrderStatuses(data)[0].kind, 'unknown');
   }
 });
+
+test('a stop acknowledgement without a valid order id is not protection', async () => {
+  const base = harness();
+  const original = base.fetchImpl;
+  base.fetchImpl = async (url, init) => {
+    const action = JSON.parse(init.body).action;
+    if (action.orders?.[0]?.t.trigger) return { ok: true, status: 200, json: async () => response({ resting: {} }) };
+    return original(url, init);
+  };
+  const report = await executeIntent(args(base));
+  assert.equal(report.ok, false);
+  assert.equal(report.stop, null);
+  assert.equal(report.closed, true);
+});

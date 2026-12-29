@@ -53,8 +53,8 @@ describe('AI ترید tab: renders and navigates without errors', () => {
   it('a limit that breaks coherence shows an error and no "saved" line', () => {
     render(<AiTradePanel />);
     fireEvent.click(screen.getByRole('tab', { name: /سقف‌ها/ }));
-    const inputs = screen.getAllByRole('spinbutton');
-    fireEvent.change(inputs[0], { target: { value: '100' } }); // total below per-order
+    const total = screen.getByLabelText('سقف کل باز بودن (دلار)');
+    fireEvent.change(total, { target: { value: '100' } }); // total below per-order
     expect(screen.getByText('سقف کل نمی‌تواند از سقف هر سفارش کمتر باشد.')).toBeTruthy();
     expect(screen.queryByText(/سقف‌ها معتبرند/)).toBeNull();
   });
