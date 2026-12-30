@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { insuranceApi, usd } from '../../lib/insuranceClient.js';
@@ -80,13 +80,31 @@ export function InsuranceCoverageDetail() {
   const [cov, setCov] = useState(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState('');
+  const [recoveryHash, setRecoveryHash] = useState('');
+  const recoveryLock = useRef(false);
+  const scope = `${id}:${wallet}`;
+  const currentScope = useRef(scope); currentScope.current = scope;
   const nav = useNavigate();
 
   const load = () => {
     if (!id) return;
-    insuranceApi.coverageById(id, wallet).then((r) => setCov(r.coverage)).catch((e) => setErr(insuranceError(e, t)));
+    const requested = scope;
+    insuranceApi.coverageById(id, wallet).then((r) => { if (currentScope.current === requested) setCov(r.coverage); }).catch((e) => { if (currentScope.current === requested) setErr(insuranceError(e, t)); });
   };
-  useEffect(load, [id, wallet]);
+  useEffect(() => { currentScope.current = scope; setCov(null); setErr(''); setRecoveryHash(''); load(); return () => { currentScope.current = null; }; }, [id, wallet]);
+
+  async function verifyExisting() {
+    if (recoveryLock.current || !/^0x[0-9a-f]{64}$/i.test(recoveryHash)) return;
+    recoveryLock.current = true; setBusy('verify'); setErr('');
+    const requested = scope;
+    try {
+      const response = await insuranceApi.activate({ coverageId: id, owner: wallet, txHash: recoveryHash, chainId: cov.chainId });
+      if (currentScope.current !== requested) return;
+      if (!response.ok || !response.data?.coverage) throw Object.assign(new Error('COVERAGE_NOT_VERIFIED'), { code: response.errors?.[0]?.code || 'COVERAGE_NOT_VERIFIED' });
+      setCov(response.data.coverage);
+    } catch (e) { if (currentScope.current === requested) setErr(insuranceError(e, t)); }
+    finally { recoveryLock.current = false; if (currentScope.current === requested) setBusy(''); }
+  }
 
   async function renew() {
     setBusy('renew');
@@ -109,7 +127,7 @@ export function InsuranceCoverageDetail() {
     setBusy('');
   }
 
-  if (err) return <InsAlert error={err} />;
+  if (err && !cov) return <InsAlert error={err} />;
   if (!cov) return <div className="ins-skel" aria-busy="true">{t('insurance.quote.loading')}</div>;
 
   const Glyph = INS_TYPE_ICONS[cov.protectionType] || InsIconShield;
@@ -142,6 +160,15 @@ export function InsuranceCoverageDetail() {
         <div className="ins-row"><span>{t('insurance.coverage.termsHash')}</span><code>{cov.termsHash?.slice(0, 24)}…</code></div>
         <div className="ins-row"><span>{t('insurance.coverage.settlement')}</span><span>{settlementLabel(t, cov.settlementModel)}</span></div>
       </div>
+
+      {err && <InsAlert error={err} />}
+      {cov.status === 'PENDING' && <div className="ins-card">
+        <p>{t('insurance.quote.verificationRetryNote')}</p>
+        <label className="ins-field"><span>{t('insurance.quote.recoveryHash')}</span>
+          <input dir="ltr" value={recoveryHash} onChange={(e) => setRecoveryHash(e.target.value.trim())} placeholder="0x…" autoComplete="off" />
+        </label>
+        <button className="ins-btn" disabled={!!busy || !/^0x[0-9a-f]{64}$/i.test(recoveryHash)} onClick={verifyExisting}>{t('insurance.quote.verifyExisting')}</button>
+      </div>}
 
       {['ACTIVE', 'EXPIRED'].includes(cov.status) && (
         <div className="ins-card">

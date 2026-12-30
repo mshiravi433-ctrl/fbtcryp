@@ -461,6 +461,7 @@ export async function getLifiQuote({
     /* Everything executeLifiSwap and buildIntentTransactionRequest re-verify
        at signing time — the signed evidence, kept with the quote. */
     lifi: {
+      fromAddress,
       integrator: body.integrator,
       fee: body.fee,
       feeSplit:
@@ -499,6 +500,7 @@ export async function getLifiQuote({
        * an otherwise valid swap reverts on `maxFeePerGas`.
        */
       transactionRequest: {
+        from: tr.from || fromAddress,
         to: tr.to,
         data: tr.data,
         value: String(tr.value ?? '0'),
@@ -547,7 +549,8 @@ export async function executeLifiSwap({
   });
   if (!fee.ok) throw new Error(fee.code);
 
-  const owner = tr.from || lifi.fromAddress || await signer.getAddress();
+  const owner = lifi.fromAddress || tr.from;
+  if (!isAddr(owner) || (tr.from && tr.from.toLowerCase() !== owner.toLowerCase())) throw new Error('LIFI_QUOTE_REQUIRED');
   await assertSignerContext(signer, { owner, chainId });
   const value = BigInt(tr.value || '0');
   const tx = await signer.sendTransaction({

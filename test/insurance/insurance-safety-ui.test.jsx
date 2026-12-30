@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import en from '../../src/i18n/locales/en.json';
 import fa from '../../src/i18n/locales/fa.json';
-const m = vi.hoisted(() => ({ language: 'en', renew: vi.fn(), activate: vi.fn(), submit: vi.fn(), prepare: vi.fn(), notify: vi.fn() }));
+const m = vi.hoisted(() => ({ language: 'en', coverageStatus: 'ACTIVE', renew: vi.fn(), activate: vi.fn(), submit: vi.fn(), prepare: vi.fn(), notify: vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key, params = {}) => {
   const dict = m.language === 'fa' ? fa : en;
   const get = (k) => k.split('.').reduce((o, p) => o?.[p], dict);
@@ -17,7 +17,7 @@ const quote = { quoteId: 'q-safe', protectionType: 'lending', providerName: 'Nex
   coverageAmountMicro: '1000000000', totalCostMicro: '1000000', durationDays: 28, currency: 'usdc', premiumUsd: '1', totalCostUsd: '1', exclusions: [], termsHash: 'terms' };
 vi.mock('../../src/lib/insuranceClient.js', () => ({ usd: (v) => String(Number(v || 0) / 1e6), insuranceApi: {
   quoteById: async () => ({ ok: true, data: { quote } }), purchaseIntent: (...a) => m.prepare(...a), activate: (...a) => m.activate(...a), renew: (...a) => m.renew(...a),
-  coverageById: async () => ({ coverage: { ...quote, coverageId: 'cover-safe', owner, status: 'ACTIVE', productId: 'nexus-97', expiresAt: Date.now() + 86400000 } })
+  coverageById: async () => ({ coverage: { ...quote, coverageId: 'cover-safe', owner, status: m.coverageStatus, productId: 'nexus-97', expiresAt: Date.now() + 86400000 } })
 } }));
 vi.mock('../../src/lib/insuranceExecution.js', () => ({ submitInsurancePurchase: (...args) => m.submit(...args) }));
 import InsuranceQuote from '../../src/pages/insurance/InsuranceQuote.jsx';
@@ -33,7 +33,7 @@ function mount(path) {
   </Route></Routes></MemoryRouter>);
 }
 beforeEach(() => {
-  vi.clearAllMocks(); m.language = 'en';
+  vi.clearAllMocks(); m.language = 'en'; m.coverageStatus = 'ACTIVE';
   m.prepare.mockResolvedValue({ ok: true, data: { coverageId: 'cover-safe', prepared: { sandbox: false, tx: { to: owner, from: owner, data: '0x1234', chainId: 1 } } } });
   m.submit.mockImplementation(async ({ onHash }) => { onHash(hash); return hash; });
 });
@@ -61,6 +61,17 @@ describe('insurance safety user flows', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: en.insurance.quote.signLive })).toBeNull());
     expect(m.notify).not.toHaveBeenCalled();
     expect(m.submit).not.toHaveBeenCalled();
+  });
+  it('a pending coverage can recover its purchase after the original quote expired', async () => {
+    m.coverageStatus = 'PENDING';
+    m.activate.mockResolvedValue({ ok: true, data: { coverage: { ...quote, coverageId: 'cover-safe', status: 'ACTIVE' } } });
+    mount('/insurance/coverage/cover-safe');
+    fireEvent.change(await screen.findByLabelText(en.insurance.quote.recoveryHash), { target: { value: hash } });
+    fireEvent.click(screen.getByRole('button', { name: en.insurance.quote.verifyExisting }));
+    await waitFor(() => expect(m.activate).toHaveBeenCalledOnce());
+    expect(m.activate.mock.calls[0][0]).toEqual({ coverageId: 'cover-safe', owner, chainId: 1, txHash: hash });
+    expect(m.prepare).not.toHaveBeenCalled(); expect(m.submit).not.toHaveBeenCalled();
+    await screen.findByRole('button', { name: en.insurance.coverage.renew });
   });
   it('manual receipt recovery verifies an existing hash without opening the wallet', async () => {
     m.activate.mockResolvedValue({ ok: true, data: { coverage: { status: 'ACTIVE' } } });
