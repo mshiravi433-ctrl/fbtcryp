@@ -29,7 +29,10 @@ export async function getDlnTransferStatus(record, { destinationTxHash = null } 
   const src = await Interface(config.abi.DlnSource), dst = await Interface(config.abi.DlnDestination);
   const orders = events(source.receipt, src, config.addresses.source, 'CreatedOrder').filter(({ args: { order: o } }) =>
     o.giveChainId === BigInt(record.fromChain) && o.takeChainId === BigInt(record.toChain)
-    && lower(o.makerSrc) === lower(record.walletAddress) && lower(o.receiverDst) === lower(record.destinationAddress)
+    && (lower(o.makerSrc) === lower(record.walletAddress)
+      || (lower(source.receipt.to) === lower(config.addresses.forwarder) && lower(o.makerSrc) === lower(config.addresses.forwarder)
+        && lower(o.givePatchAuthoritySrc) === lower(record.walletAddress)))
+    && lower(o.receiverDst) === lower(record.destinationAddress)
     && token(o.giveTokenAddress) === token(record.fromToken) && token(o.takeTokenAddress) === token(record.toToken)
     && o.takeAmount > 0n && o.takeAmount >= BigInt(record.expectedAmount) && o.giveAmount > 0n && o.giveAmount <= BigInt(record.fromAmount));
   if (orders.length !== 1) return fail('DLN_ORDER_MISMATCH');

@@ -88,3 +88,10 @@ it('keeps non-EVM origins explicitly unsupported instead of using another provid
   expect(await getDlnTransferStatus(row)).toEqual({ok:false,code:'EXTERNAL_TRACKER_REQUIRED'});
   expect(rpc).not.toHaveBeenCalled();
 });
+
+it('binds a forwarded order to the actual wallet sender and its source authority',async()=>{
+  order[1]=config.addresses.forwarder;source.to=config.addresses.forwarder;tx.to=config.addresses.forwarder;rebuild();
+  expect((await getDlnTransferStatus(row)).patch.executionStatus).toBe('COMPLETED');
+  order[9]=receiver;rebuild();
+  expect(await getDlnTransferStatus(row)).toMatchObject({ok:false,code:'DLN_ORDER_MISMATCH'});
+});

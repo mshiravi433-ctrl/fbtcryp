@@ -111,6 +111,7 @@ export async function releaseCompletedLock({ operation, owner, resourceId, opera
   const raw = remote ? await command(['GET', key]) : local.get(key);
   if (raw == null) return true;
   let lock; try { lock = JSON.parse(raw); } catch { return false; }
+  if (!lock || typeof lock !== 'object' || typeof lock.token !== 'string' || typeof lock.operationId !== 'string') return false;
   if (lock.operationId !== operationId) return true; // another claim owns it
   if (remote) await command(['EVAL', "if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) end; return 0", '1', key, raw]);
   else if (local.get(key) === raw) local.delete(key);
