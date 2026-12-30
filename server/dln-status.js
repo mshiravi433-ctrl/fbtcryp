@@ -1,10 +1,11 @@
-/** Independently verify simple EVM DLN delivery, never infer it from source
+/** Independently verify direct EVM-destination DLN delivery, never infer it from source
  * confirmation or an indexer's status. One bounded log page per explicit read;
  * a destination hash, if supplied, is an untrusted discovery hint only.
  */
 import { Interface } from './ethersLite.js';
 import { rpcSession, verifyEvmReceipt } from './insurance/verification.js';
 import { DLN_EVM_CHAINS } from './dln.js';
+import { readDlnSolanaSource } from './dln-solana-proof.js';
 import config from './dln-proof-config.json' with { type: 'json' };
 const lower = (v) => String(v || '').toLowerCase();
 const hash = (v) => /^0x[0-9a-f]{64}$/i.test(String(v || ''));
@@ -20,34 +21,51 @@ const pending = (state, reason, cursor) => ({ ok: true, provider: 'dln', patch: 
   providerStatus: reason, ...(cursor ? { dlnVerification: cursor } : {}) } });
 function tupleKey(order) { return JSON.stringify(Array.from(order), (_k,v) => typeof v === 'bigint' ? v.toString() : typeof v === 'string' ? lower(v) : v); }
 export async function getDlnTransferStatus(record, { destinationTxHash = null } = {}) {
-  if (!DLN_EVM_CHAINS.has(Number(record.fromChain)) || !DLN_EVM_CHAINS.has(Number(record.toChain))) return fail('EXTERNAL_TRACKER_REQUIRED');
-  if (!hash(record.sourceTxHash) || !address(record.walletAddress) || !address(record.destinationAddress)
-      || !address(record.fromToken) || !address(record.toToken) || uint(record.expectedAmount) == null || uint(record.fromAmount) == null) return fail('DLN_PROOF_INPUTS_UNAVAILABLE');
-  const source = await verifyEvmReceipt({ chainId: Number(record.fromChain), txHash: record.sourceTxHash,
-    expect: { from: record.walletAddress }, includeReceipt: true });
-  if (!source.verified) return fail(source.reason);
+  const solanaSource = Number(record.fromChain) === 7565164;
+  if ((!solanaSource && !DLN_EVM_CHAINS.has(Number(record.fromChain))) || !DLN_EVM_CHAINS.has(Number(record.toChain))) return fail('EXTERNAL_TRACKER_REQUIRED');
+  if ((!solanaSource && (!hash(record.sourceTxHash) || !address(record.walletAddress) || !address(record.fromToken)))
+      || !address(record.destinationAddress) || !address(record.toToken) || uint(record.expectedAmount) == null || uint(record.fromAmount) == null) return fail('DLN_PROOF_INPUTS_UNAVAILABLE');
   const src = await Interface(config.abi.DlnSource), dst = await Interface(config.abi.DlnDestination);
-  const orders = events(source.receipt, src, config.addresses.source, 'CreatedOrder').filter(({ args: { order: o } }) =>
-    o.giveChainId === BigInt(record.fromChain) && o.takeChainId === BigInt(record.toChain)
-    && (lower(o.makerSrc) === lower(record.walletAddress)
-      || (lower(source.receipt.to) === lower(config.addresses.forwarder) && lower(o.makerSrc) === lower(config.addresses.forwarder)
-        && lower(o.givePatchAuthoritySrc) === lower(record.walletAddress)))
-    && lower(o.receiverDst) === lower(record.destinationAddress)
-    && token(o.giveTokenAddress) === token(record.fromToken) && token(o.takeTokenAddress) === token(record.toToken)
-    && o.takeAmount > 0n && o.takeAmount >= BigInt(record.expectedAmount) && o.giveAmount > 0n && o.giveAmount <= BigInt(record.fromAmount));
-  if (orders.length !== 1) return fail('DLN_ORDER_MISMATCH');
-  const { order, orderId } = orders[0].args;
+  let order, orderId, sourceBlockHash;
+  if (solanaSource) {
+    const proof = await readDlnSolanaSource(record);
+    if (!proof.verified) return fail(proof.reason);
+    // Normalize to the same named ABI tuple consumed below. Solana maker/mint
+    // equality was checked as raw 32-byte addresses, never lowercased base58.
+    const encoded = src.encodeEventLog(src.getEvent('CreatedOrder'), [proof.order,proof.orderId,'0x',0,0,0,'0x']);
+    ({order,orderId} = src.parseLog(encoded).args);
+    sourceBlockHash = proof.sourceBlockHash;
+    if (order.giveChainId !== 7565164n || order.takeChainId !== BigInt(record.toChain)
+      || lower(order.receiverDst) !== lower(record.destinationAddress) || token(order.takeTokenAddress) !== token(record.toToken)
+      || order.takeAmount <= 0n || order.takeAmount < BigInt(record.expectedAmount)
+      || order.giveAmount <= 0n || order.giveAmount > BigInt(record.fromAmount)) return fail('DLN_ORDER_MISMATCH');
+  } else {
+    const source = await verifyEvmReceipt({ chainId: Number(record.fromChain), txHash: record.sourceTxHash,
+      expect: { from: record.walletAddress }, includeReceipt: true });
+    if (!source.verified) return fail(source.reason);
+    sourceBlockHash = source.receipt.blockHash;
+    const orders = events(source.receipt, src, config.addresses.source, 'CreatedOrder').filter(({ args: { order: o } }) =>
+      o.giveChainId === BigInt(record.fromChain) && o.takeChainId === BigInt(record.toChain)
+      && (lower(o.makerSrc) === lower(record.walletAddress)
+        || (lower(source.receipt.to) === lower(config.addresses.forwarder) && lower(o.makerSrc) === lower(config.addresses.forwarder)
+          && lower(o.givePatchAuthoritySrc) === lower(record.walletAddress)))
+      && lower(o.receiverDst) === lower(record.destinationAddress)
+      && token(o.giveTokenAddress) === token(record.fromToken) && token(o.takeTokenAddress) === token(record.toToken)
+      && o.takeAmount > 0n && o.takeAmount >= BigInt(record.expectedAmount) && o.giveAmount > 0n && o.giveAmount <= BigInt(record.fromAmount));
+    if (orders.length !== 1) return fail('DLN_ORDER_MISMATCH');
+    ({ order, orderId } = orders[0].args);
+  }
   if (order.externalCall !== '0x' || token(order.takeTokenAddress) === `0x${'0'.repeat(40)}`) return fail('EXTERNAL_TRACKER_REQUIRED');
   const rpc = rpcSession(Number(record.toChain));
   const head = await rpc('eth_blockNumber');
   if (!head.ok || !/^0x[0-9a-f]+$/i.test(head.result)) return fail('RPC_UNAVAILABLE');
   const height = BigInt(head.result);
   const old = record.dlnVerification;
-  let scanTo = old?.orderId === orderId && old?.sourceBlockHash === source.receipt.blockHash && uint(old?.scanTo) != null
+  let scanTo = old?.orderId === orderId && old?.sourceBlockHash === sourceBlockHash && uint(old?.scanTo) != null
     ? BigInt(old.scanTo) : height;
   if (scanTo > height) scanTo = height;
   const from = scanTo > 399n ? scanTo - 399n : 0n;
-  const cursor = { orderId, sourceBlockHash: source.receipt.blockHash, scanTo: (from > 0n ? from - 1n : 0n).toString() };
+  const cursor = { orderId, sourceBlockHash, scanTo: (from > 0n ? from - 1n : 0n).toString() };
   let candidate = destinationTxHash;
   if (candidate != null && !hash(candidate)) return fail('MALFORMED_TX_HASH');
   if (!candidate) {
@@ -80,5 +98,5 @@ export async function getDlnTransferStatus(record, { destinationTxHash = null } 
   }
   return { ok: true, provider: 'dln', patch: { executionStatus: 'COMPLETED', destinationTxHash: candidate,
     actualAmount: order.takeAmount.toString(), providerStatus: 'DLN_INDEPENDENTLY_VERIFIED',
-    dlnVerification: { orderId, sourceBlockHash: source.receipt.blockHash, destinationBlockHash: proof.receipt.blockHash } } };
+    dlnVerification: { orderId, sourceBlockHash, destinationBlockHash: proof.receipt.blockHash } } };
 }

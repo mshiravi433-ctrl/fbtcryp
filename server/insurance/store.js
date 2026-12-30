@@ -109,7 +109,7 @@ export async function claimIdempotent({ operation, owner, key, fingerprint, comm
   if (!key || !/^[A-Za-z0-9._:-]{8,160}$/.test(key)) return { ok: false, code: 'IDEMPOTENCY_KEY_REQUIRED' };
   const storageKey = `idem:${operation}:${owner ? sha(String(owner).toLowerCase()) : 'anon'}:${sha(key)}`;
   if (operation === 'purchase' && quoteId) {
-    return reservePurchase({ owner, quoteId, fingerprint, commit,
+    return reservePurchase({ owner, quoteId, fingerprint, commit, recover,
       legacy: async () => {
         const previous = await getFresh('idem', storageKey);
         if (previous && previous.fingerprint !== fingerprint) throw Object.assign(new Error('IDEMPOTENCY_CONFLICT'), { code: 'IDEMPOTENCY_CONFLICT' });

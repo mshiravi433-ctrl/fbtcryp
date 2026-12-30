@@ -1,0 +1,205 @@
+{
+  "_provenance": {
+    "idlPackage": "@debridge-finance/dln-client",
+    "version": "8.3.6",
+    "programSource": "https://github.com/debridge-finance/dln-taker/blob/762f30afdd07839bc40258275248b877b16532b5/src/environments.ts",
+    "genesisSource": "https://github.com/solana-labs/solana/blob/7700cb3128c1f19820de67b81aa45d18f73d2ac0/sdk/src/genesis_config.rs",
+    "upstreamLicense": "GPL-3.0-only"
+  },
+  "programId": "src5qyZHqTqecJV4aY6Cb6zDZLMDzrDKKezs22MPHr4",
+  "genesisHash": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "idl": {
+    "version": "1.2.1",
+    "name": "dln_src",
+    "instructions": [],
+    "events": [
+      {
+        "name": "CreatedOrder",
+        "fields": [
+          {
+            "name": "order",
+            "type": {
+              "defined": "Order"
+            },
+            "index": false
+          },
+          {
+            "name": "fixFee",
+            "type": "u64",
+            "index": false
+          },
+          {
+            "name": "percentFee",
+            "type": "u64",
+            "index": false
+          }
+        ]
+      },
+      {
+        "name": "CreatedOrderId",
+        "fields": [
+          {
+            "name": "orderId",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            },
+            "index": false
+          }
+        ]
+      }
+    ],
+    "types": [
+      {
+        "name": "Order",
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "makerOrderNonce",
+              "docs": [
+                "Unique nonce number for each maker",
+                "Together with the maker, it forms the uniqueness for the order,",
+                "which is important for calculating the order id"
+              ],
+              "type": "u64"
+            },
+            {
+              "name": "makerSrc",
+              "docs": [
+                "Order maker address",
+                "Address in source chain"
+              ],
+              "type": "bytes"
+            },
+            {
+              "name": "give",
+              "docs": [
+                "Offer given on source chain"
+              ],
+              "type": {
+                "defined": "Offer"
+              }
+            },
+            {
+              "name": "take",
+              "docs": [
+                "Offer to take in destination chain"
+              ],
+              "type": {
+                "defined": "Offer"
+              }
+            },
+            {
+              "name": "receiverDst",
+              "docs": [
+                "Address in dst chain",
+                "Address of receiver_dst of tokens in target chain",
+                "or",
+                "address of external call executor if `external_call` presented"
+              ],
+              "type": "bytes"
+            },
+            {
+              "name": "givePatchAuthoritySrc",
+              "docs": [
+                "Address in source chain",
+                "Can `patch_order_give`"
+              ],
+              "type": "bytes"
+            },
+            {
+              "name": "orderAuthorityAddressDst",
+              "docs": [
+                "Address in destination chain",
+                "Can `send_order_cancel`, `process_fallback` and `patch_order_take`"
+              ],
+              "type": "bytes"
+            },
+            {
+              "name": "allowedTakerDst",
+              "docs": [
+                "Address in destination chain",
+                "If the field is `Some`, then only this address can call `full_fill_order` with this",
+                "order"
+              ],
+              "type": {
+                "option": "bytes"
+              }
+            },
+            {
+              "name": "allowedCancelBeneficiarySrc",
+              "docs": [
+                "Address in source chain",
+                "If the field is `Some`, then only this address can receive cancel"
+              ],
+              "type": {
+                "option": "bytes"
+              }
+            },
+            {
+              "name": "externalCall",
+              "docs": [
+                "External call for automatically execution in target chain after execution of order"
+              ],
+              "type": {
+                "option": {
+                  "defined": "ExternalCallParams"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "ExternalCallParams",
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "externalCallShortcut",
+              "type": {
+                "array": [
+                  "u8",
+                  32
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "Offer",
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "chainId",
+              "type": {
+                "array": [
+                  "u8",
+                  32
+                ]
+              }
+            },
+            {
+              "name": "tokenAddress",
+              "type": "bytes"
+            },
+            {
+              "name": "amount",
+              "type": {
+                "array": [
+                  "u8",
+                  32
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

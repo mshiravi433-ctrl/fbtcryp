@@ -4,7 +4,7 @@ vi.mock('../../server/insurance/store.js', () => ({
   get: async (k, id) => m.rows.get(`${k}:${id}`) ?? null,
   getFresh: async (k, id) => m.rows.get(`${k}:${id}`) ?? null,
   set: async (k, id, v) => { m.rows.set(`${k}:${id}`, structuredClone(v)); },
-  addToOwnerList: vi.fn(async () => {}), createTx: vi.fn(async () => {}), claimIdempotent: (...a) => m.claim(...a)
+  addToOwnerList: vi.fn(async () => {}), createTx: vi.fn(async () => ({txId:'purchase-tx'})), claimIdempotent: (...a) => m.claim(...a)
 }));
 vi.mock('../../server/insurance/service.js', () => ({ getQuote: (...a) => m.getQuote(...a) }));
 vi.mock('../../server/insurance/events.js', () => ({ emit: async () => {} }));
@@ -67,4 +67,35 @@ describe('purchase preparation captures immutable server evidence before wallet 
     m.provider.adapter.buildPurchaseTransaction.mockResolvedValue({ ...prepared, tx: { ...prepared.tx, [field]: field === 'chainId' ? 56 : broker } });
     await expect(create()).rejects.toMatchObject({ code: 'PURCHASE_INPUTS_UNAVAILABLE' });
   });
+});
+
+it('writes the recovery checkpoint last and recovers its exact pending coverage/reference/transaction without calling a provider', async () => {
+  const { createTx }=await import('../../server/insurance/store.js');
+  createTx.mockImplementationOnce(async(input)=>{const tx={...input,txId:'purchase-tx'};m.rows.set('tx:purchase-tx',tx);return tx;});
+  const first=await create();
+  const checkpoint=[...m.rows.entries()].find(([k])=>k.startsWith('purchase-checkpoint:'));
+  expect(checkpoint[1]).toMatchObject({version:1,owner,quoteId:'q-ref',txId:'purchase-tx',result:first});
+  expect([...m.rows.keys()].at(-1)).toBe(checkpoint[0]);
+  const builder=m.provider.adapter.buildPurchaseTransaction;
+  builder.mockClear();m.getQuote.mockClear();
+  m.claim.mockImplementationOnce(async({recover})=>({ok:true,replay:true,result:await recover()}));
+  expect(await create()).toMatchObject({...first,replayed:true});
+  expect(builder).not.toHaveBeenCalled();expect(m.getQuote).not.toHaveBeenCalled();
+});
+it.each(['checkpoint','owner','quote','coverage','reference','transaction','activated'])('does not recover a missing or inconsistent %s', async (field) => {
+  const { createTx }=await import('../../server/insurance/store.js');
+  createTx.mockImplementationOnce(async(input)=>{const tx={...input,txId:'purchase-tx'};m.rows.set('tx:purchase-tx',tx);return tx;});
+  const first=await create();
+  const [key,checkpoint]=[...m.rows.entries()].find(([k])=>k.startsWith('purchase-checkpoint:'));
+  if(field==='checkpoint')m.rows.delete(key);
+  if(field==='owner')checkpoint.owner=broker;
+  if(field==='quote')checkpoint.quoteId='another-quote';
+  if(field==='coverage')m.rows.delete(`coverage:${first.coverageId}`);
+  if(field==='reference')m.rows.get(`provider-ledger:reference-${first.coverageId}`).preparedTx.data='0x9999';
+  if(field==='transaction')m.rows.delete('tx:purchase-tx');
+  if(field==='activated')m.rows.get(`coverage:${first.coverageId}`).status='ACTIVE';
+  let recovered;
+  m.claim.mockImplementationOnce(async({recover})=>{recovered=await recover();return {ok:false,code:'PURCHASE_IN_PROGRESS'};});
+  await expect(create()).rejects.toMatchObject({code:'PURCHASE_IN_PROGRESS'});expect(recovered).toBeNull();
+  expect(m.provider.adapter.buildPurchaseTransaction).toHaveBeenCalledOnce();
 });

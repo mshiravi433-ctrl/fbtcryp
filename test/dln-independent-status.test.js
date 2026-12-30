@@ -83,8 +83,8 @@ it('resumes a bounded historical log cursor without starting an unbounded scan',
   row.dlnVerification=first.patch.dlnVerification;
   expect((await getDlnTransferStatus(row)).patch.dlnVerification.scanTo).toBe('200');
 });
-it('keeps non-EVM origins explicitly unsupported instead of using another provider',async()=>{
-  row.fromChain='7565164';
+it('keeps other non-EVM origins explicitly unsupported instead of using another provider',async()=>{
+  row.fromChain='728126428';
   expect(await getDlnTransferStatus(row)).toEqual({ok:false,code:'EXTERNAL_TRACKER_REQUIRED'});
   expect(rpc).not.toHaveBeenCalled();
 });

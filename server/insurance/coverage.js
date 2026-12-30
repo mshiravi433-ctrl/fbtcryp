@@ -5,6 +5,7 @@
  * to provider) → on-chain verification → ACTIVE → monitoring/expiry → renew /
  * cancel / claim. Non-custodial: FBT never holds the premium.
  */
+import { createHash } from 'node:crypto';
 import * as store from './store.js';
 import { emit } from './events.js';
 import { getProvider, providerAdapter } from './provider-registry.js';
@@ -37,8 +38,27 @@ export async function createPurchaseIntent({ quoteId, walletAddress, idempotency
   const key = idempotencyKey || `default-purchase-${quoteId}`;
   if (!/^[A-Za-z0-9._:-]{8,160}$/.test(key)) throw Object.assign(new Error('IDEMPOTENCY_KEY_REQUIRED'), { code: 'IDEMPOTENCY_KEY_REQUIRED' });
 
+  const checkpointId = createHash('sha256').update(JSON.stringify([owner,quoteId])).digest('hex');
   const claim = await store.claimIdempotent({
     operation: 'purchase', owner, key, quoteId, fingerprint: `${owner}:${quoteId}`,
+    recover: async () => {
+      const checkpoint = await store.getFresh('purchase-checkpoint',checkpointId);
+      if (checkpoint?.version !== 1 || checkpoint.owner !== owner || checkpoint.quoteId !== quoteId
+        || !checkpoint.result?.coverageId || checkpoint.result.coverageId !== checkpoint.coverage?.coverageId
+        || !checkpoint.txId) return null;
+      const coverageId = checkpoint.result.coverageId;
+      const [cov,ref,tx] = await Promise.all([store.getFresh('coverage',coverageId),
+        store.getFresh('provider-ledger',`reference-${coverageId}`),store.getFresh('tx',checkpoint.txId)]);
+      // A checkpoint is written only AFTER all bookkeeping acknowledgements.
+      // Fresh exact aggregates protect against stale/corrupted partial records;
+      // changed/activated coverage is not permission to prepare another buy.
+      if (!cov || cov.owner !== owner || cov.quoteId !== quoteId || cov.status !== COVERAGE_STATUS.PENDING
+        || JSON.stringify(cov) !== JSON.stringify(checkpoint.coverage)
+        || JSON.stringify(ref) !== JSON.stringify(checkpoint.reference)
+        || tx?.owner !== owner || tx.quoteId !== quoteId || tx.type !== 'PURCHASE'
+        || tx.payload?.coverageId !== coverageId) return null;
+      return checkpoint.result;
+    },
     commit: async () => {
       const res = await getQuote(quoteId);
       if (!res.ok) throw Object.assign(new Error(res.error), { code: res.error });
@@ -114,7 +134,7 @@ export async function createPurchaseIntent({ quoteId, walletAddress, idempotency
       }
       // Persist exactly the server-built buy request, never an approval or client input.
       // This binds amount/product/period/terms to the transaction later verified.
-      await store.set('provider-ledger', `reference-${coverageId}`, {
+      const persistedReference = {
         ...reference, txHash: null, durationDays: cov.durationDays,
         preparedTx: tx.sandbox ? null : {
           chainId: Number(preparedTx.chainId), from: owner, to: preparedTx.to,
@@ -122,13 +142,17 @@ export async function createPurchaseIntent({ quoteId, walletAddress, idempotency
         },
         providerQuoteRaw: quote.providerQuoteRaw || null,
         createdAt: cov.createdAt
-      });
+      };
+      await store.set('provider-ledger', `reference-${coverageId}`, persistedReference);
       await store.set('coverage', coverageId, cov);
       await store.addToOwnerList('coverage', owner, coverageId);
-      await store.createTx({ owner, type: 'PURCHASE', quoteId, providerId: quote.provider, chainId: quote.chainId, state: 'QUOTE_VALID', payload: { coverageId } });
+      const purchaseTx = await store.createTx({ owner, type: 'PURCHASE', quoteId, providerId: quote.provider, chainId: quote.chainId, state: 'QUOTE_VALID', payload: { coverageId } });
 
-      await emit({ type: 'CoveragePurchaseStarted', wallet: owner, providerId: quote.provider, quoteId: quote.quoteId, coverageId, payload: { coverageId, quoteId } });
-      return { coverageId, quote, prepared: tx, intent };
+      await emit({ id: `purchase-started:${coverageId}`, type: 'CoveragePurchaseStarted', wallet: owner, providerId: quote.provider, quoteId: quote.quoteId, coverageId, payload: { coverageId, quoteId } });
+      const result = { coverageId, quote, prepared: tx, intent };
+      await store.set('purchase-checkpoint', checkpointId, { version: 1, owner, quoteId,
+        coverage: cov, reference: persistedReference, txId: purchaseTx.txId, result });
+      return result;
     }
   });
   if (!claim.ok) throw Object.assign(new Error(claim.code), { code: claim.code });
