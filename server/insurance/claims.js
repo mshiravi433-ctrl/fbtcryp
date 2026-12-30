@@ -12,7 +12,7 @@ import { fromMicro, CLAIM_STATUS, COVERAGE_STATUS } from './constants.js';
 import { sha256, newId } from './quote-engine.js';
 import { verifyReceipt, receiptAlreadyProcessed } from './indexer.js';
 import { getCoverage, now } from './coverage.js';
-import { withOperationLock } from './operation-idempotency.js';
+import { withOperationLock, releaseCompletedLock } from './operation-idempotency.js';
 
 /** Fields named *Micro already carry integer 1e-6 units, not decimal USD. */
 function microUnits(value) {
@@ -102,8 +102,15 @@ export async function submitClaim({ claimId, owner, evidenceHash, incidentTimest
 }
 
 /** Admin/provider decision endpoint (role-gated in router). */
-export async function decideClaim({ claimId, decision, payoutAmountMicro, note, actor }) {
-  const claim = await store.get('claims', claimId);
+export async function decideClaim(input) {
+  const claim = await store.getFresh('claims', input.claimId);
+  if (!claim) throw Object.assign(new Error('CLAIM_NOT_FOUND'), { code: 'CLAIM_NOT_FOUND' });
+  return withOperationLock({ operation: 'payout-total', owner: claim.owner, resourceId: claim.coverageId,
+    safeFailures: ['CLAIM_NOT_FOUND', 'CLAIM_FINALIZED', 'INVALID_DECISION', 'PAYOUT_AMOUNT_INVALID'],
+    commit: () => applyClaimDecision(input) });
+}
+async function applyClaimDecision({ claimId, decision, payoutAmountMicro, note, actor }) {
+  const claim = await store.getFresh('claims', claimId);
   if (!claim) throw Object.assign(new Error('CLAIM_NOT_FOUND'), { code: 'CLAIM_NOT_FOUND' });
   const map = { APPROVED: CLAIM_STATUS.APPROVED, REJECTED: CLAIM_STATUS.REJECTED, PARTIALLY_APPROVED: CLAIM_STATUS.PARTIALLY_APPROVED, ADDITIONAL_INFORMATION_REQUIRED: CLAIM_STATUS.ADDITIONAL_INFORMATION_REQUIRED, DISPUTED: CLAIM_STATUS.DISPUTED };
   const next = map[decision];
@@ -154,7 +161,26 @@ export async function recordPayout({ claimId, txHash, amountMicro, recipient, ch
     operation: 'payout', owner: claimOwner, key, resourceId: claimId,
     fingerprint: JSON.stringify([claimId, String(txHash).toLowerCase(), String(requestedAmount), claim.owner, claim.chainId]),
     safeFailures,
-    commit: () => withOperationLock({ operation: 'payout-total', owner: claimOwner, resourceId: claim.coverageId, safeFailures, commit: async () => {
+    recover: async () => {
+      const paid = await store.getFresh('claims', claimId);
+      const payout = await store.getFresh('payouts', claimId);
+      const coverage = await store.getFresh('coverage', claim.coverageId);
+      // The payout record is the LAST financial write. A missing checkpoint,
+      // mismatched aggregate or unproven receipt must remain blocked.
+      if (paid?.status !== CLAIM_STATUS.PAID || !payout || !coverage
+        || String(paid.payoutMicro) !== String(requestedAmount) || String(payout.amountMicro) !== String(requestedAmount)
+        || String(payout.txHash).toLowerCase() !== String(txHash).toLowerCase()
+        || String(paid.payoutTxHash).toLowerCase() !== String(txHash).toLowerCase()
+        || payout.coverageId !== claim.coverageId || payout.recipient !== claimOwner
+        || !payout.coverageClaimedAfter || String(coverage.claimedMicro) !== payout.coverageClaimedAfter) return null;
+      const receipt = await verifyReceipt({ kind: 'payout', providerId: paid.providerId, txHash,
+        chainId: paid.chainId, owner: claimOwner, recipient: claimOwner, amountMicro: microUnits(requestedAmount), claimId });
+      if (!receipt.verified) return null;
+      await emit({ id: `payout-verified:${claimId}`, type: 'PayoutVerified', wallet: claimOwner, claimId, coverageId: claim.coverageId, providerId: paid.providerId, payload: { claimId, txHash, amountMicro: String(requestedAmount) } });
+      if (!await releaseCompletedLock({ operation: 'payout-total', owner: claimOwner, resourceId: claim.coverageId, operationId: claimId })) return null;
+      return { claim: paid, payout: fromMicro(paid.payoutMicro) };
+    },
+    commit: () => withOperationLock({ operation: 'payout-total', owner: claimOwner, resourceId: claim.coverageId, operationId: claimId, safeFailures, commit: async () => {
       const claim = await store.getFresh('claims', claimId);
       if (!claim) throw Object.assign(new Error('CLAIM_NOT_APPROVED'), { code: 'CLAIM_NOT_APPROVED' });
       if (![CLAIM_STATUS.APPROVED, CLAIM_STATUS.PARTIALLY_APPROVED].includes(claim.status)) {
@@ -176,17 +202,19 @@ export async function recordPayout({ claimId, txHash, amountMicro, recipient, ch
       claim.payoutMicro = amt;
       claim.payoutUsd = fromMicro(amt);
       claim.payoutTxHash = txHash;
+      if (receipt.providerClaimId != null) claim.providerClaimId = receipt.providerClaimId;
+      claim.payoutVerificationMethod = receipt.method || null;
       claim.payoutRecipient = recipient || claim.owner;
       claim.paidAt = now();
-      claim.timeline = [...(claim.timeline || []), { at: now(), status: CLAIM_STATUS.PAID, note: 'payout verified on chain' }];
+      claim.timeline = [...(claim.timeline || []), { at: now(), status: CLAIM_STATUS.PAID, note: receipt.method === 'sandbox-simulated' ? 'sandbox payout simulation' : 'payout verified on chain' }];
       await store.set('claims', claimId, claim);
 
       // The coverage lock protects this aggregate across different claims.
       cov.claimedMicro = (BigInt(cov.claimedMicro || 0n) + BigInt(amt)).toString();
       cov.status = BigInt(cov.claimedMicro) >= BigInt(cov.coverageAmountMicro) ? COVERAGE_STATUS.CLAIMED : cov.status;
       await store.set('coverage', claim.coverageId, cov);
-      await store.set('payouts', claimId, { claimId, coverageId: claim.coverageId, txHash, amountMicro: amt, recipient: claim.owner, verifiedAt: now() });
-      await emit({ type: 'PayoutVerified', wallet: claim.owner, claimId, coverageId: claim.coverageId, providerId: claim.providerId, payload: { claimId, txHash, amountMicro: String(amt) } });
+      await store.set('payouts', claimId, { claimId, coverageId: claim.coverageId, txHash, amountMicro: amt, recipient: claim.owner, verifiedAt: now(), coverageClaimedAfter: String(cov.claimedMicro) });
+      await emit({ id: `payout-verified:${claimId}`, type: 'PayoutVerified', wallet: claim.owner, claimId, coverageId: claim.coverageId, providerId: claim.providerId, payload: { claimId, txHash, amountMicro: String(amt) } });
       return { claim, payout: claim.payoutUsd };
     } })
   });

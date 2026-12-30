@@ -94,7 +94,10 @@ export async function verifyReceipt(input) {
     // anything. A reference that already carries a txHash must match exactly.
     if (input.kind === 'payout') {
       const claim = await store.getFresh('claims', input.claimId);
-      if (['APPROVED', 'PARTIALLY_APPROVED'].includes(claim?.status)) expected = claim;
+      if (['APPROVED', 'PARTIALLY_APPROVED'].includes(claim?.status)
+        || (claim?.status === 'PAID' && old?.verified && sameReceiptBinding(old, input)
+          && String(claim.payoutTxHash).toLowerCase() === txHash.toLowerCase()
+          && String(claim.payoutMicro) === String(input.amountMicro))) expected = claim;
     }
     verified = !!expected && expected.providerId === input.providerId && Number(expected.chainId) === Number(input.chainId)
       && String(expected.owner).toLowerCase() === String(input.owner).toLowerCase()
@@ -129,13 +132,21 @@ export async function verifyReceipt(input) {
       } else {
         // A successful call to a cover contract is not proof of a payout. A
         // provider-specific reader must bind claim, recipient, asset and amount.
-        res = { verified: false, reason: 'PAYOUT_READER_UNAVAILABLE' };
+        if (provider.providerId === 'nexus-mutual') {
+          const claim = await store.getFresh('claims', input.claimId);
+          const coverage = claim ? await store.getFresh('coverage', claim.coverageId) : null;
+          const reference = coverage ? await store.getFresh('provider-ledger', `reference-${coverage.coverageId}`) : null;
+          const { verifyNexusPayout } = await import('./payout-verification.js');
+          res = await verifyNexusPayout({ input, claim, coverage, reference });
+        } else res = { verified: false, reason: 'PAYOUT_READER_UNAVAILABLE' };
       }
     }
     verified = res.verified === true;
     detail = res.verified ? { coverId: res.coverId ?? null, blockNumber: res.blockNumber ?? null,
       confirmations: res.confirmations ?? null, startedAt: res.startedAt ?? null,
-      expiresAt: res.expiresAt ?? null, purchasedAt: res.purchasedAt ?? null }
+      expiresAt: res.expiresAt ?? null, purchasedAt: res.purchasedAt ?? null,
+      ...(input.kind === 'payout' ? { providerClaimId: res.providerClaimId, providerCoverId: res.providerCoverId,
+        tokenAddress: res.tokenAddress, amountBase: res.amountBase, recipient: res.recipient } : {}) }
       : { reason: res.reason, pending: !!res.pending };
   }
 

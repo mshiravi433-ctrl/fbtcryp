@@ -21,7 +21,7 @@ const integer = (v) => { try { return v == null ? null : BigInt(v); } catch { re
 /** Chain validation is per verification, including each fallback endpoint.
  * A globally configured RPC for one chain must not verify another chain.
  */
-function rpcSession(chainId) {
+export function rpcSession(chainId) {
   const validated = new Set();
   const call = async (url, method, params = []) => {
     const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },
@@ -48,7 +48,7 @@ function rpcSession(chainId) {
 /** Expected fields are server-owned. `data` equality binds product, amount,
  * period, premium limit and metadata to the actual server-built purchase.
  */
-export async function verifyEvmReceipt({ chainId, txHash, expect = {} }) {
+export async function verifyEvmReceipt({ chainId, txHash, expect = {}, includeReceipt = false }) {
   if (!hash(txHash)) return fail('MALFORMED_TX_HASH');
   if (!Number.isSafeInteger(Number(chainId)) || Number(chainId) < 1) return fail('CHAIN_MISMATCH');
   const rpc = rpcSession(Number(chainId));
@@ -125,7 +125,7 @@ export async function verifyEvmReceipt({ chainId, txHash, expect = {} }) {
     } catch { return fail('COVERAGE_PERIOD_UNVERIFIED'); }
   }
   return { verified: true, coverId, blockNumber: blockNum.toString(), confirmations, txHash,
-    chainId: Number(chainId), verifiedAt: Date.now(), purchasedAt, ...period };
+    chainId: Number(chainId), verifiedAt: Date.now(), purchasedAt, ...period, ...(includeReceipt ? { receipt } : {}) };
 }
 
 export function verificationMode(chainId) { return rpcsFor(chainId).length > 0 ? 'LIVE' : 'NOT_AVAILABLE'; }

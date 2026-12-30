@@ -5954,12 +5954,22 @@ app.get('/api/cross-chain/transactions/:id/status', async (req, res) => {
     return res.json({ schema: 'fbt.cross-chain-transaction.v1', transaction: record, polled: false });
   }
 
-  // DLN is not indexed by LI.FI. Until a DLN status reader is integrated,
-  // preserve submitted/unknown and provide the actual provider's tracker.
-  if (record.provider === 'dln') return res.json({
-    schema: 'fbt.cross-chain-transaction.v1', transaction: record, polled: false,
-    providerError: 'EXTERNAL_TRACKER_REQUIRED'
-  });
+  // DLN never goes through LI.FI. A destination hash is only a discovery
+  // hint: independent source/destination receipts still prove delivery.
+  if (record.provider === 'dln') {
+    try {
+      const { getDlnTransferStatus } = await import('./dln-status.js');
+      const live = await getDlnTransferStatus(record, { destinationTxHash: req.query.destinationTxHash });
+      if (!live.ok) return res.json({ schema: 'fbt.cross-chain-transaction.v1', transaction: record,
+        polled: true, providerError: live.code });
+      const updated = await updateCrossChainTransaction(record.id, live.patch);
+      return res.json({ schema: 'fbt.cross-chain-transaction.v1', transaction: updated.ok ? updated.transaction : record,
+        polled: true, provider: 'dln' });
+    } catch {
+      return res.json({ schema: 'fbt.cross-chain-transaction.v1', transaction: record,
+        polled: true, providerError: 'DLN_VERIFICATION_UNAVAILABLE' });
+    }
+  }
 
   const live = await getTransferStatus({
     txHash: record.sourceTxHash,

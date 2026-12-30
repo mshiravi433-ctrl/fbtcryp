@@ -14,6 +14,7 @@ import { storeGet, storeSet, storeGetFresh } from '../store.js';
 import { blobConfigured } from '../blobCache.js';
 import { newId } from './quote-engine.js';
 import { jsonSafe } from './constants.js';
+import { readAtomicList, appendAtomicList } from './atomic-list.js';
 import { reserveOperation } from './operation-idempotency.js';
 import { reservePurchase } from './purchase-idempotency.js';
 
@@ -36,25 +37,17 @@ export async function set(kind, id, value) {
 export const durableConfigured = () => blobConfigured();
 
 /* --------------------------- owner list index ------------------------------ */
-/* Because KV cannot list by prefix cheaply, keep a lightweight per-wallet
-   index of ids for coverage / claims / transactions. This index is still a
-   read-modify-write: concurrent appends can lose an ID. It must not serve as
-   the financial source of truth; atomic indexing/reconciliation remains open. */
-
-async function ownerList(kind, owner, op = 'read') {
-  const key = `owner:${kind}:${String(owner).toLowerCase()}`;
-  return op === 'fresh'
-    ? (await getFresh('idx', key)) || []
-    : (await get('idx', key)) || [];
+/* New writers use bounded Redis lists. Existing legacy records seed a new
+   atomic key once; drain old deployment writers before enabling this version. */
+function listOptions(kind, id) {
+  return { key: `${kind}:${id}`,
+    readLegacy: () => getFresh(kind, id), writeLegacy: (rows) => set(kind, id, rows) };
 }
-
+async function ownerList(kind, owner) {
+  return readAtomicList(listOptions('idx', `owner:${kind}:${String(owner).toLowerCase()}`));
+}
 export async function addToOwnerList(kind, owner, id) {
-  const list = await ownerList(kind, owner);
-  if (!list.includes(id)) {
-    list.push(id);
-    await set('idx', `owner:${kind}:${String(owner).toLowerCase()}`, list.slice(-200));
-  }
-  return list;
+  return appendAtomicList({ ...listOptions('idx', `owner:${kind}:${String(owner).toLowerCase()}`), item: id, limit: 200 });
 }
 
 export async function listByOwner(kind, owner) {
@@ -86,23 +79,19 @@ export async function auditLog({ actor, action, resource, oldValue, newValue, tx
     ip: ip || null,
     result: result || null
   };
-  const rows = (await get('audit', actor || 'system')) || [];
-  rows.push(entry);
-  await set('audit', actor || 'system', rows.slice(-500));
+  await appendAtomicList({ ...listOptions('audit', actor || 'system'), item: entry, idField: 'id', limit: 500 });
   await pushEvent({ type: 'AuditRecorded', actor, action, resource, entryId: entry.id });
   return entry;
 }
 
 const EVENT_BUS_KEY = 'events';
 export async function pushEvent(ev) {
-  const rows = (await get('events', 'recent')) || [];
   const event = { id: newId('evt'), ts: Date.now(), ...ev };
-  rows.push(event);
-  await set('events', 'recent', rows.slice(-300));
+  await appendAtomicList({ ...listOptions('events', 'recent'), item: event, idField: 'id', limit: 300 });
   return event;
 }
 export async function recentEvents(limit = 50) {
-  const rows = (await get('events', 'recent')) || [];
+  const rows = await readAtomicList(listOptions('events', 'recent'));
   return rows.slice(-limit).reverse();
 }
 
@@ -116,7 +105,7 @@ const sha = (s) => createHash('sha256').update(String(s)).digest('hex');
  * purchase reservation. Production refuses a missing atomic backend. Legacy
  * records are replayed only when their fingerprint matches exactly.
  */
-export async function claimIdempotent({ operation, owner, key, fingerprint, commit, quoteId, resourceId, safeFailures }) {
+export async function claimIdempotent({ operation, owner, key, fingerprint, commit, quoteId, resourceId, recover, safeFailures }) {
   if (!key || !/^[A-Za-z0-9._:-]{8,160}$/.test(key)) return { ok: false, code: 'IDEMPOTENCY_KEY_REQUIRED' };
   const storageKey = `idem:${operation}:${owner ? sha(String(owner).toLowerCase()) : 'anon'}:${sha(key)}`;
   if (operation === 'purchase' && quoteId) {
@@ -127,7 +116,7 @@ export async function claimIdempotent({ operation, owner, key, fingerprint, comm
         return previous;
       } });
   }
-  return reserveOperation({ operation, owner, resourceId: resourceId || storageKey, fingerprint, commit, safeFailures,
+  return reserveOperation({ operation, owner, resourceId: resourceId || storageKey, fingerprint, commit, recover, safeFailures,
     legacy: async () => {
       const previous = await getFresh('idem', storageKey);
       if (previous && previous.fingerprint !== fingerprint) throw Object.assign(new Error('IDEMPOTENCY_CONFLICT'), { code: 'IDEMPOTENCY_CONFLICT' });

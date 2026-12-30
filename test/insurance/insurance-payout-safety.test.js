@@ -1,19 +1,19 @@
 import { beforeEach, it, expect, vi } from 'vitest';
-const m = vi.hoisted(() => ({ rows: new Map(), verify: vi.fn(), onFresh: null }));
+const m = vi.hoisted(() => ({ rows: new Map(), verify: vi.fn(), onFresh: null, emit: vi.fn() }));
 vi.mock('../../server/store.js', () => ({
   storeGet: async (k, fallback) => structuredClone(m.rows.get(k) ?? fallback),
   storeGetFresh: async (k, fallback) => { m.onFresh?.(k); return structuredClone(m.rows.get(k) ?? fallback); },
   storeSet: async (k,v) => { m.rows.set(k, structuredClone(v)); }
 }));
 vi.mock('../../server/blobCache.js', () => ({ blobConfigured: () => false, upstashConfigured: () => false }));
-vi.mock('../../server/insurance/events.js', () => ({ emit: async () => {} }));
+vi.mock('../../server/insurance/events.js', () => ({ emit: (...args) => m.emit(...args) }));
 vi.mock('../../server/insurance/indexer.js', () => ({ verifyReceipt: m.verify, receiptAlreadyProcessed: async () => false }));
 import * as store from '../../server/insurance/store.js';
 import { decideClaim, recordPayout, createClaim } from '../../server/insurance/claims.js';
 const owner = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 let claimId, coverageId, n = 0;
 beforeEach(async () => {
-  m.rows.clear(); m.onFresh = null; vi.clearAllMocks(); claimId = `claim-${++n}`; coverageId = `cov-${n}`;
+  m.rows.clear(); m.onFresh = null; vi.clearAllMocks(); m.emit.mockResolvedValue(undefined); claimId = `claim-${++n}`; coverageId = `cov-${n}`;
   await store.set('claims', claimId, { claimId, coverageId, owner, chainId: 1, providerId: 'sandbox', status: 'APPROVED', requestedPayoutMicro: '2000000', approvedPayoutMicro: '2000000', timeline: [] });
   await store.set('coverage', coverageId, { coverageId, owner, chainId: 1, providerId: 'sandbox', status: 'ACTIVE', coverageAmountMicro: '10000000', claimedMicro: '0' });
   m.verify.mockResolvedValue({ verified: true, method: 'sandbox-simulated' });
@@ -86,4 +86,40 @@ it('does not silently increase an omitted payout amount when a later decision ra
   const result = await recordPayout(request);
   expect(String(result.claim.payoutMicro)).toBe('2000000');
   expect(String(m.verify.mock.calls[0][0].amountMicro)).toBe('2000000');
+});
+
+it('recovers a fully persisted payout after a lost final acknowledgement without adding to the coverage twice', async () => {
+  m.emit.mockRejectedValueOnce(new Error('lost event acknowledgement'));
+  await expect(recordPayout(input())).rejects.toThrow('lost event acknowledgement');
+  expect((await store.get('coverage', coverageId)).claimedMicro).toBe('2000000');
+  const recovered = await recordPayout(input());
+  expect(recovered.claim.status).toBe('PAID');
+  expect((await store.get('coverage', coverageId)).claimedMicro).toBe('2000000');
+  const second = { ...(await store.get('claims', claimId)), claimId: `${claimId}-second`, status: 'APPROVED' };
+  await store.set('claims', second.claimId, second);
+  await recordPayout({ ...input(), claimId: second.claimId, txHash: 'next-claim-hash' });
+  expect((await store.get('coverage', coverageId)).claimedMicro).toBe('4000000');
+});
+it('does not reopen or repair a partial payout with a missing final checkpoint', async () => {
+  m.emit.mockRejectedValueOnce(new Error('unknown acknowledgement'));
+  await expect(recordPayout(input())).rejects.toThrow();
+  m.rows.delete(`insurance:payouts:${claimId}`);
+  await expect(recordPayout(input())).rejects.toMatchObject({ code: 'OPERATION_IN_PROGRESS' });
+  expect((await store.get('coverage', coverageId)).claimedMicro).toBe('2000000');
+});
+it('keeps completed-looking bookkeeping blocked if independent verification no longer succeeds', async () => {
+  m.emit.mockRejectedValueOnce(new Error('unknown acknowledgement'));
+  await expect(recordPayout(input())).rejects.toThrow();
+  m.verify.mockResolvedValue({ verified: false });
+  await expect(recordPayout(input())).rejects.toMatchObject({ code: 'OPERATION_IN_PROGRESS' });
+});
+
+it('serializes provider decisions with payouts, so a stale decision cannot overwrite PAID', async () => {
+  let release;const wait=new Promise((r)=>{release=r;});let started;const entered=new Promise((r)=>{started=r;});
+  m.verify.mockImplementationOnce(async()=>{started();await wait;return{verified:true};});
+  const pending=recordPayout(input());await entered;
+  await expect(decideClaim({claimId,decision:'REJECTED'})).rejects.toMatchObject({code:'OPERATION_IN_PROGRESS'});
+  release();await pending;
+  await expect(decideClaim({claimId,decision:'REJECTED'})).rejects.toMatchObject({code:'CLAIM_FINALIZED'});
+  expect((await store.get('claims',claimId)).status).toBe('PAID');
 });

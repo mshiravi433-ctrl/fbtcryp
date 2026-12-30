@@ -66,6 +66,24 @@ export default function CrossChainHistory({ wallet, limit = 10, refreshKey = 0, 
     }
   }, [wallet, limit]);
 
+  // A verification read happens only on the user's row-level click, never a
+  // new background polling loop (and never signing/broadcasting a retry).
+  const verifyDln = async (row) => {
+    const seq = ++request.current;
+    const alive = () => seq === request.current && currentWallet.current === wallet;
+    setState('loading');
+    try {
+      const payload = await crossChainService.getStatus(row.remoteRecordId || row.id);
+      if (!alive()) return;
+      const updated = payload.transaction;
+      if (updated && String(updated.walletAddress).toLowerCase() === String(wallet).toLowerCase()
+        && updated.sourceTxHash === row.sourceTxHash) {
+        setRows((previous) => previous.map((item) => item.id === row.id ? updated : item));
+      }
+      setState('ready');
+    } catch { if (alive()) setState('unavailable'); }
+  };
+
   useEffect(() => { setRows([]); load(); return () => { request.current += 1; }; }, [load, refreshKey]);
 
   if (!wallet) return null;
@@ -133,6 +151,12 @@ export default function CrossChainHistory({ wallet, limit = 10, refreshKey = 0, 
               </div>
 
               <div className="xcc-status-links">
+                {row.provider === 'dln' && row.sourceTxHash && !['COMPLETED', 'FAILED'].includes(row.executionStatus) && (
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={state === 'loading'}
+                    onClick={(event) => { event.stopPropagation(); verifyDln(row); }}>
+                    {t('crossChain.checkStatus', { defaultValue: 'Check status' })}
+                  </button>
+                )}
                 {row.provider === 'dln' && row.sourceTxHash && <a href={`https://app.debridge.finance/orders?s=${encodeURIComponent(row.sourceTxHash)}`} target="_blank" rel="noopener noreferrer">deBridge ↗</a>}
                 {explorerLink(row.fromChain, row.sourceTxHash) && (
                   <a
