@@ -22,7 +22,7 @@
  * transaction hash exists.
  */
 
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { storeGet, storeSet, storeDurable } from './store.js';
 import {
   CROSS_CHAIN_INTENT_SCHEMA,
@@ -198,18 +198,26 @@ async function writeTx(record) {
   const key = TX_KEY(record.walletAddress);
   const rows = (await storeGet(key, [])) || [];
   const next = [record, ...rows.filter((r) => r.id !== record.id)].slice(0, MAX_TX_PER_WALLET);
-  await safeSet(key, next);
-  await safeSet(TX_INDEX_KEY(record.id), record.walletAddress.toLowerCase());
-  return record;
+  const saved = await safeSet(key, next);
+  const indexed = await safeSet(TX_INDEX_KEY(record.id), record.walletAddress.toLowerCase());
+  return { ...record, historyPersistence: saved && indexed && storeDurable() ? 'durable' : 'local-only' };
 }
 
 export async function createTransaction(input) {
   const record = normalizeTxInput(input);
   if (!record.walletAddress) return { ok: false, code: 'WALLET_REQUIRED' };
+  if (record.provider === 'dln' && record.sourceTxHash) {
+    // Stable recovery identity: losing a POST response cannot create another row
+    // or reset a known destination status when the browser retries its outbox.
+    const sourceHash = record.sourceTxHash.startsWith('0x') ? record.sourceTxHash.toLowerCase() : record.sourceTxHash;
+    record.id = `dln-${createHash('sha256').update(JSON.stringify([record.walletAddress.toLowerCase(), record.fromChain, sourceHash])).digest('hex')}`;
+    const existing = await getTransaction(record.id);
+    if (existing) return { ok: true, transaction: await writeTx(existing), replay: true };
+  }
   record.history = [{ status: record.executionStatus, at: record.createdAt, note: 'created' }];
   record.status = coarseStatus(record.executionStatus);
-  await writeTx(record);
-  return { ok: true, transaction: record };
+  const stored = await writeTx(record);
+  return { ok: true, transaction: stored };
 }
 
 export async function getTransaction(id) {

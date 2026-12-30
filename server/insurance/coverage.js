@@ -151,7 +151,8 @@ export async function activateCoverage({ coverageId, owner, txHash, chainId, ide
 
   const key = idempotencyKey || `activate-${coverageId}-${txHash}`;
   const claim = await store.claimIdempotent({
-    operation: 'activate', owner: cov.owner, key,
+    operation: 'activate', owner: cov.owner, key, resourceId: coverageId,
+    safeFailures: ['COVERAGE_NOT_VERIFIED'],
     fingerprint: `${coverageId}:${txHash}`,
     commit: async () => {
       // Always verify the binding. A verified hash for another purchase is NOT

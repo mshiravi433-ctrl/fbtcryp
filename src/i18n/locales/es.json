@@ -3629,6 +3629,11 @@
     "providerUnavailable": "Proveedor no disponible temporalmente",
     "unknown": "Desconocido",
     "reason": {
+      "OPERATION_IN_PROGRESS": "Esta operación sigue sin resolverse. Concilia el registro existente antes de reintentar.",
+      "PAYOUT_AMOUNT_INVALID": "Usa un entero positivo en microunidades dentro del pago aprobado.",
+      "PAYOUT_RECIPIENT_MISMATCH": "El destinatario debe coincidir con el titular registrado de la reclamación.",
+      "PAYOUT_READER_UNAVAILABLE": "No hay verificación independiente del pago para este proveedor; no se marca como verificado.",
+      "CLAIM_FINALIZED": "Una reclamación pagada no puede modificarse con otra decisión.",
       "PRODUCT_REQUIRED": "Selecciona primero el protocolo a asegurar.",
       "COVERAGE_NOT_RENEWABLE": "Esta cobertura no se puede renovar. Revisa una nueva compra.",
       "RECEIPT_STORE_UNAVAILABLE": "No se puede registrar con seguridad a qué operación pertenece el recibo. No se activó ninguna cobertura. Reintenta la verificación más tarde.",

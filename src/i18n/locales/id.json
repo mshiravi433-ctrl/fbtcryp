@@ -3629,6 +3629,11 @@
     "providerUnavailable": "Provider temporarily unavailable",
     "unknown": "Unknown",
     "reason": {
+      "OPERATION_IN_PROGRESS": "Operasi ini belum terselesaikan. Rekonsiliasi catatan yang ada sebelum mencoba lagi.",
+      "PAYOUT_AMOUNT_INVALID": "Gunakan bilangan bulat positif dalam unit mikro sesuai batas pembayaran yang disetujui.",
+      "PAYOUT_RECIPIENT_MISMATCH": "Penerima pembayaran harus sesuai dengan pemilik klaim yang tercatat.",
+      "PAYOUT_READER_UNAVAILABLE": "Verifikasi pembayaran independen belum tersedia untuk penyedia ini; pembayaran tidak ditandai terverifikasi.",
+      "CLAIM_FINALIZED": "Klaim yang sudah dibayar tidak dapat diubah dengan keputusan baru.",
       "PRODUCT_REQUIRED": "Pilih protokol yang akan diasuransikan terlebih dahulu.",
       "COVERAGE_NOT_RENEWABLE": "Perlindungan ini tidak dapat diperpanjang. Tinjau pembelian baru.",
       "RECEIPT_STORE_UNAVAILABLE": "Kepemilikan bukti transaksi belum dapat dicatat dengan aman. Tidak ada perlindungan yang diaktifkan. Coba verifikasi lagi nanti.",

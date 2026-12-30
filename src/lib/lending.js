@@ -1188,11 +1188,19 @@ const wrap = async (label, run, { signer, chainId, owner, onBroadcast } = {}) =>
     }
     return { ok: true, step: label, hash: tx.hash, status: 'confirmed' };
   } catch (error) {
+    if (hash && error?.code === 'TRANSACTION_REPLACED' && error.receipt?.status != null) {
+      const replacementHash = error.replacement?.hash || error.receipt.hash || null;
+      if (error.reason === 'repriced' && !error.cancelled && replacementHash) {
+        return Number(error.receipt.status) === 1
+          ? { ok: true, step: label, hash: replacementHash, originalHash: hash, status: 'confirmed' }
+          : { ok: false, step: label, hash: replacementHash, originalHash: hash, status: 'reverted', code: 'TRANSACTION_REVERTED' };
+      }
+      return { ok: false, step: label, hash, replacementHash, status: 'replaced',
+        code: error.cancelled || error.reason === 'cancelled' ? 'USER_REJECTED' : 'UNKNOWN',
+        message: 'Original transaction replaced; review the replacement before retrying' };
+    }
     if (hash && error?.receipt?.status != null && Number(error.receipt.status) === 0) {
       return { ok: false, step: label, hash: error.receipt.hash || hash, status: 'reverted', code: 'TRANSACTION_REVERTED' };
-    }
-    if (hash && error?.code === 'TRANSACTION_REPLACED' && error.reason === 'repriced' && !error.cancelled && Number(error.receipt?.status) === 1) {
-      return { ok: true, step: label, hash: error.replacement?.hash || error.receipt.hash || hash, status: 'confirmed' };
     }
     if (hash) return { ok: false, step: label, hash, status: 'pending', code: 'TIMEOUT', message: 'Broadcast transaction requires reconciliation' };
     if (String(error?.code || '').startsWith('EXECUTION_')) return { ok: false, code: error.code, message: error.message };
@@ -1354,10 +1362,10 @@ export async function runLendingPlan({ steps, signer, chainId, asset, account, o
 
     if (!result.ok || result.status === 'reverted') {
       onStep?.({ ...step, state: result.status === 'pending' ? 'pending' : 'failed', code: result.code || 'REVERTED', hash: result.hash || null });
-      return { ok: false, status: result.status, completed: done, failedStep: step.id, code: result.code || 'REVERTED', message: result.message || null, hash: result.hash || null };
+      return { ok: false, status: result.status, completed: done, failedStep: step.id, code: result.code || 'REVERTED', message: result.message || null, hash: result.hash || null, replacementHash: result.replacementHash || null, originalHash: result.originalHash || null };
     }
-    onStep?.({ ...step, state: 'done', hash: result.hash });
-    done.push({ id: step.id, hash: result.hash, asset: stepAsset?.symbol ?? null });
+    onStep?.({ ...step, state: 'done', hash: result.hash, originalHash: result.originalHash || null });
+    done.push({ id: step.id, hash: result.hash, originalHash: result.originalHash || null, asset: stepAsset?.symbol ?? null });
   }
   return { ok: true, completed: done };
 }

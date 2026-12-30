@@ -285,7 +285,7 @@ export default function MorphoBaseUsdcPanel({ pool, initialAmount = null }) {
           else if (record && isTransactionTimeout(err)) updated = timeoutMorphoAction(record.id);
           else if (record && isTransactionReplacement(err)) updated = replaceMorphoAction(record.id, {
             error: err?.code ?? 'TRANSACTION_REPLACED',
-            txHash: err?.replacement?.hash ?? err?.receipt?.hash ?? null
+            txHash: err?.detail?.replacementHash ?? err?.replacement?.hash ?? err?.receipt?.hash ?? err?.detail?.originalHash ?? null
           });
           else if (record) updated = failMorphoAction(record.id, { error: err?.code ?? err?.message ?? 'FAILED' });
           else updated = recordMorphoAction({

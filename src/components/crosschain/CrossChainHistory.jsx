@@ -1,8 +1,8 @@
-import { loadDlnTransfers } from '../../lib/dlnHistory.js';
-import { useCallback, useEffect, useState } from 'react';
+import { loadDlnTransfers, syncDlnTransfers } from '../../lib/dlnHistory.js';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fmtUsd } from '../../lib/format';
-import { crossChainService, fromBaseUnits } from '../../services/cross-chain';
+import { crossChainService, recordTransaction, fromBaseUnits } from '../../services/cross-chain';
 import { chainName, explorerLink } from './CrossChainStatus';
 import '../../styles/cross-chain.css';
 
@@ -37,8 +37,12 @@ export default function CrossChainHistory({ wallet, limit = 10, refreshKey = 0, 
   const { t } = useTranslation();
   const [rows, setRows] = useState([]);
   const [state, setState] = useState('idle');
+  const request = useRef(0);
+  const currentWallet = useRef(wallet); currentWallet.current = wallet;
 
   const load = useCallback(async () => {
+    const seq = ++request.current;
+    const alive = () => seq === request.current && currentWallet.current === wallet;
     if (!wallet) {
       setRows([]);
       setState('idle');
@@ -46,11 +50,14 @@ export default function CrossChainHistory({ wallet, limit = 10, refreshKey = 0, 
     }
     setState('loading');
     try {
+      await syncDlnTransfers(wallet, recordTransaction);
       const history = await crossChainService.getHistory(wallet, { limit });
+      if (!alive()) return;
       const local = loadDlnTransfers(wallet).filter((r) => !history.some((h) => h.sourceTxHash === r.sourceTxHash));
       setRows([...local, ...history].sort((a, b) => b.createdAt - a.createdAt));
       setState('ready');
     } catch {
+      if (!alive()) return;
       /* An unreachable history endpoint shows as unavailable rather than as an
          empty list: "you have no transfers" is a different claim from "we
          could not read your transfers". */
@@ -59,7 +66,7 @@ export default function CrossChainHistory({ wallet, limit = 10, refreshKey = 0, 
     }
   }, [wallet, limit]);
 
-  useEffect(() => { load(); }, [load, refreshKey]);
+  useEffect(() => { setRows([]); load(); return () => { request.current += 1; }; }, [load, refreshKey]);
 
   if (!wallet) return null;
 

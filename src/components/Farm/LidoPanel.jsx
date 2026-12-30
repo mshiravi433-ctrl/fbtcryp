@@ -308,7 +308,7 @@ export default function LidoPanel({ pool }) {
           else if (isTransactionTimeout(err)) timeoutLidoAction(record.id);
           else if (isTransactionReplacement(err)) replaceLidoAction(record.id, {
             error: err?.code ?? 'TRANSACTION_REPLACED',
-            txHash: err?.replacement?.hash ?? err?.receipt?.hash ?? null
+            txHash: err?.detail?.replacementHash ?? err?.replacement?.hash ?? err?.receipt?.hash ?? err?.detail?.originalHash ?? null
           });
           else failLidoAction(record.id, {
             error: err?.code ?? explained.reason ?? err?.message ?? 'FAILED',

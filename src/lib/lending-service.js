@@ -1645,6 +1645,8 @@ export function createTransactionHistory({ storage = null, limit = HISTORY_LIMIT
         protocol: entry?.protocol || 'aave-v3',
         wallet: entry?.wallet ? String(entry.wallet).toLowerCase() : null,
         hash: entry?.hash || null,
+        originalHash: entry?.originalHash || null,
+        replacementHash: entry?.replacementHash || null,
         status,
         code: entry?.code ?? null,
         message: entry?.message ?? null,
@@ -1668,13 +1670,15 @@ export function createTransactionHistory({ storage = null, limit = HISTORY_LIMIT
       return index >= 0 ? entries[index] : record_;
     },
     /** Move an entry to a terminal status once the chain has answered. */
-    settle(id, { status, hash = null, code = null, message = null } = {}) {
+    settle(id, { status, hash = null, replacementHash = null, originalHash = null, code = null, message = null } = {}) {
       const entries = read();
       const index = entries.findIndex((e) => e.id === id);
       if (index < 0) return null;
       entries[index] = {
         ...entries[index],
         hash: hash || entries[index].hash,
+        replacementHash: replacementHash || entries[index].replacementHash || null,
+        originalHash: originalHash || entries[index].originalHash || null,
         status: TX_STATUS[status] ? status : TX_STATUS.UNKNOWN,
         code: code ?? entries[index].code,
         message: message ?? entries[index].message,

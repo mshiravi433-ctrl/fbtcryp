@@ -97,3 +97,15 @@ describe('non-custodial execution guards', () => {
     expect(parseReceiptLogs({ logs: [{ address: '0x2222222222222222222222222222222222222222', topics: ['known'], data: '0x' }] }, iface, '0x1111111111111111111111111111111111111111', 'Supply')).toHaveLength(0);
   });
 });
+
+it('keeps a null receipt pending instead of manufacturing a revert', async () => {
+  await expect(waitForMinedReceipt({ hash: '0xoriginal', wait: async () => null })).rejects.toMatchObject({ code: 'TRANSACTION_TIMEOUT' });
+});
+it.each(['cancelled', 'replaced'])('does not confirm an unrelated mined %s replacement', async (reason) => {
+  const error = { code: 'TRANSACTION_REPLACED', reason, cancelled: true, replacement: { hash: '0xnew' }, receipt: { hash: '0xnew', status: 1 } };
+  await expect(waitForMinedReceipt({ hash: '0xoriginal', wait: async () => { throw error; } })).rejects.toMatchObject({ code: 'TRANSACTION_REPLACED', detail: { originalHash: '0xoriginal', replacementHash: '0xnew' } });
+});
+it('accepts a mined successful repricing of the same call', async () => {
+  const error = { code: 'TRANSACTION_REPLACED', reason: 'repriced', cancelled: false, replacement: { hash: '0xnew' }, receipt: { hash: '0xnew', status: 1 } };
+  await expect(waitForMinedReceipt({ hash: '0xoriginal', wait: async () => { throw error; } })).resolves.toMatchObject({ replaced: true, replacementHash: '0xnew' });
+});
