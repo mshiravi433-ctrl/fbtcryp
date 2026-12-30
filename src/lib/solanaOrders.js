@@ -1,4 +1,3 @@
-import { loadOrders } from './orders.js';
 import { apiBase } from './apiBase.js';
 import { computeBuyAmountRaw, toBaseUnits } from './cowOrders.js';
 /**
@@ -142,7 +141,7 @@ async function keeperSubmission({ key, build, wallet, orderKey, onSubmitted, sto
   };
   try {
     const prior = loadSolanaKeeperSubmissions(storage)[key];
-    const settled = prior?.orderKey && loadOrders().some((o) => o.keeper?.provider === 'jupiter' && o.keeper.orderKey === prior.orderKey && o.keeper.maker === wallet && ['fulfilled', 'cancelled', 'expired'].includes(o.keeper.state));
+    const settled = prior?.orderKey && (await import('./orders.js')).loadOrders().some((o) => o.keeper?.provider === 'jupiter' && o.keeper.orderKey === prior.orderKey && o.keeper.maker === wallet && ['fulfilled', 'cancelled', 'expired'].includes(o.keeper.state));
     if (prior && !settled && ['submitting', 'submitted'].includes(prior.state)) {
       return { ...prior, ok: prior.state === 'submitted', error: prior.state === 'submitting' ? 'SUBMISSION_UNKNOWN' : undefined, submittedUnknown: prior.state === 'submitting' };
     }

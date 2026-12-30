@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { dlnQuoteChanged } from '../src/lib/dln.js';
 import { equityBuyUrl } from '../src/lib/equityBuy.js';
-import { settleSolanaBroadcast } from '../src/lib/solanaSettlement.js';
+import { settleSolanaBroadcast, pendingSolanaSwap } from '../src/lib/solanaSettlement.js';
 import { recordSwap, loadSwapHistory } from '../src/lib/swapHistory.js';
 import { rememberDlnTransfer, loadDlnTransfers } from '../src/lib/dlnHistory.js';
 import { createTransactionHistory, TX_STATUS } from '../src/lib/lending-service.js';
@@ -19,6 +19,14 @@ describe('financial public recovery data', () => {
     const result = await settleSolanaBroadcast({ signature: 'public-hash', recordId: record.id, confirm: async () => answer });
     expect(result.status).toBe('pending');
     expect(loadSwapHistory()[0]).toMatchObject({ txHash: 'public-hash', status: 'pending' });
+  });
+  it('recovers only the connected Solana owner with a broadcast hash after reload', () => {
+    recordSwap({ network: 'solana', owner: 'Alice', fromMint: 'mint-one', toMint: 'mint-two' });
+    expect(pendingSolanaSwap('Alice')).toBeNull();
+    const row = recordSwap({ network: 'solana', owner: 'Alice', fromMint: 'mint-one', toMint: 'mint-two', txHash: 'public-hash' });
+    expect(pendingSolanaSwap('Bob')).toBeNull();
+    expect(pendingSolanaSwap('alice')).toBeNull();
+    expect(pendingSolanaSwap('Alice')).toMatchObject({ id: row.id, txHash: 'public-hash', fromMint: 'mint-one', toMint: 'mint-two' });
   });
   it('only accepts explicit confirmation and reports on-chain failure separately', async () => {
     expect((await settleSolanaBroadcast({ signature: 'hash', confirm: async () => ({ ok: true }) })).status).toBe('confirmed');
