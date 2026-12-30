@@ -15,12 +15,13 @@ vi.mock('ethers', async (importOriginal) => {
       return { hash: '0xsubmitted', wait: async () => {
         if (m.receipt === 'timeout') throw Object.assign(new Error('receipt request timed out'), { code: 'TIMEOUT' });
         if (m.receipt === 'missing') return null;
+        if (typeof m.receipt === 'object') throw m.receipt;
         return { status: 1 };
       } };
     }
   } };
 });
-import { executeLendingPlan } from '../src/lib/lending-service.js';
+import { executeLendingPlan, createTransactionHistory } from '../src/lib/lending-service.js';
 const owner = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const asset = { address: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', symbol: 'USDC', decimals: 6 };
 function context() {
@@ -52,4 +53,26 @@ describe('lending safety regressions', () => {
     expect(result.hash).toBe('0xsubmitted');
     expect(result.status).toBe('pending');
   });
+});
+
+it.each([
+  ['repriced', false, 1, true, 'confirmed'],
+  ['repriced', false, 0, false, 'reverted'],
+  ['cancelled', true, 1, false, 'replaced'],
+  ['replaced', true, 1, false, 'replaced']
+])('classifies mined %s replacement without claiming the original call succeeded', async (reason, cancelled, status, ok, outcome) => {
+  m.receipt = { code: 'TRANSACTION_REPLACED', reason, cancelled, replacement: { hash: '0xnew' }, receipt: { status, hash: '0xnew' } };
+  const result = await executeLendingPlan({ ...context(), plan: { steps: [{ id: 'supply', amountWei: 100n }, ...(ok ? [] : [{ id: 'borrow', amountWei: 1n }])] } });
+  if (ok) expect(result.completed[0]).toMatchObject({ id: 'supply', hash: '0xnew', originalHash: '0xsubmitted' });
+  else { expect(result).toMatchObject({ ok: false, status: outcome }); expect(m.calls).toHaveLength(1); }
+});
+
+it('retains original and replacement hashes through partial ledger updates and settlement', () => {
+  const values = new Map();
+  const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key,value) => values.set(key,value) };
+  const history = createTransactionHistory({ storage });
+  const entry = history.record({ id: 'reprice', wallet: owner, chainId: 8453, hash: 'original', status: 'PENDING' });
+  history.record({ id: entry.id, hash: 'repriced', originalHash: 'original' });
+  expect(history.settle(entry.id, { status: 'CONFIRMED' })).toMatchObject({ hash: 'repriced', originalHash: 'original', wallet: owner });
+  expect(history.settle(entry.id, { status: 'REPLACED', replacementHash: 'unrelated' })).toMatchObject({ originalHash: 'original', replacementHash: 'unrelated' });
 });

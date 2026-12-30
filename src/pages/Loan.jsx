@@ -3539,7 +3539,7 @@ export default function Loan() {
           });
           /* The first real hash is the attempt's transaction (§27). */
           if (update.hash) {
-            historyRef.current.record({ id: historyId, hash: update.hash });
+            historyRef.current.record({ id: historyId, hash: update.hash, ...(update.originalHash ? { originalHash: update.originalHash } : {}) });
           }
         }
       });
@@ -3611,8 +3611,9 @@ export default function Loan() {
           : prev));
         historyRef.current.settle(historyId, {
           /* A dropped/replaced transaction is not the same as a failed one. */
-          status: result.status === 'pending' ? TX_STATUS.PENDING : code === 'TRANSACTION_DROPPED' ? TX_STATUS.REPLACED : TX_STATUS.FAILED,
+          status: result.status === 'pending' ? TX_STATUS.PENDING : (result.status === 'replaced' || code === 'TRANSACTION_DROPPED') ? TX_STATUS.REPLACED : TX_STATUS.FAILED,
           hash: result.hash || null,
+          replacementHash: result.replacementHash || null,
           code,
           message: result.message || null
         });

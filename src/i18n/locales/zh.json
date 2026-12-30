@@ -3622,6 +3622,11 @@
     "providerUnavailable": "Provider temporarily unavailable",
     "unknown": "Unknown",
     "reason": {
+      "OPERATION_IN_PROGRESS": "此操作尚未确定。重试前请核对现有记录。",
+      "PAYOUT_AMOUNT_INVALID": "请使用微单位的正整数金额，且不得超过已批准的赔付金额。",
+      "PAYOUT_RECIPIENT_MISMATCH": "赔付接收方必须与记录中的索赔所有者一致。",
+      "PAYOUT_READER_UNAVAILABLE": "此提供商尚不支持独立赔付验证；付款不会标记为已验证。",
+      "CLAIM_FINALIZED": "已赔付的索赔不能被新的决定更改。",
       "PRODUCT_REQUIRED": "请先选择要投保的协议。",
       "COVERAGE_NOT_RENEWABLE": "此保障无法续期，请审核一笔新的购买。",
       "RECEIPT_STORE_UNAVAILABLE": "暂时无法安全记录回执所属操作。未激活任何保障，请稍后重试验证。",

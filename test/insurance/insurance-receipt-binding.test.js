@@ -115,3 +115,9 @@ describe('purchase receipt is bound to the exact business operation', () => {
     expect(await verifyEvmReceipt({ chainId: 1, txHash })).toMatchObject({ verified: false, reason: 'RECEIPT_NOT_FOUND', pending: true });
   });
 });
+
+it('does not mistake a successful cover-contract call for a live payout to the claimant', async () => {
+  m.rows.set('claims:payout-claim', { status: 'APPROVED', owner, providerId: 'nexus-mutual', chainId: 1, approvedPayoutMicro: '1000000' });
+  const result = await verifyReceipt({ kind: 'payout', providerId: 'nexus-mutual', owner, chainId: 1, txHash, claimId: 'payout-claim', amountMicro: '1000000' });
+  expect(result).toMatchObject({ verified: false, reason: 'PAYOUT_READER_UNAVAILABLE' });
+});

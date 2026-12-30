@@ -123,7 +123,8 @@ export async function waitForMinedReceipt(transaction, { timeoutMs = 180_000 } =
   try {
     const receipt = await Promise.race([transaction.wait(), timeout.promise]);
     timeout.cancel();
-    if (!receipt || Number(receipt.status ?? 0) !== 1) {
+    if (!receipt || receipt.status == null) throw new ExecutionGuardError('TRANSACTION_TIMEOUT', { hash: transaction.hash ?? null });
+    if (Number(receipt.status) !== 1) {
       throw new ExecutionGuardError('TRANSACTION_RECEIPT_FAILED', {
         hash: transaction.hash ?? null,
         status: receipt?.status ?? null
@@ -134,7 +135,7 @@ export async function waitForMinedReceipt(transaction, { timeoutMs = 180_000 } =
     timeout.cancel();
     if (isTransactionReplacement(error)) {
       const receipt = error.receipt;
-      if (receipt && Number(receipt.status ?? 0) === 1) {
+      if (receipt && Number(receipt.status ?? 0) === 1 && error.reason === 'repriced' && !error.cancelled) {
         return {
           receipt,
           replaced: true,
@@ -143,7 +144,7 @@ export async function waitForMinedReceipt(transaction, { timeoutMs = 180_000 } =
       }
       throw new ExecutionGuardError('TRANSACTION_REPLACED', {
         originalHash: transaction.hash ?? null,
-        replacementHash: error.replacement?.hash ?? null,
+        replacementHash: error.replacement?.hash ?? receipt?.hash ?? null,
         cancelled: Boolean(error.cancelled),
         receipt: receipt ?? null
       });

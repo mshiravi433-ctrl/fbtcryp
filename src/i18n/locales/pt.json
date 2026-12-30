@@ -3629,6 +3629,11 @@
     "providerUnavailable": "Provider temporarily unavailable",
     "unknown": "Unknown",
     "reason": {
+      "OPERATION_IN_PROGRESS": "Esta operação ainda não foi resolvida. Reconcilie o registro existente antes de tentar novamente.",
+      "PAYOUT_AMOUNT_INVALID": "Use um inteiro positivo em microunidades dentro do pagamento aprovado.",
+      "PAYOUT_RECIPIENT_MISMATCH": "O destinatário deve corresponder ao titular registrado do sinistro.",
+      "PAYOUT_READER_UNAVAILABLE": "A verificação independente do pagamento não está disponível para este provedor; o pagamento não é marcado como verificado.",
+      "CLAIM_FINALIZED": "Um sinistro pago não pode ser alterado por outra decisão.",
       "PRODUCT_REQUIRED": "Selecione primeiro o protocolo a segurar.",
       "COVERAGE_NOT_RENEWABLE": "Esta cobertura não pode ser renovada. Reveja uma nova compra.",
       "RECEIPT_STORE_UNAVAILABLE": "Não é possível registar com segurança a associação do recibo. Nenhuma cobertura foi ativada. Tente verificar mais tarde.",

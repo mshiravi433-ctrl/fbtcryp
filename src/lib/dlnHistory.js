@@ -18,3 +18,32 @@ export function rememberDlnTransfer(input, storage = globalThis.localStorage) {
   storage.setItem(KEY, JSON.stringify([row, ...rows.filter((r) => r.id !== row.id && r.sourceTxHash)].slice(0, 50)));
   return row;
 }
+
+
+const syncing = new Map();
+/** Retry bookkeeping only, never wallet signing or broadcast. Bounded to two
+ * local unsynced submissions per explicit history load, not a polling timer. */
+export function syncDlnTransfers(wallet, record, { storage = globalThis.localStorage, limit = 2 } = {}) {
+  const scope = String(wallet || '').toLowerCase();
+  if (!scope || typeof record !== 'function') return Promise.resolve([]);
+  if (syncing.has(scope)) return syncing.get(scope);
+  const run = async () => {
+    const results = [];
+    const candidates = loadDlnTransfers(wallet, storage).filter((r) => !r.remoteRecordId).slice(0, Math.min(2, Math.max(0, limit)));
+    for (const row of candidates) {
+      try {
+        const remote = await record({ ...row, provider: 'dln' });
+        if (!remote?.id || remote.sourceTxHash !== row.sourceTxHash || remote.historyPersistence !== 'durable') throw new Error('HISTORY_WRITE_FAILED');
+        // Re-read after the await: do not erase a concurrent wallet's new row.
+        const rows = JSON.parse(storage.getItem(KEY) || '[]');
+        const target = rows.find((r) => r.id === row.id && r.sourceTxHash === row.sourceTxHash);
+        if (target) { target.remoteRecordId = remote.id; storage.setItem(KEY, JSON.stringify(rows)); }
+        results.push({ id: row.id, synced: true });
+      } catch { results.push({ id: row.id, synced: false }); }
+    }
+    return results;
+  };
+  const promise = run().finally(() => { syncing.delete(scope); });
+  syncing.set(scope, promise);
+  return promise;
+}

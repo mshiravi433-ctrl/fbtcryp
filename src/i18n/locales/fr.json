@@ -3629,6 +3629,11 @@
     "providerUnavailable": "Fournisseur temporairement indisponible",
     "unknown": "Inconnu",
     "reason": {
+      "OPERATION_IN_PROGRESS": "Cette opération reste non résolue. Rapprochez son enregistrement avant de réessayer.",
+      "PAYOUT_AMOUNT_INVALID": "Utilisez un entier positif en micro-unités dans la limite du paiement approuvé.",
+      "PAYOUT_RECIPIENT_MISMATCH": "Le destinataire doit correspondre au titulaire enregistré de la demande.",
+      "PAYOUT_READER_UNAVAILABLE": "La vérification indépendante du paiement est indisponible pour ce fournisseur ; le paiement reste non vérifié.",
+      "CLAIM_FINALIZED": "Une demande payée ne peut pas être modifiée par une autre décision.",
       "PRODUCT_REQUIRED": "Choisissez d’abord le protocole à assurer.",
       "COVERAGE_NOT_RENEWABLE": "Cette couverture ne peut pas être renouvelée. Examinez un nouvel achat.",
       "RECEIPT_STORE_UNAVAILABLE": "Impossible d’enregistrer sûrement le rattachement du reçu. Aucune couverture activée. Réessayez la vérification plus tard.",

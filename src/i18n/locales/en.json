@@ -18080,6 +18080,11 @@
       "INFO": "Info"
     },
     "reason": {
+      "OPERATION_IN_PROGRESS": "This operation is unresolved. Reconcile its existing record before retrying.",
+      "PAYOUT_AMOUNT_INVALID": "Use a positive integer amount in micro-units within the approved payout.",
+      "PAYOUT_RECIPIENT_MISMATCH": "The payout recipient must match the recorded claim owner.",
+      "PAYOUT_READER_UNAVAILABLE": "Independent payout verification is not available for this provider; payment is not marked verified.",
+      "CLAIM_FINALIZED": "A paid claim cannot be changed by another decision.",
       "NOT_CONFIGURED": "Provider is not configured.",
       "PROVIDER_UNAVAILABLE": "Provider temporarily unavailable.",
       "PROVIDER_HTTP_ERROR": "Provider server returned an error.",

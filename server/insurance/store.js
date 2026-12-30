@@ -14,6 +14,7 @@ import { storeGet, storeSet, storeGetFresh } from '../store.js';
 import { blobConfigured } from '../blobCache.js';
 import { newId } from './quote-engine.js';
 import { jsonSafe } from './constants.js';
+import { reserveOperation } from './operation-idempotency.js';
 import { reservePurchase } from './purchase-idempotency.js';
 
 const ns = (kind, id) => `insurance:${kind}:${id}`;
@@ -36,8 +37,9 @@ export const durableConfigured = () => blobConfigured();
 
 /* --------------------------- owner list index ------------------------------ */
 /* Because KV cannot list by prefix cheaply, keep a lightweight per-wallet
-   index of ids for coverage / claims / transactions. Last-writer-wins on the
-   index is fine: ids are only appended, never reordered financially. */
+   index of ids for coverage / claims / transactions. This index is still a
+   read-modify-write: concurrent appends can lose an ID. It must not serve as
+   the financial source of truth; atomic indexing/reconciliation remains open. */
 
 async function ownerList(kind, owner, op = 'read') {
   const key = `owner:${kind}:${String(owner).toLowerCase()}`;
@@ -110,14 +112,11 @@ export async function recentEvents(limit = 50) {
 
 const sha = (s) => createHash('sha256').update(String(s)).digest('hex');
 
-/**
- * claimIdempotent(operation, owner, idempotencyKey, fingerprint, result)
- * Returns { ok, replay, result? } — dedupe on repeat. When a store write must
- * be atomic (dedupe + create), callers pass a `commit` async fn and we guard
- * with a durable key; without durable storage we rely on owner-key dedupe
- * (best effort, documented) and refuse money ops loudly if not durable.
+/** Resource-scoped atomic reservation for activation/payout and quote-scoped
+ * purchase reservation. Production refuses a missing atomic backend. Legacy
+ * records are replayed only when their fingerprint matches exactly.
  */
-export async function claimIdempotent({ operation, owner, key, fingerprint, commit, quoteId }) {
+export async function claimIdempotent({ operation, owner, key, fingerprint, commit, quoteId, resourceId, safeFailures }) {
   if (!key || !/^[A-Za-z0-9._:-]{8,160}$/.test(key)) return { ok: false, code: 'IDEMPOTENCY_KEY_REQUIRED' };
   const storageKey = `idem:${operation}:${owner ? sha(String(owner).toLowerCase()) : 'anon'}:${sha(key)}`;
   if (operation === 'purchase' && quoteId) {
@@ -128,20 +127,12 @@ export async function claimIdempotent({ operation, owner, key, fingerprint, comm
         return previous;
       } });
   }
-  const existing = await getFresh('idem', storageKey);
-  if (existing) {
-    return existing.fingerprint === fingerprint
-      ? { ok: true, replay: true, result: existing.result }
-      : { ok: false, code: 'IDEMPOTENCY_CONFLICT', replay: false };
-  }
-  if (!durableConfigured()) {
-    // Without durable storage, a real (non-idempotency) financial dedupe cannot
-    // be guaranteed across serverless instances. Write through memory+blob when
-    // available; this is the same posture server/store.js already documents.
-  }
-  const result = commit ? await commit() : { stored: true };
-  await set('idem', storageKey, { fingerprint, result, at: Date.now() });
-  return { ok: true, replay: false, result };
+  return reserveOperation({ operation, owner, resourceId: resourceId || storageKey, fingerprint, commit, safeFailures,
+    legacy: async () => {
+      const previous = await getFresh('idem', storageKey);
+      if (previous && previous.fingerprint !== fingerprint) throw Object.assign(new Error('IDEMPOTENCY_CONFLICT'), { code: 'IDEMPOTENCY_CONFLICT' });
+      return previous;
+    } });
 }
 
 /* -------------------------------------------------------------------------- */

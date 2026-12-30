@@ -127,7 +127,9 @@ export async function verifyReceipt(input) {
           }
         }
       } else {
-        res = await verifyEvmReceipt({ chainId: Number(input.chainId), txHash, expect });
+        // A successful call to a cover contract is not proof of a payout. A
+        // provider-specific reader must bind claim, recipient, asset and amount.
+        res = { verified: false, reason: 'PAYOUT_READER_UNAVAILABLE' };
       }
     }
     verified = res.verified === true;

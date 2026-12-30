@@ -3629,6 +3629,11 @@
     "providerUnavailable": "Sağlayıcı geçici olarak kullanılamıyor",
     "unknown": "Bilinmiyor",
     "reason": {
+      "OPERATION_IN_PROGRESS": "Bu işlem henüz sonuçlanmadı. Yeniden denemeden önce mevcut kaydı uzlaştırın.",
+      "PAYOUT_AMOUNT_INVALID": "Onaylanan ödeme sınırı içinde mikro birimlerle pozitif tam sayı kullanın.",
+      "PAYOUT_RECIPIENT_MISMATCH": "Ödeme alıcısı kayıtlı talep sahibiyle eşleşmelidir.",
+      "PAYOUT_READER_UNAVAILABLE": "Bu sağlayıcı için bağımsız ödeme doğrulaması yoktur; ödeme doğrulanmış sayılmaz.",
+      "CLAIM_FINALIZED": "Ödenmiş bir talep başka bir kararla değiştirilemez.",
       "PRODUCT_REQUIRED": "Önce sigortalanacak protokolü seçin.",
       "COVERAGE_NOT_RENEWABLE": "Bu teminat yenilenemez. Bunun yerine yeni bir satın almayı inceleyin.",
       "RECEIPT_STORE_UNAVAILABLE": "İşlem makbuzunun sahipliği şu anda güvenle kaydedilemiyor. Teminat etkinleştirilmedi. Doğrulamayı daha sonra tekrar deneyin.",

@@ -329,7 +329,7 @@ return function AaveUsdcPanel({ pool, initialAmount = null }) {
           else if (isTransactionTimeout(err)) timeoutAaveAction(record.id);
           else if (isTransactionReplacement(err)) replaceAaveAction(record.id, {
             error: err?.code ?? 'TRANSACTION_REPLACED',
-            txHash: err?.replacement?.hash ?? err?.receipt?.hash ?? null
+            txHash: err?.detail?.replacementHash ?? err?.replacement?.hash ?? err?.receipt?.hash ?? err?.detail?.originalHash ?? null
           });
           else failAaveAction(record.id, {
             error: err?.code ?? explained.reason ?? err?.message ?? 'FAILED',
