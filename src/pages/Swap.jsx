@@ -985,7 +985,7 @@ export default function Swap() {
       });
       if (!fresh || fresh.error) throw new Error('QUOTE_EXPIRED');
 
-      if (fresh.source !== quote.source) {
+      if (!fromToken.native) { // Fresh spender/amount can change even within one provider.
         const needFresh = await needsApproval({
           provider,
           chainId,

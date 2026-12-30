@@ -90,7 +90,13 @@ export function InsuranceCoverageDetail() {
 
   async function renew() {
     setBusy('renew');
-    try { await insuranceApi.renew({ coverageId: id, walletAddress: wallet, durationDays: 30 }); load(); notify(t('insurance.coverage.renewed'), 'success'); }
+    try {
+      const response = await insuranceApi.renew({ coverageId: id, walletAddress: wallet, durationDays: cov.durationDays });
+      const renewal = response.data || response;
+      if (!renewal.requiresPurchase || !renewal.reviewPath?.startsWith('/insurance/marketplace?')) throw new Error('RENEW_FAILED');
+      notify(t('insurance.coverage.renewReview'), 'info');
+      nav(renewal.reviewPath);
+    }
     catch (e) { const m = insuranceError(e, t); setErr(m); notify(m.text || t('insurance.coverage.renewFailed'), 'error'); }
     setBusy('');
   }
@@ -137,13 +143,15 @@ export function InsuranceCoverageDetail() {
         <div className="ins-row"><span>{t('insurance.coverage.settlement')}</span><span>{settlementLabel(t, cov.settlementModel)}</span></div>
       </div>
 
-      {cov.status === 'ACTIVE' && (
+      {['ACTIVE', 'EXPIRED'].includes(cov.status) && (
         <div className="ins-card">
           <div className="ins-card-title"><span className="ins-ico"><InsIconLock /></span>{t('insurance.coverage.manage')}</div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="ins-btn small" disabled={!!busy} onClick={renew}><InsIconRetry /> {t('insurance.coverage.renew')}</button>
-            <button className="ins-btn ghost small" onClick={() => nav('/insurance/claims', { state: { coverageId: id } })}><InsIconClaim /> {t('insurance.coverage.fileClaim')}</button>
-            <button className="ins-btn warn small" disabled={!!busy} onClick={cancel}>{t('insurance.coverage.cancelCoverage')}</button>
+            {cov.status === 'ACTIVE' && <>
+              <button className="ins-btn ghost small" onClick={() => nav('/insurance/claims', { state: { coverageId: id } })}><InsIconClaim /> {t('insurance.coverage.fileClaim')}</button>
+              <button className="ins-btn warn small" disabled={!!busy} onClick={cancel}>{t('insurance.coverage.cancelCoverage')}</button>
+            </>}
           </div>
         </div>
       )}

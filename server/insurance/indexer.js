@@ -16,6 +16,8 @@ import { getProvider, healthOf } from './provider-registry.js';
 import * as store from './store.js';
 import { emit } from './events.js';
 import { verifyEvmReceipt } from './verification.js';
+import { bindVerifiedReceipt, receiptKey, sameReceiptBinding } from './receipt-binding.js';
+import { isProduction } from './env.js';
 
 export const SANDBOX_MODE = process.env.INSURANCE_RPC_URL ? false : true;
 
@@ -25,14 +27,17 @@ function requireTxHash(txHash) {
 }
 
 /** Per-provider on-chain expectations for independent verification. */
-function expectationsFor(provider, input) {
+function expectationsFor(provider, input, reference) {
   const owner = String(input.owner || '').toLowerCase();
   if (provider.providerId === 'nexus-mutual') {
     const addr = provider.adapter?.addresses || {};
     return {
       to: addr.CoverBroker || null,
       nftContract: addr.CoverNFT || null,
-      nftRecipient: owner || null
+      nftRecipient: owner || null,
+      cover: reference?.providerQuoteRaw?.buyCoverParams ? {
+        ...reference.providerQuoteRaw.buyCoverParams, viewer: addr.CoverViewer
+      } : null
     };
   }
   if (provider.providerId === 'insurace') {
@@ -41,6 +46,14 @@ function expectationsFor(provider, input) {
     return { to: provider.adapter?.coverContractFor?.(input.chainId) || null };
   }
   return {};
+}
+
+/** Do not prepare a paid buy when its coverage period cannot be proven. */
+export function coverageVerificationReady(provider) {
+  if (String(provider?.status).toUpperCase() === 'SANDBOX') return !isProduction;
+  const a = provider?.adapter?.addresses || {};
+  return provider?.providerId === 'nexus-mutual'
+    && [a.CoverBroker, a.CoverNFT, a.CoverViewer].every((v) => /^0x[a-fA-F0-9]{40}$/.test(String(v || '')));
 }
 
 /**
@@ -59,7 +72,14 @@ export async function verifyReceipt(input) {
   if (!provider) throw new Error('PROVIDER_UNKNOWN');
   if (healthOf(provider.providerId).status === 'UNAVAILABLE') throw new Error('PROVIDER_UNAVAILABLE');
 
-  const expected = await store.get('provider-ledger', `reference-${input.coverageId || input.claimId || ''}`);
+  let expected = await store.getFresh('provider-ledger', `reference-${input.coverageId || input.claimId || ''}`);
+  const scopedKey = receiptKey(input.chainId, txHash);
+  // Legacy hashes were not chain-scoped. Never trust them as activation proof;
+  // conservatively reject reuse by a different operation during migration.
+  const old = await store.getFresh('receipts', scopedKey) || await store.getFresh('receipts', txHash.toLowerCase());
+  if (old?.verified && !sameReceiptBinding(old, input)) {
+    throw Object.assign(new Error('RECEIPT_ALREADY_PROCESSED'), { code: 'RECEIPT_ALREADY_PROCESSED' });
+  }
   const isSandboxProvider = String(provider.status || '').toUpperCase() === 'SANDBOX';
 
   let verified = false;
@@ -67,20 +87,54 @@ export async function verifyReceipt(input) {
   let detail = null;
 
   if (isSandboxProvider) {
+    if (isProduction) throw Object.assign(new Error('SANDBOX_PROVIDER_DISABLED_IN_PRODUCTION'), { code: 'SANDBOX_PROVIDER_DISABLED_IN_PRODUCTION' });
     method = 'sandbox-simulated';
     // Sandbox (dev/test): no real chain. Accept an explicit simulated receipt
     // matching our prepared reference. Never claims a real chain confirmed
     // anything. A reference that already carries a txHash must match exactly.
-    verified = !!txHash && (expected ? (expected.txHash ? expected.txHash === txHash : true) : true);
+    if (input.kind === 'payout') {
+      const claim = await store.getFresh('claims', input.claimId);
+      if (['APPROVED', 'PARTIALLY_APPROVED'].includes(claim?.status)) expected = claim;
+    }
+    verified = !!expected && expected.providerId === input.providerId && Number(expected.chainId) === Number(input.chainId)
+      && String(expected.owner).toLowerCase() === String(input.owner).toLowerCase()
+      && (!expected.txHash || expected.txHash === txHash);
   } else {
     method = 'on-chain-confirmation';
-    const res = await verifyEvmReceipt({
-      chainId: Number(input.chainId ?? 1),
-      txHash,
-      expect: expectationsFor(provider, input)
-    });
+    const prepared = expected?.preparedTx;
+    const bound = expected && expected.providerId === input.providerId
+      && Number(expected.chainId) === Number(input.chainId)
+      && String(expected.owner).toLowerCase() === String(input.owner).toLowerCase();
+    let res;
+    if (input.kind === 'coverage-activation' && (!bound || !prepared
+      || Number(prepared.chainId) !== Number(input.chainId)
+      || String(prepared.from).toLowerCase() !== String(input.owner).toLowerCase())) {
+      res = { verified: false, reason: 'PURCHASE_INPUTS_UNAVAILABLE' };
+    } else {
+      const expect = expectationsFor(provider, input, expected);
+      if (input.kind === 'coverage-activation') {
+        // Only a server-built contract call can prove this quote's terms.
+        if (!expect.to || String(expect.to).toLowerCase() !== String(prepared.to).toLowerCase()) {
+          res = { verified: false, reason: 'WRONG_CONTRACT' };
+        } else {
+          res = await verifyEvmReceipt({ chainId: Number(input.chainId), txHash,
+            expect: { ...expect, from: prepared.from, data: prepared.data,
+              value: prepared.value, createdAt: expected.createdAt } });
+          // No activation with invented dates. Unsupported provider readers
+          // remain pending until their real coverage period can be proven.
+          if (res.verified && !(res.startedAt > 0 && res.expiresAt > res.startedAt)) {
+            res = { verified: false, reason: 'COVERAGE_PERIOD_UNVERIFIED' };
+          }
+        }
+      } else {
+        res = await verifyEvmReceipt({ chainId: Number(input.chainId), txHash, expect });
+      }
+    }
     verified = res.verified === true;
-    detail = res.verified ? { coverId: res.coverId ?? null, blockNumber: res.blockNumber ?? null, confirmations: res.confirmations ?? null } : { reason: res.reason, pending: !!res.pending };
+    detail = res.verified ? { coverId: res.coverId ?? null, blockNumber: res.blockNumber ?? null,
+      confirmations: res.confirmations ?? null, startedAt: res.startedAt ?? null,
+      expiresAt: res.expiresAt ?? null, purchasedAt: res.purchasedAt ?? null }
+      : { reason: res.reason, pending: !!res.pending };
   }
 
   const record = {
@@ -98,7 +152,9 @@ export async function verifyReceipt(input) {
     detail,
     at: Date.now()
   };
-  await store.set('receipts', txHash.toLowerCase(), record);
+  if (verified) await bindVerifiedReceipt(record);
+  // Failed attempts must never overwrite an existing verified receipt.
+  if (!old?.verified || verified) await store.set('receipts', scopedKey, record);
 
   await emit({
     type: input.kind === 'payout' ? 'PayoutDetected' : 'CoveragePurchaseStarted',
@@ -117,7 +173,8 @@ export async function verifyReceipt(input) {
 }
 
 /** Replay / duplicate-tx guard: never process the same txHash twice. */
-export async function receiptAlreadyProcessed(txHash, kind) {
-  const rec = await store.get('receipts', String(txHash).toLowerCase());
+export async function receiptAlreadyProcessed(txHash, kind, chainId) {
+  const rec = (chainId == null ? null : await store.getFresh('receipts', receiptKey(chainId, txHash)))
+    || await store.getFresh('receipts', String(txHash).toLowerCase());
   return !!rec && (kind ? rec.kind === kind : true) && rec.verified === true;
 }

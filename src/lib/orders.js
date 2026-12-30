@@ -280,7 +280,7 @@ export function sanitizeKeeper(k) {
     provider,
     chainId: Number.isInteger(Number(k.chainId)) ? Number(k.chainId) : null,
     placedAt: Number(k.placedAt) > 0 ? Number(k.placedAt) : Date.now(),
-    state: 'open'
+    state: k.state === 'submission_unknown' ? 'submission_unknown' : 'open'
   };
   if (provider === 'cow') {
     return { ...base, uid: String(k.uid || ''), explorerUrl: typeof k.explorerUrl === 'string' ? k.explorerUrl : null };
@@ -288,6 +288,7 @@ export function sanitizeKeeper(k) {
   return {
     ...base,
     orderKey: String(k.orderKey || ''),
+    requestId: String(k.requestId || '').slice(0, 100),
     maker: String(k.maker || ''),
     explorerUrl: typeof k.explorerUrl === 'string' ? k.explorerUrl : null
   };
@@ -1267,6 +1268,7 @@ export function saveOrders(orders) {
 
 export function addOrder(order) {
   const orders = loadOrders();
+  if (order.keeper && orders.some((o) => o.keeper?.provider === order.keeper.provider && (order.keeper.orderKey ? o.keeper.orderKey === order.keeper.orderKey && o.keeper.maker === order.keeper.maker : order.keeper.uid && o.keeper.uid === order.keeper.uid))) return { orders };
   if (orders.filter((o) => o.status === 'active').length >= MAX_ORDERS) {
     return { error: 'TOO_MANY' };
   }

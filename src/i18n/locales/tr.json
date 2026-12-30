@@ -3604,7 +3604,11 @@
       "doneTitle": "Teminat etkinleştirildi.",
       "signedBy": "İmzalayan",
       "txHash": "İşlem hash’i",
-      "viewCoverage": "Teminatı gör"
+      "viewCoverage": "Teminatı gör",
+      "retryVerification": "Doğrulamayı tekrar dene",
+      "verificationRetryNote": "Bu satın alma zaten gönderildi. Tekrar deneme yalnızca makbuzu kontrol eder; yeniden satın almaz.",
+      "recoveryHash": "Önceki satın alma işlem özeti (yalnızca doğrulama)",
+      "verifyExisting": "Önceki işlemi doğrula"
     },
     "types": {
       "smart-contract": "Akıllı sözleşme",
@@ -3624,7 +3628,17 @@
     "providerUnavailable": "Sağlayıcı geçici olarak kullanılamıyor",
     "unknown": "Bilinmiyor",
     "reason": {
-      "PRODUCT_REQUIRED": "Önce sigortalanacak protokolü seçin."
+      "PRODUCT_REQUIRED": "Önce sigortalanacak protokolü seçin.",
+      "COVERAGE_NOT_RENEWABLE": "Bu teminat yenilenemez. Bunun yerine yeni bir satın almayı inceleyin.",
+      "RECEIPT_STORE_UNAVAILABLE": "İşlem makbuzunun sahipliği şu anda güvenle kaydedilemiyor. Teminat etkinleştirilmedi. Doğrulamayı daha sonra tekrar deneyin.",
+      "PURCHASE_IN_PROGRESS": "Bir satın alma isteği zaten işleniyor.",
+      "PURCHASE_JOURNAL_UNAVAILABLE": "İşlemin herkese açık durumu kaydedilemedi. Cüzdana yeni istek gönderilmedi.",
+      "PURCHASE_SUBMISSION_UNKNOWN": "Cüzdan işlemi göndermiş olabilir. Önce cüzdanı veya gezgini kontrol edin; bu satın alma otomatik olarak yeniden gönderilmeyecek.",
+      "CHAIN_MISMATCH": "Satın alma ağına geçin.",
+      "WALLET_ADDRESS_MISMATCH": "Bu satın almayı hazırlayan cüzdanı bağlayın.",
+      "RECEIPT_HASH_MISMATCH": "Makbuz bu işlemle eşleşmiyor.",
+      "SANDBOX_PROVIDER_DISABLED_IN_PRODUCTION": "Test sigortası üretimde devre dışıdır.",
+      "COVERAGE_VERIFICATION_UNAVAILABLE": "Bu sağlayıcının teminat doğrulaması kullanılamıyor. Satın alma hazırlanmadı ve ödeme istenmiyor."
     },
     "explain": {
       "summaryHint": "Saklama, satın alma akışı, risk girdileri, tüm ücretler ve hasar taleplerinin işlenmesi",
@@ -3633,6 +3647,9 @@
       "sectionRisk": "{{count}} girdi, tahmin yok",
       "sectionFees": "İmzadan önce kalem kalem",
       "sectionClaims": "Kanıta dayalı, asla otomatik değil"
+    },
+    "coverage": {
+      "renewReview": "Yeni fiyatı ve koşulları inceleyin. Mevcut teminatınız uzatılmadı."
     }
   },
   "farm": {
@@ -4092,7 +4109,11 @@
     },
     "universe": {
       "unavailable": "Token listesi yüklenemedi. Yine de takas etmek için bir mint adresi yapıştırın."
-    }
+    },
+    "err": {
+      "CONFIRMATION_PENDING": "İşlem gönderildi; onay bekleniyor. Yeni takastan önce durumunu kontrol edin."
+    },
+    "usdBudgetNote": "Seçilen bütçe: {{amount}} USD. Güncel kuru inceleyip token miktarını girin."
   },
   "perp": {
     "positions": {

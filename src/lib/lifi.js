@@ -1,3 +1,4 @@
+import { assertSignerContext } from './defi/executionGuards.js';
 /**
  * LI.FI — the third EXECUTABLE swap source.
  * ---------------------------------------------------------------------------
@@ -546,9 +547,12 @@ export async function executeLifiSwap({
   });
   if (!fee.ok) throw new Error(fee.code);
 
+  const owner = tr.from || lifi.fromAddress || await signer.getAddress();
+  await assertSignerContext(signer, { owner, chainId });
   const value = BigInt(tr.value || '0');
   const tx = await signer.sendTransaction({
     to: tr.to,
+    chainId: Number(chainId),
     data: tr.data,
     value,
     ...(tr.gasLimit ? { gasLimit: (BigInt(tr.gasLimit) * 12n) / 10n } : {}), // +20% headroom

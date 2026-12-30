@@ -1,3 +1,4 @@
+import { loadOrders } from './orders.js';
 import { apiBase } from './apiBase.js';
 import { computeBuyAmountRaw, toBaseUnits } from './cowOrders.js';
 /**
@@ -119,64 +120,74 @@ async function signWithWallet(base64Tx) {
  * create (unsigned tx) → sign in the wallet → submit (broadcast via Jupiter).
  * @returns {Promise<{ok:true, orderKey:string, signature:string|null, feeBps:number|null, explorerUrl:string|null} | {ok:false, error:string}>}
  */
-export async function createSolanaKeeperOrder({
-  wallet,
-  inputMint,
-  outputMint,
-  inputDecimals,
-  outputDecimals,
-  amountIn,
-  minOut,
-  expiredAt = null
-}) {
+const SUBMISSION_KEY = 'fbt.solanaKeeper.submissions.v1';
+const submitting = new Set();
+export function loadSolanaKeeperSubmissions(storage = globalThis.localStorage) {
+  try { const rows = JSON.parse(storage.getItem(SUBMISSION_KEY) || '{}'); return rows && typeof rows === 'object' && !Array.isArray(rows) ? rows : {}; }
+  catch { throw new Error('SUBMISSION_JOURNAL_UNAVAILABLE'); }
+}
+const signatureOf = (body) => /^[1-9A-HJ-NP-Za-km-z]{64,100}$/.test(body?.signature || '') ? body.signature : null;
+export function keeperExecuteSucceeded(body) {
+  return body?.status === 'Success' && (body.code == null || Number(body.code) === 0) && !!signatureOf(body);
+}
+async function keeperSubmission({ key, build, wallet, orderKey, onSubmitted, storage = globalThis.localStorage }) {
+  if (submitting.has(key)) return { ok: false, error: 'SUBMISSION_UNKNOWN', orderKey };
+  submitting.add(key);
+  let reference = { orderKey, wallet };
+  let phase = 'build';
+  const save = (row) => {
+    const rows = loadSolanaKeeperSubmissions(storage);
+    rows[key] = row;
+    storage.setItem(SUBMISSION_KEY, JSON.stringify(rows));
+  };
+  try {
+    const prior = loadSolanaKeeperSubmissions(storage)[key];
+    const settled = prior?.orderKey && loadOrders().some((o) => o.keeper?.provider === 'jupiter' && o.keeper.orderKey === prior.orderKey && o.keeper.maker === wallet && ['fulfilled', 'cancelled', 'expired'].includes(o.keeper.state));
+    if (prior && !settled && ['submitting', 'submitted'].includes(prior.state)) {
+      return { ...prior, ok: prior.state === 'submitted', error: prior.state === 'submitting' ? 'SUBMISSION_UNKNOWN' : undefined, submittedUnknown: prior.state === 'submitting' };
+    }
+    const built = await build();
+    if (!built.ok || !built.body?.transaction || !built.body?.requestId || !(orderKey || built.body.order)) return { ok: false, error: 'CREATE_FAILED' };
+    reference = { wallet, orderKey: orderKey || built.body.order, requestId: built.body.requestId, feeBps: built.body.feeBps ?? null };
+    // A public reference must be writable before we open the wallet.
+    save({ ...reference, state: 'prepared' });
+    phase = 'sign';
+    const signed = await signWithWallet(built.body.transaction);
+    save({ ...reference, state: 'submitting' });
+    // Caller may durably register the unresolved order before the POST.
+    onSubmitted?.({ ...reference, submittedUnknown: true });
+    phase = 'submit';
+    const sent = await keeperFetch('/solana/orders/submit', {
+      method: 'POST', body: JSON.stringify({ signedTransaction: signed, requestId: reference.requestId })
+    });
+    if (sent.body?.status === 'Failed') {
+      save({ ...reference, state: 'failed' });
+      return { ...reference, ok: false, error: 'SUBMIT_FAILED' };
+    }
+    if (!sent.ok || !keeperExecuteSucceeded(sent.body)) return { ...reference, ok: false, error: 'SUBMISSION_UNKNOWN', submittedUnknown: true };
+    const signature = signatureOf(sent.body);
+    const result = { ...reference, ok: true, signature, explorerUrl: solscanTxUrl(signature) };
+    save({ ...result, state: 'submitted' });
+    return result;
+  } catch (err) {
+    if (phase === 'submit') return { ...reference, ok: false, error: 'SUBMISSION_UNKNOWN', submittedUnknown: true };
+    return { ...reference, ok: false, error: phase === 'sign' ? (/reject|denied|cancel/i.test(String(err?.message)) ? 'REJECTED' : 'SIGN_FAILED') : 'CREATE_FAILED' };
+  } finally { submitting.delete(key); }
+}
+export async function createSolanaKeeperOrder({ wallet, inputMint, outputMint, inputDecimals, outputDecimals, amountIn, minOut, expiredAt = null, storage, onSubmitted }) {
   const amounts = solanaKeeperAmounts({ amountIn, inputDecimals, outputDecimals, minOut });
   if (amounts.error) return { ok: false, error: amounts.error };
-  try {
-    const created = await keeperFetch('/solana/orders/create', {
-      method: 'POST',
-      body: JSON.stringify({ maker: wallet, inputMint, outputMint, ...amounts, expiredAt })
-    });
-    if (!created.ok || !created.body?.transaction) {
-      return { ok: false, error: created.body?.error || 'CREATE_FAILED' };
-    }
-    const signed = await signWithWallet(created.body.transaction);
-    const sent = await keeperFetch('/solana/orders/submit', {
-      method: 'POST',
-      body: JSON.stringify({ signedTransaction: signed, requestId: created.body.requestId })
-    });
-    if (!sent.ok) return { ok: false, error: sent.body?.error || 'SUBMIT_FAILED' };
-    const orderKey = created.body.order;
-    if (!orderKey) return { ok: false, error: 'NO_ORDER_KEY' };
-    const signature = sent.body?.signature ?? null;
-    return {
-      ok: true,
-      orderKey,
-      signature,
-      feeBps: created.body.feeBps ?? null,
-      explorerUrl: solscanTxUrl(signature)
-    };
-  } catch (err) {
-    return { ok: false, error: /reject|denied|cancel/i.test(String(err?.message)) ? 'REJECTED' : 'SIGN_FAILED' };
-  }
+  const key = JSON.stringify(['create', wallet, inputMint, outputMint, amounts]);
+  const run = () => keeperSubmission({ key, wallet, storage, onSubmitted, build: () => keeperFetch('/solana/orders/create', {
+    method: 'POST', body: JSON.stringify({ maker: wallet, inputMint, outputMint, ...amounts, expiredAt })
+  }) });
+  const locks = globalThis.navigator?.locks;
+  return locks?.request ? locks.request(`keeper:${key}`, { ifAvailable: true }, (lock) => lock ? run() : { ok: false, error: 'SUBMISSION_UNKNOWN' }) : run();
 }
-
-/** Cancel an open keeper order: unsigned cancel tx → wallet signs → submit. */
-export async function cancelSolanaKeeperOrder({ wallet, orderKey }) {
-  try {
-    const built = await keeperFetch('/solana/orders/cancel', {
-      method: 'POST',
-      body: JSON.stringify({ maker: wallet, order: orderKey })
-    });
-    if (!built.ok || !built.body?.transaction) return { ok: false, error: built.body?.error || 'CANCEL_FAILED' };
-    const signed = await signWithWallet(built.body.transaction);
-    const sent = await keeperFetch('/solana/orders/submit', {
-      method: 'POST',
-      body: JSON.stringify({ signedTransaction: signed, requestId: built.body.requestId })
-    });
-    return sent.ok ? { ok: true } : { ok: false, error: sent.body?.error || 'SUBMIT_FAILED' };
-  } catch (err) {
-    return { ok: false, error: /reject|denied|cancel/i.test(String(err?.message)) ? 'REJECTED' : 'SIGN_FAILED' };
-  }
+/** A cancellation POST is only submission, never proof of cancellation. */
+export async function cancelSolanaKeeperOrder({ wallet, orderKey, storage }) {
+  return keeperSubmission({ key: JSON.stringify(['cancel', wallet, orderKey]), wallet, orderKey, storage,
+    build: () => keeperFetch('/solana/orders/cancel', { method: 'POST', body: JSON.stringify({ maker: wallet, order: orderKey }) }) });
 }
 
 /** The wallet's active keeper orders, as the network reports them. */

@@ -5922,7 +5922,13 @@
     "checkStatus": "Check status",
     "receiptUnavailable": "Receipt check unavailable. Status is unverified; do not resend blindly.",
     "receiptDetails": "Check the transaction details in the explorer.",
-    "transferStatus": {"pending": "Pending / unverified", "confirmed": "Mined successfully", "failed": "Reverted", "cancelled": "Cancelled in wallet", "replaced": "Replaced — check wallet"},
+    "transferStatus": {
+      "pending": "Pending / unverified",
+      "confirmed": "Mined successfully",
+      "failed": "Reverted",
+      "cancelled": "Cancelled in wallet",
+      "replaced": "Replaced — check wallet"
+    },
     "balanceLoading": "Reading balance on the selected network…",
     "balanceUnavailable": "The balance could not be read. Review is locked until a balance is available.",
     "retryBalance": "Retry balance",
@@ -6897,7 +6903,8 @@
       "SPL_NO_ACCOUNT": "This wallet has no token account for that mint, so there is nothing to send. Refresh the holdings list and try again.",
       "SPL_SCALE_UNKNOWN": "We could not read this token’s decimal scale from the chain, so the amount cannot be verified. Send it from the swap screen instead.",
       "BAD_DECIMALS": "The token’s decimal scale is unknown, so this transfer is refused rather than guessed.",
-      "BAD_ADDRESS": "That is not a valid Solana address."
+      "BAD_ADDRESS": "That is not a valid Solana address.",
+      "CONFIRMATION_PENDING": "Transaction submitted; confirmation is still pending. Check its status before another swap."
     },
     "balanceUnverifiedBody": "Your balance is shown as «—» rather than as a number, because an unread balance is not a zero balance. The swap is still possible: your wallet simulates every transaction before it is sent, so one that would fail is never submitted and costs you nothing.",
     "swapUnverifiedNote": "We could not verify your balance from here, so this swap goes to your wallet unchecked. Your wallet and the network simulate it before anything lands — if the amount is too high, the transaction is rejected and nothing is spent.",
@@ -7099,7 +7106,8 @@
     "universe": {
       "unavailable": "Could not load the token list. Paste a mint address to swap it anyway."
     },
-    "walletNotesTitle": "Wallet notes & security"
+    "walletNotesTitle": "Wallet notes & security",
+    "usdBudgetNote": "Selected budget: ${{amount}} USD. Enter the token amount after reviewing the current exchange rate."
   },
   "install": {
     "title": "Install FBT Swap",
@@ -17987,7 +17995,11 @@
       "signedBy": "Signed by",
       "txHash": "Transaction hash",
       "viewCoverage": "View coverage",
-      "unavailableTitle": "Quote unavailable"
+      "unavailableTitle": "Quote unavailable",
+      "retryVerification": "Retry verification",
+      "verificationRetryNote": "This purchase was already sent. Retry only checks its receipt; it does not buy again.",
+      "recoveryHash": "Existing purchase transaction hash (verification only)",
+      "verifyExisting": "Verify existing transaction"
     },
     "types": {
       "smart-contract": "Smart contract",
@@ -18108,7 +18120,17 @@
       "INVALID_DECISION": "That decision is not one the ledger accepts.",
       "RECEIPT_ALREADY_PROCESSED": "That transaction receipt has already been processed.",
       "PAYOUT_NOT_VERIFIED": "The payout transaction is not verified on-chain yet.",
-      "PROVIDER_UNKNOWN": "That provider is not configured on this app."
+      "PROVIDER_UNKNOWN": "That provider is not configured on this app.",
+      "COVERAGE_NOT_RENEWABLE": "This coverage cannot be renewed. Review a new purchase instead.",
+      "RECEIPT_STORE_UNAVAILABLE": "We cannot safely record receipt ownership right now. No coverage was activated. Try verification again later.",
+      "PURCHASE_IN_PROGRESS": "A purchase request is already in progress.",
+      "PURCHASE_JOURNAL_UNAVAILABLE": "Public transaction progress could not be saved. No new wallet request was sent.",
+      "PURCHASE_SUBMISSION_UNKNOWN": "The wallet may have sent this transaction. Check the wallet or explorer before doing anything else; this purchase will not be sent again automatically.",
+      "CHAIN_MISMATCH": "Switch to the purchase network.",
+      "WALLET_ADDRESS_MISMATCH": "Connect the wallet that prepared this purchase.",
+      "RECEIPT_HASH_MISMATCH": "The receipt does not match this transaction.",
+      "SANDBOX_PROVIDER_DISABLED_IN_PRODUCTION": "Sandbox insurance is disabled in production.",
+      "COVERAGE_VERIFICATION_UNAVAILABLE": "Coverage verification is not available for this provider. No purchase was prepared and no payment is requested."
     },
     "coverage": {
       "title": "My coverage",
@@ -18144,7 +18166,8 @@
       "renew": "Renew (+30 days)",
       "fileClaim": "File a claim",
       "cancelCoverage": "Cancel coverage",
-      "exclusionsTitle": "Coverage exclusions"
+      "exclusionsTitle": "Coverage exclusions",
+      "renewReview": "Review the new quote and terms. Your existing coverage has not been extended."
     },
     "dashboard": {
       "heroBadge": "Real coverage · non-custodial",

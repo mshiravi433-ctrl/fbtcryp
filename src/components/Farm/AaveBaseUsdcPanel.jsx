@@ -18,7 +18,7 @@ import {
 import { localChainLabel } from '../../lib/farmDeFi';
 import {
   cancelAaveAction, confirmAaveAction, derivePartialApprovalState, failAaveAction,
-  replaceAaveAction, timeoutAaveAction, loadAaveHistoryFor, recordAaveAction
+  replaceAaveAction, timeoutAaveAction, loadAaveHistoryFor, recordAaveAction, updateAaveAction
 } from '../../lib/defi/aaveV3History';
 import {
   buildUnsignedTransaction, simulateUnsignedTransaction
@@ -291,6 +291,7 @@ export default function AaveBaseUsdcPanel({ pool, initialAmount = null }) {
             : null;
           const result = await executeGuardedStep({
             signer, provider, owner, chainId: AAVE_V3_BASE.chainId, step,
+            onBroadcast: (tx) => updateAaveAction(record.id, { txHash: tx.hash }),
             verifyReceipt: ({ receipt }) => verifyAaveReceipt({
               provider, receipt, owner, action: step.kind,
               amountWei: plan.checks.amountWei,
@@ -344,6 +345,7 @@ export default function AaveBaseUsdcPanel({ pool, initialAmount = null }) {
     if (!signer) return;
     setBusy('revoking');
     setError(null);
+    let revokeRecord = null;
     try {
       const provider = await wallet.getReadProvider(AAVE_V3_BASE.chainId);
       /* When a router is live, the standing allowance the user may want to
@@ -351,19 +353,25 @@ export default function AaveBaseUsdcPanel({ pool, initialAmount = null }) {
          must actually revoke. */
       const { steps } = await buildRevokePlan({ provider, owner, spender: routerInfo?.address ?? null });
       await simulateGuardedStep({ provider, owner, step: steps[0] });
+      revokeRecord = recordAaveAction({ action: 'revoke', owner, chainId: AAVE_V3_BASE.chainId, amountUsdcWei: '0', status: 'pending' });
       const result = await executeGuardedStep({
         signer, provider, owner, chainId: AAVE_V3_BASE.chainId, step: steps[0],
+        onBroadcast: (tx) => updateAaveAction(revokeRecord.id, { txHash: tx.hash }),
         verifyReceipt: ({ receipt }) => verifyAaveReceipt({
           provider, receipt, owner, action: 'revoke', amountWei: 0n, expectedSpender: routerInfo?.address ?? undefined
         })
       });
-      recordAaveAction({
-        action: 'revoke', owner, chainId: AAVE_V3_BASE.chainId, amountUsdcWei: '0',
+      confirmAaveAction(revokeRecord.id, {
         txHash: result.receipt?.hash ?? result.tx.hash,
         blockNumber: result.receipt?.blockNumber ?? null, status: 'confirmed'
       });
       setPartial({ needed: false, allowanceUsdcWei: 0n, source: null, lastApprove: null });
     } catch (err) {
+      if (revokeRecord) {
+        if (isTransactionTimeout(err)) timeoutAaveAction(revokeRecord.id);
+        else if (isUserRejection(err)) cancelAaveAction(revokeRecord.id, 'USER_REJECTED');
+        else failAaveAction(revokeRecord.id, { error: err?.code || 'FAILED' });
+      }
       const explained = explainRevert(err);
       setError(isUserRejection(err)
         ? t('farm.aave.userRejected', { defaultValue: 'Signature rejected' })

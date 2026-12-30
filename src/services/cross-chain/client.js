@@ -165,7 +165,7 @@ export const cancel = (transactionId) =>
 export const recordIntent = (intent) =>
   request('/cross-chain/intents', { method: 'POST', body: intent }).then((r) => r.intent).catch(() => null);
 
-const recordTransaction = (body) =>
+export const recordTransaction = (body) =>
   request('/cross-chain/transactions', { method: 'POST', body }).then((r) => r.transaction);
 
 /* ── execution ───────────────────────────────────────────────────────────── */

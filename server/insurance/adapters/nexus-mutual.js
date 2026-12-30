@@ -187,6 +187,7 @@ export class NexusMutualAdapter extends InsuranceProviderAdapter {
     return {
       CoverBroker: addressOf('CoverBroker', 'NEXUS_COVER_BROKER_ADDRESS'),
       Cover: addressOf('Cover', 'NEXUS_COVER_ADDRESS'),
+      CoverViewer: addressOf('CoverViewer', 'NEXUS_COVER_VIEWER_ADDRESS'),
       CoverNFT: addressOf('CoverNFT', 'NEXUS_COVER_NFT_ADDRESS'),
       CoverProducts: addressOf('CoverProducts', 'NEXUS_COVER_PRODUCTS_ADDRESS')
     };

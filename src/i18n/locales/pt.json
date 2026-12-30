@@ -3604,7 +3604,11 @@
       "doneTitle": "Coverage activated.",
       "signedBy": "Signed by",
       "txHash": "Transaction hash",
-      "viewCoverage": "View coverage"
+      "viewCoverage": "View coverage",
+      "retryVerification": "Tentar verificar novamente",
+      "verificationRetryNote": "Esta compra já foi enviada. Tentar novamente apenas verifica o recibo; não compra de novo.",
+      "recoveryHash": "Hash de compra existente (apenas verificação)",
+      "verifyExisting": "Verificar transação existente"
     },
     "types": {
       "smart-contract": "Smart contract",
@@ -3624,7 +3628,17 @@
     "providerUnavailable": "Provider temporarily unavailable",
     "unknown": "Unknown",
     "reason": {
-      "PRODUCT_REQUIRED": "Selecione primeiro o protocolo a segurar."
+      "PRODUCT_REQUIRED": "Selecione primeiro o protocolo a segurar.",
+      "COVERAGE_NOT_RENEWABLE": "Esta cobertura não pode ser renovada. Reveja uma nova compra.",
+      "RECEIPT_STORE_UNAVAILABLE": "Não é possível registar com segurança a associação do recibo. Nenhuma cobertura foi ativada. Tente verificar mais tarde.",
+      "PURCHASE_IN_PROGRESS": "Já existe um pedido de compra em curso.",
+      "PURCHASE_JOURNAL_UNAVAILABLE": "Não foi possível guardar o progresso público da transação. Nenhum novo pedido foi enviado à carteira.",
+      "PURCHASE_SUBMISSION_UNKNOWN": "A carteira pode ter enviado a transação. Verifique primeiro a carteira ou o explorador; esta compra não será reenviada automaticamente.",
+      "CHAIN_MISMATCH": "Mude para a rede desta compra.",
+      "WALLET_ADDRESS_MISMATCH": "Ligue a carteira que preparou esta compra.",
+      "RECEIPT_HASH_MISMATCH": "O recibo não corresponde a esta transação.",
+      "SANDBOX_PROVIDER_DISABLED_IN_PRODUCTION": "O seguro de teste está desativado em produção.",
+      "COVERAGE_VERIFICATION_UNAVAILABLE": "A verificação de cobertura deste fornecedor não está disponível. Nenhuma compra foi preparada nem é pedido pagamento."
     },
     "explain": {
       "summaryHint": "Custódia, fluxo de compra, critérios de risco, todas as taxas e como os sinistros são tratados",
@@ -3633,6 +3647,9 @@
       "sectionRisk": "{{count}} critérios, sem suposições",
       "sectionFees": "Detalhadas antes de assinar",
       "sectionClaims": "Baseados em evidências, nunca automáticos"
+    },
+    "coverage": {
+      "renewReview": "Reveja a nova cotação e os termos. A sua cobertura atual não foi prolongada."
     }
   },
   "farm": {
@@ -4092,7 +4109,11 @@
     },
     "universe": {
       "unavailable": "Não foi possível carregar a lista. Cole um endereço mint para trocar mesmo assim."
-    }
+    },
+    "err": {
+      "CONFIRMATION_PENDING": "Transação enviada; confirmação pendente. Verifique o estado antes de outra troca."
+    },
+    "usdBudgetNote": "Orçamento: {{amount}} USD. Introduza a quantidade de tokens após verificar o câmbio atual."
   },
   "perp": {
     "positions": {

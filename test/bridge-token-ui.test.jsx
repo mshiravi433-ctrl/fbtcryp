@@ -3,7 +3,7 @@ import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-const state = vi.hoisted(() => ({ wallet: null, approve: vi.fn(), getDlnTx: vi.fn(), getDlnQuote: vi.fn(), getQuote: vi.fn() }));
+const state = vi.hoisted(() => ({ wallet: null, approve: vi.fn(), getDlnTx: vi.fn(), getDlnQuote: vi.fn(), getQuote: vi.fn(), recordTransaction: vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key) => key }) }));
 vi.mock('../src/context/TelegramContext', () => ({ useTelegram: () => ({ haptic: () => {} }) }));
 vi.mock('../src/context/WalletContext', () => ({ useWallet: () => state.wallet }));
@@ -14,7 +14,7 @@ vi.mock('../src/components/crosschain/CrossChainStatus', () => ({ default: () =>
 vi.mock('../src/store/useAppStore', () => ({ useAppStore: Object.assign((fn) => fn({}), { getState: () => ({ awardPoints: () => {} }) }) }));
 vi.mock('../src/store/useSettingsStore', () => ({ useSettingsStore: (fn) => fn({ defaultSlippage: 0.5 }) }));
 vi.mock('../src/lib/dln', async (original) => ({ ...await original(), getDlnTx: state.getDlnTx, getDlnQuote: state.getDlnQuote }));
-vi.mock('../src/services/cross-chain', () => ({ crossChainService: {
+vi.mock('../src/services/cross-chain', () => ({ recordTransaction: state.recordTransaction, crossChainService: {
   getRoutes: async () => ({ routes: [] }), getQuote: state.getQuote
 } }));
 vi.mock('ethers', () => ({ Contract: class {
@@ -37,6 +37,8 @@ const setup = async () => {
 beforeEach(() => {
   vi.useFakeTimers(); vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   state.wallet = { isConnected: true, address: OWNER, chainId: 56, getSigner: () => signer };
+  localStorage.clear();
+  state.recordTransaction.mockReset().mockResolvedValue({ id: 'remote' });
   signer.sendTransaction.mockClear();
   state.approve.mockReset().mockResolvedValue({ wait: async () => ({ status: 1 }) });
   state.getQuote.mockReset().mockResolvedValue({ toAmount: '900000', fromAmountUsd: 1, transactionRequest: { to: BRIDGE, data: '0x12345678' } });
@@ -67,7 +69,7 @@ it('deBridge cancellation never sends an approval or bridge transaction', async 
   expect(state.approve).not.toHaveBeenCalled(); expect(signer.sendTransaction).not.toHaveBeenCalled();
 });
 it('deBridge rejects a token contract as the bridge target before approval', async () => {
-  state.getDlnTx.mockResolvedValue({ tx: { to: TOKEN, data: '0x12345678', allowanceTarget: FRESH } });
+  state.getDlnTx.mockResolvedValue({ toAmount: '900000', tx: { to: TOKEN, data: '0x12345678', allowanceTarget: FRESH } });
   await setup();
   fireEvent.click(screen.getByRole('button', { name: 'bridge.send' })); await advance();
   expect(screen.getByText('bridge.err.GENERIC')).toBeTruthy();
@@ -151,4 +153,24 @@ it('opening a token or network picker focuses nothing and shows no search box', 
   expect(active?.tagName === 'INPUT' || active?.tagName === 'TEXTAREA').toBe(false);
   expect(document.querySelector('.modern-select-search')).toBeNull();
   expect(document.querySelector('.modern-select-option')).toBeTruthy();
+});
+
+it('deBridge requests explicit consent for a new price before approval and records source submission', async () => {
+  state.getDlnTx.mockResolvedValue({ toAmount: '800000', tx: { to: BRIDGE, data: '0x1234567800', allowanceTarget: FRESH, value: '0' } });
+  await setup();
+  fireEvent.click(screen.getByRole('button', { name: 'bridge.send' })); await advance();
+  expect(screen.getByText('bridge.quoteChanged')).toBeTruthy();
+  expect(state.approve).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'bridge.acceptNewRate' })); await advance();
+  fireEvent.click(screen.getByRole('button', { name: 'bridge.safety.continue' })); await advance();
+  expect(state.recordTransaction).toHaveBeenCalledWith(expect.objectContaining({ sourceTxHash: '0xhash', expectedAmount: '800000', provider: 'dln' }));
+  expect(localStorage.getItem('fbt.dln.submissions.v1')).toContain('SUBMITTED');
+  expect(localStorage.getItem('fbt.dln.submissions.v1')).not.toContain('COMPLETED');
+});
+it('deBridge never buys after an unconfirmed approval', async () => {
+  state.approve.mockResolvedValue({ wait: async () => null });
+  await setup();
+  fireEvent.click(screen.getByRole('button', { name: 'bridge.send' })); await advance();
+  fireEvent.click(screen.getByRole('button', { name: 'bridge.safety.continue' })); await advance();
+  expect(signer.sendTransaction).not.toHaveBeenCalled();
 });

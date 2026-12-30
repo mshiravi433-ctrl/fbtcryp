@@ -3604,7 +3604,11 @@
       "doneTitle": "Coverage activated.",
       "signedBy": "Signed by",
       "txHash": "Transaction hash",
-      "viewCoverage": "View coverage"
+      "viewCoverage": "View coverage",
+      "retryVerification": "Coba verifikasi lagi",
+      "verificationRetryNote": "Pembelian ini sudah dikirim. Percobaan ulang hanya memeriksa bukti transaksi, bukan membeli lagi.",
+      "recoveryHash": "Hash transaksi pembelian sebelumnya (verifikasi saja)",
+      "verifyExisting": "Verifikasi transaksi sebelumnya"
     },
     "types": {
       "smart-contract": "Smart contract",
@@ -3624,7 +3628,17 @@
     "providerUnavailable": "Provider temporarily unavailable",
     "unknown": "Unknown",
     "reason": {
-      "PRODUCT_REQUIRED": "Pilih protokol yang akan diasuransikan terlebih dahulu."
+      "PRODUCT_REQUIRED": "Pilih protokol yang akan diasuransikan terlebih dahulu.",
+      "COVERAGE_NOT_RENEWABLE": "Perlindungan ini tidak dapat diperpanjang. Tinjau pembelian baru.",
+      "RECEIPT_STORE_UNAVAILABLE": "Kepemilikan bukti transaksi belum dapat dicatat dengan aman. Tidak ada perlindungan yang diaktifkan. Coba verifikasi lagi nanti.",
+      "PURCHASE_IN_PROGRESS": "Permintaan pembelian sedang diproses.",
+      "PURCHASE_JOURNAL_UNAVAILABLE": "Progres publik transaksi tidak dapat disimpan. Tidak ada permintaan baru dikirim ke dompet.",
+      "PURCHASE_SUBMISSION_UNKNOWN": "Dompet mungkin sudah mengirim transaksi. Periksa dompet atau penjelajah terlebih dahulu; pembelian ini tidak akan dikirim ulang otomatis.",
+      "CHAIN_MISMATCH": "Beralih ke jaringan pembelian.",
+      "WALLET_ADDRESS_MISMATCH": "Hubungkan dompet yang menyiapkan pembelian ini.",
+      "RECEIPT_HASH_MISMATCH": "Bukti tidak cocok dengan transaksi ini.",
+      "SANDBOX_PROVIDER_DISABLED_IN_PRODUCTION": "Asuransi uji dinonaktifkan di produksi.",
+      "COVERAGE_VERIFICATION_UNAVAILABLE": "Verifikasi perlindungan penyedia ini belum tersedia. Pembelian tidak disiapkan dan pembayaran tidak diminta."
     },
     "explain": {
       "summaryHint": "Kustodi, alur pembelian, input risiko, setiap biaya, dan cara klaim ditangani",
@@ -3633,6 +3647,9 @@
       "sectionRisk": "{{count}} input, tanpa tebakan",
       "sectionFees": "Dirinci sebelum Anda menandatangani",
       "sectionClaims": "Berbasis bukti, tidak pernah otomatis"
+    },
+    "coverage": {
+      "renewReview": "Tinjau penawaran dan ketentuan baru. Perlindungan lama Anda belum diperpanjang."
     }
   },
   "farm": {
@@ -4092,7 +4109,11 @@
     },
     "universe": {
       "unavailable": "Daftar token gagal dimuat. Tempel alamat mint untuk tetap menukarnya."
-    }
+    },
+    "err": {
+      "CONFIRMATION_PENDING": "Transaksi terkirim; konfirmasi tertunda. Periksa statusnya sebelum swap lain."
+    },
+    "usdBudgetNote": "Anggaran: {{amount}} USD. Masukkan jumlah token setelah memeriksa kurs saat ini."
   },
   "perp": {
     "positions": {

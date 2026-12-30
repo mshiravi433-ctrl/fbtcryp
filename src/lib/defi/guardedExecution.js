@@ -41,6 +41,7 @@ export async function executeGuardedStep({
   await assertSignerContext(signer, { owner, chainId });
   const tx = await signer.sendTransaction({
     to: step.to,
+    chainId: Number(chainId),
     data: step.data,
     value: step.value ?? 0n
   });

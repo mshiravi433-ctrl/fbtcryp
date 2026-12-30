@@ -5954,6 +5954,13 @@ app.get('/api/cross-chain/transactions/:id/status', async (req, res) => {
     return res.json({ schema: 'fbt.cross-chain-transaction.v1', transaction: record, polled: false });
   }
 
+  // DLN is not indexed by LI.FI. Until a DLN status reader is integrated,
+  // preserve submitted/unknown and provide the actual provider's tracker.
+  if (record.provider === 'dln') return res.json({
+    schema: 'fbt.cross-chain-transaction.v1', transaction: record, polled: false,
+    providerError: 'EXTERNAL_TRACKER_REQUIRED'
+  });
+
   const live = await getTransferStatus({
     txHash: record.sourceTxHash,
     fromChain: record.fromChain,

@@ -67,11 +67,13 @@ export function recordSwap({
   status = 'pending',
   at = Date.now(),
   error = null,
-  source = null
+  source = null,
+  owner = null, fromMint = null, toMint = null
 } = {}) {
   const row = {
     id: `s_${at}_${Math.random().toString(36).slice(2, 8)}`,
     network,
+    ...(network === 'solana' ? { owner, fromMint, toMint } : {}),
     /* Which screen placed it: 'spot' for the user-signed spot tab, null for
        the swap page. Lets the spot tab show only its own orders. */
     source: source || null,

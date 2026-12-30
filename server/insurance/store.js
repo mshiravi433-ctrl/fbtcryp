@@ -14,6 +14,7 @@ import { storeGet, storeSet, storeGetFresh } from '../store.js';
 import { blobConfigured } from '../blobCache.js';
 import { newId } from './quote-engine.js';
 import { jsonSafe } from './constants.js';
+import { reservePurchase } from './purchase-idempotency.js';
 
 const ns = (kind, id) => `insurance:${kind}:${id}`;
 
@@ -22,14 +23,14 @@ const ns = (kind, id) => `insurance:${kind}:${id}`;
 /* -------------------------------------------------------------------------- */
 
 export async function get(kind, id) {
-  return storeGet(ns(kind, String(id).toLowerCase()), null);
+  return jsonSafe(await storeGet(ns(kind, String(id).toLowerCase()), null));
 }
 export async function getFresh(kind, id) {
-  return storeGetFresh(ns(kind, String(id).toLowerCase()), null);
+  return jsonSafe(await storeGetFresh(ns(kind, String(id).toLowerCase()), null));
 }
 export async function set(kind, id, value) {
   // Durable backends JSON.stringify; BigInt money must be strings first.
-  return storeSet(ns(kind, String(id).toLowerCase()), jsonSafe(value));
+  return storeSet(ns(kind, String(id).toLowerCase()), jsonSafe(value), 365 * 86400000, { durableFirst: true });
 }
 export const durableConfigured = () => blobConfigured();
 
@@ -116,9 +117,17 @@ const sha = (s) => createHash('sha256').update(String(s)).digest('hex');
  * with a durable key; without durable storage we rely on owner-key dedupe
  * (best effort, documented) and refuse money ops loudly if not durable.
  */
-export async function claimIdempotent({ operation, owner, key, fingerprint, commit }) {
+export async function claimIdempotent({ operation, owner, key, fingerprint, commit, quoteId }) {
   if (!key || !/^[A-Za-z0-9._:-]{8,160}$/.test(key)) return { ok: false, code: 'IDEMPOTENCY_KEY_REQUIRED' };
   const storageKey = `idem:${operation}:${owner ? sha(String(owner).toLowerCase()) : 'anon'}:${sha(key)}`;
+  if (operation === 'purchase' && quoteId) {
+    return reservePurchase({ owner, quoteId, fingerprint, commit,
+      legacy: async () => {
+        const previous = await getFresh('idem', storageKey);
+        if (previous && previous.fingerprint !== fingerprint) throw Object.assign(new Error('IDEMPOTENCY_CONFLICT'), { code: 'IDEMPOTENCY_CONFLICT' });
+        return previous;
+      } });
+  }
   const existing = await getFresh('idem', storageKey);
   if (existing) {
     return existing.fingerprint === fingerprint

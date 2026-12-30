@@ -246,3 +246,9 @@ export function fixedFeeBurden(fixFeeUsd, transferUsd) {
   const percent = (fee / total) * 100;
   return { percent, severe: percent > FIXED_FEE_WARN_PERCENT };
 }
+
+/** A signable build is a new financial offer if output or fixed cost changed. */
+export function dlnQuoteChanged(displayed, built) {
+  return !displayed || !built || String(displayed.toAmount) !== String(built.toAmount)
+    || String(displayed.fixFee) !== String(built.fixFee);
+}

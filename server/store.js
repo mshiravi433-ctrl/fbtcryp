@@ -242,10 +242,7 @@ export async function storeSet(key, value, ttlMs = YEAR, options = {}) {
   }
   // Persist BEFORE acknowledging, with no RAM/remote fallback on disk errors.
   if (intentAiPersistenceActive() && isIntentAiDurableKey(key)) return intentAiPersistenceBackend().set(key, value, ttlMs, options);
-  mem.set(key, value);
-  /* Best-effort container-local copy FIRST, so a soft restart on this container
-     can still read it even if the durable write below throws. */
-  tmpSet(key, value, ttlMs);
+  if (!options.durableFirst) { mem.set(key, value); tmpSet(key, value, ttlMs); }
   if (blobConfigured()) {
     const persisted = await blobSet(`kv:${key}`, value, ttlMs);
     // A configured provider is a durability contract, not a best-effort cache.
@@ -254,6 +251,8 @@ export async function storeSet(key, value, ttlMs = YEAR, options = {}) {
     // unreachable or rejected them.
     if (!persisted) throw new Error('DURABLE_STORE_WRITE_FAILED');
   }
+  // Financial callers must not publish unacknowledged writes locally.
+  if (options.durableFirst) { mem.set(key, value); tmpSet(key, value, ttlMs); }
   return value;
 }
 

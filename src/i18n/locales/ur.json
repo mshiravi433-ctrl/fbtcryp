@@ -3600,7 +3600,11 @@
       "doneTitle": "Coverage activated.",
       "signedBy": "Signed by",
       "txHash": "Transaction hash",
-      "viewCoverage": "View coverage"
+      "viewCoverage": "View coverage",
+      "retryVerification": "دوبارہ تصدیق کریں",
+      "verificationRetryNote": "یہ خریداری پہلے ہی بھیجی جا چکی ہے۔ دوبارہ کوشش صرف رسید کی جانچ کرتی ہے، دوبارہ خریداری نہیں کرتی۔",
+      "recoveryHash": "پچھلی خریداری کا ٹرانزیکشن ہیش (صرف تصدیق)",
+      "verifyExisting": "پچھلے لین دین کی تصدیق کریں"
     },
     "types": {
       "smart-contract": "Smart contract",
@@ -3620,7 +3624,17 @@
     "providerUnavailable": "Provider temporarily unavailable",
     "unknown": "Unknown",
     "reason": {
-      "PRODUCT_REQUIRED": "پہلے بیمہ کروانے والا پروٹوکول منتخب کریں۔"
+      "PRODUCT_REQUIRED": "پہلے بیمہ کروانے والا پروٹوکول منتخب کریں۔",
+      "COVERAGE_NOT_RENEWABLE": "اس تحفظ کی تجدید نہیں ہو سکتی۔ نئی خریداری کا جائزہ لیں۔",
+      "RECEIPT_STORE_UNAVAILABLE": "فی الحال رسید کو محفوظ طریقے سے اس کارروائی سے منسلک نہیں کیا جا سکتا۔ کوئی تحفظ فعال نہیں ہوا۔ بعد میں دوبارہ تصدیق کریں۔",
+      "PURCHASE_IN_PROGRESS": "خریداری کی درخواست پہلے ہی جاری ہے۔",
+      "PURCHASE_JOURNAL_UNAVAILABLE": "لین دین کی عوامی پیش رفت محفوظ نہیں ہو سکی۔ والیٹ کو نئی درخواست نہیں بھیجی گئی۔",
+      "PURCHASE_SUBMISSION_UNKNOWN": "ممکن ہے والیٹ نے لین دین بھیج دیا ہو۔ پہلے والیٹ یا ایکسپلورر دیکھیں؛ یہ خریداری خودکار طور پر دوبارہ نہیں بھیجی جائے گی۔",
+      "CHAIN_MISMATCH": "خریداری والے نیٹ ورک پر جائیں۔",
+      "WALLET_ADDRESS_MISMATCH": "وہ والیٹ جوڑیں جس نے یہ خریداری تیار کی تھی۔",
+      "RECEIPT_HASH_MISMATCH": "رسید اس لین دین سے مطابقت نہیں رکھتی۔",
+      "SANDBOX_PROVIDER_DISABLED_IN_PRODUCTION": "عملیاتی ماحول میں آزمائشی بیمہ بند ہے۔",
+      "COVERAGE_VERIFICATION_UNAVAILABLE": "اس فراہم کنندہ کے تحفظ کی تصدیق دستیاب نہیں۔ خریداری تیار نہیں کی گئی اور ادائیگی نہیں مانگی جا رہی۔"
     },
     "explain": {
       "summaryHint": "تحویل، خریداری کا عمل، رسک ان پٹس، ہر فیس اور دعووں کی کارروائی",
@@ -3629,6 +3643,9 @@
       "sectionRisk": "{{count}} ان پٹس، کوئی اندازہ نہیں",
       "sectionFees": "دستخط سے پہلے تفصیل وار",
       "sectionClaims": "شواہد پر مبنی، کبھی خودکار نہیں"
+    },
+    "coverage": {
+      "renewReview": "نئی قیمت اور شرائط کا جائزہ لیں۔ آپ کے موجودہ تحفظ میں توسیع نہیں ہوئی۔"
     }
   },
   "farm": {
@@ -4088,7 +4105,11 @@
     },
     "universe": {
       "unavailable": "ٹوکن لسٹ لوڈ نہیں ہو سکی۔ اسے بدلنے کے لیے مِنٹ ایڈریس پیسٹ کریں۔"
-    }
+    },
+    "err": {
+      "CONFIRMATION_PENDING": "لین دین بھیج دیا گیا؛ تصدیق باقی ہے۔ اگلے سواپ سے پہلے حالت دیکھیں۔"
+    },
+    "usdBudgetNote": "منتخب بجٹ: {{amount}} امریکی ڈالر۔ موجودہ شرح دیکھ کر ٹوکن کی مقدار درج کریں۔"
   },
   "perp": {
     "positions": {

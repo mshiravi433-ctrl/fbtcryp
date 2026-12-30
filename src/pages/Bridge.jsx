@@ -1,3 +1,5 @@
+import { recordTransaction } from '../services/cross-chain';
+import { rememberDlnTransfer } from '../lib/dlnHistory.js';
 import BridgeSigningReview from '../components/BridgeSigningReview';
 import { validateBridgeRequest, assertBridgeSigner, assertBridgeContracts } from '../lib/bridgeSafety';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -18,6 +20,7 @@ import {
 } from '../lib/bridge';
 import {
   compareRoutes,
+  dlnQuoteChanged,
   dlnSupportsChain,
   fixFeeNative,
   fixedFeeBurden,
@@ -203,6 +206,8 @@ export default function Bridge() {
   const [routes, setRoutes] = useState([]);
   const [execStep, setExecStep] = useState(null);
   const [changedQuote, setChangedQuote] = useState(null);
+  const quoteDecision = useRef(null);
+  useEffect(() => () => quoteDecision.current?.(false), []);
   const [signingReview, setSigningReview] = useState(null);
   const signingDecision = useRef(null);
   const confirmSigning = (details) => new Promise((resolve) => {
@@ -237,6 +242,8 @@ export default function Bridge() {
     signingDecision.current?.(false);
     signingDecision.current = null;
     setSigningReview(null);
+    quoteDecision.current?.(false);
+    quoteDecision.current = null;
     setChangedQuote(null);
     setBusy(false);
     setExecStep(null);
@@ -572,7 +579,9 @@ export default function Bridge() {
           : {})
       });
 
-      if (!order?.tx?.data || !order?.tx?.to) throw new Error('NO_ROUTE');
+      if (!order?.tx?.data || !order?.tx?.to || !/^\d+$/.test(String(order.toAmount || ''))) throw new Error('NO_ROUTE');
+      if (!alive()) return;
+
 
       /*
        * Approve DLN's own spender, for this amount only.
@@ -591,11 +600,18 @@ export default function Bridge() {
       const recipient = toAddress.trim() && toAddressValid ? toAddress.trim() : wallet.address;
       if (!validateBridgeRequest({ token: fromToken.address, spender, transaction: order.tx,
         chainId: fromChain, sender: wallet.address, recipient })) throw new Error('UNSAFE_BRIDGE_REQUEST');
+      if (dlnQuoteChanged(dln, order)) {
+        const accepted = await new Promise((resolve) => { quoteDecision.current = resolve; setChangedQuote({ quote: order, resolve }); });
+        if (!accepted || !alive()) throw new Error('USER_REJECTED');
+      }
       await assertBridgeSigner(signer, fromChain, wallet.address);
       await assertBridgeContracts(signer.provider, [order.tx.to, spender]);
       if (!await confirmSigning({ token: fromToken.address, spender, contract: order.tx.to,
         recipient, chainId: fromChain, provider: 'deBridge', amount: raw,
-        decimals: fromToken.decimals, symbol: fromToken.symbol })) throw new Error('USER_REJECTED');
+        decimals: fromToken.decimals, symbol: fromToken.symbol,
+        expectedAmount: order.toAmount, outputDecimals: toToken.decimals, outputSymbol: toToken.symbol,
+        nativeValue: order.tx.value ?? '0' })) throw new Error('USER_REJECTED');
+      if (!alive()) return;
       await assertBridgeSigner(signer, fromChain, wallet.address);
       if (!isNativeIn) {
         const erc20 = new Contract(fromToken.address, ERC20_ABI, signer);
@@ -605,16 +621,31 @@ export default function Bridge() {
         if (current < need) {
           /* Some ERC-20s reject a non-zero to non-zero change; zero it first. */
           if (current > 0n) {
+            if (!alive()) return;
             await assertBridgeSigner(signer, fromChain, wallet.address);
             const reset = await erc20.approve(spender, 0n, { chainId: Number(fromChain) });
-            await reset.wait();
+            const resetReceipt = await reset.wait();
+            if (Number(resetReceipt?.status) !== 1) throw new Error('APPROVAL_NOT_CONFIRMED');
           }
+          if (!alive()) return;
           await assertBridgeSigner(signer, fromChain, wallet.address);
           const approval = await erc20.approve(spender, need, { chainId: Number(fromChain) });
-          await approval.wait();
+          const approvalReceipt = await approval.wait();
+          if (Number(approvalReceipt?.status) !== 1) throw new Error('APPROVAL_NOT_CONFIRMED');
         }
       }
 
+      if (!alive()) return;
+      const historyDetails = {
+        walletAddress: wallet.address, fromChain: String(fromChain), toChain: String(toChain),
+        fromToken: fromToken.address, toToken: toToken.address,
+        fromTokenSymbol: fromToken.symbol, toTokenSymbol: toToken.symbol,
+        fromTokenDecimals: fromToken.decimals, toTokenDecimals: toToken.decimals,
+        fromAmount: raw, expectedAmount: order.toAmount, destinationAddress: recipient,
+        provider: 'dln', tool: 'dln', toolName: 'deBridge', source: 'bridge'
+      };
+      // Refuse to open the payment prompt without writable local recovery.
+      rememberDlnTransfer({ ...historyDetails, id: `dln-prepared-${Date.now()}`, executionStatus: 'AWAITING_SIGNATURE' });
       await assertBridgeSigner(signer, fromChain, wallet.address);
       const sent = await signer.sendTransaction({
         to: order.tx.to,
@@ -628,7 +659,11 @@ export default function Bridge() {
         value: order.tx.value ?? undefined
       });
 
+      const recovery = { ...historyDetails, id: `dln-${fromChain}-${sent.hash}`, sourceTxHash: sent.hash, executionStatus: 'SUBMITTED' };
+      try { rememberDlnTransfer(recovery); } catch { /* hash must remain visible even if local persistence fails */ }
+      try { await recordTransaction(recovery); } catch { /* local public recovery remains; never imply remote success */ }
       if (!alive()) return;
+      setHistoryKey((n) => n + 1);
       setTxHash(sent.hash);
       haptic?.('success');
       /* A broadcast bridge move is real rewarded activity: wallet + chain +
@@ -699,6 +734,7 @@ export default function Bridge() {
         /* The rate moved between display and signature: stop, show the new
            number and require a second, explicit yes. */
         confirmQuoteChange: async (fresh) => new Promise((resolve) => {
+          quoteDecision.current = resolve;
           setChangedQuote({ quote: fresh, resolve });
         })
       });

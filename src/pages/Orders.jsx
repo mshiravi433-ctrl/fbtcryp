@@ -150,7 +150,7 @@ const isNativeTok = (tk) => Boolean(tk?.native) || !tk?.address;
 
 /** The on-chain state of a keeper order, in the sheet's language. */
 function keeperStateText(state, kc) {
-  return ({ open: kc.stateOpen, fulfilled: kc.stateFilled, cancelled: kc.stateCancelled, expired: kc.stateExpired, not_open: kc.stateNotOpen })[state] ?? null;
+  return ({ submission_unknown: kc.stateUnknown, open: kc.stateOpen, fulfilled: kc.stateFilled, cancelled: kc.stateCancelled, expired: kc.stateExpired, not_open: kc.stateNotOpen })[state] ?? null;
 }
 
 /** The Solana token list in the shape the sheet already uses for EVM tokens. */
@@ -595,10 +595,11 @@ export default function Orders() {
       notify(`orderErr.${res.error}`, 'error');
       return;
     }
-    haptic?.('success');
+    const unknown = order.keeper?.state === 'submission_unknown';
+    haptic?.(unknown ? 'light' : 'success');
     setOrders(res.orders);
     setSheet(null);
-    notify('orderCreated', 'success');
+    notify(unknown ? keeperCopyFor(i18n.language).stateUnknown : 'orderCreated', unknown ? 'info' : 'success');
     if (!order.keeper) dispatchStageAlert({
       stage: 'pending',
       kind: 'order',
@@ -767,7 +768,7 @@ export default function Orders() {
           if (error) { setActionError(error); return; }
           res = await cancelSolanaKeeperOrder({ wallet: maker, orderKey: order.keeper.orderKey });
         }
-        if (!res?.ok) { setActionError('CANCEL_FAILED'); return; }
+        if (!res?.ok && !res?.submittedUnknown) { setActionError('CANCEL_FAILED'); return; }
         // Submission is not confirmation. Preserve the record until read-only reconciliation.
         const latest = loadOrders().find(o => o.id === order.id);
         if (latest && keeperUnresolved(latest)) setOrders(updateOrder(order.id, {
@@ -1836,8 +1837,8 @@ function OrderSheet({ kind, onClose, onSubmit, onSwitchKind, walletChainId, pric
           minOut: target,
           expiredAt: Math.floor((Date.now() + LIMIT_EXPIRY_OPTIONS[expiryKey]) / 1000)
         });
-        if (!res.ok) throw new Error(res.error);
-        keeper = { provider: 'jupiter', orderKey: res.orderKey, maker, chainId: SOLANA_CHAIN_ID, explorerUrl: res.explorerUrl };
+        if (!res.ok && !res.submittedUnknown) throw new Error(res.error);
+        keeper = { state: res.submittedUnknown ? 'submission_unknown' : 'open', requestId: res.requestId, provider: 'jupiter', orderKey: res.orderKey, maker, chainId: SOLANA_CHAIN_ID, explorerUrl: res.explorerUrl };
       } else {
         if (!wallet.address) throw new Error('WALLET_REQUIRED');
         if (wallet.chainId && Number(wallet.chainId) !== Number(chainId)) {

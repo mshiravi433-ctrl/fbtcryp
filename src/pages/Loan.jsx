@@ -3611,7 +3611,7 @@ export default function Loan() {
           : prev));
         historyRef.current.settle(historyId, {
           /* A dropped/replaced transaction is not the same as a failed one. */
-          status: code === 'TRANSACTION_DROPPED' ? TX_STATUS.REPLACED : TX_STATUS.FAILED,
+          status: result.status === 'pending' ? TX_STATUS.PENDING : code === 'TRANSACTION_DROPPED' ? TX_STATUS.REPLACED : TX_STATUS.FAILED,
           hash: result.hash || null,
           code,
           message: result.message || null
@@ -3626,7 +3626,7 @@ export default function Loan() {
 
   /** §15: ERROR → RETRY → VALIDATING. A fresh attempt with a fresh requestId. */
   const retryExecution = useCallback(() => {
-    if (!exec) return;
+    if (!exec || exec.steps?.some((step) => step.state === 'pending' && step.hash)) return;
     const machine = createTransactionMachine({
       action: exec.action,
       meta: { requestId: makeRequestId(), idempotencyKey: exec.idempotencyKey, asset: exec.asset?.symbol, chainId: exec.chainId }
