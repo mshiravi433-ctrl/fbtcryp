@@ -1137,6 +1137,7 @@
     }
   },
   "bridge": {
+    "safety": { "nativeValue": "Nilai native yang dikirim (termasuk input native)" },
     "emptyHint": "Masukkan jumlah untuk melihat rute terbaik dan biayanya.",
     "amount": "Jumlah",
     "mode": {
