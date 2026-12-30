@@ -1,3 +1,4 @@
+import { sameWallet } from '../../lib/walletIdentity.js';
 import { loadDlnTransfers, syncDlnTransfers } from '../../lib/dlnHistory.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -37,6 +38,7 @@ export default function CrossChainHistory({ wallet, limit = 10, refreshKey = 0, 
   const { t } = useTranslation();
   const [rows, setRows] = useState([]);
   const [state, setState] = useState('idle');
+  const [verificationNotes, setVerificationNotes] = useState({});
   const request = useRef(0);
   const currentWallet = useRef(wallet); currentWallet.current = wallet;
 
@@ -76,15 +78,16 @@ export default function CrossChainHistory({ wallet, limit = 10, refreshKey = 0, 
       const payload = await crossChainService.getStatus(row.remoteRecordId || row.id);
       if (!alive()) return;
       const updated = payload.transaction;
-      if (updated && String(updated.walletAddress).toLowerCase() === String(wallet).toLowerCase()
-        && updated.sourceTxHash === row.sourceTxHash) {
-        setRows((previous) => previous.map((item) => item.id === row.id ? updated : item));
-      }
+      const matches = updated && sameWallet(updated.walletAddress, wallet) && updated.sourceTxHash === row.sourceTxHash;
+      if (matches) setRows((previous) => previous.map((item) => item.id === row.id ? updated : item));
+      const note = payload.providerError === 'EXTERNAL_TRACKER_REQUIRED' ? 'external'
+        : payload.providerError || !matches ? 'unverified' : updated.executionStatus === 'COMPLETED' ? null : 'pending';
+      setVerificationNotes((notes) => ({ ...notes, [matches ? updated.id : row.id]: note }));
       setState('ready');
-    } catch { if (alive()) setState('unavailable'); }
+    } catch { if (alive()) { setState('unavailable'); setVerificationNotes((notes)=>({...notes,[row.id]:'unverified'})); } }
   };
 
-  useEffect(() => { setRows([]); load(); return () => { request.current += 1; }; }, [load, refreshKey]);
+  useEffect(() => { setRows([]); setVerificationNotes({}); load(); return () => { request.current += 1; }; }, [load, refreshKey]);
 
   if (!wallet) return null;
 
@@ -149,6 +152,16 @@ export default function CrossChainHistory({ wallet, limit = 10, refreshKey = 0, 
                 {row.feesUsd?.total != null && <span> · {fmtUsd(row.feesUsd.total)} {t('crossChain.fee', { defaultValue: 'fee' })}</span>}
                 {took != null && <span> · {took}s</span>}
               </div>
+
+              {verificationNotes[row.id] && (
+                <p className="xcc-note" role="status">
+                  {verificationNotes[row.id] === 'external'
+                    ? t('crossChain.verificationExternal', { defaultValue: 'This route needs verification in the deBridge tracker. Completion has not been confirmed here.' })
+                    : verificationNotes[row.id] === 'pending'
+                      ? t('crossChain.verificationPending', { defaultValue: 'Destination delivery is not yet confirmed. No transaction was retried.' })
+                      : t('crossChain.verificationUnavailable', { defaultValue: 'Independent verification is unavailable or incomplete. The transfer status has not been changed.' })}
+                </p>
+              )}
 
               <div className="xcc-status-links">
                 {row.provider === 'dln' && row.sourceTxHash && !['COMPLETED', 'FAILED'].includes(row.executionStatus) && (

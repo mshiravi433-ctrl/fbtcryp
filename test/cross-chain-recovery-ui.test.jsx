@@ -42,3 +42,29 @@ it('ignores verification results from a disconnected wallet',async()=>{
   await act(async()=>{resolve({transaction:{...row,executionStatus:'COMPLETED',status:'COMPLETED'}});});
   expect(screen.queryByText(/crossChain.rowStatus.COMPLETED/)).toBeNull();
 });
+it('does not apply a status result for a case-distinct base58 wallet',async()=>{
+  const row={id:'canonical',provider:'dln',walletAddress:'AcmeBase58Wallet',sourceTxHash:'public',executionStatus:'SUBMITTED',status:'BRIDGING',createdAt:1};
+  m.history.mockResolvedValue([row]);
+  m.status.mockResolvedValue({transaction:{...row,walletAddress:'acmeBase58Wallet',executionStatus:'COMPLETED',status:'COMPLETED'}});
+  render(<CrossChainHistory wallet="AcmeBase58Wallet"/>);await act(async()=>{});
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'crossChain.checkStatus'}));});
+  expect(screen.queryByText(/crossChain.rowStatus.COMPLETED/)).toBeNull();
+  expect(screen.getByText(/crossChain.rowStatus.SUBMITTED/)).toBeTruthy();
+});
+it('explains unsupported proof routes instead of silently leaving a status click without feedback',async()=>{
+  const row={id:'canonical',provider:'dln',walletAddress:'Alice',sourceTxHash:'public',executionStatus:'SUBMITTED',status:'BRIDGING',createdAt:1};
+  m.history.mockResolvedValue([row]);m.status.mockResolvedValue({transaction:row,providerError:'EXTERNAL_TRACKER_REQUIRED'});
+  render(<CrossChainHistory wallet="Alice"/>);await act(async()=>{});
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'crossChain.checkStatus'}));});
+  expect(screen.getByRole('status').textContent).toBe('crossChain.verificationExternal');
+  expect(screen.getByText(/crossChain.rowStatus.SUBMITTED/)).toBeTruthy();
+});
+it('keeps verification feedback on a recovered local row when the server returns its canonical ID',async()=>{
+  localStorage.setItem('fbt.dln.submissions.v1',JSON.stringify([{id:'local',remoteRecordId:'canonical',provider:'dln',walletAddress:'Alice',sourceTxHash:'public',executionStatus:'SUBMITTED',status:'BRIDGING',createdAt:1}]));
+  m.history.mockResolvedValue([]);
+  m.status.mockResolvedValue({transaction:{id:'canonical',walletAddress:'Alice',sourceTxHash:'public',executionStatus:'DESTINATION_PENDING',status:'BRIDGING',provider:'dln',createdAt:1}});
+  render(<CrossChainHistory wallet="Alice"/>);await act(async()=>{});
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'crossChain.checkStatus'}));});
+  expect(m.status).toHaveBeenCalledWith('canonical');
+  expect(screen.getByRole('status').textContent).toBe('crossChain.verificationPending');
+});

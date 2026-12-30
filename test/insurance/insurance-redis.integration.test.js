@@ -9,6 +9,7 @@ vi.mock('../../server/blobCache.js', () => ({ upstashConfigured: () => true,
   upstashCommand: (args) => redisCommand(args, m.endpoint) }));
 vi.mock('../../server/insurance/env.js', () => ({ isProduction: true }));
 import { reserveOperation, withOperationLock } from '../../server/insurance/operation-idempotency.js';
+import { reservePurchase } from '../../server/insurance/purchase-idempotency.js';
 import { appendAtomicList, readAtomicList } from '../../server/insurance/atomic-list.js';
 let server;
 beforeAll(async () => {
@@ -69,4 +70,15 @@ it('fails closed on a real connection failure without running a financial callba
   const endpoint=m.endpoint;m.endpoint={path:`/tmp/missing-redis-${randomUUID()}.sock`};const commit=vi.fn();
   try {await expect(reserveOperation({...input(),commit})).rejects.toMatchObject({code:'RECEIPT_STORE_UNAVAILABLE'});expect(commit).not.toHaveBeenCalled();}
   finally {m.endpoint=endpoint;}
+});
+
+it('recovers a completed purchase with real Redis CAS under concurrent retries without another preparation',async()=>{
+  const args={owner:randomUUID(),quoteId:randomUUID(),fingerprint:'original'};
+  const commit=vi.fn(async()=>{throw new Error('final acknowledgement lost');});
+  await expect(reservePurchase({...args,commit})).rejects.toThrow();
+  expect(await reservePurchase({...args,commit,recover:async()=>null})).toMatchObject({ok:false,code:'PURCHASE_IN_PROGRESS'});
+  const results=await Promise.all(Array.from({length:20},()=>reservePurchase({...args,commit,recover:async()=>({coverageId:'proved',prepared:{unsigned:true}})})));
+  expect(results.every((r)=>r.ok&&r.replay&&r.result.coverageId==='proved')).toBe(true);
+  expect(commit).toHaveBeenCalledOnce();
+  expect(await reservePurchase({...args,fingerprint:'changed',commit})).toMatchObject({ok:false,code:'IDEMPOTENCY_CONFLICT'});
 });

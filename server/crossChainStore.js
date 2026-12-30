@@ -1,3 +1,4 @@
+import { walletIdentity, sameWallet } from '../src/lib/walletIdentity.js';
 /**
  * CROSS-CHAIN PERSISTENCE — transactions, quotes, routes, intents.
  * ---------------------------------------------------------------------------
@@ -33,7 +34,18 @@ import {
   guardCompletion
 } from '../src/services/cross-chain/core.js';
 
-const TX_KEY = (wallet) => `xchain:tx:${String(wallet).toLowerCase()}`;
+const LEGACY_TX_KEY = (wallet) => `xchain:tx:${String(wallet).toLowerCase()}`;
+// EVM keys stay unchanged; base58 rows get a case-preserving namespace.
+const TX_KEY = (wallet) => /^0x/i.test(String(wallet)) ? LEGACY_TX_KEY(wallet) : `xchain:tx:v2:${walletIdentity(wallet)}`;
+async function walletRows(wallet) {
+  const current = (await storeGet(TX_KEY(wallet), [])) || [];
+  const legacy = TX_KEY(wallet) === LEGACY_TX_KEY(wallet) ? [] : ((await storeGet(LEGACY_TX_KEY(wallet), [])) || []);
+  const seen = new Set();
+  return [...current, ...legacy].filter((r) => {
+    if (!sameWallet(r.walletAddress, wallet) || seen.has(r.id)) return false;
+    seen.add(r.id); return true;
+  }).sort((a,b) => b.createdAt - a.createdAt);
+}
 const TX_INDEX_KEY = (id) => `xchain:txid:${id}`;
 const QUOTE_KEY = (quoteId) => `xchain:quote:${quoteId}`;
 const ROUTES_KEY = (requestId) => `xchain:routes:${requestId}`;
@@ -196,10 +208,10 @@ export function coarseStatus(executionStatus) {
 
 async function writeTx(record) {
   const key = TX_KEY(record.walletAddress);
-  const rows = (await storeGet(key, [])) || [];
+  const rows = await walletRows(record.walletAddress);
   const next = [record, ...rows.filter((r) => r.id !== record.id)].slice(0, MAX_TX_PER_WALLET);
   const saved = await safeSet(key, next);
-  const indexed = await safeSet(TX_INDEX_KEY(record.id), record.walletAddress.toLowerCase());
+  const indexed = await safeSet(TX_INDEX_KEY(record.id), walletIdentity(record.walletAddress));
   return { ...record, historyPersistence: saved && indexed && storeDurable() ? 'durable' : 'local-only' };
 }
 
@@ -210,9 +222,17 @@ export async function createTransaction(input) {
     // Stable recovery identity: losing a POST response cannot create another row
     // or reset a known destination status when the browser retries its outbox.
     const sourceHash = record.sourceTxHash.startsWith('0x') ? record.sourceTxHash.toLowerCase() : record.sourceTxHash;
-    record.id = `dln-${createHash('sha256').update(JSON.stringify([record.walletAddress.toLowerCase(), record.fromChain, sourceHash])).digest('hex')}`;
-    const existing = await getTransaction(record.id);
-    if (existing) return { ok: true, transaction: await writeTx(existing), replay: true };
+    const identity = [walletIdentity(record.walletAddress), record.fromChain, sourceHash];
+    if (!/^0x/i.test(record.walletAddress)) identity.unshift('base58-v2');
+    record.id = `dln-${createHash('sha256').update(JSON.stringify(identity)).digest('hex')}`;
+    let existing = await getTransaction(record.id);
+    if (!existing && !/^0x/i.test(record.walletAddress)) {
+      const legacyId = `dln-${createHash('sha256').update(JSON.stringify([record.walletAddress.toLowerCase(), record.fromChain, sourceHash])).digest('hex')}`;
+      // Read-only compatibility with old lowercased IDs: never adopt a
+      // colliding base58 wallet's row. New writes use v2, no bulk cutover.
+      existing = (await walletRows(record.walletAddress)).find((r) => r.id === legacyId && r.sourceTxHash === record.sourceTxHash);
+    }
+    if (existing && sameWallet(existing.walletAddress, record.walletAddress)) return { ok: true, transaction: await writeTx(existing), replay: true };
   }
   record.history = [{ status: record.executionStatus, at: record.createdAt, note: 'created' }];
   record.status = coarseStatus(record.executionStatus);
@@ -223,7 +243,9 @@ export async function createTransaction(input) {
 export async function getTransaction(id) {
   const wallet = await storeGet(TX_INDEX_KEY(id), null);
   if (!wallet) return null;
-  const rows = (await storeGet(TX_KEY(wallet), [])) || [];
+  const current = (await storeGet(TX_KEY(wallet), [])) || [];
+  const legacy = TX_KEY(wallet) === LEGACY_TX_KEY(wallet) ? [] : ((await storeGet(LEGACY_TX_KEY(wallet), [])) || []);
+  const rows = [...current, ...legacy];
   return rows.find((r) => r.id === id) || null;
 }
 
@@ -276,7 +298,7 @@ export async function updateTransaction(id, patch = {}) {
 
 export async function listTransactions(wallet, { limit = 25 } = {}) {
   if (!wallet) return [];
-  const rows = (await storeGet(TX_KEY(wallet), [])) || [];
+  const rows = await walletRows(wallet);
   return rows.slice(0, Math.max(1, Math.min(MAX_TX_PER_WALLET, Number(limit) || 25)));
 }
 
@@ -297,7 +319,7 @@ export async function recordIntent(input) {
   const record = {
     schema: CROSS_CHAIN_INTENT_SCHEMA,
     id: input.id || randomUUID(),
-    walletAddress: String(input.walletAddress || '').toLowerCase(),
+    walletAddress: walletIdentity(input.walletAddress),
     text: input.text ? String(input.text).slice(0, 500) : null,
     fromChain: input.fromChain == null ? null : String(input.fromChain),
     toChain: input.toChain == null ? null : String(input.toChain),
