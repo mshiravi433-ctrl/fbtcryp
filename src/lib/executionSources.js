@@ -41,7 +41,7 @@ import { EVM_CHAINS, EVM_CHAIN_ORDER } from './chains.js';
 import { aggregatorSupports } from './aggregator.js';
 import { openOceanSupports, OO_TIMEOUT_MS } from './openocean.js';
 import { veloraSupports } from './velora.js';
-import { lifiSupports, LIFI_TIMEOUT_MS } from './lifi.js';
+import { lifiSupports, LIFI_TIMEOUT_MS } from './lifiPolicy.js';
 
 /** Primary-grade timeout: what a SOLE source is allowed to take. */
 export const PRIMARY_LEASH_MS = 12000;

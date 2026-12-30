@@ -27,7 +27,7 @@
  */
 
 import { canonicalJson, sha256Hex } from './executionProof.js';
-import { verifyLifiFee, LIFI_INTEGRATOR } from './lifi.js';
+import { verifyLifiFee, LIFI_INTEGRATOR } from './lifiPolicy.js';
 
 export const INTENT_TRANSACTION_SCHEMA = 'fbt.intent-transaction.v1';
 

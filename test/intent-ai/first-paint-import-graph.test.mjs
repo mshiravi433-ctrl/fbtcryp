@@ -69,7 +69,9 @@ const HEAVY_PACKAGES = new Set([
 const HEAVY_LOCAL = [
   /* The browser-side ethers implementation. It is a real dependency of
      the cross-chain client — and it must stay OUT of the first paint. */
-  'server/ethersLite.js'
+  'server/ethersLite.js',
+  // Fee/chain policy is eager; quote and wallet execution must stay on demand.
+  'src/lib/lifi.js'
 ];
 
 /** Resolve an import specifier to a file under the repo, or null. */
