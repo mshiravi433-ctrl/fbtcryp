@@ -27,7 +27,8 @@ export {
   trackTransaction,
   cancel,
   execute,
-  recordIntent
+  recordIntent,
+  recordTransaction
 } from './client.js';
 
 export { default } from './client.js';

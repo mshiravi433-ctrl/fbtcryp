@@ -32,6 +32,7 @@
  * used, so a wrong or dead address can never silently receive funds.
  */
 
+import { assertSignerContext } from './defi/executionGuards.js';
 import { TOKENS, EVM_CHAINS } from './chains';
 
 /** Canonical Aave V3 Pool proxy per chain id. */
@@ -1170,18 +1171,31 @@ export function explainAaveRevert(error) {
   return { code: code ?? null, known: Boolean(code), reason: code ? null : raw.slice(0, 160) };
 }
 
-const wrap = async (label, run) => {
+const wrap = async (label, run, { signer, chainId, owner, onBroadcast } = {}) => {
+  let hash = null;
   try {
+    await assertSignerContext(signer, { chainId, owner: owner || await signer.getAddress() });
     const tx = await run();
-    const receipt = await tx.wait();
+    hash = tx.hash;
+    try { onBroadcast?.(tx); } catch { /* reporting cannot erase a broadcast */ }
+    const receipt = await tx.wait(1, 180000);
     /* §10/§11/§16/§17: a receipt with status 0 is a REVERT, not a success.
        It is reported with the protocol's own reason, and the caller must not
        show "Supplied successfully" for it. */
-    if (Number(receipt?.status ?? 1) !== 1) {
+    if (!receipt || receipt.status == null) return { ok: false, step: label, hash, status: 'pending', code: 'TIMEOUT', message: 'Receipt not yet available' };
+    if (Number(receipt.status) !== 1) {
       return { ok: false, step: label, hash: tx.hash, status: 'reverted', code: 'TRANSACTION_REVERTED', message: `${label} reverted on-chain` };
     }
     return { ok: true, step: label, hash: tx.hash, status: 'confirmed' };
   } catch (error) {
+    if (hash && error?.receipt?.status != null && Number(error.receipt.status) === 0) {
+      return { ok: false, step: label, hash: error.receipt.hash || hash, status: 'reverted', code: 'TRANSACTION_REVERTED' };
+    }
+    if (hash && error?.code === 'TRANSACTION_REPLACED' && error.reason === 'repriced' && !error.cancelled && Number(error.receipt?.status) === 1) {
+      return { ok: true, step: label, hash: error.replacement?.hash || error.receipt.hash || hash, status: 'confirmed' };
+    }
+    if (hash) return { ok: false, step: label, hash, status: 'pending', code: 'TIMEOUT', message: 'Broadcast transaction requires reconciliation' };
+    if (String(error?.code || '').startsWith('EXECUTION_')) return { ok: false, code: error.code, message: error.message };
     if (isUserRejection(error)) return failure('USER_REJECTED', error);
     /* The protocol's own explanation first; the generic step code only when
        Aave did not say what happened. */
@@ -1192,49 +1206,49 @@ const wrap = async (label, run) => {
 };
 
 /** Approve exactly the amount being deposited — never an unlimited allowance. */
-export async function approveForPool({ signer, chainId, asset, amountWei }) {
+export async function approveForPool({ signer, chainId, asset, amountWei, owner, onBroadcast }) {
   const venue = lendingVenue(chainId);
   if (!venue) return failure('UNSUPPORTED_CHAIN', 'no pool');
   if (!signer) return failure('WALLET_NOT_CONNECTED', 'no signer');
   const { Contract } = await loadEthers();
   const token = new Contract(asset.address, ERC20_MIN_ABI, signer);
-  return wrap('approve', () => token.approve(venue.pool, amountWei));
+  return wrap('approve', () => token.approve(venue.pool, amountWei, { chainId: Number(chainId) }), { signer, chainId, owner, onBroadcast });
 }
 
-export async function supplyToPool({ signer, chainId, asset, amountWei, onBehalfOf }) {
+export async function supplyToPool({ signer, chainId, asset, amountWei, onBehalfOf, owner, onBroadcast }) {
   const venue = lendingVenue(chainId);
   if (!venue) return failure('UNSUPPORTED_CHAIN', 'no pool');
   if (!signer) return failure('WALLET_NOT_CONNECTED', 'no signer');
   const { Contract } = await loadEthers();
   const pool = new Contract(venue.pool, AAVE_POOL_ABI, signer);
-  return wrap('supply', () => pool.supply(asset.address, amountWei, onBehalfOf, AAVE_REFERRAL_CODE));
+  return wrap('supply', () => pool.supply(asset.address, amountWei, onBehalfOf, AAVE_REFERRAL_CODE, { chainId: Number(chainId) }), { signer, chainId, owner, onBroadcast });
 }
 
-export async function borrowFromPool({ signer, chainId, asset, amountWei, onBehalfOf }) {
+export async function borrowFromPool({ signer, chainId, asset, amountWei, onBehalfOf, owner, onBroadcast }) {
   const venue = lendingVenue(chainId);
   if (!venue) return failure('UNSUPPORTED_CHAIN', 'no pool');
   if (!signer) return failure('WALLET_NOT_CONNECTED', 'no signer');
   const { Contract } = await loadEthers();
   const pool = new Contract(venue.pool, AAVE_POOL_ABI, signer);
-  return wrap('borrow', () => pool.borrow(asset.address, amountWei, VARIABLE_RATE_MODE, AAVE_REFERRAL_CODE, onBehalfOf));
+  return wrap('borrow', () => pool.borrow(asset.address, amountWei, VARIABLE_RATE_MODE, AAVE_REFERRAL_CODE, onBehalfOf, { chainId: Number(chainId) }), { signer, chainId, owner, onBroadcast });
 }
 
-export async function repayToPool({ signer, chainId, asset, amountWei, onBehalfOf }) {
+export async function repayToPool({ signer, chainId, asset, amountWei, onBehalfOf, owner, onBroadcast }) {
   const venue = lendingVenue(chainId);
   if (!venue) return failure('UNSUPPORTED_CHAIN', 'no pool');
   if (!signer) return failure('WALLET_NOT_CONNECTED', 'no signer');
   const { Contract } = await loadEthers();
   const pool = new Contract(venue.pool, AAVE_POOL_ABI, signer);
-  return wrap('repay', () => pool.repay(asset.address, amountWei, VARIABLE_RATE_MODE, onBehalfOf));
+  return wrap('repay', () => pool.repay(asset.address, amountWei, VARIABLE_RATE_MODE, onBehalfOf, { chainId: Number(chainId) }), { signer, chainId, owner, onBroadcast });
 }
 
-export async function withdrawFromPool({ signer, chainId, asset, amountWei, to }) {
+export async function withdrawFromPool({ signer, chainId, asset, amountWei, to, owner, onBroadcast }) {
   const venue = lendingVenue(chainId);
   if (!venue) return failure('UNSUPPORTED_CHAIN', 'no pool');
   if (!signer) return failure('WALLET_NOT_CONNECTED', 'no signer');
   const { Contract } = await loadEthers();
   const pool = new Contract(venue.pool, AAVE_POOL_ABI, signer);
-  return wrap('withdraw', () => pool.withdraw(asset.address, amountWei, to));
+  return wrap('withdraw', () => pool.withdraw(asset.address, amountWei, to, { chainId: Number(chainId) }), { signer, chainId, owner, onBroadcast });
 }
 
 /**
@@ -1247,14 +1261,14 @@ export async function withdrawFromPool({ signer, chainId, asset, amountWei, to }
  * HEALTH_FACTOR_LOWER_THAN_LIQUIDATION_THRESHOLD), but a user should never
  * have to pay gas to learn that.
  */
-export async function setCollateralUsage({ signer, chainId, asset, useAsCollateral }) {
+export async function setCollateralUsage({ signer, chainId, asset, useAsCollateral, owner, onBroadcast }) {
   const venue = lendingVenue(chainId);
   if (!venue) return failure('UNSUPPORTED_CHAIN', 'no pool');
   if (!signer) return failure('WALLET_NOT_CONNECTED', 'no signer');
   if (!isAddress(asset?.address)) return failure('NOT_A_RESERVE', 'no asset');
   const { Contract } = await loadEthers();
   const pool = new Contract(venue.pool, AAVE_POOL_ABI, signer);
-  return wrap('collateral', () => pool.setUserUseReserveAsCollateral(asset.address, Boolean(useAsCollateral)));
+  return wrap('collateral', () => pool.setUserUseReserveAsCollateral(asset.address, Boolean(useAsCollateral), { chainId: Number(chainId) }), { signer, chainId, owner, onBroadcast });
 }
 
 /**
@@ -1328,18 +1342,19 @@ export async function runLendingPlan({ steps, signer, chainId, asset, account, o
   for (const step of Array.isArray(steps) ? steps : []) {
     onStep?.({ ...step, state: 'running' });
     const stepAsset = isAddress(step?.asset?.address) ? step.asset : asset;
+    const execution = { owner: account, onBroadcast: (tx) => onStep?.({ ...step, state: 'pending', hash: tx.hash }) };
     let result;
-    if (step.id === 'approve') result = await approveForPool({ signer, chainId, asset: stepAsset, amountWei: step.amountWei });
-    else if (step.id === 'supply') result = await supplyToPool({ signer, chainId, asset: stepAsset, amountWei: step.amountWei, onBehalfOf: account });
-    else if (step.id === 'borrow') result = await borrowFromPool({ signer, chainId, asset: stepAsset, amountWei: step.amountWei, onBehalfOf: account });
-    else if (step.id === 'repay') result = await repayToPool({ signer, chainId, asset: stepAsset, amountWei: step.amountWei, onBehalfOf: account });
-    else if (step.id === 'withdraw') result = await withdrawFromPool({ signer, chainId, asset: stepAsset, amountWei: step.amountWei, to: account });
-    else if (step.id === 'collateral') result = await setCollateralUsage({ signer, chainId, asset: stepAsset, useAsCollateral: Boolean(step.useAsCollateral) });
+    if (step.id === 'approve') result = await approveForPool({ ...execution, signer, chainId, asset: stepAsset, amountWei: step.amountWei });
+    else if (step.id === 'supply') result = await supplyToPool({ ...execution, signer, chainId, asset: stepAsset, amountWei: step.amountWei, onBehalfOf: account });
+    else if (step.id === 'borrow') result = await borrowFromPool({ ...execution, signer, chainId, asset: stepAsset, amountWei: step.amountWei, onBehalfOf: account });
+    else if (step.id === 'repay') result = await repayToPool({ ...execution, signer, chainId, asset: stepAsset, amountWei: step.amountWei, onBehalfOf: account });
+    else if (step.id === 'withdraw') result = await withdrawFromPool({ ...execution, signer, chainId, asset: stepAsset, amountWei: step.amountWei, to: account });
+    else if (step.id === 'collateral') result = await setCollateralUsage({ ...execution, signer, chainId, asset: stepAsset, useAsCollateral: Boolean(step.useAsCollateral) });
     else result = failure('UNKNOWN_STEP', step.id);
 
     if (!result.ok || result.status === 'reverted') {
-      onStep?.({ ...step, state: 'failed', code: result.code || 'REVERTED', hash: result.hash || null });
-      return { ok: false, completed: done, failedStep: step.id, code: result.code || 'REVERTED', message: result.message || null, hash: result.hash || null };
+      onStep?.({ ...step, state: result.status === 'pending' ? 'pending' : 'failed', code: result.code || 'REVERTED', hash: result.hash || null });
+      return { ok: false, status: result.status, completed: done, failedStep: step.id, code: result.code || 'REVERTED', message: result.message || null, hash: result.hash || null };
     }
     onStep?.({ ...step, state: 'done', hash: result.hash });
     done.push({ id: step.id, hash: result.hash, asset: stepAsset?.symbol ?? null });

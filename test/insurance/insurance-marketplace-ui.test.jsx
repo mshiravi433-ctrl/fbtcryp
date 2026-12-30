@@ -36,7 +36,7 @@ const tFor = (lang) => (key, opts = {}) => {
   if (v == null) return opts.defaultValue ?? key;
   return String(v).replace(/\{\{(\w+)\}\}/g, (_, k) => String(opts[k] ?? ''));
 };
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: tFor(LANG), i18n: { language: LANG, changeLanguage: () => {} } }) }));
+vi.mock('react-i18next', async (importOriginal) => ({ ...(await importOriginal()), useTranslation: () => ({ t: tFor(LANG), i18n: { language: LANG, changeLanguage: () => {} } }) }));
 
 const PRODUCTS_1 = [
   { id: 'nexus-97', providerProductId: '97', kind: 'lending', name: 'Aave v3', label: 'Aave v3', productTypeName: 'Single Protocol Cover', supportedChains: [1], coverAssets: [{ assetId: 0, symbol: 'ETH' }, { assetId: 6, symbol: 'USDC' }], minPrice: 50, gracePeriodDays: 35, claimMethod: 'nexus-assessment', claimMembershipRequired: true, exclusions: ['Losses caused by oracle manipulation'], annexUrl: 'https://app.nexusmutual.io/cover/product/97/annex', termsUrl: 'https://app.nexusmutual.io/cover/product/97/cover-wording', providerId: 'nexus-mutual', providerName: 'Nexus Mutual', providerStatus: 'LIVE' },

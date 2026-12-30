@@ -1137,6 +1137,7 @@
     }
   },
   "bridge": {
+    "safety": { "nativeValue": "发送的原生币金额（含原生币输入）" },
     "emptyHint": "输入金额以查看最佳路径和费用。",
     "amount": "金额",
     "mode": {
@@ -3597,7 +3598,11 @@
       "doneTitle": "Coverage activated.",
       "signedBy": "Signed by",
       "txHash": "Transaction hash",
-      "viewCoverage": "View coverage"
+      "viewCoverage": "View coverage",
+      "retryVerification": "重试验证",
+      "verificationRetryNote": "本次购买已发送。重试只会核查回执，不会再次购买。",
+      "recoveryHash": "已有购买交易哈希（仅验证）",
+      "verifyExisting": "验证已有交易"
     },
     "types": {
       "smart-contract": "Smart contract",
@@ -3617,7 +3622,17 @@
     "providerUnavailable": "Provider temporarily unavailable",
     "unknown": "Unknown",
     "reason": {
-      "PRODUCT_REQUIRED": "请先选择要投保的协议。"
+      "PRODUCT_REQUIRED": "请先选择要投保的协议。",
+      "COVERAGE_NOT_RENEWABLE": "此保障无法续期，请审核一笔新的购买。",
+      "RECEIPT_STORE_UNAVAILABLE": "暂时无法安全记录回执所属操作。未激活任何保障，请稍后重试验证。",
+      "PURCHASE_IN_PROGRESS": "已有购买请求正在处理中。",
+      "PURCHASE_JOURNAL_UNAVAILABLE": "无法保存交易的公开进度，未向钱包发送新请求。",
+      "PURCHASE_SUBMISSION_UNKNOWN": "钱包可能已发送交易。请先查看钱包或区块浏览器；本次购买不会自动重新发送。",
+      "CHAIN_MISMATCH": "请切换到此次购买的网络。",
+      "WALLET_ADDRESS_MISMATCH": "请连接准备此次购买的钱包。",
+      "RECEIPT_HASH_MISMATCH": "回执与此次交易不符。",
+      "SANDBOX_PROVIDER_DISABLED_IN_PRODUCTION": "生产环境已禁用测试保险。",
+      "COVERAGE_VERIFICATION_UNAVAILABLE": "暂不支持验证此提供商的保障。未准备购买，也不会请求付款。"
     },
     "explain": {
       "summaryHint": "资产托管、购买流程、风险参数、全部费用以及理赔处理方式",
@@ -3626,6 +3641,9 @@
       "sectionRisk": "{{count}} 项参数，绝不猜测",
       "sectionFees": "签名前逐项列明",
       "sectionClaims": "基于证据，绝不自动"
+    },
+    "coverage": {
+      "renewReview": "请审核新报价和条款。现有保障尚未延长。"
     }
   },
   "farm": {
@@ -4085,7 +4103,11 @@
     },
     "universe": {
       "unavailable": "无法加载代币列表。粘贴铸币地址仍可直接兑换。"
-    }
+    },
+    "err": {
+      "CONFIRMATION_PENDING": "交易已提交，仍待确认。再次兑换前请检查状态。"
+    },
+    "usdBudgetNote": "所选预算：{{amount}} 美元。请查看当前汇率后输入代币数量。"
   },
   "perp": {
     "positions": {

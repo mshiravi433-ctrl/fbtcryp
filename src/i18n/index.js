@@ -1,6 +1,6 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
-import en from './locales/en.json';
+import en from 'virtual:fbt-english-boot';
 import { LANGUAGES, RTL_LANGS, SUPPORTED } from './languages';
 import { feePercentString, toEasternDigits } from '../lib/feeBps';
 import { withContactEmail } from '../lib/contact';
@@ -31,7 +31,9 @@ const STORAGE_KEY = 'fbt-lang';
  * must be available synchronously — a missing fallback shows raw keys like
  * `swap.err.NO_ROUTE`, which reads as a broken app. Every other language is a
  * dynamic import, so Rollup emits it as its own chunk and the browser fetches
- * exactly one of them.
+ * exactly one of them. Insurance English is the route-only exception: its
+ * complete fallback registers synchronously when the lazy Insurance shell
+ * module loads, before any child page renders. No insurance copy is removed.
  *
  * `import.meta.glob` (not a bare template-literal import) so Vite can see the
  * complete set at build time and emit a chunk per file. A computed
@@ -39,7 +41,8 @@ const STORAGE_KEY = 'fbt-lang';
  * them again as a fallback, which is the trap this is avoiding.
  * ────────────────────────────────────────────────────────────────────────────
  */
-const localeLoaders = import.meta.glob('./locales/*.json');
+// English insurance fallback is registered by the lazy Insurance shell.
+const localeLoaders = import.meta.glob(['./locales/*.json', '!./locales/en.json']);
 
 const resources = {
   en: { translation: en }

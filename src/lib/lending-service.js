@@ -1572,7 +1572,7 @@ export async function executeLendingPlan({ signer, provider, chainId, plan, asse
   try {
     const result = await runLendingPlan({ steps: plan?.steps ?? [], signer, chainId, asset, account: wallet ?? account, onStep });
     if (!result.ok) {
-      const mapped = LENDING_ERRORS[result.code] ? result.code : mapRawError({ code: result.code, message: result.message }, { fallback: 'TRANSACTION_REVERTED' }).code;
+      const mapped = result.status === 'pending' ? 'TIMEOUT' : LENDING_ERRORS[result.code] ? result.code : mapRawError({ code: result.code, message: result.message }, { fallback: 'TRANSACTION_REVERTED' }).code;
       return { ...result, code: mapped };
     }
     return result;
@@ -1631,6 +1631,8 @@ export function createTransactionHistory({ storage = null, limit = HISTORY_LIMIT
     },
     /** Add or update one entry. Returns the stored entry. */
     record(entry) {
+      const existing = entry?.id ? read().find((row) => row.id === String(entry.id)) : null;
+      entry = { ...existing, ...entry };
       const status = TX_STATUS[entry?.status] ? entry.status : TX_STATUS.UNKNOWN;
       const id = entry?.id || entry?.hash || `${entry?.action}:${entry?.asset}:${entry?.at || Date.now()}`;
       const record_ = {

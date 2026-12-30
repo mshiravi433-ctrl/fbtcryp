@@ -8,10 +8,10 @@
 import * as store from './store.js';
 import { emit } from './events.js';
 import { getProvider, providerAdapter } from './provider-registry.js';
-import { isQuoteValid } from './quote-engine.js';
-import { toMicro, fromMicro, COVERAGE_STATUS, CHAIN_IDS } from './constants.js';
-import { verifyReceipt, receiptAlreadyProcessed } from './indexer.js';
+import { fromMicro, COVERAGE_STATUS } from './constants.js';
+import { verifyReceipt, coverageVerificationReady } from './indexer.js';
 import { getQuote } from './service.js';
+import { assertReceiptBindingStore } from './receipt-binding.js';
 
 export function now() { return Date.now(); }
 
@@ -38,7 +38,7 @@ export async function createPurchaseIntent({ quoteId, walletAddress, idempotency
   if (!/^[A-Za-z0-9._:-]{8,160}$/.test(key)) throw Object.assign(new Error('IDEMPOTENCY_KEY_REQUIRED'), { code: 'IDEMPOTENCY_KEY_REQUIRED' });
 
   const claim = await store.claimIdempotent({
-    operation: 'purchase', owner, key, fingerprint: `${owner}:${quoteId}`,
+    operation: 'purchase', owner, key, quoteId, fingerprint: `${owner}:${quoteId}`,
     commit: async () => {
       const res = await getQuote(quoteId);
       if (!res.ok) throw Object.assign(new Error(res.error), { code: res.error });
@@ -46,14 +46,17 @@ export async function createPurchaseIntent({ quoteId, walletAddress, idempotency
       if (quote.walletAddress && quote.walletAddress !== owner) throw Object.assign(new Error('QUOTE_WALLET_MISMATCH'), { code: 'QUOTE_WALLET_MISMATCH' });
       const provider = getProvider(quote.provider);
       if (!provider) throw Object.assign(new Error('PROVIDER_UNKNOWN'), { code: 'PROVIDER_UNKNOWN' });
+      if (!coverageVerificationReady(provider)) {
+        throw Object.assign(new Error('COVERAGE_VERIFICATION_UNAVAILABLE'), { code: 'COVERAGE_VERIFICATION_UNAVAILABLE' });
+      }
 
+      await assertReceiptBindingStore();
       const coverageId = `cov-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
       const reference = {
         quoteId, providerId: quote.provider, chainId: quote.chainId,
         owner, recipient: recipient || quote.contractAddress || null,
         amountMicro: quote.premiumMicro, termsHash: quote.termsHash
       };
-      await store.set('provider-ledger', `reference-${coverageId}`, { ...reference, txHash: null });
 
       const cov = {
         coverageId,
@@ -90,9 +93,6 @@ export async function createPurchaseIntent({ quoteId, walletAddress, idempotency
         txHash: null,
         events: [{ at: now(), to: COVERAGE_STATUS.PENDING, note: 'purchase intent created' }]
       };
-      await store.set('coverage', coverageId, cov);
-      await store.addToOwnerList('coverage', owner, coverageId);
-
       const intent = await providerAdapter(quote.provider).createPurchaseIntent({ ...quote, quoteId, coverageAmountMicro: quote.coverageAmountMicro, coverageId, recipient: reference.recipient });
       const tx = await providerAdapter(quote.provider).buildPurchaseTransaction({
         quoteId, termsHash: quote.termsHash, coverageAmountMicro: quote.coverageAmountMicro,
@@ -101,6 +101,30 @@ export async function createPurchaseIntent({ quoteId, walletAddress, idempotency
         providerProductId: quote.providerProductId ?? quote.productId,
         raw: quote.providerQuoteRaw || null
       });
+      if (!intent?.ok || !tx?.ok) {
+        const code = intent?.error || tx?.error || 'PURCHASE_INPUTS_UNAVAILABLE';
+        throw Object.assign(new Error(code), { code });
+      }
+      const preparedTx = tx.tx || tx;
+      if (!tx.sandbox && (Number(preparedTx.chainId) !== Number(cov.chainId)
+        || String(preparedTx.from || '').toLowerCase() !== owner
+        || !/^0x[a-fA-F0-9]{40}$/.test(String(preparedTx.to || ''))
+        || !/^0x(?:[a-fA-F0-9]{2})+$/.test(String(preparedTx.data || '')))) {
+        throw Object.assign(new Error('PURCHASE_INPUTS_UNAVAILABLE'), { code: 'PURCHASE_INPUTS_UNAVAILABLE' });
+      }
+      // Persist exactly the server-built buy request, never an approval or client input.
+      // This binds amount/product/period/terms to the transaction later verified.
+      await store.set('provider-ledger', `reference-${coverageId}`, {
+        ...reference, txHash: null, durationDays: cov.durationDays,
+        preparedTx: tx.sandbox ? null : {
+          chainId: Number(preparedTx.chainId), from: owner, to: preparedTx.to,
+          data: preparedTx.data, value: String(preparedTx.value || '0')
+        },
+        providerQuoteRaw: quote.providerQuoteRaw || null,
+        createdAt: cov.createdAt
+      });
+      await store.set('coverage', coverageId, cov);
+      await store.addToOwnerList('coverage', owner, coverageId);
       await store.createTx({ owner, type: 'PURCHASE', quoteId, providerId: quote.provider, chainId: quote.chainId, state: 'QUOTE_VALID', payload: { coverageId } });
 
       await emit({ type: 'CoveragePurchaseStarted', wallet: owner, providerId: quote.provider, quoteId: quote.quoteId, coverageId, payload: { coverageId, quoteId } });
@@ -108,7 +132,7 @@ export async function createPurchaseIntent({ quoteId, walletAddress, idempotency
     }
   });
   if (!claim.ok) throw Object.assign(new Error(claim.code), { code: claim.code });
-  return claim.replay ? { coverageId: claim.result.coverageId, replayed: true } : claim.result;
+  return claim.replay ? { ...claim.result, replayed: true } : claim.result;
 }
 
 /**
@@ -117,9 +141,12 @@ export async function createPurchaseIntent({ quoteId, walletAddress, idempotency
  * Real EVM providers would pass a mined tx hash here.
  */
 export async function activateCoverage({ coverageId, owner, txHash, chainId, idempotencyKey }) {
-  const cov = await store.get('coverage', coverageId);
+  const cov = await store.getFresh('coverage', coverageId);
   if (!cov) throw Object.assign(new Error('COVERAGE_NOT_FOUND'), { code: 'COVERAGE_NOT_FOUND' });
-  if (owner && cov.owner !== String(owner).toLowerCase()) throw Object.assign(new Error('UNAUTHORIZED'), { code: 'UNAUTHORIZED' });
+  if (!owner || cov.owner !== String(owner).toLowerCase()) throw Object.assign(new Error('UNAUTHORIZED'), { code: 'UNAUTHORIZED' });
+  if (chainId != null && Number(chainId) !== Number(cov.chainId)) {
+    throw Object.assign(new Error('CHAIN_MISMATCH'), { code: 'CHAIN_MISMATCH' });
+  }
   if (cov.status !== COVERAGE_STATUS.PENDING) return { coverage: applyExpiry(cov), already: cov.status !== COVERAGE_STATUS.PENDING };
 
   const key = idempotencyKey || `activate-${coverageId}-${txHash}`;
@@ -127,29 +154,34 @@ export async function activateCoverage({ coverageId, owner, txHash, chainId, ide
     operation: 'activate', owner: cov.owner, key,
     fingerprint: `${coverageId}:${txHash}`,
     commit: async () => {
-      if (await receiptAlreadyProcessed(txHash, 'coverage-activation')) {
-        // Already verified earlier — do not double-activate.
-        cov.status = COVERAGE_STATUS.ACTIVE;
-      } else {
-        const receipt = await verifyReceipt({
-          kind: 'coverage-activation', providerId: cov.providerId, txHash,
-          chainId: chainId ?? cov.chainId, owner: cov.owner, recipient: cov.contractAddress,
-          amountMicro: cov.premiumMicro, coverageId
-        });
-        if (!receipt.verified) throw Object.assign(new Error('COVERAGE_NOT_VERIFIED'), { code: 'COVERAGE_NOT_VERIFIED', reason: receipt.reason || null });
-        // Live-provider verification artefacts (on-chain truth, recorded for audit).
-        if (receipt.coverId != null) cov.coverId = receipt.coverId;
-        if (receipt.blockNumber != null) cov.blockNumber = receipt.blockNumber;
-        cov.verificationMethod = receipt.method || null;
-        cov.verifiedAt = receipt.at || now();
+      // Always verify the binding. A verified hash for another purchase is NOT
+      // permission to activate this one, even if its calldata happens to match.
+      const receipt = await verifyReceipt({
+        kind: 'coverage-activation', providerId: cov.providerId, txHash,
+        chainId: cov.chainId, owner: cov.owner, recipient: cov.contractAddress,
+        amountMicro: cov.premiumMicro, coverageId
+      });
+      if (!receipt.verified) throw Object.assign(new Error('COVERAGE_NOT_VERIFIED'), { code: 'COVERAGE_NOT_VERIFIED', reason: receipt.reason || null });
+      if (receipt.coverId != null) cov.coverId = receipt.coverId;
+      if (receipt.blockNumber != null) cov.blockNumber = receipt.blockNumber;
+      cov.verificationMethod = receipt.method || null;
+      cov.verifiedAt = receipt.at || now();
+      const simulated = receipt.method === 'sandbox-simulated';
+      if (!simulated && !(Number.isSafeInteger(receipt.startedAt) && receipt.startedAt > 0
+        && Number.isSafeInteger(receipt.expiresAt) && receipt.expiresAt > receipt.startedAt)) {
+        throw Object.assign(new Error('COVERAGE_NOT_VERIFIED'), { code: 'COVERAGE_NOT_VERIFIED', reason: 'COVERAGE_PERIOD_UNVERIFIED' });
       }
-      cov.status = COVERAGE_STATUS.ACTIVE;
-      cov.startedAt = now();
-      cov.expiresAt = now() + cov.durationDays * 86400000;
+      if (!simulated && receipt.startedAt > now()) {
+        throw Object.assign(new Error('COVERAGE_NOT_VERIFIED'), { code: 'COVERAGE_NOT_VERIFIED', reason: 'COVERAGE_NOT_STARTED' });
+      }
+      cov.verificationVersion = 2;
+      cov.startedAt = simulated ? now() : receipt.startedAt;
+      cov.expiresAt = simulated ? cov.startedAt + cov.durationDays * 86400000 : receipt.expiresAt;
+      cov.status = cov.expiresAt <= now() ? COVERAGE_STATUS.EXPIRED : COVERAGE_STATUS.ACTIVE;
       cov.txHash = txHash;
-      cov.events = [...(cov.events || []), { at: now(), to: COVERAGE_STATUS.ACTIVE, note: 'on-chain verified' }];
+      cov.events = [...(cov.events || []), { at: now(), to: cov.status, note: 'on-chain verified' }];
       await store.set('coverage', coverageId, cov);
-      await store.set('provider-ledger', `coverage-${coverageId}`, { ...cov, status: 'ACTIVE' });
+      await store.set('provider-ledger', `coverage-${coverageId}`, { ...cov });
       // Track in the global active set so incident detection can match it (§22).
       try { const { trackCoverageForIncidents } = await import('./monitoring.js'); await trackCoverageForIncidents(coverageId); } catch { /* non-fatal */ }
       await emit({ type: 'CoverageActivated', wallet: cov.owner, providerId: cov.providerId, coverageId, payload: { coverageId, txHash } });
@@ -188,23 +220,23 @@ export async function cancelCoverage({ coverageId, owner }) {
   return cov;
 }
 
-export async function renewCoverage({ coverageId, owner, durationDays, idempotencyKey }) {
+/** Renewal is a NEW reviewed purchase, never a local extension of protection. */
+export async function renewCoverage({ coverageId, owner, durationDays }) {
+  if (!owner) throw Object.assign(new Error('UNAUTHORIZED'), { code: 'UNAUTHORIZED' });
   const cov = await getCoverage(coverageId, owner);
   if (!cov) throw Object.assign(new Error('COVERAGE_NOT_FOUND'), { code: 'COVERAGE_NOT_FOUND' });
-  const key = idempotencyKey || `renew-${coverageId}`;
-  const claim = await store.claimIdempotent({
-    operation: 'renew', owner: cov.owner, key, fingerprint: `${coverageId}:${durationDays}`,
-    commit: async () => {
-      cov.status = COVERAGE_STATUS.ACTIVE;
-      cov.startedAt = now();
-      cov.expiresAt = now() + Number(durationDays) * 86400000;
-      cov.events = [...(cov.events || []), { at: now(), to: COVERAGE_STATUS.ACTIVE, note: 'renewed' }];
-      await store.set('coverage', coverageId, cov);
-      return { coverage: cov };
-    }
-  });
-  if (!claim.ok) throw Object.assign(new Error(claim.code), { code: claim.code });
-  return claim.result;
+  if (![COVERAGE_STATUS.ACTIVE, COVERAGE_STATUS.EXPIRED].includes(cov.status)) {
+    throw Object.assign(new Error('COVERAGE_NOT_RENEWABLE'), { code: 'COVERAGE_NOT_RENEWABLE' });
+  }
+  const days = Number(durationDays ?? cov.durationDays);
+  if (!Number.isInteger(days) || days < 1 || days > 365) {
+    throw Object.assign(new Error('DURATION_OUT_OF_RANGE'), { code: 'DURATION_OUT_OF_RANGE' });
+  }
+  const query = new URLSearchParams({ type: cov.protectionType, chain: String(cov.chainId),
+    amount: fromMicro(cov.coverageAmountMicro), duration: String(days) });
+  if (cov.productId) query.set('product', cov.productId);
+  return { requiresPurchase: true, renewed: false, coverageId,
+    reviewPath: `/insurance/marketplace?${query.toString()}` };
 }
 
 /** Dashboard aggregates used by UI header (§ dashboard mock numbers replaced by real data). */

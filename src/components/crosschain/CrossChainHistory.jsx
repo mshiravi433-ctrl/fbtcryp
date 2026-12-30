@@ -1,3 +1,4 @@
+import { loadDlnTransfers } from '../../lib/dlnHistory.js';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fmtUsd } from '../../lib/format';
@@ -46,12 +47,14 @@ export default function CrossChainHistory({ wallet, limit = 10, refreshKey = 0, 
     setState('loading');
     try {
       const history = await crossChainService.getHistory(wallet, { limit });
-      setRows(history);
+      const local = loadDlnTransfers(wallet).filter((r) => !history.some((h) => h.sourceTxHash === r.sourceTxHash));
+      setRows([...local, ...history].sort((a, b) => b.createdAt - a.createdAt));
       setState('ready');
     } catch {
       /* An unreachable history endpoint shows as unavailable rather than as an
          empty list: "you have no transfers" is a different claim from "we
          could not read your transfers". */
+      setRows(loadDlnTransfers(wallet));
       setState('unavailable');
     }
   }, [wallet, limit]);
@@ -123,6 +126,7 @@ export default function CrossChainHistory({ wallet, limit = 10, refreshKey = 0, 
               </div>
 
               <div className="xcc-status-links">
+                {row.provider === 'dln' && row.sourceTxHash && <a href={`https://app.debridge.finance/orders?s=${encodeURIComponent(row.sourceTxHash)}`} target="_blank" rel="noopener noreferrer">deBridge ↗</a>}
                 {explorerLink(row.fromChain, row.sourceTxHash) && (
                   <a
                     href={explorerLink(row.fromChain, row.sourceTxHash)}

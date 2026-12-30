@@ -57,7 +57,9 @@ export default function InsuranceMarketplace() {
   const [type, setType] = useState(TYPES.includes(sp.get('type')) ? sp.get('type') : 'smart-contract');
   const [chainId, setChainId] = useState(CHAINS.some((c) => c.id === Number(sp.get('chain'))) ? Number(sp.get('chain')) : 1);
   const [amount, setAmount] = useState(sp.get('amount') || '10000');
-  const [duration, setDuration] = useState(DURATION_CHOICES.includes(Number(sp.get('duration'))) ? sp.get('duration') : '28');
+  const requestedDuration = Number(sp.get('duration'));
+  const [duration, setDuration] = useState(Number.isInteger(requestedDuration) && requestedDuration >= 1 && requestedDuration <= 365 ? String(requestedDuration) : '28');
+  const durationChoices = [...new Set([...DURATION_CHOICES, Number(duration)])].sort((a, b) => a - b);
   const [productId, setProductId] = useState(sp.get('product') || '');
   const [products, setProducts] = useState([]);
   const [productsState, setProductsState] = useState('loading'); // loading | ready | error
@@ -353,7 +355,7 @@ export default function InsuranceMarketplace() {
             <span className="ins-label-hint">{t('insurance.market.durationHint')}</span>
           </div>
           <div className="ins-opts grid" role="radiogroup" aria-label={t('insurance.market.duration')}>
-            {DURATION_CHOICES.map((d) => (
+            {durationChoices.map((d) => (
               <button key={d} type="button" role="radio" aria-checked={Number(duration) === d} className={'ins-opt' + (Number(duration) === d ? ' is-on' : '')} onClick={() => setDuration(String(d))}>
                 {d} <small>{t('insurance.market.daysShort')}</small>
               </button>

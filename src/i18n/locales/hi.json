@@ -1137,6 +1137,7 @@
     }
   },
   "bridge": {
+    "safety": { "nativeValue": "भेजा गया नेटिव मूल्य (नेटिव इनपुट सहित)" },
     "emptyHint": "सर्वोत्तम मार्ग और शुल्क देखने के लिए राशि दर्ज करें।",
     "amount": "राशि",
     "mode": {
@@ -3604,7 +3605,11 @@
       "doneTitle": "Coverage activated.",
       "signedBy": "Signed by",
       "txHash": "Transaction hash",
-      "viewCoverage": "View coverage"
+      "viewCoverage": "View coverage",
+      "retryVerification": "फिर सत्यापन करें",
+      "verificationRetryNote": "यह खरीद पहले ही भेजी जा चुकी है। फिर प्रयास केवल रसीद जाँचता है; दोबारा खरीद नहीं करता।",
+      "recoveryHash": "पिछली खरीद का लेनदेन हैश (केवल सत्यापन)",
+      "verifyExisting": "पिछला लेनदेन सत्यापित करें"
     },
     "types": {
       "smart-contract": "Smart contract",
@@ -3624,7 +3629,17 @@
     "providerUnavailable": "Provider temporarily unavailable",
     "unknown": "Unknown",
     "reason": {
-      "PRODUCT_REQUIRED": "पहले बीमा कराने वाला प्रोटोकॉल चुनें।"
+      "PRODUCT_REQUIRED": "पहले बीमा कराने वाला प्रोटोकॉल चुनें।",
+      "COVERAGE_NOT_RENEWABLE": "इस कवरेज का नवीनीकरण नहीं हो सकता। इसके बजाय नई खरीद की समीक्षा करें।",
+      "RECEIPT_STORE_UNAVAILABLE": "अभी रसीद का स्वामित्व सुरक्षित रूप से दर्ज नहीं हो सकता। कोई कवरेज सक्रिय नहीं हुआ। बाद में फिर सत्यापन करें।",
+      "PURCHASE_IN_PROGRESS": "खरीद अनुरोध पहले से चल रहा है।",
+      "PURCHASE_JOURNAL_UNAVAILABLE": "लेनदेन की सार्वजनिक स्थिति सहेजी नहीं जा सकी। वॉलेट को कोई नया अनुरोध नहीं भेजा गया।",
+      "PURCHASE_SUBMISSION_UNKNOWN": "वॉलेट ने लेनदेन भेज दिया हो सकता है। पहले वॉलेट या एक्सप्लोरर देखें; यह खरीद अपने आप दोबारा नहीं भेजी जाएगी।",
+      "CHAIN_MISMATCH": "खरीद वाले नेटवर्क पर जाएँ।",
+      "WALLET_ADDRESS_MISMATCH": "वह वॉलेट जोड़ें जिसने यह खरीद तैयार की थी।",
+      "RECEIPT_HASH_MISMATCH": "रसीद इस लेनदेन से मेल नहीं खाती।",
+      "SANDBOX_PROVIDER_DISABLED_IN_PRODUCTION": "उत्पादन में परीक्षण बीमा बंद है।",
+      "COVERAGE_VERIFICATION_UNAVAILABLE": "इस प्रदाता के कवरेज का सत्यापन उपलब्ध नहीं है। खरीद तैयार नहीं की गई और भुगतान नहीं माँगा जा रहा।"
     },
     "explain": {
       "summaryHint": "अभिरक्षा, खरीद प्रक्रिया, जोखिम इनपुट, हर शुल्क और दावों का निपटान",
@@ -3633,6 +3648,9 @@
       "sectionRisk": "{{count}} इनपुट, कोई अनुमान नहीं",
       "sectionFees": "हस्ताक्षर से पहले मदवार",
       "sectionClaims": "साक्ष्य-आधारित, कभी स्वचालित नहीं"
+    },
+    "coverage": {
+      "renewReview": "नई कीमत और शर्तों की समीक्षा करें। आपका मौजूदा कवरेज नहीं बढ़ाया गया है।"
     }
   },
   "farm": {
@@ -4094,7 +4112,11 @@
     },
     "universe": {
       "unavailable": "टोकन सूची लोड नहीं हो सकी। स्वैप करने के लिए मिंट पता पेस्ट करें।"
-    }
+    },
+    "err": {
+      "CONFIRMATION_PENDING": "लेनदेन भेजा गया; पुष्टि लंबित है। अगले स्वैप से पहले स्थिति जाँचें।"
+    },
+    "usdBudgetNote": "चुना बजट: {{amount}} USD। मौजूदा विनिमय दर देखकर टोकन राशि दर्ज करें।"
   },
   "perp": {
     "positions": {

@@ -400,7 +400,7 @@
     "test:settings-hub": "vite build -c test/vite.settings-hub.mjs --logLevel error && node test/run-one-probe.mjs ./.out/settingshub/settings-hub-probe.js",
     "test:launch-page": "vite build -c test/vite.launchhunt.mjs --logLevel error && node test/run-one-probe.mjs ./.out/launchhunt/launch-crash-hunt-probe.js",
     "compile:fbt-insurance": "node scripts/compile-fbt-insurance.mjs",
-    "test:insurance": "node scripts/compile-fbt-insurance.mjs && node test/insurance/insurance-core-probe.mjs && node test/insurance/insurance-security-probe.mjs && node test/insurance/insurance-production-probe.mjs && node test/insurance/insurance-quote-serialize-probe.mjs && node test/insurance/insurance-contract-probe.mjs && node test/insurance/insurance-marketplace-probe.mjs && npm run test:insurance-ui",
+    "test:insurance": "node scripts/compile-fbt-insurance.mjs && node test/insurance/insurance-core-probe.mjs && node test/insurance/insurance-security-probe.mjs && node test/insurance/insurance-production-probe.mjs && node test/insurance/insurance-quote-serialize-probe.mjs && node test/insurance/insurance-contract-probe.mjs && node test/insurance/insurance-marketplace-probe.mjs && npm run test:insurance-ui && npm run test:insurance-safety",
     "test:insurance-ui": "vitest run test/insurance/insurance-marketplace-ui.test.jsx test/insurance/ins-errors.test.js test/insurance/insurance-risk-fallback.test.mjs",
     "test:insurance-errors": "vitest run test/insurance/ins-errors.test.js",
     "test:split-router": "node scripts/compile-split-router.mjs && node test/split-router/split-router-contract-probe.mjs && node test/split-router/split-router-evm-rehearsal.mjs && vitest run test/split-router-defi.test.js",
@@ -476,7 +476,9 @@
     "test:channel": "node --test test/channel-editorial.test.mjs",
     "test:telegram-tools": "node --test test/bot-upgrade.test.mjs test/bot-market-tools.test.mjs && node test/bot-help-probe.mjs",
     "start:telegram": "node server/telegramBotRunner.js",
-    "test:agent-connections": "npm run test:agent-workspace && vitest run test/neuromorphic-ui.test.jsx test/cortex-observation.test.jsx test/cortex-worker-recovery.test.jsx test/openquantum-result-ui.test.jsx --maxWorkers=1 --no-file-parallelism"
+    "test:agent-connections": "npm run test:agent-workspace && vitest run test/neuromorphic-ui.test.jsx test/cortex-observation.test.jsx test/cortex-worker-recovery.test.jsx test/openquantum-result-ui.test.jsx --maxWorkers=1 --no-file-parallelism",
+    "test:insurance-safety": "vitest run test/functional-audit-insurance.test.js test/insurance/insurance-receipt-binding.test.js test/insurance/insurance-receipt-atomic.test.js test/insurance/insurance-checkout-execution.test.js test/insurance/insurance-safety-ui.test.jsx test/insurance/insurance-purchase-reference.test.js test/insurance/insurance-purchase-concurrency.test.js test/insurance/insurance-lazy-copy.test.js --maxWorkers=1 --no-file-parallelism",
+    "test:functional-safety": "vitest run test/functional-audit-*.test.js test/financial-safety-recovery.test.js --maxWorkers=1 --no-file-parallelism"
   },
   "dependencies": {
     "@capacitor/browser": "^6.0.6",

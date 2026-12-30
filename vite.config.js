@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { assertFarmRollout } from './scripts/farm-rollout-policy.mjs';
+import { englishBootCopy } from './scripts/english-boot-copy.mjs';
 import { vendorKronosOrt } from './scripts/vendor-kronos-ort.mjs';
 
 /*
@@ -231,7 +232,7 @@ function vendorKronosOrtEngine() {
 }
 
 export default defineConfig({
-  plugins: [react(), stripDisabledLocaleCopy(), stripSpeculativeVocabulary(), vendorKronosOrtEngine()],
+  plugins: [react(), englishBootCopy({ transformLocale: stripDisabledLocaleCopy().transform }), stripDisabledLocaleCopy(), stripSpeculativeVocabulary(), vendorKronosOrtEngine()],
 
   /*
    * `@dydxprotocol/v4-client-js` imports `https-proxy-agent` even though the

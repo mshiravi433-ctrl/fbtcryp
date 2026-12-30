@@ -1137,6 +1137,7 @@
     }
   },
   "bridge": {
+    "safety": { "nativeValue": "Valeur native envoyée (entrée native comprise)" },
     "emptyHint": "Saisissez un montant pour voir le meilleur itinéraire et ses frais.",
     "amount": "Montant",
     "mode": {
@@ -3604,7 +3605,11 @@
       "doneTitle": "Couverture activée.",
       "signedBy": "Signé par",
       "txHash": "Hash de transaction",
-      "viewCoverage": "Voir la couverture"
+      "viewCoverage": "Voir la couverture",
+      "retryVerification": "Réessayer la vérification",
+      "verificationRetryNote": "Cet achat a déjà été envoyé. Réessayer vérifie uniquement le reçu, sans nouvel achat.",
+      "recoveryHash": "Hash d’un achat existant (vérification uniquement)",
+      "verifyExisting": "Vérifier la transaction existante"
     },
     "types": {
       "smart-contract": "Contrat intelligent",
@@ -3624,7 +3629,17 @@
     "providerUnavailable": "Fournisseur temporairement indisponible",
     "unknown": "Inconnu",
     "reason": {
-      "PRODUCT_REQUIRED": "Choisissez d’abord le protocole à assurer."
+      "PRODUCT_REQUIRED": "Choisissez d’abord le protocole à assurer.",
+      "COVERAGE_NOT_RENEWABLE": "Cette couverture ne peut pas être renouvelée. Examinez un nouvel achat.",
+      "RECEIPT_STORE_UNAVAILABLE": "Impossible d’enregistrer sûrement le rattachement du reçu. Aucune couverture activée. Réessayez la vérification plus tard.",
+      "PURCHASE_IN_PROGRESS": "Une demande d’achat est déjà en cours.",
+      "PURCHASE_JOURNAL_UNAVAILABLE": "Impossible d’enregistrer la progression publique de la transaction. Aucune nouvelle demande envoyée au portefeuille.",
+      "PURCHASE_SUBMISSION_UNKNOWN": "Le portefeuille a peut-être envoyé la transaction. Vérifiez d’abord le portefeuille ou l’explorateur ; cet achat ne sera pas renvoyé automatiquement.",
+      "CHAIN_MISMATCH": "Passez sur le réseau de cet achat.",
+      "WALLET_ADDRESS_MISMATCH": "Connectez le portefeuille ayant préparé cet achat.",
+      "RECEIPT_HASH_MISMATCH": "Le reçu ne correspond pas à cette transaction.",
+      "SANDBOX_PROVIDER_DISABLED_IN_PRODUCTION": "L’assurance de test est désactivée en production.",
+      "COVERAGE_VERIFICATION_UNAVAILABLE": "La vérification de couverture de ce fournisseur est indisponible. Aucun achat préparé ni paiement demandé."
     },
     "explain": {
       "summaryHint": "Garde des fonds, parcours d’achat, critères de risque, chaque frais et traitement des sinistres",
@@ -3633,6 +3648,9 @@
       "sectionRisk": "{{count}} critères, sans approximation",
       "sectionFees": "Détaillés avant signature",
       "sectionClaims": "Fondés sur des preuves, jamais automatiques"
+    },
+    "coverage": {
+      "renewReview": "Examinez le nouveau devis et ses conditions. Votre couverture actuelle n’a pas été prolongée."
     }
   },
   "farm": {
@@ -4094,7 +4112,11 @@
     },
     "universe": {
       "unavailable": "Impossible de charger la liste. Collez une adresse mint pour l’échanger quand même."
-    }
+    },
+    "err": {
+      "CONFIRMATION_PENDING": "Transaction envoyée, confirmation en attente. Vérifiez son état avant un autre échange."
+    },
+    "usdBudgetNote": "Budget choisi : {{amount}} USD. Saisissez la quantité de jetons après vérification du taux actuel."
   },
   "perp": {
     "positions": {

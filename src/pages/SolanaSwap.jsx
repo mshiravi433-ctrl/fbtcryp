@@ -1,3 +1,4 @@
+import { settleSolanaBroadcast, pendingSolanaSwap } from '../lib/solanaSettlement.js';
 import SwapDirectionButton from '../components/SwapDirectionButton';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
@@ -113,6 +114,7 @@ export default function SolanaSwap({ embedded = false }) {
    */
   const navigate = useNavigate();
   const [address, setAddress] = useState(() => solanaAddress());
+  const currentAddress = useRef(address); currentAddress.current = address;
   const [solSheetOpen, setSolSheetOpen] = useState(false);
   const [walletBalances, setWalletBalances] = useState(null);
   const [balanceLoading, setBalanceLoading] = useState(false);
@@ -221,6 +223,7 @@ export default function SolanaSwap({ embedded = false }) {
    * ?to=<scam mint> URL would otherwise have a one-tap phishing vector.
    */
   const [searchParams, setSearchParams] = useSearchParams();
+  const [budgetUsd] = useState(() => { const v = searchParams.get('budgetUsd'); return /^\d+(?:\.\d{1,2})?$/.test(v || '') && Number(v) > 0 ? v : null; });
   useEffect(() => {
     const to = searchParams.get('to');
     if (!to) return;
@@ -253,6 +256,7 @@ export default function SolanaSwap({ embedded = false }) {
     const next = new URLSearchParams(searchParams);
     next.delete('to');
     next.delete('side');
+    next.delete('budgetUsd');
     setSearchParams(next, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -381,6 +385,10 @@ export default function SolanaSwap({ embedded = false }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const [txErr, setTxErr] = useState(null);
+  useEffect(() => {
+    const previous = pendingSolanaSwap(address);
+    setResult((old) => previous ? { signature: previous.txHash, recordId: previous.id, owner: previous.owner, pending: true } : old?.owner && old.owner !== address ? null : old);
+  }, [address]);
 
   // Paste-a-mint support, which is how memecoins are actually found.
   const [customMint, setCustomMint] = useState('');
@@ -685,7 +693,7 @@ export default function SolanaSwap({ embedded = false }) {
     setOrder(null);
     setQuoteComparisons([]);
     setQuoteErr(null);
-    setResult(null);
+    setResult((previous) => previous?.pending ? previous : null);
     setTxErr(null);
 
     const base = toBaseUnits(amount, fromToken.decimals);
@@ -1027,6 +1035,25 @@ export default function SolanaSwap({ embedded = false }) {
   };
 
   const swap = async () => {
+    if (result?.pending) {
+      if (busy) return;
+      setBusy(true);
+      try {
+        const settlement = await settleSolanaBroadcast({ signature: result.signature, recordId: result.recordId });
+        if (currentAddress.current !== address) return;
+        if (settlement.status === 'pending') { setTxErr('CONFIRMATION_PENDING'); return; }
+        if (settlement.status === 'failed') { setResult(null); setTxErr(settlement.code); return; }
+        if (result.recordId) confirmSwap(result.recordId, result.signature);
+        if (result.owner === address) {
+          const rewards = useAppStore.getState();
+          if (!rewards.pointsLog?.some((p) => p.action === 'swap' && p.signature === result.signature)) rewards.awardPoints('swap', POINT_VALUES.swap, { network: 'solana', signature: result.signature });
+          rewards.completeQuest('firstSwap');
+        }
+        setResult({ ...result, pending: false }); setTxErr(null);
+        setAmount(''); setOrder(null); loadWalletBalances();
+      } finally { setBusy(false); }
+      return;
+    }
     if (!order || busy || !address) return;
     setBusy(true);
     setTxErr(null);
@@ -1208,8 +1235,10 @@ export default function SolanaSwap({ embedded = false }) {
       let signature;
       /* Record a pending Solana swap on the device ledger before signing, so
          the history shows «در حال اجرا» even while the wallet prompt is up. */
+      if (currentAddress.current !== address || solanaAddress() !== address) throw new Error('ACCOUNT_CHANGED');
       solRecordId = recordSwap({
         network: 'solana',
+        owner: address, fromMint: fromToken.mint, toMint: toToken.mint,
         chainId: null,
         chainName: 'Solana',
         from: amount,
@@ -1261,13 +1290,22 @@ export default function SolanaSwap({ embedded = false }) {
          * swapped by accident.
          */
         signature = await signAndSendSolana(built.transaction, built.versioned);
+        const settlement = await settleSolanaBroadcast({ signature, recordId: solRecordId });
+        if (settlement.status !== 'confirmed') {
+          if (settlement.status === 'failed') throw new Error(settlement.code);
+          if (currentAddress.current !== address) return;
+          setResult({ signature, recordId: solRecordId, owner: address, pending: true });
+          setTxErr('CONFIRMATION_PENDING');
+          return; // No rewards or success for broadcast-only evidence.
+        }
       }
 
       if (signature) {
         if (solRecordId) confirmSwap(solRecordId, signature);
-        setResult({ signature });
+        if (currentAddress.current !== address) return;
+        setResult({ signature, owner: address });
         const rewards = useAppStore.getState();
-        rewards.awardPoints('swap', POINT_VALUES.swap, {
+        if (!rewards.pointsLog?.some((p) => p.action === 'swap' && p.signature === signature)) rewards.awardPoints('swap', POINT_VALUES.swap, {
           network: 'solana',
           signature
         });
@@ -1635,6 +1673,7 @@ export default function SolanaSwap({ embedded = false }) {
               {t('solana.balanceLabel')}: {balanceLoading ? '…' : (sourceBalance ?? '—')} {fromToken.symbol}
             </span>
           </div>
+          {budgetUsd && <p className="faint">{t('solana.usdBudgetNote', { amount: budgetUsd })}</p>}
           <div className="sol-swap-box-body">
             <SolanaTokenChip
               token={fromToken}
@@ -1952,7 +1991,8 @@ export default function SolanaSwap({ embedded = false }) {
 
         {result?.signature && (
           <div className="notice" style={{ marginTop: 11 }}>
-            {t('swap.success')}
+            {result.pending ? t('solana.err.CONFIRMATION_PENDING') : t('swap.success')}
+            {result.pending && <button className="btn btn-ghost btn-sm" onClick={swap} disabled={busy}>{t('crossChain.refresh')}</button>}
             <a
               href={`https://solscan.io/tx/${result.signature}`}
               target="_blank"

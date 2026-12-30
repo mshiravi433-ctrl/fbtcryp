@@ -140,7 +140,7 @@ export async function recordPayout({ claimId, txHash, amountMicro, recipient, ch
         throw Object.assign(new Error('CLAIM_NOT_APPROVED'), { code: 'CLAIM_NOT_APPROVED' });
       }
       const amt = amountMicro != null ? (typeof amountMicro === 'bigint' ? amountMicro : toMicro(amountMicro)) : claim.approvedPayoutMicro;
-      if (await receiptAlreadyProcessed(txHash, 'payout')) throw Object.assign(new Error('RECEIPT_ALREADY_PROCESSED'), { code: 'RECEIPT_ALREADY_PROCESSED' });
+      if (await receiptAlreadyProcessed(txHash, 'payout', chainId ?? claim.chainId)) throw Object.assign(new Error('RECEIPT_ALREADY_PROCESSED'), { code: 'RECEIPT_ALREADY_PROCESSED' });
       const receipt = await verifyReceipt({
         kind: 'payout', providerId: claim.providerId, txHash, chainId: chainId ?? claim.chainId,
         owner: claim.owner, recipient, amountMicro: amt, claimId

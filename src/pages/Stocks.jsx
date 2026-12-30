@@ -1,3 +1,4 @@
+import { equityBuyUrl } from '../lib/equityBuy.js';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
@@ -787,7 +788,8 @@ export default function Stocks() {
    */
   const buy = (asset) => {
     haptic?.('select');
-    navigate(`/solana?to=${encodeURIComponent(asset.mint)}`);
+    const url = equityBuyUrl(asset, amount);
+    if (url) navigate(url);
   };
 
   /*

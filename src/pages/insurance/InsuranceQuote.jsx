@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ethers } from 'ethers';
+import { submitInsurancePurchase } from '../../lib/insuranceExecution.js';
 import { insuranceApi, usd } from '../../lib/insuranceClient.js';
 import { statusLabel, typeLabel, reasonLabel, claimLabel } from './insStatus.js';
 import { insuranceError } from './insErrors.js';
@@ -22,35 +22,51 @@ export default function InsuranceQuote() {
   const [actErr, setActErr] = useState('');
   const [signedBy, setSignedBy] = useState(null);
   const [txHash, setTxHash] = useState(null);
+  const [recoveryHash, setRecoveryHash] = useState('');
   const nav = useNavigate();
+  const actionLock = useRef(false);
+  const actionContext = `${quoteId}:${String(wallet).toLowerCase()}:${chainId}`;
+  const currentContext = useRef({ key: actionContext });
+  if (currentContext.current.key !== actionContext) currentContext.current = { key: actionContext };
+  const contextVersion = currentContext.current;
+  const alive = useRef(false);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const isCurrent = () => alive.current && currentContext.current === contextVersion;
 
   useEffect(() => {
+    let alive = true;
+    setQuote(null); setIntent(null); setTxHash(null); setSignedBy(null); setRecoveryHash(''); setErr(''); setActErr(''); setStage('load');
     insuranceApi.quoteById(quoteId)
-      .then((res) => { if (!res.ok) { setErr(res.errors?.[0]?.code || 'QUOTE_UNAVAILABLE'); return; } setQuote(res.data.quote); setStage('ready'); })
+      .then((res) => { if (!alive) return; if (!res.ok) { setErr(res.errors?.[0]?.code || 'QUOTE_UNAVAILABLE'); return; } setQuote(res.data.quote); setStage('ready'); })
       /* The heading below runs this through reasonLabel, so a code stays a
          code and a sentence stays a sentence — one line either way. */
-      .catch((e) => setErr(insuranceError(e, t).text));
-  }, [quoteId]);
+      .catch((e) => { if (alive) setErr(insuranceError(e, t).text); });
+    return () => { alive = false; };
+  }, [quoteId, wallet, chainId]);
 
   async function createIntent() {
-    const yes = await confirm({
-      title: t('insurance.quote.confirmTitle'),
-      message: t('insurance.quote.confirmBody', { coverage: usd(quote.coverageAmountMicro), total: usd(quote.totalCostMicro) }),
-      confirmLabel: t('insurance.quote.confirmPrepare')
-    });
-    if (!yes) return;
-    setActErr('');
+    if (actionLock.current) return;
+    actionLock.current = true;
     try {
-      const res = await insuranceApi.purchaseIntent({ quoteId, walletAddress: wallet, idempotencyKey: `buy-${quoteId}-${Date.now()}` });
+      const yes = await confirm({
+        title: t('insurance.quote.confirmTitle'),
+        message: t('insurance.quote.confirmBody', { coverage: usd(quote.coverageAmountMicro), total: usd(quote.totalCostMicro) }),
+        confirmLabel: t('insurance.quote.confirmPrepare')
+      });
+      if (!yes || !isCurrent()) return;
+      setActErr('');
+      const res = await insuranceApi.purchaseIntent({ quoteId, walletAddress: wallet, idempotencyKey: `buy-${quoteId}` });
+      if (!isCurrent()) return;
       setIntent(res.data || res); setStage('prepared');
       notify(t('insurance.quote.preparedToast'), 'info');
     } catch (e) {
       /* One line, named by cause — see ./insErrors.js. The raw envelope is
          behind the alert's details toggle, never in the toast. */
+      if (!isCurrent()) return;
       const mapped = insuranceError(e, t);
       setActErr(mapped);
       notify(mapped.text, 'error');
-    }
+    } finally { actionLock.current = false; }
   }
 
   const isLive = intent?.prepared?.sandbox === false || quote?.sandbox === false;
@@ -65,67 +81,52 @@ export default function InsuranceQuote() {
    *    resulting txHash is verified on-chain by the server before activation.
    *  - Sandbox (dev/test only): a clearly-labelled simulated signature.
    */
-  async function signAndActivate() {
+  async function signAndActivate(manualHash = null) {
+    if (actionLock.current) return;
+    actionLock.current = true;
     setActErr('');
-    let finalHash = null;
+    let finalHash = typeof manualHash === 'string' && /^0x[0-9a-f]{64}$/i.test(manualHash) ? manualHash : txHash;
     try {
       if (isLive && liveTx) {
-        if (!connected || !getEip1193Provider) {
-          notify(t('insurance.quote.connectToSign'), 'error');
-          return;
+        if (!finalHash) {
+          if (!connected || !getEip1193Provider) {
+            notify(t('insurance.quote.connectToSign'), 'error');
+            return;
+          }
+          const yes = await confirm({ title: t('insurance.quote.signTitle'), message: t('insurance.quote.signBodyLive'), confirmLabel: t('insurance.quote.openWallet') });
+          if (!yes || !isCurrent()) return;
+          setStage('signing');
+          finalHash = await submitInsurancePurchase({ prepared, owner: wallet,
+            chainId: quote.chainId, coverageId: intent.coverageId,
+            provider: getEip1193Provider(), onHash: (hash) => { if (isCurrent()) setTxHash(hash); } });
+          if (!isCurrent()) return;
+          setSignedBy(wallet);
         }
-        const prov = getEip1193Provider();
-        const yes = await confirm({ title: t('insurance.quote.signTitle'), message: t('insurance.quote.signBodyLive'), confirmLabel: t('insurance.quote.openWallet') });
-        if (!yes) return;
-        setStage('signing');
-        const eip1193 = typeof prov.request === 'function' ? prov : null;
-        if (!eip1193) throw new Error('EIP-1193 provider unavailable');
-        // 1. ERC-20 approval (only when the provider contract needs it)
-        if (approvalTx) {
-          await eip1193.request({
-            method: 'eth_sendTransaction',
-            params: [{
-              from: wallet,
-              to: approvalTx.tokenAddress,
-              data: new ethers.Interface(['function approve(address,uint256)']).encodeFunctionData('approve', [approvalTx.spender, BigInt(approvalTx.amount)]),
-              value: '0x0'
-            }]
-          });
-          // Approval broadcast — wait briefly for inclusion before the buy call.
-          await new Promise((r) => setTimeout(r, 4000));
-        }
-        // 2. The provider purchase transaction (CoverBroker.buyCover / buyCoverV3)
-        finalHash = await eip1193.request({
-          method: 'eth_sendTransaction',
-          params: [{
-            from: liveTx.from || wallet,
-            to: liveTx.to,
-            data: liveTx.data,
-            value: ethers.toQuantity(BigInt(liveTx.value || '0'))
-          }]
-        });
-        setSignedBy(wallet);
-        setTxHash(finalHash);
-      } else if (!isLive) {
+      } else if (!isLive && !finalHash) {
         // SANDBOX path — never rendered in production (no sandbox providers there).
         const yes = await confirm({ title: t('insurance.quote.sandboxSignTitle'), message: t('insurance.quote.sandboxSignBody'), confirmLabel: t('insurance.quote.sandboxSignGo'), danger: true });
-        if (!yes) return;
+        if (!yes || !isCurrent()) return;
         setStage('signing');
         if (connected && getEip1193Provider) {
           const prov = getEip1193Provider();
           if (typeof prov.request === 'function') {
             const payload = `FBT Protection purchase\ncoverage ${intent.coverageId}\nquote ${quote.quoteId}\nprovider ${quote.provider}\nchain ${chainLabel}\nprefix FBT-INS-SANDBOX\nnonce ${Date.now()}`;
             await prov.request({ method: 'personal_sign', params: [payload, wallet] });
+            if (!isCurrent()) return;
             setSignedBy(wallet);
           }
         }
         finalHash = '0x' + Math.random().toString(16).slice(2, 66);
-      } else {
+      } else if (!finalHash) {
         notify(t('insurance.quote.connectToSign'), 'error');
         return;
       }
 
+      if (!isCurrent()) return;
+      setTxHash(finalHash);
+      setStage('signing');
       const res = await insuranceApi.activate({ coverageId: intent.coverageId, owner: wallet, txHash: finalHash, chainId: quote.chainId });
+      if (!isCurrent()) return;
       if (!res.ok) {
         const e0 = res.errors?.[0] || {};
         /* keep the machine code on the Error so the mapper can translate it by
@@ -134,6 +135,10 @@ export default function InsuranceQuote() {
         err.code = e0.code || 'ACTIVATION_FAILED';
         err.detail = res.errors;
         throw err;
+      }
+      if (res.data?.coverage?.status && res.data.coverage.status !== 'ACTIVE') {
+        nav(`/insurance/coverage/${intent.coverageId}`);
+        return;
       }
       setStage('done');
       notify(t('insurance.quote.activatedToast'), 'success');
@@ -147,12 +152,13 @@ export default function InsuranceQuote() {
          The «موجودی کافی نیست…» Persian literal that used to sit in
          `defaultValue:` (a key that exists in no locale file) is gone with it:
          hardcoded target text is not translation. */
+      if (!isCurrent()) return;
       const mapped = insuranceError(e, t);
       setActErr(mapped);
       /* A rejection is not a fault — say it quietly and briefly. */
       notify(mapped.text, 'error');
       setStage('prepared');
-    }
+    } finally { actionLock.current = false; }
   }
 
   if (err) return (
@@ -264,8 +270,13 @@ export default function InsuranceQuote() {
             <>
               <div className="ins-row"><span>{t('insurance.quote.contract')}</span><code>{liveTx.to}</code></div>
               <div className="ins-row"><span>{t('insurance.quote.mode')}</span><span className="ins-chip LIVE">{statusLabel(t, 'LIVE')} · {t('insurance.quote.unsigned')}</span></div>
-              <div className="ins-note"><InsIconLock /><span>{t('insurance.quote.liveSignNote')}</span></div>
-              <div className="ins-form-actions"><button className="ins-btn ins-cta" onClick={signAndActivate} disabled={stage === 'signing' || !connected}>{stage === 'signing' ? t('insurance.quote.signing') : t('insurance.quote.signLive')}</button></div>
+              <div className="ins-note"><InsIconLock /><span>{txHash ? t('insurance.quote.verificationRetryNote') : t('insurance.quote.liveSignNote')}</span></div>
+              <label className="ins-field">
+                <span>{t('insurance.quote.recoveryHash')}</span>
+                <input dir="ltr" value={recoveryHash} onChange={(e) => setRecoveryHash(e.target.value.trim())} placeholder="0x…" autoComplete="off" />
+              </label>
+              <button className="ins-btn ghost small" disabled={!/^0x[0-9a-f]{64}$/i.test(recoveryHash)} onClick={() => signAndActivate(recoveryHash)}>{t('insurance.quote.verifyExisting')}</button>
+              <div className="ins-form-actions"><button className="ins-btn ins-cta" onClick={signAndActivate} disabled={stage === 'signing' || (!connected && !txHash)}>{stage === 'signing' ? t('insurance.quote.signing') : txHash ? t('insurance.quote.retryVerification') : t('insurance.quote.signLive')}</button></div>
             </>
           ) : (
             <>

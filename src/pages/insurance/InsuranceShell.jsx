@@ -1,3 +1,5 @@
+import i18n from '../../i18n/index.js';
+import { registerInsuranceEnglish } from '../../i18n/insuranceEnglish.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
@@ -9,6 +11,9 @@ import { IconX } from '../../components/Icons.jsx';
 import InsuranceExplain from './InsuranceExplain.jsx';
 import { InsIconShield, InsIconWallet, InsIconChevronEnd, INS_TAB_ICONS } from './InsuranceIcons.jsx';
 import './insurance.css';
+
+// The route chunk is loaded before rendering any insurance page.
+registerInsuranceEnglish(i18n);
 
 const TABS = [
   { to: '/insurance', key: 'insurance.tabs.dashboard', icon: 'dashboard', end: true },
