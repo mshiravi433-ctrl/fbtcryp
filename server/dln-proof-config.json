@@ -1,0 +1,272 @@
+{
+  "_provenance": {
+    "package": "@debridge-finance/dln-client",
+    "version": "8.3.6",
+    "source": "https://registry.npmjs.org/@debridge-finance/dln-client/-/dln-client-8.3.6.tgz",
+    "scope": "Default EVM deployments and event ABI; simple EVM-to-EVM orders only",
+    "upstreamLicense": "GPL-3.0-only"
+  },
+  "addresses": {
+    "source": "0xeF4fB24aD0916217251F553c0596F8Edc630EB66",
+    "destination": "0xE7351Fd770A37282b91D153Ee690B63579D6dd7f"
+  },
+  "abi": {
+    "DlnSource": [
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "components": [
+              {
+                "internalType": "uint64",
+                "name": "makerOrderNonce",
+                "type": "uint64"
+              },
+              {
+                "internalType": "bytes",
+                "name": "makerSrc",
+                "type": "bytes"
+              },
+              {
+                "internalType": "uint256",
+                "name": "giveChainId",
+                "type": "uint256"
+              },
+              {
+                "internalType": "bytes",
+                "name": "giveTokenAddress",
+                "type": "bytes"
+              },
+              {
+                "internalType": "uint256",
+                "name": "giveAmount",
+                "type": "uint256"
+              },
+              {
+                "internalType": "uint256",
+                "name": "takeChainId",
+                "type": "uint256"
+              },
+              {
+                "internalType": "bytes",
+                "name": "takeTokenAddress",
+                "type": "bytes"
+              },
+              {
+                "internalType": "uint256",
+                "name": "takeAmount",
+                "type": "uint256"
+              },
+              {
+                "internalType": "bytes",
+                "name": "receiverDst",
+                "type": "bytes"
+              },
+              {
+                "internalType": "bytes",
+                "name": "givePatchAuthoritySrc",
+                "type": "bytes"
+              },
+              {
+                "internalType": "bytes",
+                "name": "orderAuthorityAddressDst",
+                "type": "bytes"
+              },
+              {
+                "internalType": "bytes",
+                "name": "allowedTakerDst",
+                "type": "bytes"
+              },
+              {
+                "internalType": "bytes",
+                "name": "allowedCancelBeneficiarySrc",
+                "type": "bytes"
+              },
+              {
+                "internalType": "bytes",
+                "name": "externalCall",
+                "type": "bytes"
+              }
+            ],
+            "indexed": false,
+            "internalType": "struct DlnOrderLib.Order",
+            "name": "order",
+            "type": "tuple"
+          },
+          {
+            "indexed": false,
+            "internalType": "bytes32",
+            "name": "orderId",
+            "type": "bytes32"
+          },
+          {
+            "indexed": false,
+            "internalType": "bytes",
+            "name": "affiliateFee",
+            "type": "bytes"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "nativeFixFee",
+            "type": "uint256"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "percentFee",
+            "type": "uint256"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint32",
+            "name": "referralCode",
+            "type": "uint32"
+          },
+          {
+            "indexed": false,
+            "internalType": "bytes",
+            "name": "payload",
+            "type": "bytes"
+          }
+        ],
+        "name": "CreatedOrder",
+        "type": "event"
+      }
+    ],
+    "DlnDestination": [
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "components": [
+              {
+                "internalType": "uint64",
+                "name": "makerOrderNonce",
+                "type": "uint64"
+              },
+              {
+                "internalType": "bytes",
+                "name": "makerSrc",
+                "type": "bytes"
+              },
+              {
+                "internalType": "uint256",
+                "name": "giveChainId",
+                "type": "uint256"
+              },
+              {
+                "internalType": "bytes",
+                "name": "giveTokenAddress",
+                "type": "bytes"
+              },
+              {
+                "internalType": "uint256",
+                "name": "giveAmount",
+                "type": "uint256"
+              },
+              {
+                "internalType": "uint256",
+                "name": "takeChainId",
+                "type": "uint256"
+              },
+              {
+                "internalType": "bytes",
+                "name": "takeTokenAddress",
+                "type": "bytes"
+              },
+              {
+                "internalType": "uint256",
+                "name": "takeAmount",
+                "type": "uint256"
+              },
+              {
+                "internalType": "bytes",
+                "name": "receiverDst",
+                "type": "bytes"
+              },
+              {
+                "internalType": "bytes",
+                "name": "givePatchAuthoritySrc",
+                "type": "bytes"
+              },
+              {
+                "internalType": "bytes",
+                "name": "orderAuthorityAddressDst",
+                "type": "bytes"
+              },
+              {
+                "internalType": "bytes",
+                "name": "allowedTakerDst",
+                "type": "bytes"
+              },
+              {
+                "internalType": "bytes",
+                "name": "allowedCancelBeneficiarySrc",
+                "type": "bytes"
+              },
+              {
+                "internalType": "bytes",
+                "name": "externalCall",
+                "type": "bytes"
+              }
+            ],
+            "indexed": false,
+            "internalType": "struct DlnOrderLib.Order",
+            "name": "order",
+            "type": "tuple"
+          },
+          {
+            "indexed": false,
+            "internalType": "bytes32",
+            "name": "orderId",
+            "type": "bytes32"
+          },
+          {
+            "indexed": false,
+            "internalType": "address",
+            "name": "sender",
+            "type": "address"
+          },
+          {
+            "indexed": false,
+            "internalType": "address",
+            "name": "unlockAuthority",
+            "type": "address"
+          }
+        ],
+        "name": "FulfilledOrder",
+        "type": "event"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "",
+            "type": "bytes32"
+          }
+        ],
+        "name": "takeOrders",
+        "outputs": [
+          {
+            "internalType": "enum DlnDestination.OrderTakeStatus",
+            "name": "status",
+            "type": "uint8"
+          },
+          {
+            "internalType": "address",
+            "name": "takerAddress",
+            "type": "address"
+          },
+          {
+            "internalType": "uint256",
+            "name": "giveChainId",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      }
+    ]
+  }
+}

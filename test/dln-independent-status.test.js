@@ -1,0 +1,90 @@
+import { beforeEach, afterEach, it, expect, vi } from 'vitest';
+import { Interface } from 'ethers';
+import config from '../server/dln-proof-config.json';
+import { getDlnTransferStatus } from '../server/dln-status.js';
+const src = new Interface(config.abi.DlnSource), dst = new Interface(config.abi.DlnDestination);
+const erc20 = new Interface(['event Transfer(address indexed from,address indexed to,uint256 value)']);
+const owner = `0x${'a'.repeat(40)}`, receiver = `0x${'b'.repeat(40)}`;
+const giveToken = `0x${'c'.repeat(40)}`, takeToken = `0x${'d'.repeat(40)}`;
+const sourceHash = `0x${'1'.repeat(64)}`, destinationHash = `0x${'2'.repeat(64)}`;
+const sourceBlock = `0x${'3'.repeat(64)}`, destinationBlock = `0x${'4'.repeat(64)}`, orderId = `0x${'5'.repeat(64)}`;
+let row, order, source, destination, tx, fetchedLogs, taken, rpc, chainMismatch;
+const log = (iface,name,values,address) => ({ address, ...iface.encodeEventLog(iface.getEvent(name),values) });
+function rebuild() {
+  source.logs = [log(src,'CreatedOrder',[order,orderId,'0x',1,1,0,'0x'],config.addresses.source)];
+  destination.logs = [log(dst,'FulfilledOrder',[order,orderId,owner,owner],config.addresses.destination),
+    log(erc20,'Transfer',[owner,receiver,200n],takeToken)];
+  fetchedLogs = [{ ...destination.logs[0], transactionHash: destinationHash, blockHash: destinationBlock }];
+}
+beforeEach(() => {
+  chainMismatch = false;
+  row = { provider: 'dln', walletAddress: owner, sourceTxHash: sourceHash, fromChain: '1', toChain: '8453',
+    fromToken: giveToken, toToken: takeToken, fromAmount: '1000', expectedAmount: '190', destinationAddress: receiver };
+  order = [1,owner,1,giveToken,980,8453,takeToken,200,receiver,owner,owner,'0x','0x','0x'];
+  source = { status: '0x1', transactionHash: sourceHash, blockHash: sourceBlock, blockNumber: '0x384', from: owner, to: config.addresses.source };
+  destination = { status: '0x1', transactionHash: destinationHash, blockHash: destinationBlock, blockNumber: '0x3df' };
+  tx = { hash: sourceHash, blockHash: sourceBlock, blockNumber: '0x384', chainId: '0x1', from: owner, to: config.addresses.source, value: '0x0' };
+  taken = [1,owner,1]; rebuild();
+  rpc = vi.fn(async (url,init) => {
+    const chain = String(url).includes('base') ? 8453 : 1;
+    const { method, params } = JSON.parse(init.body);
+    const result = { eth_chainId: chainMismatch ? '0x38' : `0x${chain.toString(16)}`, eth_blockNumber: '0x3e8',
+      eth_getTransactionReceipt: chain === 1 ? source : destination,
+      eth_getTransactionByHash: tx,
+      eth_getBlockByNumber: { number: chain===1?'0x384':'0x3df', hash: chain===1?sourceBlock:destinationBlock, timestamp: '0x64' },
+      eth_call: dst.encodeFunctionResult('takeOrders',taken), eth_getLogs: fetchedLogs }[method];
+    return { ok: true, json: async () => ({ result }) };
+  }); vi.stubGlobal('fetch',rpc);
+});
+afterEach(() => vi.unstubAllGlobals());
+it('completes only from both confirmed chain receipts, authentic order, exact receiver/token and destination transfer', async () => {
+  expect(await getDlnTransferStatus(row)).toMatchObject({ ok: true, patch: { executionStatus: 'COMPLETED', destinationTxHash: destinationHash, actualAmount: '200' } });
+  const pages = rpc.mock.calls.map(([,i])=>JSON.parse(i.body)).filter((c)=>c.method==='eth_getLogs');
+  expect(pages).toHaveLength(1);
+  expect(BigInt(pages[0].params[0].toBlock)-BigInt(pages[0].params[0].fromBlock)).toBe(399n);
+});
+it('uses a destination hash only as a fully verified discovery hint', async () => {
+  expect((await getDlnTransferStatus(row,{destinationTxHash:destinationHash})).patch.executionStatus).toBe('COMPLETED');
+  expect(rpc.mock.calls.some(([,i])=>JSON.parse(i.body).method==='eth_getLogs')).toBe(false);
+  destination.logs=[];
+  expect(await getDlnTransferStatus(row,{destinationTxHash:destinationHash})).toMatchObject({ok:false,code:'DLN_DESTINATION_MISMATCH'});
+});
+it.each(['sourceReceipt','sourceRevert','destinationReceipt','destinationRevert','sourceOwner','receiver','sourceToken','destinationToken','amount','externalCall','native','destinationOrder','transfer','removed','chain'])('never completes with missing/wrong %s', async (field) => {
+  if(field==='sourceReceipt') source=null;
+  if(field==='sourceRevert') source.status='0x0';
+  if(field==='destinationReceipt') destination=null;
+  if(field==='destinationRevert') destination.status='0x0';
+  if(field==='sourceOwner') tx.from=receiver;
+  if(field==='receiver') row.destinationAddress=owner;
+  if(field==='sourceToken') row.fromToken=takeToken;
+  if(field==='destinationToken') row.toToken=giveToken;
+  if(field==='amount') row.expectedAmount='201';
+  if(field==='externalCall') {order[13]='0x1234';rebuild();}
+  if(field==='native') { order[6]=`0x${'0'.repeat(40)}`;row.toToken=order[6];rebuild(); }
+  if(field==='destinationOrder') destination.logs[0]=log(dst,'FulfilledOrder',[order,sourceBlock,owner,owner],config.addresses.destination);
+  if(field==='transfer') destination.logs.splice(1,1);
+  if(field==='removed') destination.logs[0].removed=true;
+  if(field==='chain') chainMismatch=true;
+  const result=await getDlnTransferStatus(row);
+  expect(result.patch?.executionStatus).not.toBe('COMPLETED');
+  expect(result.patch?.executionStatus).not.toBe('FAILED');
+});
+it('preserves destination pending, avoids scans before fulfillment, and never maps cancellation to delivered', async () => {
+  for(const status of [0,3]) {
+    taken[0]=status;
+    expect(await getDlnTransferStatus(row)).toMatchObject({ ok:true,patch:{executionStatus:'DESTINATION_PENDING'} });
+  }
+  expect(rpc.mock.calls.some(([,i])=>JSON.parse(i.body).method==='eth_getLogs')).toBe(false);
+});
+it('resumes a bounded historical log cursor without starting an unbounded scan', async () => {
+  fetchedLogs=[];
+  const first=await getDlnTransferStatus(row);
+  expect(first).toMatchObject({ok:true,patch:{executionStatus:'DESTINATION_PENDING',dlnVerification:{scanTo:'600'}}});
+  row.dlnVerification=first.patch.dlnVerification;
+  expect((await getDlnTransferStatus(row)).patch.dlnVerification.scanTo).toBe('200');
+});
+it('keeps non-EVM origins explicitly unsupported instead of using another provider',async()=>{
+  row.fromChain='7565164';
+  expect(await getDlnTransferStatus(row)).toEqual({ok:false,code:'EXTERNAL_TRACKER_REQUIRED'});
+  expect(rpc).not.toHaveBeenCalled();
+});

@@ -155,8 +155,8 @@ export const getHistory = (wallet, { limit = 25, signal } = {}) =>
   request(`/cross-chain/history?${qs({ wallet, limit })}`, { signal }).then((r) => r.transactions || []);
 
 /** Server-side status read: it re-reads the bridge and applies the state machine. */
-export const getStatus = (transactionId, { signal } = {}) =>
-  request(`/cross-chain/transactions/${encodeURIComponent(transactionId)}/status`, { signal });
+export const getStatus = (transactionId, { signal, destinationTxHash } = {}) =>
+  request(`/cross-chain/transactions/${encodeURIComponent(transactionId)}/status${destinationTxHash ? `?${qs({ destinationTxHash })}` : ''}`, { signal });
 
 /** Only possible before broadcast — an on-chain transfer cannot be recalled. */
 export const cancel = (transactionId) =>

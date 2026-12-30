@@ -1,0 +1,140 @@
+{
+  "_provenance": {
+    "package": "@nexusmutual/deployments",
+    "version": "3.4.0",
+    "source": "https://registry.npmjs.org/@nexusmutual/deployments/-/deployments-3.4.0.tgz",
+    "scope": "Ethereum mainnet USDC claim payout verification only",
+    "upstreamLicense": "GPL-3.0"
+  },
+  "addresses": {
+    "Claims": "0xcafeac11196a5CC352938aEEd545b32d5b9646fa",
+    "Pool": "0xcafea91714e55756C125B509274eDE9Bc91697CB",
+    "USDC": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+  },
+  "abi": {
+    "Claims": [
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "user",
+            "type": "address"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "amount",
+            "type": "uint256"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "claimId",
+            "type": "uint256"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "coverId",
+            "type": "uint256"
+          }
+        ],
+        "name": "ClaimPayoutRedeemed",
+        "type": "event"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "claimId",
+            "type": "uint256"
+          }
+        ],
+        "name": "getClaim",
+        "outputs": [
+          {
+            "components": [
+              {
+                "internalType": "uint32",
+                "name": "coverId",
+                "type": "uint32"
+              },
+              {
+                "internalType": "uint96",
+                "name": "amount",
+                "type": "uint96"
+              },
+              {
+                "internalType": "uint8",
+                "name": "coverAsset",
+                "type": "uint8"
+              },
+              {
+                "internalType": "uint32",
+                "name": "payoutRedemptionPeriod",
+                "type": "uint32"
+              },
+              {
+                "internalType": "bool",
+                "name": "payoutRedeemed",
+                "type": "bool"
+              },
+              {
+                "internalType": "bool",
+                "name": "depositRetrieved",
+                "type": "bool"
+              }
+            ],
+            "internalType": "struct IClaims.Claim",
+            "name": "",
+            "type": "tuple"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "claimId",
+            "type": "uint256"
+          }
+        ],
+        "name": "redeemClaimPayout",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      }
+    ],
+    "Pool": [
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "to",
+            "type": "address"
+          },
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "assetAddress",
+            "type": "address"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "amount",
+            "type": "uint256"
+          }
+        ],
+        "name": "Payout",
+        "type": "event"
+      }
+    ]
+  }
+}

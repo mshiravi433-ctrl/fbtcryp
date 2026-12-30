@@ -9,7 +9,7 @@ const local = new Map();
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const unavailable = () => Object.assign(new Error('RECEIPT_STORE_UNAVAILABLE'), { code: 'RECEIPT_STORE_UNAVAILABLE' });
 const copy = (v) => JSON.parse(JSON.stringify(v, (_k, x) => typeof x === 'bigint' ? x.toString() : x));
-export async function reserveOperation({ operation, owner, resourceId, fingerprint, commit, legacy, safeFailures = [] }) {
+export async function reserveOperation({ operation, owner, resourceId, fingerprint, commit, legacy, recover, safeFailures = [] }) {
   const key = `insurance:operation:v1:${sha(JSON.stringify([operation, String(owner).toLowerCase(), resourceId]))}`;
   const token = randomUUID();
   const initial = JSON.stringify({ state: 'pending', fingerprint, token });
@@ -30,7 +30,22 @@ export async function reserveOperation({ operation, owner, resourceId, fingerpri
   }
   if (prior?.fingerprint !== fingerprint) return { ok: false, code: 'IDEMPOTENCY_CONFLICT' };
   if (prior.state === 'done') return { ok: true, replay: true, result: copy(prior.result) };
-  if (prior.token !== token) return { ok: false, code: 'OPERATION_IN_PROGRESS' };
+  if (prior.token !== token) {
+    // Read-only business proof may finish an already-complete commit. It must
+    // never repeat unknown financial writes or reopen a partial operation.
+    const recovered = await recover?.();
+    if (recovered == null) return { ok: false, code: 'OPERATION_IN_PROGRESS' };
+    const done = { ...prior, state: 'done', result: copy(recovered) };
+    let current;
+    if (remote) {
+      current = JSON.parse(await command("local v=redis.call('GET',KEYS[1]); if v==ARGV[1] then redis.call('SET',KEYS[1],ARGV[2]); return ARGV[2] end; return v", JSON.stringify(prior), JSON.stringify(done)));
+    } else {
+      current = local.get(key);
+      if (current?.token === prior.token && current.state === 'pending') { local.set(key, done); current = done; }
+    }
+    if (current?.state !== 'done' || current.fingerprint !== fingerprint) throw unavailable();
+    return { ok: true, replay: true, recovered: true, result: copy(current.result) };
+  }
   let result, previous;
   try {
     previous = await legacy?.();
@@ -54,9 +69,9 @@ export async function reserveOperation({ operation, owner, resourceId, fingerpri
  * A crashed/uncertain writer is never reopened by time: reconcile it first.
  * Successful or known pre-bookkeeping failures release only their own token.
  */
-export async function withOperationLock({ operation, owner, resourceId, commit, safeFailures = [] }) {
+export async function withOperationLock({ operation, owner, resourceId, operationId = null, commit, safeFailures = [] }) {
   const key = `insurance:lock:v1:${sha(JSON.stringify([operation, String(owner).toLowerCase(), resourceId]))}`;
-  const token = randomUUID();
+  const token = operationId ? JSON.stringify({ token: randomUUID(), operationId }) : randomUUID();
   const remote = upstashConfigured();
   if (!remote && isProduction) throw unavailable();
   const command = async (script, ...args) => {
@@ -81,4 +96,23 @@ export async function withOperationLock({ operation, owner, resourceId, commit, 
   }
   await release();
   return result;
+}
+
+/** Called only after independent proof that ALL financial writes completed.
+ * A legacy/untagged lock is not attributable and is never deleted here.
+ */
+export async function releaseCompletedLock({ operation, owner, resourceId, operationId }) {
+  const key = `insurance:lock:v1:${sha(JSON.stringify([operation, String(owner).toLowerCase(), resourceId]))}`;
+  const remote = upstashConfigured();
+  if (!remote && isProduction) throw unavailable();
+  const command = async (args) => {
+    const r = await upstashCommand(args); if (!r.ok) throw unavailable(); return r.result;
+  };
+  const raw = remote ? await command(['GET', key]) : local.get(key);
+  if (raw == null) return true;
+  let lock; try { lock = JSON.parse(raw); } catch { return false; }
+  if (lock.operationId !== operationId) return true; // another claim owns it
+  if (remote) await command(['EVAL', "if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) end; return 0", '1', key, raw]);
+  else if (local.get(key) === raw) local.delete(key);
+  return true;
 }

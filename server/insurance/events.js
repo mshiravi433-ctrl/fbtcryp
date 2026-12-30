@@ -43,6 +43,7 @@ export async function emit(event) {
   const domain = String(event?.type || '');
   const busType = NAME_MAP[domain] || `INSURANCE_${String(domain).toUpperCase()}`;
   const record = {
+    ...(event.id ? { id: String(event.id) } : {}),
     type: domain,
     busType,
     ts: Date.now(),

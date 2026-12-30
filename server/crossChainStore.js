@@ -261,6 +261,7 @@ export async function updateTransaction(id, patch = {}) {
     failureReason: patch.failureReason ?? current.failureReason,
     cancelled: patch.cancelled ?? current.cancelled,
     tool: patch.tool ?? current.tool,
+    dlnVerification: patch.dlnVerification ?? current.dlnVerification,
     executionStatus: guarded,
     status: coarseStatus(guarded),
     updatedAt: nowMs(),
