@@ -1,8 +1,8 @@
 import { beforeEach, it, expect, vi } from 'vitest';
-const m = vi.hoisted(() => ({ rows: new Map(), verify: vi.fn() }));
+const m = vi.hoisted(() => ({ rows: new Map(), verify: vi.fn(), onFresh: null }));
 vi.mock('../../server/store.js', () => ({
   storeGet: async (k, fallback) => structuredClone(m.rows.get(k) ?? fallback),
-  storeGetFresh: async (k, fallback) => structuredClone(m.rows.get(k) ?? fallback),
+  storeGetFresh: async (k, fallback) => { m.onFresh?.(k); return structuredClone(m.rows.get(k) ?? fallback); },
   storeSet: async (k,v) => { m.rows.set(k, structuredClone(v)); }
 }));
 vi.mock('../../server/blobCache.js', () => ({ blobConfigured: () => false, upstashConfigured: () => false }));
@@ -13,7 +13,7 @@ import { decideClaim, recordPayout, createClaim } from '../../server/insurance/c
 const owner = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 let claimId, coverageId, n = 0;
 beforeEach(async () => {
-  m.rows.clear(); vi.clearAllMocks(); claimId = `claim-${++n}`; coverageId = `cov-${n}`;
+  m.rows.clear(); m.onFresh = null; vi.clearAllMocks(); claimId = `claim-${++n}`; coverageId = `cov-${n}`;
   await store.set('claims', claimId, { claimId, coverageId, owner, chainId: 1, providerId: 'sandbox', status: 'APPROVED', requestedPayoutMicro: '2000000', approvedPayoutMicro: '2000000', timeline: [] });
   await store.set('coverage', coverageId, { coverageId, owner, chainId: 1, providerId: 'sandbox', status: 'ACTIVE', coverageAmountMicro: '10000000', claimedMicro: '0' });
   m.verify.mockResolvedValue({ verified: true, method: 'sandbox-simulated' });
@@ -73,4 +73,17 @@ it('blocks another claim on the same coverage while a payout is in progress', as
   release(); await pending;
   await recordPayout({ ...input(), claimId: second.claimId, txHash: 'second-payout-hash' });
   expect((await store.get('coverage', coverageId)).claimedMicro).toBe('4000000');
+});
+
+it('does not silently increase an omitted payout amount when a later decision raises approval', async () => {
+  m.onFresh = (key) => {
+    if (key === `insurance:claims:${claimId}`) {
+      const claim = m.rows.get(key);
+      m.rows.set(key, { ...claim, approvedPayoutMicro: '3000000' });
+    }
+  };
+  const { amountMicro: _, ...request } = input();
+  const result = await recordPayout(request);
+  expect(String(result.claim.payoutMicro)).toBe('2000000');
+  expect(String(m.verify.mock.calls[0][0].amountMicro)).toBe('2000000');
 });

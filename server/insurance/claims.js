@@ -147,10 +147,12 @@ export async function recordPayout({ claimId, txHash, amountMicro, recipient, ch
   if (chainId != null && Number(chainId) !== Number(claim.chainId)) throw Object.assign(new Error('CHAIN_MISMATCH'), { code: 'CHAIN_MISMATCH' });
   if (recipient && String(recipient).toLowerCase() !== claim.owner) throw Object.assign(new Error('PAYOUT_RECIPIENT_MISMATCH'), { code: 'PAYOUT_RECIPIENT_MISMATCH' });
   const claimOwner = claim.owner;
+  // Bind an omitted amount to this request's snapshot, not a later decision.
+  const requestedAmount = amountMicro ?? claim.approvedPayoutMicro;
   const safeFailures = ['CLAIM_NOT_APPROVED', 'PAYOUT_NOT_VERIFIED', 'PAYOUT_AMOUNT_INVALID', 'RECEIPT_ALREADY_PROCESSED', 'COVERAGE_EXHAUSTED', 'COVERAGE_NOT_FOUND', 'OPERATION_IN_PROGRESS'];
   const claimRes = await store.claimIdempotent({
     operation: 'payout', owner: claimOwner, key, resourceId: claimId,
-    fingerprint: JSON.stringify([claimId, String(txHash).toLowerCase(), String(amountMicro ?? claim.approvedPayoutMicro), claim.owner, claim.chainId]),
+    fingerprint: JSON.stringify([claimId, String(txHash).toLowerCase(), String(requestedAmount), claim.owner, claim.chainId]),
     safeFailures,
     commit: () => withOperationLock({ operation: 'payout-total', owner: claimOwner, resourceId: claim.coverageId, safeFailures, commit: async () => {
       const claim = await store.getFresh('claims', claimId);
@@ -158,7 +160,7 @@ export async function recordPayout({ claimId, txHash, amountMicro, recipient, ch
       if (![CLAIM_STATUS.APPROVED, CLAIM_STATUS.PARTIALLY_APPROVED].includes(claim.status)) {
         throw Object.assign(new Error('CLAIM_NOT_APPROVED'), { code: 'CLAIM_NOT_APPROVED' });
       }
-      const amt = amountMicro != null ? microUnits(amountMicro) : microUnits(claim.approvedPayoutMicro);
+      const amt = microUnits(requestedAmount);
       if (BigInt(amt ?? 0) <= 0n || BigInt(amt) > BigInt(claim.approvedPayoutMicro || 0)) throw Object.assign(new Error('PAYOUT_AMOUNT_INVALID'), { code: 'PAYOUT_AMOUNT_INVALID' });
       const cov = await store.getFresh('coverage', claim.coverageId);
       if (!cov) throw Object.assign(new Error('COVERAGE_NOT_FOUND'), { code: 'COVERAGE_NOT_FOUND' });
