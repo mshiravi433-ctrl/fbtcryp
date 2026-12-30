@@ -1137,6 +1137,7 @@
     }
   },
   "bridge": {
+    "safety": { "nativeValue": "发送的原生币金额（含原生币输入）" },
     "emptyHint": "输入金额以查看最佳路径和费用。",
     "amount": "金额",
     "mode": {

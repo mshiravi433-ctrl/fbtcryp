@@ -8089,7 +8089,8 @@
       "warning": "If your wallet shows “Poisoning alert”, “Scam” or an unexpected address/amount, reject the request. These details explain address roles; they do not certify a contract as safe or override the wallet’s security checks. Never send tokens manually to the token contract.",
       "continue": "Continue to wallet",
       "bscTokenNote": "On BNB Chain, USDT at 0x55d398…97955 is the Binance-pegged token contract listed by BscScan as Binance-Peg BSC-USD, not the bridge deposit address. A familiar token address does not prove the spender or transaction is safe.",
-      "explorer": "View token on BscScan"
+      "explorer": "View token on BscScan",
+      "nativeValue": "Native value sent (includes any native input)"
     },
     "waitingHint": "The request is in your wallet. If you came back without signing, or no signature screen appeared, cancel the wait here — nothing will be sent.",
     "cancelWaiting": "Cancel waiting",

@@ -40,3 +40,12 @@ describe('Solana keeper submission recovery', () => {
     vi.stubGlobal('fetch', fetch); await createSolanaKeeperOrder(input);
   });
 });
+
+it.each(['create', 'cancel'])('never signs or posts a %s when another tab holds its Web Lock', async (kind) => {
+  const request = vi.fn(async (_name, options, callback) => { expect(options.ifAvailable).toBe(true); return callback(null); });
+  vi.stubGlobal('navigator', { locks: { request } });
+  const fetch = vi.fn(); vi.stubGlobal('fetch', fetch);
+  const result = await (kind === 'create' ? createSolanaKeeperOrder(input) : cancelSolanaKeeperOrder({ wallet: input.wallet, orderKey: built.order }));
+  expect(result).toMatchObject({ ok: false, error: 'SUBMISSION_UNKNOWN' });
+  expect(request).toHaveBeenCalledOnce(); expect(fetch).not.toHaveBeenCalled();
+});

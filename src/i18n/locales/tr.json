@@ -1137,6 +1137,7 @@
     }
   },
   "bridge": {
+    "safety": { "nativeValue": "Gönderilen yerel değer (yerel girdi dahil)" },
     "emptyHint": "En iyi rotayı ve ücretleri görmek için bir tutar girin.",
     "amount": "Miktar",
     "mode": {

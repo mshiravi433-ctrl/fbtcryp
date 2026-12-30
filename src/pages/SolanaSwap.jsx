@@ -114,6 +114,7 @@ export default function SolanaSwap({ embedded = false }) {
    */
   const navigate = useNavigate();
   const [address, setAddress] = useState(() => solanaAddress());
+  const currentAddress = useRef(address); currentAddress.current = address;
   const [solSheetOpen, setSolSheetOpen] = useState(false);
   const [walletBalances, setWalletBalances] = useState(null);
   const [balanceLoading, setBalanceLoading] = useState(false);
@@ -386,7 +387,7 @@ export default function SolanaSwap({ embedded = false }) {
   const [txErr, setTxErr] = useState(null);
   useEffect(() => {
     const previous = pendingSolanaSwap(address);
-    if (previous) setResult({ signature: previous.txHash, recordId: previous.id, owner: previous.owner, pending: true });
+    setResult((old) => previous ? { signature: previous.txHash, recordId: previous.id, owner: previous.owner, pending: true } : old?.owner && old.owner !== address ? null : old);
   }, [address]);
 
   // Paste-a-mint support, which is how memecoins are actually found.
@@ -1039,12 +1040,13 @@ export default function SolanaSwap({ embedded = false }) {
       setBusy(true);
       try {
         const settlement = await settleSolanaBroadcast({ signature: result.signature, recordId: result.recordId });
+        if (currentAddress.current !== address) return;
         if (settlement.status === 'pending') { setTxErr('CONFIRMATION_PENDING'); return; }
         if (settlement.status === 'failed') { setResult(null); setTxErr(settlement.code); return; }
         if (result.recordId) confirmSwap(result.recordId, result.signature);
         if (result.owner === address) {
           const rewards = useAppStore.getState();
-          rewards.awardPoints('swap', POINT_VALUES.swap, { network: 'solana', signature: result.signature });
+          if (!rewards.pointsLog?.some((p) => p.action === 'swap' && p.signature === result.signature)) rewards.awardPoints('swap', POINT_VALUES.swap, { network: 'solana', signature: result.signature });
           rewards.completeQuest('firstSwap');
         }
         setResult({ ...result, pending: false }); setTxErr(null);
@@ -1233,6 +1235,7 @@ export default function SolanaSwap({ embedded = false }) {
       let signature;
       /* Record a pending Solana swap on the device ledger before signing, so
          the history shows «در حال اجرا» even while the wallet prompt is up. */
+      if (currentAddress.current !== address || solanaAddress() !== address) throw new Error('ACCOUNT_CHANGED');
       solRecordId = recordSwap({
         network: 'solana',
         owner: address, fromMint: fromToken.mint, toMint: toToken.mint,
@@ -1290,6 +1293,7 @@ export default function SolanaSwap({ embedded = false }) {
         const settlement = await settleSolanaBroadcast({ signature, recordId: solRecordId });
         if (settlement.status !== 'confirmed') {
           if (settlement.status === 'failed') throw new Error(settlement.code);
+          if (currentAddress.current !== address) return;
           setResult({ signature, recordId: solRecordId, owner: address, pending: true });
           setTxErr('CONFIRMATION_PENDING');
           return; // No rewards or success for broadcast-only evidence.
@@ -1298,9 +1302,10 @@ export default function SolanaSwap({ embedded = false }) {
 
       if (signature) {
         if (solRecordId) confirmSwap(solRecordId, signature);
-        setResult({ signature });
+        if (currentAddress.current !== address) return;
+        setResult({ signature, owner: address });
         const rewards = useAppStore.getState();
-        rewards.awardPoints('swap', POINT_VALUES.swap, {
+        if (!rewards.pointsLog?.some((p) => p.action === 'swap' && p.signature === signature)) rewards.awardPoints('swap', POINT_VALUES.swap, {
           network: 'solana',
           signature
         });

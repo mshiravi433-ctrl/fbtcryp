@@ -1137,6 +1137,7 @@
     }
   },
   "bridge": {
+    "safety": { "nativeValue": "Valor nativo enviado (incluye la entrada nativa)" },
     "emptyHint": "Introduce un importe para ver la mejor ruta y sus comisiones.",
     "amount": "Importe",
     "mode": {

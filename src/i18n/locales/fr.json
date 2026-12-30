@@ -1137,6 +1137,7 @@
     }
   },
   "bridge": {
+    "safety": { "nativeValue": "Valeur native envoyée (entrée native comprise)" },
     "emptyHint": "Saisissez un montant pour voir le meilleur itinéraire et ses frais.",
     "amount": "Montant",
     "mode": {

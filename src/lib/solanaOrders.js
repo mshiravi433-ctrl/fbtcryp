@@ -141,7 +141,7 @@ async function keeperSubmission({ key, build, wallet, orderKey, onSubmitted, sto
   };
   try {
     const prior = loadSolanaKeeperSubmissions(storage)[key];
-    const settled = prior?.orderKey && (await import('./orders.js')).loadOrders().some((o) => o.keeper?.provider === 'jupiter' && o.keeper.orderKey === prior.orderKey && o.keeper.maker === wallet && ['fulfilled', 'cancelled', 'expired'].includes(o.keeper.state));
+    const settled = !orderKey && prior?.orderKey && (await import('./orders.js')).loadOrders().some((o) => o.keeper?.provider === 'jupiter' && o.keeper.orderKey === prior.orderKey && o.keeper.maker === wallet && ['fulfilled', 'cancelled', 'expired'].includes(o.keeper.state));
     if (prior && !settled && ['submitting', 'submitted'].includes(prior.state)) {
       return { ...prior, ok: prior.state === 'submitted', error: prior.state === 'submitting' ? 'SUBMISSION_UNKNOWN' : undefined, submittedUnknown: prior.state === 'submitting' };
     }
@@ -185,8 +185,11 @@ export async function createSolanaKeeperOrder({ wallet, inputMint, outputMint, i
 }
 /** A cancellation POST is only submission, never proof of cancellation. */
 export async function cancelSolanaKeeperOrder({ wallet, orderKey, storage }) {
-  return keeperSubmission({ key: JSON.stringify(['cancel', wallet, orderKey]), wallet, orderKey, storage,
+  const key = JSON.stringify(['cancel', wallet, orderKey]);
+  const run = () => keeperSubmission({ key, wallet, orderKey, storage,
     build: () => keeperFetch('/solana/orders/cancel', { method: 'POST', body: JSON.stringify({ maker: wallet, order: orderKey }) }) });
+  const locks = globalThis.navigator?.locks;
+  return locks?.request ? locks.request(`keeper:${key}`, { ifAvailable: true }, (lock) => lock ? run() : { ok: false, error: 'SUBMISSION_UNKNOWN', orderKey }) : run();
 }
 
 /** The wallet's active keeper orders, as the network reports them. */
