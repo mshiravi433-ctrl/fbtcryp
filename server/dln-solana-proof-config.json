@@ -201,5 +201,268 @@
         }
       }
     ]
+  },
+  "destinationProgramId": "dst5MGcFPoBeREFAA5E3tU5ij8m5uVYwkzkSAbsLbNo",
+  "destinationIdl": {
+    "version": "1.2.1",
+    "name": "dln_dst",
+    "instructions": [
+      {
+        "name": "fulfillOrder",
+        "docs": [
+          "Full filled order from other chain",
+          "",
+          "During the execution of this method, the [`dln_core::Order::take.amount`] of [`Order::take.token_address`] from the `taker` (minus patch amount if [`patch_take_order`] called previously)",
+          "will be sent to the [`Order::receiver_dst`]. After that, the `taker` will have the right to call `send_unlock` and receive the [`Order::give`] part in the [`Order::give.chain_id`] chain",
+          "",
+          "If an [`Order::external_call`] is presented, then this balance will be redirected to a special wallet, for subsequent use within the external call execution",
+          "",
+          "# Args",
+          "* `unvalidated_order` - Full order for fullfill",
+          "* `order_id` - identificator of order",
+          "",
+          "# Allowed",
+          "* If [`Order::allowed_taker_dst`] is None then anyone who have [`Order::take.amount`] of [`Order::take.token_mint`] token",
+          "* If [`Order::allowed_taker_dst`] is Some then only itself"
+        ],
+        "accounts": [
+          {
+            "name": "takeOrderState",
+            "isMut": true,
+            "isSigner": false
+          },
+          {
+            "name": "taker",
+            "isMut": true,
+            "isSigner": true
+          },
+          {
+            "name": "takerWallet",
+            "isMut": true,
+            "isSigner": false
+          },
+          {
+            "name": "receiverDst",
+            "isMut": true,
+            "isSigner": false
+          },
+          {
+            "name": "authorizedSrcContract",
+            "isMut": false,
+            "isSigner": false
+          },
+          {
+            "name": "takeOrderPatch",
+            "isMut": false,
+            "isSigner": false
+          },
+          {
+            "name": "splTokenProgram",
+            "isMut": false,
+            "isSigner": false
+          },
+          {
+            "name": "systemProgram",
+            "isMut": false,
+            "isSigner": false
+          }
+        ],
+        "args": [
+          {
+            "name": "unvalidatedOrder",
+            "type": {
+              "defined": "Order"
+            }
+          },
+          {
+            "name": "orderId",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "unlockAuthority",
+            "type": {
+              "option": "publicKey"
+            }
+          }
+        ]
+      }
+    ],
+    "events": [
+      {
+        "name": "Fulfilled",
+        "fields": [
+          {
+            "name": "orderId",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            },
+            "index": false
+          },
+          {
+            "name": "taker",
+            "type": "publicKey",
+            "index": false
+          }
+        ]
+      }
+    ],
+    "types": [
+      {
+        "name": "Order",
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "makerOrderNonce",
+              "docs": [
+                "Unique nonce number for each maker",
+                "Together with the maker, it forms the uniqueness for the order,",
+                "which is important for calculating the order id"
+              ],
+              "type": "u64"
+            },
+            {
+              "name": "makerSrc",
+              "docs": [
+                "Order maker address",
+                "Address in source chain"
+              ],
+              "type": "bytes"
+            },
+            {
+              "name": "give",
+              "docs": [
+                "Offer given on source chain"
+              ],
+              "type": {
+                "defined": "Offer"
+              }
+            },
+            {
+              "name": "take",
+              "docs": [
+                "Offer to take in destination chain"
+              ],
+              "type": {
+                "defined": "Offer"
+              }
+            },
+            {
+              "name": "receiverDst",
+              "docs": [
+                "Address in dst chain",
+                "Address of receiver_dst of tokens in target chain",
+                "or",
+                "address of external call executor if `external_call` presented"
+              ],
+              "type": "bytes"
+            },
+            {
+              "name": "givePatchAuthoritySrc",
+              "docs": [
+                "Address in source chain",
+                "Can `patch_order_give`"
+              ],
+              "type": "bytes"
+            },
+            {
+              "name": "orderAuthorityAddressDst",
+              "docs": [
+                "Address in destination chain",
+                "Can `send_order_cancel`, `process_fallback` and `patch_order_take`"
+              ],
+              "type": "bytes"
+            },
+            {
+              "name": "allowedTakerDst",
+              "docs": [
+                "Address in destination chain",
+                "If the field is `Some`, then only this address can call `full_fill_order` with this",
+                "order"
+              ],
+              "type": {
+                "option": "bytes"
+              }
+            },
+            {
+              "name": "allowedCancelBeneficiarySrc",
+              "docs": [
+                "Address in source chain",
+                "If the field is `Some`, then only this address can receive cancel"
+              ],
+              "type": {
+                "option": "bytes"
+              }
+            },
+            {
+              "name": "externalCall",
+              "docs": [
+                "External call for automatically execution in target chain after execution of order"
+              ],
+              "type": {
+                "option": {
+                  "defined": "ExternalCallParams"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "ExternalCallParams",
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "externalCallShortcut",
+              "type": {
+                "array": [
+                  "u8",
+                  32
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "Offer",
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "chainId",
+              "type": {
+                "array": [
+                  "u8",
+                  32
+                ]
+              }
+            },
+            {
+              "name": "tokenAddress",
+              "type": "bytes"
+            },
+            {
+              "name": "amount",
+              "type": {
+                "array": [
+                  "u8",
+                  32
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
   }
 }

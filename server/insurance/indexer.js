@@ -17,6 +17,7 @@ import * as store from './store.js';
 import { emit } from './events.js';
 import { verifyEvmReceipt } from './verification.js';
 import { bindVerifiedReceipt, receiptKey, sameReceiptBinding } from './receipt-binding.js';
+import { coverageProofImplemented } from './verification-capabilities.js';
 import { isProduction } from './env.js';
 
 export const SANDBOX_MODE = process.env.INSURANCE_RPC_URL ? false : true;
@@ -49,12 +50,7 @@ function expectationsFor(provider, input, reference) {
 }
 
 /** Do not prepare a paid buy when its coverage period cannot be proven. */
-export function coverageVerificationReady(provider) {
-  if (String(provider?.status).toUpperCase() === 'SANDBOX') return !isProduction;
-  const a = provider?.adapter?.addresses || {};
-  return provider?.providerId === 'nexus-mutual'
-    && [a.CoverBroker, a.CoverNFT, a.CoverViewer].every((v) => /^0x[a-fA-F0-9]{40}$/.test(String(v || '')));
-}
+export const coverageVerificationReady = coverageProofImplemented;
 
 /**
  * verifyReceipt({ kind: 'coverage-activation'|'payout', providerId, txHash,

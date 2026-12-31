@@ -13,6 +13,7 @@
  * configured, product discovery and quoting simply skip it.
  */
 
+import { verificationCapabilities } from './verification-capabilities.js';
 import { assertAdapterShape } from './adapter.js';
 import { PROVIDER_STATUS } from './constants.js';
 import { isProduction } from './env.js';
@@ -84,6 +85,7 @@ export function publicProvider(p) {
     displayName: p.displayName,
     status: p.status,
     configured: p.configured,
+    verification: verificationCapabilities(p),
     enabled: p.enabled,
     supportedChains: p.supportedChains,
     supportedProducts: p.supportedProducts,

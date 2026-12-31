@@ -344,3 +344,7 @@ export async function withPersistentCache(key, ttlMs, producer, memo, opts = {})
   try { return await task; }
   finally { if (pending.get(key) === task) pending.delete(key); }
 }
+
+/** Shared persisted-envelope key encoding; financial CAS must address the same
+ * Redis record as blobGet/blobSet, never a second competing namespace. */
+export { safeKey as blobStorageKey };

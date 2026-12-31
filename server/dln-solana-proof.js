@@ -1,5 +1,6 @@
 /** Finalized Solana source proof. Only successful authentic program invocation
  * frames can contribute an event pair; arbitrary log strings are not proof. */
+import { solanaSignature } from './solana-finalized-proof.js';
 import { createHash } from 'node:crypto';
 import config from './dln-solana-proof-config.json' with { type: 'json' };
 const fail = (reason) => ({ verified: false, reason });
@@ -31,7 +32,7 @@ export async function readDlnSolanaSource(record) {
   try {
     wallet = new PublicKey(record.walletAddress);
     mint = new PublicKey(record.fromToken);
-    if (!/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(record.sourceTxHash)) return fail('MALFORMED_TX_HASH');
+    if (!solanaSignature(record.sourceTxHash)) return fail('MALFORMED_TX_HASH');
   } catch { return fail('DLN_PROOF_INPUTS_UNAVAILABLE'); }
   const urls = [...new Set([...String(process.env.SOLANA_RPC_URL || process.env.VITE_SOLANA_RPC || '').split(',').map((v)=>v.trim()).filter((v)=>/^https:\/\//.test(v)),
     'https://solana-rpc.publicnode.com','https://api.mainnet-beta.solana.com'])];

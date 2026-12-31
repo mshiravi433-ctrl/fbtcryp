@@ -21,11 +21,13 @@ const integer = (v) => { try { return v == null ? null : BigInt(v); } catch { re
 /** Chain validation is per verification, including each fallback endpoint.
  * A globally configured RPC for one chain must not verify another chain.
  */
-export function rpcSession(chainId) {
+export function rpcSession(chainId, { budgetMs = Infinity, timeoutMs = 8000 } = {}) {
+  const deadline = Date.now() + budgetMs;
   const validated = new Set();
   const call = async (url, method, params = []) => {
+    if (Date.now() >= deadline) throw new Error('RPC_DEADLINE');
     const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(8000) });
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(Math.max(1, Math.min(timeoutMs, deadline - Date.now()))) });
     if (!res.ok) throw new Error('RPC_HTTP_ERROR');
     const json = await res.json();
     if (json?.error || !Object.hasOwn(json || {}, 'result')) throw new Error('RPC_ERROR');
@@ -33,6 +35,7 @@ export function rpcSession(chainId) {
   };
   return async (method, params = []) => {
     for (const url of rpcsFor(chainId)) {
+      if (Date.now() >= deadline) break;
       try {
         if (!validated.has(url)) {
           if (integer(await call(url, 'eth_chainId')) !== BigInt(chainId)) continue;

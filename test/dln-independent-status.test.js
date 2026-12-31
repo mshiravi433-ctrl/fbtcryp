@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
-import { Interface } from 'ethers';
+import { Interface, AbiCoder } from 'ethers';
 import config from '../server/dln-proof-config.json';
 import { getDlnTransferStatus } from '../server/dln-status.js';
 const src = new Interface(config.abi.DlnSource), dst = new Interface(config.abi.DlnDestination);
@@ -94,4 +94,75 @@ it('binds a forwarded order to the actual wallet sender and its source authority
   expect((await getDlnTransferStatus(row)).patch.executionStatus).toBe('COMPLETED');
   order[9]=receiver;rebuild();
   expect(await getDlnTransferStatus(row)).toMatchObject({ok:false,code:'DLN_ORDER_MISMATCH'});
+});
+
+function nativeTraceFixture() {
+  const to=config.addresses.destination;
+  const destinationTx={hash:destinationHash,blockHash:destinationBlock,blockNumber:'0x3df',chainId:'0x2105',from:owner,to,value:'0xc8',input:'0x12345678'};
+  const trace={type:'CALL',from:owner,to,value:'0xc8',input:destinationTx.input,calls:[{type:'CALL',from:to,to:receiver,value:'0xc8',input:'0x'}]};
+  const original=rpc.getMockImplementation();
+  rpc.mockImplementation(async(url,init)=>{
+    const {method}=JSON.parse(init.body);
+    if(method==='debug_traceTransaction')return {ok:true,json:async()=>({result:trace})};
+    if(method==='eth_getTransactionByHash' && String(url).includes('base'))return {ok:true,json:async()=>({result:destinationTx})};
+    return original(url,init);
+  });return {trace,destinationTx};
+}
+it('completes native EVM delivery only with one canonical successful value CALL from DLN to the receiver',async()=>{
+  order[6]=`0x${'0'.repeat(40)}`;row.toToken=order[6];rebuild();destination.logs.splice(1,1);
+  nativeTraceFixture();
+  expect((await getDlnTransferStatus(row,{destinationTxHash:destinationHash})).patch.executionStatus).toBe('COMPLETED');
+});
+it.each(['unavailable','error','parentError','delegate','recipient','amount','double','rootInput','txChain','context','reorg'])('never invents native delivery with wrong %s trace',async(field)=>{
+  order[6]=`0x${'0'.repeat(40)}`;row.toToken=order[6];rebuild();destination.logs.splice(1,1);
+  const {trace,destinationTx}=nativeTraceFixture();
+  if(field==='unavailable')delete trace.type;
+  if(field==='error')trace.calls[0].error='execution reverted';
+  if(field==='parentError'){trace.calls=[{type:'CALL',from:owner,to:owner,value:'0x0',error:'reverted',calls:trace.calls}];}
+  if(field==='delegate')trace.calls[0].type='DELEGATECALL';
+  if(field==='recipient')trace.calls[0].to=owner;
+  if(field==='amount')trace.calls[0].value='0xc7';
+  if(field==='double')trace.calls.push({...trace.calls[0]});
+  if(field==='rootInput')trace.input='0x9999';
+  if(field==='txChain')destinationTx.chainId='0x1';
+  if(field==='context')destinationTx.blockHash=sourceBlock;
+  if(field==='reorg'){
+    const original=rpc.getMockImplementation();let blocks=0;
+    rpc.mockImplementation(async(url,init)=>{const {method}=JSON.parse(init.body);if(method==='eth_getBlockByNumber'&&String(url).includes('base')&&++blocks>1)return{ok:true,json:async()=>({result:{hash:sourceBlock,number:'0x3df'}})};return original(url,init);});
+  }
+  expect((await getDlnTransferStatus(row,{destinationTxHash:destinationHash})).patch?.executionStatus).not.toBe('COMPLETED');
+});
+
+function externalFixture() {
+  const adapter=`0x${'e'.repeat(40)}`,executor=`0x${'f'.repeat(40)}`,payload='0xdeadbeef';
+  const envelope={fallbackAddress:receiver,executorAddress:executor,executionFee:0,allowDelayedExecution:false,requireSuccessfullExecution:true,payload};
+  const encode=()=>{order[13]=`0x01${AbiCoder.defaultAbiCoder().encode(['tuple(address fallbackAddress,address executorAddress,uint160 executionFee,bool allowDelayedExecution,bool requireSuccessfullExecution,bytes payload)'],[envelope]).slice(2)}`;rebuild();};
+  encode();
+  const trace={type:'CALL',from:owner,to:config.addresses.destination,value:'0x0',input:'0x12345678',calls:[{type:'CALL',from:config.addresses.destination,to:adapter,value:'0x0',input:'0x4321',calls:[{type:'CALL',from:adapter,to:executor,value:'0x0',input:payload}]}]};
+  const original=rpc.getMockImplementation();
+  rpc.mockImplementation(async(url,init)=>{
+    const {method,params}=JSON.parse(init.body);
+    if(method==='eth_call'&&params[0].data===dst.encodeFunctionData('externalCallAdapter'))return{ok:true,json:async()=>({result:dst.encodeFunctionResult('externalCallAdapter',[adapter])})};
+    if(method==='eth_getTransactionByHash'&&String(url).includes('base'))return{ok:true,json:async()=>({result:{hash:destinationHash,blockHash:destinationBlock,blockNumber:'0x3df',chainId:'0x2105',from:owner,to:config.addresses.destination,value:'0x0',input:'0x12345678'}})};
+    if(method==='debug_traceTransaction')return{ok:true,json:async()=>({result:trace})};
+    return original(url,init);
+  });return {trace,envelope,encode};
+}
+it('verifies an atomic v1 external call only with canonical adapter binding, exact successful payload and actual ERC20 delivery',async()=>{
+  externalFixture();expect((await getDlnTransferStatus(row,{destinationTxHash:destinationHash})).patch.executionStatus).toBe('COMPLETED');
+  const adapterRead=rpc.mock.calls.map(([,i])=>JSON.parse(i.body)).find(c=>c.method==='eth_call');
+  expect(adapterRead.params[1]).toEqual({blockHash:destinationBlock,requireCanonical:true});
+});
+it.each(['delayed','fee','optionalSuccess','fallback','payload','executorFailure','parentFailure','fakeAdapterAncestry','noDelivery'])('does not promote external calls with %s to complete',async(field)=>{
+  const {trace,envelope,encode}=externalFixture();
+  if(field==='delayed'){envelope.allowDelayedExecution=true;encode();}
+  if(field==='fee'){envelope.executionFee=1;encode();}
+  if(field==='optionalSuccess'){envelope.requireSuccessfullExecution=false;encode();}
+  if(field==='fallback'){envelope.fallbackAddress=owner;encode();}
+  if(field==='payload')trace.calls[0].calls[0].input='0x9999';
+  if(field==='executorFailure')trace.calls[0].calls[0].error='execution reverted';
+  if(field==='parentFailure')trace.calls[0].error='execution reverted';
+  if(field==='fakeAdapterAncestry')trace.calls[0].from=owner;
+  if(field==='noDelivery')destination.logs.pop();
+  expect((await getDlnTransferStatus(row,{destinationTxHash:destinationHash})).patch?.executionStatus).not.toBe('COMPLETED');
 });

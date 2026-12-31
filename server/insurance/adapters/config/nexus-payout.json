@@ -3,13 +3,14 @@
     "package": "@nexusmutual/deployments",
     "version": "3.4.0",
     "source": "https://registry.npmjs.org/@nexusmutual/deployments/-/deployments-3.4.0.tgz",
-    "scope": "Ethereum mainnet USDC claim payout verification only",
+    "scope": "Ethereum mainnet USDC and DAI claim payout verification; integer micro-asset to base-unit conversion",
     "upstreamLicense": "GPL-3.0"
   },
   "addresses": {
     "Claims": "0xcafeac11196a5CC352938aEEd545b32d5b9646fa",
     "Pool": "0xcafea91714e55756C125B509274eDE9Bc91697CB",
-    "USDC": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+    "USDC": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    "DAI": "0x6B175474E89094C44Da98b954EedeAC495271d0F"
   },
   "abi": {
     "Claims": [
@@ -136,5 +137,15 @@
         "type": "event"
       }
     ]
+  },
+  "assets": {
+    "USDC": {
+      "coverAsset": 6,
+      "decimals": 6
+    },
+    "DAI": {
+      "coverAsset": 1,
+      "decimals": 18
+    }
   }
 }

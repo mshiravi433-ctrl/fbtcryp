@@ -5,6 +5,7 @@
  * to provider) → on-chain verification → ACTIVE → monitoring/expiry → renew /
  * cancel / claim. Non-custodial: FBT never holds the premium.
  */
+import { recoverActivation } from './activation-recovery.js';
 import { createHash } from 'node:crypto';
 import * as store from './store.js';
 import { emit } from './events.js';
@@ -171,14 +172,22 @@ export async function activateCoverage({ coverageId, owner, txHash, chainId, ide
   if (chainId != null && Number(chainId) !== Number(cov.chainId)) {
     throw Object.assign(new Error('CHAIN_MISMATCH'), { code: 'CHAIN_MISMATCH' });
   }
-  if (cov.status !== COVERAGE_STATUS.PENDING) return { coverage: applyExpiry(cov), already: cov.status !== COVERAGE_STATUS.PENDING };
+  const completed = cov.status !== COVERAGE_STATUS.PENDING;
+  if (completed && (!['ACTIVE','EXPIRED'].includes(cov.status) || String(cov.txHash).toLowerCase() !== String(txHash).toLowerCase()
+    || cov.verificationVersion !== 2)) return { coverage: applyExpiry(cov), already: true };
 
   const key = idempotencyKey || `activate-${coverageId}-${txHash}`;
   const claim = await store.claimIdempotent({
     operation: 'activate', owner: cov.owner, key, resourceId: coverageId,
     safeFailures: ['COVERAGE_NOT_VERIFIED'],
     fingerprint: `${coverageId}:${txHash}`,
+    recover: () => recoverActivation({coverageId,owner:cov.owner,txHash}),
     commit: async () => {
+      if (completed) {
+        const repaired = await recoverActivation({coverageId,owner:cov.owner,txHash});
+        if (!repaired) throw Object.assign(new Error('OPERATION_IN_PROGRESS'),{code:'OPERATION_IN_PROGRESS'});
+        return repaired;
+      }
       // Always verify the binding. A verified hash for another purchase is NOT
       // permission to activate this one, even if its calldata happens to match.
       const receipt = await verifyReceipt({
@@ -208,13 +217,13 @@ export async function activateCoverage({ coverageId, owner, txHash, chainId, ide
       await store.set('coverage', coverageId, cov);
       await store.set('provider-ledger', `coverage-${coverageId}`, { ...cov });
       // Track in the global active set so incident detection can match it (§22).
-      try { const { trackCoverageForIncidents } = await import('./monitoring.js'); await trackCoverageForIncidents(coverageId); } catch { /* non-fatal */ }
-      await emit({ type: 'CoverageActivated', wallet: cov.owner, providerId: cov.providerId, coverageId, payload: { coverageId, txHash } });
+      { const { trackCoverageForIncidents } = await import('./monitoring.js'); await trackCoverageForIncidents(coverageId); }
+      await emit({ id: `coverage-activated:${coverageId}`, type: 'CoverageActivated', wallet: cov.owner, providerId: cov.providerId, coverageId, payload: { coverageId, txHash } });
       return { coverage: cov };
     }
   });
   if (!claim.ok) throw Object.assign(new Error(claim.code), { code: claim.code });
-  return claim.replay ? claim.result : claim.result;
+  return completed ? { ...claim.result, coverage: applyExpiry(cov), already: true } : claim.result;
 }
 
 export async function listCoverages(owner) {

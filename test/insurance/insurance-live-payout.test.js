@@ -82,3 +82,18 @@ it('wires the real indexer to provider proof and persists an operation-bound ver
   expect(m.rows.get(`receipts:1:${txHash}`)).toMatchObject({verified:true,claimId:'local-claim',detail:{providerClaimId:'7'}});
   await expect(verifyReceipt({...request,claimId:'another-local-claim'})).rejects.toMatchObject({code:'RECEIPT_ALREADY_PROCESSED'});
 });
+
+it('verifies DAI payouts in 18-decimal base units, never confusing micro-DAI with wei',async()=>{
+  const amount=2000000n*10n**12n;
+  args.coverage.currency='DAI';args.reference.providerQuoteRaw.buyCoverParams.coverAsset=1;
+  state=[42,amount,1,86400,true,true];
+  receipt.logs=[log(claims,'ClaimPayoutRedeemed',[owner,amount,7,42],config.addresses.Claims),
+    log(pool,'Payout',[owner,config.addresses.DAI,amount],config.addresses.Pool),
+    log(usdc,'Transfer',[config.addresses.Pool,owner,amount],config.addresses.DAI)];
+  expect(await verifyNexusPayout(args)).toMatchObject({verified:true,currency:'DAI',amountBase:amount.toString(),tokenAddress:config.addresses.DAI});
+  receipt.logs[2]=log(usdc,'Transfer',[config.addresses.Pool,owner,2000000n],config.addresses.DAI);
+  expect((await verifyNexusPayout(args)).verified).toBe(false);
+});
+it('does not accept a currency label change as permission to verify another asset',async()=>{
+  args.coverage.currency='DAI';expect((await verifyNexusPayout(args)).verified).toBe(false);expect(fetcher).not.toHaveBeenCalled();
+});

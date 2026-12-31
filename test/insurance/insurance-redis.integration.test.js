@@ -4,11 +4,13 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { redisCommand } from '../helpers/redis-resp.mjs';
-const m = vi.hoisted(() => ({ endpoint: null }));
-vi.mock('../../server/blobCache.js', () => ({ upstashConfigured: () => true,
-  upstashCommand: (args) => redisCommand(args, m.endpoint) }));
+const m = vi.hoisted(() => ({ endpoint: null, beforeConditionalEval: null }));
+vi.mock('../../server/blobCache.js', () => ({ blobStorageKey: (key)=>'ai-cache/'+encodeURIComponent(key).replace(/%/g,'_')+'.json', upstashConfigured: () => true,
+  upstashCommand: async(args) => { if(args[0]==='EVAL' && args[2]==='2' && m.beforeConditionalEval)await m.beforeConditionalEval();return redisCommand(args, m.endpoint); } }));
 vi.mock('../../server/insurance/env.js', () => ({ isProduction: true }));
 import { reserveOperation, withOperationLock } from '../../server/insurance/operation-idempotency.js';
+import { insertDerivedRecord } from '../../server/insurance/conditional-record.js';
+import { blobStorageKey } from '../../server/blobCache.js';
 import { reservePurchase } from '../../server/insurance/purchase-idempotency.js';
 import { appendAtomicList, readAtomicList } from '../../server/insurance/atomic-list.js';
 let server;
@@ -81,4 +83,43 @@ it('recovers a completed purchase with real Redis CAS under concurrent retries w
   expect(results.every((r)=>r.ok&&r.replay&&r.result.coverageId==='proved')).toBe(true);
   expect(commit).toHaveBeenCalledOnce();
   expect(await reservePurchase({...args,fingerprint:'changed',commit})).toMatchObject({ok:false,code:'IDEMPOTENCY_CONFLICT'});
+});
+
+it('inserts missing activation bookkeeping once with real Redis CAS; refuses a changed guard or existing ledger',async()=>{
+  const id=randomUUID(),guard={owner:'owner',status:'ACTIVE',startedAt:1,expiresAt:Date.now()+100000};
+  const guardKey=blobStorageKey(`kv:insurance:coverage:${id}`),targetKey=blobStorageKey(`kv:insurance:provider-ledger:coverage-${id}`);
+  const seed=async(value)=>redisCommand(['SET',guardKey,JSON.stringify({value,expires:Date.now()+100000})],m.endpoint);
+  await seed(guard);
+  const args={kind:'provider-ledger',id:`coverage-${id}`,value:guard,guardKind:'coverage',guardId:id,guardValue:guard};
+  const results=await Promise.all(Array.from({length:20},()=>insertDerivedRecord(args)));
+  expect(results.filter(Boolean)).toHaveLength(1);
+  const stored=await redisCommand(['GET',targetKey],m.endpoint);expect(JSON.parse(stored.result).value).toEqual(guard);
+  expect(await insertDerivedRecord({...args,value:{...guard,status:'other'}})).toBe(false);
+  await redisCommand(['DEL',targetKey],m.endpoint);await seed({...guard,status:'CANCELLED'});
+  expect(await insertDerivedRecord(args)).toBe(false);
+  expect((await redisCommand(['GET',targetKey],m.endpoint)).result).toBeNull();
+});
+
+it('refuses a coverage cancelled between GET and EVAL without recreating its activation ledger',async()=>{
+  const id=randomUUID(),guard={coverageId:id,status:'ACTIVE'},guardKey=blobStorageKey(`kv:insurance:coverage:${id}`);
+  const seed=async(value)=>redisCommand(['SET',guardKey,JSON.stringify({value,expires:Date.now()+100000})],m.endpoint);
+  await seed(guard);
+  m.beforeConditionalEval=()=>seed({...guard,status:'CANCELLED'});
+  try {
+    expect(await insertDerivedRecord({kind:'provider-ledger',id:`coverage-${id}`,value:guard,guardKind:'coverage',guardId:id,guardValue:guard})).toBe(false);
+    expect((await redisCommand(['GET',blobStorageKey(`kv:insurance:provider-ledger:coverage-${id}`)],m.endpoint)).result).toBeNull();
+  } finally {m.beforeConditionalEval=null;}
+});
+it('does not treat an unavailable derived-record store as an empty record',async()=>{
+  const endpoint=m.endpoint;m.endpoint={path:`/tmp/missing-redis-${randomUUID()}.sock`};
+  try {await expect(insertDerivedRecord({kind:'provider-ledger',id:'missing',value:{},guardKind:'coverage',guardId:'missing',guardValue:{}})).rejects.toMatchObject({code:'RECEIPT_STORE_UNAVAILABLE'});}
+  finally{m.endpoint=endpoint;}
+});
+
+it('never silently evicts tracked active coverage when its bounded index reaches capacity',async()=>{
+  const opts={key:randomUUID(),limit:2,rejectOverflow:true,readLegacy:async()=>['active-1'],writeLegacy:async()=>{}};
+  await appendAtomicList({...opts,item:'active-2'});
+  await expect(appendAtomicList({...opts,item:'active-3'})).rejects.toMatchObject({code:'RECEIPT_STORE_UNAVAILABLE'});
+  expect(await readAtomicList(opts)).toEqual(['active-1','active-2']);
+  await appendAtomicList({...opts,item:'active-2'});expect(await readAtomicList(opts)).toHaveLength(2);
 });
