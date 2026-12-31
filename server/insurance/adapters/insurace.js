@@ -78,7 +78,12 @@ export class InsurAceAdapter extends InsuranceProviderAdapter {
       displayName: 'InsurAce',
       status: this.configured ? 'LIVE' : 'NOT_CONFIGURED',
       configured: this.configured,
-      purchaseConfigured: this.chainCodes.some((c) => !!INSURACE_COVER_CONTRACTS[c]),
+      purchaseContractConfigured: this.chainCodes.some((c) => !!this.coverContractFor(INSURACE_CHAINS[c])),
+      // Contract/API availability is not an independently verified cover period.
+      purchaseConfigured: false,
+      coveragePeriodVerification: false,
+      payoutVerification: false,
+      purchaseBlockedReason: 'COVERAGE_PERIOD_READER_UNAVAILABLE',
       apiBase: this.apiBase,
       documentationUrl: 'https://docs.insurace.io/landing-page/developer-reference/service-integration',
       supportedChains: this.supportedChains,

@@ -6,11 +6,12 @@
  * so THEY can decide to file a claim. Sources today are reported (webhook/manual)
  * incidents; oracle/bridge/depeg scanners can call registerIncident later.
  */
+import { readAtomicList, appendAtomicList } from './atomic-list.js';
 import * as store from './store.js';
 import { emit } from './events.js';
-import { getCoverage } from './coverage.js';
 import { newId, sha256 } from './quote-engine.js';
 import { COVERAGE_STATUS, INCIDENT_SEVERITY } from './constants.js';
+const listOptions = (kind) => ({key:`${kind}:all`, readLegacy:()=>store.getFresh(kind,'all'), writeLegacy:(rows)=>store.set(kind,'all',rows)});
 
 /**
  * registerIncident({ protectionType, protocol?, chainId?, asset?, severity,
@@ -36,9 +37,7 @@ export async function registerIncident(input) {
     status: 'POTENTIAL'
   };
   await store.set('incidents', incidentId, incident);
-  const incIds = (await store.get('incident-ids', 'all')) || [];
-  incIds.push(incidentId);
-  await store.set('incident-ids', 'all', incIds.slice(-500));
+  await appendAtomicList({...listOptions('incident-ids'),item:incidentId,limit:500});
 
   // find matching active coverages (same kind; protocol/chain match when present)
   const all = await allActiveCoverages();
@@ -55,26 +54,22 @@ export async function registerIncident(input) {
 
 async function allActiveCoverages() {
   // scan owner indexes is not feasible on KV; instead keep a global active set.
-  const ids = (await store.get('active-coverage-ids', 'all')) || [];
+  const ids = await readAtomicList(listOptions('active-coverage-ids'));
   const out = [];
   for (const id of ids) {
-    const c = await store.get('coverage', id);
-    if (c && c.status === COVERAGE_STATUS.ACTIVE) out.push(c);
-    else {
-      const next = ids.filter((x) => x !== id);
-      await store.set('active-coverage-ids', 'all', next);
-    }
+    const c = await store.getFresh('coverage', id);
+    // Never prune with read/overwrite: another instance may have appended.
+    if (c && c.status === COVERAGE_STATUS.ACTIVE && Number(c.expiresAt)>Date.now()) out.push(c);
   }
   return out;
 }
 
 export async function trackCoverageForIncidents(coverageId) {
-  const ids = (await store.get('active-coverage-ids', 'all')) || [];
-  if (!ids.includes(coverageId)) { ids.push(coverageId); await store.set('active-coverage-ids', 'all', ids); }
+  return appendAtomicList({...listOptions('active-coverage-ids'),item:coverageId,limit:10000,rejectOverflow:true});
 }
 
 export async function listIncidents(limit = 50) {
-  const ids = (await store.get('incident-ids', 'all')) || [];
+  const ids = await readAtomicList(listOptions('incident-ids'));
   const rows = [];
   for (const id of ids.slice(-limit)) {
     const inc = await store.get('incidents', id);

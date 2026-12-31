@@ -103,8 +103,8 @@ it('pins genesis on every fallback and refuses RPC outages', async () => {
   rpc.mockRejectedValue(new Error('offline'));
   expect(await verify()).toEqual({ok:false,code:'RPC_UNAVAILABLE'});
 });
-it('does not enable native or Solana destinations without independent delivery proofs', async () => {
-  row.toChain='7565164';expect(await verify()).toEqual({ok:false,code:'EXTERNAL_TRACKER_REQUIRED'});
+it('rejects malformed Solana destination inputs before any RPC read', async () => {
+  row.toChain='7565164';expect(await verify()).toEqual({ok:false,code:'DLN_PROOF_INPUTS_UNAVAILABLE'});
   expect(rpc).not.toHaveBeenCalled();
 });
 it('rejects external-call orders and noncanonical option tags from the pinned layout', async () => {

@@ -3,7 +3,7 @@
     "package": "@debridge-finance/dln-client",
     "version": "8.3.6",
     "source": "https://registry.npmjs.org/@debridge-finance/dln-client/-/dln-client-8.3.6.tgz",
-    "scope": "Default EVM deployments and event ABI; simple EVM-to-EVM orders only",
+    "scope": "Pinned EVM deployments, order events and externalCallAdapter getter; atomic v1 envelope layout from SDK evm/core/client/dln-evm.client.js",
     "upstreamLicense": "GPL-3.0-only"
   },
   "addresses": {
@@ -263,6 +263,19 @@
             "internalType": "uint256",
             "name": "giveChainId",
             "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "externalCallAdapter",
+        "outputs": [
+          {
+            "internalType": "address",
+            "name": "",
+            "type": "address"
           }
         ],
         "stateMutability": "view",

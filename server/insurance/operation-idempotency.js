@@ -31,8 +31,9 @@ export async function reserveOperation({ operation, owner, resourceId, fingerpri
   if (prior?.fingerprint !== fingerprint) return { ok: false, code: 'IDEMPOTENCY_CONFLICT' };
   if (prior.state === 'done') return { ok: true, replay: true, result: copy(prior.result) };
   if (prior.token !== token) {
-    // Read-only business proof may finish an already-complete commit. It must
-    // never repeat unknown financial writes or reopen a partial operation.
+    // Independent business proof may finish an already-complete financial
+    // commit, or repair idempotent derived bookkeeping with its own CAS. It
+    // must never repeat financial effects or reopen unknown partial writes.
     const recovered = await recover?.();
     if (recovered == null) return { ok: false, code: 'OPERATION_IN_PROGRESS' };
     const done = { ...prior, state: 'done', result: copy(recovered) };
