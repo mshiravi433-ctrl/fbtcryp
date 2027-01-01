@@ -69,3 +69,14 @@ it('global and security use domain headings and findings rather than boilerplate
   render(<Domain domain={security}/>);expect(screen.getByText('Upgradeable')).toBeTruthy();expect(screen.getByText(/An admin can replace logic/)).toBeTruthy();
   expect(screen.getByText('Local security risk triage')).toBeTruthy();
 });
+
+it('an already-open exercise becomes inert when its chat card is disabled, and is restored when enabled',async()=>{
+  const ui=render(<Lab action="paper"/>);
+  fireEvent.click(screen.getByRole('button',{name:'Open this exercise in chat'}));
+  const tool=await screen.findByTestId('actual-paper-tool',{}, {timeout:5000});
+  expect(tool.closest('.lab2').hasAttribute('inert')).toBe(false);
+  ui.rerender(<Lab action="paper" disabled/>);
+  expect(tool.closest('.lab2').getAttribute('inert')).toBe('');expect(tool.closest('fieldset').disabled).toBe(true);
+  ui.rerender(<Lab action="paper"/>);
+  expect(tool.closest('.lab2').hasAttribute('inert')).toBe(false);expect(tool.closest('fieldset').disabled).toBe(false);
+});

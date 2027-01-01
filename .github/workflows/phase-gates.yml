@@ -116,6 +116,9 @@ jobs:
           npm run test:functional-safety
           npm run test:insurance
 
+      - name: Assistant navigation, accessibility and gateway response safety (offline)
+        run: npm run test:assistant-upgrade
+
       - name: Auto-order workspace and input progress (offline)
         run: npx vitest run test/orders-auto-modern.test.jsx test/order-setup-progress.test.jsx test/order-review-next.test.jsx test/order-workspace-management.test.jsx test/orders-level2.test.jsx test/orders-limit-level1.test.jsx test/keeper-readiness-ui.test.jsx test/keeper-readiness-client.test.js test/conditional-order-readiness.test.js --maxWorkers=2 --no-file-parallelism
 

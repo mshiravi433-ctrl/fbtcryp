@@ -1,5 +1,8 @@
 import { answerGuided, createGuidedState, guidedEntry, guidedReplyValue, guidedContextText, withGuidedLabels } from '../lib/intent-ai/guidedFinance.js';
-import { AI_TRADE_ENABLED } from '../lib/features';
+import { useSingleFlightTask } from '../hooks/useSingleFlightTask.js';
+import { shouldSubmitAssistantMessage } from '../lib/assistantComposer.js';
+import AssistantNavigation from './intent-neural/AssistantNavigation.jsx';
+import AssistantConnectionStatus from './intent-neural/AssistantConnectionStatus.jsx';
 import { chatWithTransientRetry } from '../lib/aiChatRetry.js';
 import { isConversationalOnly, isBareWhatsUp, BARE_WHATS_UP_REPLY } from '../lib/intent-ai/chat/conversationRoute.js';
 /**
@@ -1230,14 +1233,6 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
   const workTurnAbortRef = useRef(null);
   useEffect(() => () => workTurnAbortRef.current?.abort(), []);
   const [navOpen, setNavOpen] = useState(false);
-  const [headerHidden, setHeaderHidden] = useState(false);
-  const lastThreadScroll = useRef(0);
-  useEffect(() => {
-    if (!navOpen) return undefined;
-    const onKey = (event) => { if (event.key === 'Escape') setNavOpen(false); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [navOpen]);
   /* The external agent the user activated, if any. The chat reads it to show
      THAT agent's own example prompts and a dock where it can actually run. */
   const hubActiveAgent = useActiveAgent();
@@ -1346,6 +1341,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
   const [monitors, setMonitors] = useState([]);
   const [monitorEngineStatus, setMonitorEngineStatus] = useState(null);
   const [serverReachable, setServerReachable] = useState(null);
+  const [serverCheckedAt, setServerCheckedAt] = useState(null);
   const [activeContext, setActiveContext] = useState(null);
   const [aiProviders, setAiProviders] = useState([]);
   /* Response depth is selected per request on the server; no client-side mode
@@ -5885,9 +5881,6 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
   // UPGRADE 6 — Scroll handling with intelligent auto scroll (header stays sticky)
   const handleThreadScroll = useCallback(() => {
     scrollMgrRef.current.handleScroll();
-    const top = threadRef.current?.scrollTop || 0;
-    lastThreadScroll.current = top;
-    setHeaderHidden(false);
   }, []);
 
   // Persist messages to convState and handle scroll
@@ -6302,26 +6295,28 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
     } catch {}
   }, [messages, conversationId]);
 
-  const refreshMonitors = useCallback(async () => {
+  const refreshMonitors = useSingleFlightTask(async ({ isCurrent }) => {
     try {
       const res = await listMonitors();
-      if (res?.ok) {
+      if (isCurrent() && res?.ok) {
         setMonitors(Array.isArray(res.monitors) ? res.monitors : []);
       }
     } catch { /* Monitor availability does not determine AI gateway status. */ }
-  }, []);
+  });
 
   const [storedOrders, setOrdersFromStore] = useState(loadOrders());
 
-  const refreshStatus = useCallback(async () => {
+  const refreshStatus = useSingleFlightTask(async ({ isCurrent, signal }) => {
     try {
       const [ms, orders, tools, gateway] = await Promise.allSettled([
         apiMonitorEngineStatus(),
         Promise.resolve(loadOrders()),
-        fetchAiTools(),
-        fetchAiGatewayHealth()
+        fetchAiTools({ signal }),
+        fetchAiGatewayHealth({ signal })
       ]);
+      if (!isCurrent()) return;
       setMonitorEngineStatus(ms.status === 'fulfilled' ? ms.value : null);
+      setServerCheckedAt(Date.now());
       setServerReachable(gateway.status === 'fulfilled' && gateway.value?.ok === true);
       setExternalDataStatus(gateway.status === 'fulfilled' && gateway.value?.ok === true ? gateway.value.externalData || null : null);
       if (orders.status === 'fulfilled') setOrdersFromStore(orders.value);
@@ -6332,22 +6327,17 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
         setAiToolsInfo((prev) => ({ count: prev?.count ?? 0, online: false }));
       }
     } catch {}
-  }, []);
+  });
 
   useEffect(() => {
     void refreshMonitors();
     void refreshStatus();
-    /* This tick READS the monitor board and then hands the server work: every
-       ACTIVE monitor on a ≤15-minute cadence is evaluated. Running that from a
-       hidden tab is the worst kind of phantom load — the user cannot see the
-       result, but the brain still runs the evaluation (lib/visibilityPoll.js
-       stops the tick while hidden and fires one immediately on return). */
+    /* Status polling is read-only. The authenticated server scheduler owns
+       scheduled monitor evaluation; explicit Evaluate remains in Activity.
+       Never start another evaluator per browser tab/device. */
     const stopPoll = pollWhileVisible(() => {
       void refreshMonitors();
       void refreshStatus();
-      for (const m of monitors) {
-        if (m.status === 'ACTIVE' && m.intervalMinutes <= 15) void apiEvaluateMonitor(m.id).catch(() => {});
-      }
     }, 60000);
     return () => stopPoll();
   }, [refreshMonitors, refreshStatus]);
@@ -6365,10 +6355,11 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
    * recorded as a state the panel can render, with the reason, and there is a
    * retry that calls this same function.
    */
-  const loadAiProviders = useCallback(async () => {
+  const loadAiProviders = useSingleFlightTask(async ({ isCurrent, signal }) => {
     setProvidersStatus('loading');
     setProvidersError(null);
-    const res = await fetchAiProviders().catch(() => null);
+    const res = await fetchAiProviders({ signal }).catch(() => null);
+    if (!isCurrent()) return;
     if (res?.ok && Array.isArray(res.providers)) {
       setAiProviders(res.providers);
       setAiFleetSummary(res.summary || null);
@@ -6385,17 +6376,18 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
           : res?.status ? `HTTP_${res.status}`
             : (res?.error || 'NETWORK_UNAVAILABLE')
     );
-  }, []);
+  });
 
   /*
    * The live probe. It costs one tiny call per configured provider, so it is a
    * button, never an automatic effect — and it is the only place in the app that
    * can tell the operator WHY a model with a saved key is not answering.
    */
-  const runAiSelfTest = useCallback(async () => {
+  const runAiSelfTest = useSingleFlightTask(async ({ isCurrent, signal }) => {
     setAiSelfTestBusy(true);
     setAiSelfTestError(null);
-    const res = await fetchGatewaySelfTest().catch(() => null);
+    const res = await fetchGatewaySelfTest({ signal }).catch(() => null);
+    if (!isCurrent()) return;
     setAiSelfTestBusy(false);
     if (res?.ok && Array.isArray(res.providers)) {
       setAiSelfTest(res);
@@ -6410,7 +6402,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
           : res?.status ? `HTTP_${res.status}`
             : (res?.error || 'NETWORK_UNAVAILABLE')
     );
-  }, [loadAiProviders]);
+  });
 
   const openPanel = useCallback((name) => {
     setPanel(name);
@@ -7914,14 +7906,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
             <NeuralCore state={serverReachable === false ? 'offline' : 'idle'} size={40} label={fa ? 'هسته عصبی FBT' : 'FBT Neural Core'} />
             <div className="iaos-title-copy">
               <h1>FBT AI</h1>
-              <span className="iaos-title-sub">
-                <i className="iaos-live-dot" data-live={serverReachable !== false ? 'true' : 'false'} aria-hidden="true" />
-                {aiTab === 'work' ? (fa ? 'پژوهش مرحله‌ای · فقط خواندنی' : 'Step-by-step research · Read-only') : thinkingState !== 'idle'
-                  ? (fa ? 'در حال پردازش زنده…' : 'Live thinking…')
-                  : serverReachable === false
-                    ? (fa ? 'آفلاین' : 'Offline')
-                    : (fa ? 'زنده · آماده' : 'Live · Ready')}
-              </span>
+              <AssistantConnectionStatus reachable={serverReachable} checkedAt={serverCheckedAt} processing={thinkingState !== 'idle'} readOnly={aiTab === 'work'} t={t} />
             </div>
           </div>
           <div className="iaos-header-actions">
@@ -7932,78 +7917,9 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
           </button>
           </div>
         </header>
-        {navOpen ? (
-          <div className="iaos-nav-overlay" onClick={() => setNavOpen(false)}>
-            <aside id="iaos-navigation" className="iaos-nav-drawer iaos-nav-fullscreen" role="dialog" aria-modal="true" aria-label={fa ? 'منوی دستیار' : 'Assistant menu'} onClick={(event) => event.stopPropagation()}>
-              <div className="iaos-nav-head">
-                <div className="iaos-nav-brand">
-                  <NeuralCore state={serverReachable === false ? 'offline' : 'idle'} size={36} label={fa ? 'هسته عصبی FBT' : 'FBT Neural Core'} />
-                  <div>
-                    <strong>FBT AGENT</strong>
-                    <small>{fa ? 'فرماندهی عصبی' : 'NEURAL COMMAND'}</small>
-                  </div>
-                </div>
-                <div className="iaos-nav-head-actions">
-                  <button
-                    type="button"
-                    className="iaos-nav-back-app"
-                    data-testid="intent-ai-back-to-app"
-                    onClick={() => { setNavOpen(false); navigate('/'); }}
-                  >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
-                    <span>{fa ? 'برگشت به اپ' : 'Back to App'}</span>
-                  </button>
-                  <button type="button" className="iaos-nav-close" onClick={() => setNavOpen(false)} aria-label={fa ? 'بستن منو' : 'Close menu'}>✕</button>
-                </div>
-              </div>
-              <nav className="iaos-nav-links" aria-label={fa ? 'بخش‌ها' : 'Sections'}>
-                {[
-                  ['chat', fa ? 'چت' : 'Chat', fa ? 'گفتگو و اجرای هوشمند' : 'AI conversation & commands', <svg key="i" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>],
-                  ['work', fa ? 'فضای کار عامل' : 'Agent workspace', fa ? 'طرح، پژوهش و گزارش قابل پیگیری' : 'Plan, research & traceable reports', <span key="i" aria-hidden="true">▤</span>],
-                  ['agents', fa ? 'ایجنت‌ها' : 'Agents', fa ? 'خودکارسازی و پایش زنده' : 'Live automations & monitors', <svg key="i" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4" /><circle cx="9.5" cy="10" r="1.2" fill="currentColor" /><circle cx="14.5" cy="10" r="1.2" fill="currentColor" /><path d="M9 15h6" /></svg>],
-                  ['activity', fa ? 'فعالیت' : 'Activity', fa ? 'سشن‌ها، سفارش‌ها و تاریخچه' : 'Sessions, orders & history', <svg key="i" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></svg>],
-                  ['more', fa ? 'بیشتر' : 'More', fa ? 'بازار، سرمایه و ابزارها' : 'Markets, capital & tools', <svg key="i" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.8" /><rect x="14" y="3" width="7" height="7" rx="1.8" /><rect x="3" y="14" width="7" height="7" rx="1.8" /><rect x="14" y="14" width="7" height="7" rx="1.8" /></svg>]
-                ].map(([tab, label, desc, icon]) => (
-                  <button type="button" key={tab} className="iaos-nav-card" aria-current={aiTab === tab ? 'page' : undefined} onClick={() => { setAiTab(tab); setNavOpen(false); }}>
-                    <span className="iaos-nav-card-icon">{icon}</span>
-                    <span className="iaos-nav-card-copy">
-                      <strong>{label}</strong>
-                      <small>{desc}</small>
-                    </span>
-                  </button>
-                ))}
-                <button type="button" className="iaos-nav-card" onClick={() => { setNavOpen(false); openPanel('neuromorphic'); }}>
-                  <span className="iaos-nav-card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="4" /><path d="M12 3v4M12 17v4M3 12h4M17 12h4" /></svg></span>
-                  <span className="iaos-nav-card-copy">
-                    <strong>{fa ? 'کورتکس' : 'Cortex'}</strong>
-                    <small>{fa ? 'مغز نورومورفیک و تکامل زنده' : 'Neuromorphic brain & live evolution'}</small>
-                  </span>
-                </button>
-                <button type="button" className="iaos-nav-card" onClick={() => { setNavOpen(false); setDrawerOpen(true); }}>
-                  <span className="iaos-nav-card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg></span>
-                  <span className="iaos-nav-card-copy">
-                    <strong>{fa ? 'ابزارها' : 'Actions'}</strong>
-                    <small>{fa ? 'کاتالوگ فرمان‌های Intent OS' : 'Intent OS command catalog'}</small>
-                  </span>
-                </button>
-              </nav>
-              <div className="iaos-nav-footer">
-                <div className="iaos-nav-info" role="status">
-                  <span data-testid="intent-ai-status-pill">{serverReachable == null ? (fa ? 'وضعیت سرور نامشخص' : 'Server status unknown') : serverReachable ? (fa ? 'سرور آنلاین' : 'Server online') : (fa ? 'سرور آفلاین' : 'Server offline')}</span>
-                  <span data-testid="neural-intelligence-chip">{fa ? 'عمق پاسخ: خودکار' : 'Answer depth: Auto'}</span>
-                </div>
-                <button
-                  type="button"
-                  className="iaos-nav-back-footer"
-                  onClick={() => { setNavOpen(false); navigate('/'); }}
-                >
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1V9.5Z" /></svg>
-                  <span>{fa ? 'برگشت به اپ اصلی' : 'Return to main app'}</span>
-                </button>
-              </div>
-            </aside>
-          </div>
-        ) : null}
+        {navOpen && <AssistantNavigation locale={locale} t={t} aiTab={aiTab} serverReachable={serverReachable} serverCheckedAt={serverCheckedAt}
+          onClose={() => setNavOpen(false)} onTab={setAiTab} onNavigate={navigate}
+          onCortex={() => openPanel('neuromorphic')} onActions={() => setDrawerOpen(true)} /> }
 
         {aiTab === 'work' && <Suspense fallback={<div role="status">…</div>}><AgentWorkspace locale={locale} cortex={neuromorphic} draft={input} initialMissionId={workSelection} onDraftChange={setInput} onBack={() => setAiTab('chat')} onDiscuss={(mission) => {
           setMessages(prev => [...prev, { id: makeId(), role: 'ai', kind: 'agent-work', content: fa ? `گزارش «${mission.goal}» به همین گفتگو وصل شد. دربارهٔ ریسک، شواهد یا محدودیت‌هایش بپرس.` : `The report “${mission.goal}” is attached to this conversation. Ask about its risk, evidence or limits.`, agentWork: { kind: prev.some(row => row.agentWork?.missionId === mission.id && row.agentWork.kind === 'task') ? 'reference' : 'task', missionId: mission.id, symbol: mission.input?.symbol, goal: mission.goal }, ui: { type: 'TEXT' } }]);
@@ -8264,7 +8180,6 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
             Trench-style composer: a black pill with a round “+ actions” button
             (opens the Actions sheet) and a round send button. Nothing else. */}
         <div className="iaos-composer-row">
-        {AI_TRADE_ENABLED && <button type="button" className="iaos-trade-shortcut" onClick={() => navigate('/ai-trade')} aria-label="AI Trade" title="AI Trade" data-testid="intent-ai-trade-shortcut"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 17l5-5 4 3 7-8M15 7h4v4" /></svg></button>}
         <form className="iaos-composer iaos-composer-v6" onSubmit={handleSubmit}>
           {speech.supported ? (
             <button
@@ -8297,7 +8212,7 @@ export default function IntentAIUnified({ defaultChainId = DEFAULT_CHAIN }) {
             onKeyDown={(e) => {
               /* Enter sends, Shift+Enter breaks the line; IME composition
                  (Persian keyboards) must never submit mid-word. */
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
+              if (shouldSubmitAssistantMessage(e)) {
                 e.preventDefault();
                 handleSubmit(e);
               }

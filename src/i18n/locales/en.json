@@ -14604,6 +14604,33 @@
         "medium": "Moderate exposure",
         "high": "Higher exposure"
       }
+    },
+    "navigation": {
+      "trade": "AI Trade",
+      "menu": "Assistant menu",
+      "core": "FBT Neural Core",
+      "command": "NEURAL COMMAND",
+      "sections": "Sections",
+      "chat": "Chat",
+      "chatDesc": "Conversation and commands",
+      "workspace": "Agent workspace",
+      "workspaceDesc": "Plan, research and traceable reports",
+      "agents": "Agents",
+      "agentsDesc": "Automations and monitors",
+      "activity": "Activity",
+      "activityDesc": "Sessions, orders and history",
+      "moreDesc": "Markets, capital and tools",
+      "cortex": "Cortex",
+      "cortexDesc": "Local processing and runtime evidence",
+      "actions": "Actions",
+      "actionsDesc": "Intent OS command catalog",
+      "depth": "Answer depth: Auto",
+      "back": "Return to main app",
+      "online": "Server connected",
+      "offline": "Server unreachable",
+      "unknown": "Connection not verified",
+      "processing": "Processing…",
+      "readOnly": "Research · Read-only"
     }
   },
   "lab2": {

@@ -39,9 +39,13 @@ async function request(path, { method = 'GET', body = null, timeout = TIMEOUT_MS
       body: body ? JSON.stringify(body) : undefined
     });
     const text = await res.text();
-    const json = text ? (() => { try { return JSON.parse(text); } catch { return { raw: text.slice(0, 240) }; } })() : {};
-    if (!res.ok) return { ok: false, status: res.status, ...json };
-    return { ok: true, status: res.status, ...json };
+    let json;
+    try { json=JSON.parse(text); } catch { return {ok:false,status:res.status,error:'INVALID_RESPONSE'}; }
+    if(!json || typeof json!=='object' || Array.isArray(json))return {ok:false,status:res.status,error:'INVALID_RESPONSE'};
+    // Payload metadata cannot turn an HTTP failure into a successful read or
+    // overwrite the real transport status. An explicit application refusal
+    // is still a refusal even when the server used HTTP 200.
+    return { ...json, ok:res.ok && json.ok!==false, status:res.status };
   } catch (err) {
     return {
       ok: false,
@@ -55,8 +59,8 @@ async function request(path, { method = 'GET', body = null, timeout = TIMEOUT_MS
   }
 }
 
-export async function fetchAiProviders() {
-  return request('/v1/ai/gateway/providers');
+export async function fetchAiProviders({ signal } = {}) {
+  return request('/v1/ai/gateway/providers', { signal });
 }
 
 /**
@@ -65,13 +69,13 @@ export async function fetchAiProviders() {
  * says whether that key could actually answer the last time it was used — the
  * distinction the whole «کلیدها را گذاشتیم ولی وصل نیست» report was about.
  */
-export async function fetchAiGatewayHealth() {
-  return request('/v1/ai/gateway/health');
+export async function fetchAiGatewayHealth({ signal } = {}) {
+  return request('/v1/ai/gateway/health', { signal });
 }
 
 /** The server-side tool registry — the wiring list of what the AI can reach. */
-export async function fetchAiTools() {
-  return request('/v1/ai/tools');
+export async function fetchAiTools({ signal } = {}) {
+  return request('/v1/ai/tools', { signal });
 }
 
 /*
@@ -83,8 +87,8 @@ export async function fetchAiTools() {
  */
 export const SELFTEST_TIMEOUT_MS = 60000;
 
-export async function fetchGatewaySelfTest() {
-  return request('/v1/ai/gateway/selftest', { timeout: SELFTEST_TIMEOUT_MS });
+export async function fetchGatewaySelfTest({ signal } = {}) {
+  return request('/v1/ai/gateway/selftest', { timeout: SELFTEST_TIMEOUT_MS, signal });
 }
 
 export async function executeAiGatewayChat({ taskType = 'general', system, user, preferredProvider, model, temperature, maxTokens, json = true, locale, signal } = {}) {
