@@ -4087,7 +4087,34 @@
       "below": "di bawah {{value}}"
     },
     "voiceInput": "Ucapkan permintaan Anda",
-    "listening": "Mendengarkan…"
+    "listening": "Mendengarkan…",
+    "navigation": {
+      "trade": "AI Trading",
+      "menu": "Menu asisten",
+      "core": "Inti Neural FBT",
+      "command": "KOMANDO NEURAL",
+      "sections": "Bagian",
+      "chat": "Obrolan",
+      "chatDesc": "Percakapan dan perintah",
+      "workspace": "Ruang kerja agen",
+      "workspaceDesc": "Rencana, riset dan laporan terlacak",
+      "agents": "Agen",
+      "agentsDesc": "Otomatisasi dan pemantauan",
+      "activity": "Aktivitas",
+      "activityDesc": "Sesi, pesanan dan riwayat",
+      "moreDesc": "Pasar, modal dan alat",
+      "cortex": "Korteks",
+      "cortexDesc": "Pemrosesan lokal dan bukti eksekusi",
+      "actions": "Tindakan",
+      "actionsDesc": "Katalog perintah Intent OS",
+      "depth": "Kedalaman jawaban: Otomatis",
+      "back": "Kembali ke aplikasi utama",
+      "online": "Server terhubung",
+      "offline": "Server tidak dapat dijangkau",
+      "unknown": "Koneksi belum diverifikasi",
+      "processing": "Memproses…",
+      "readOnly": "Riset · Hanya baca"
+    }
   },
   "solana": {
     "wallet": {

@@ -748,7 +748,8 @@ export function warmVerifyEnclave({ win, fetchImpl, timeoutMs } = {}) {
          read, and awaiting it would hold the connect path hostage to a host
          that may simply be filtered here. */
       Promise.resolve(pending).catch(() => {});
-      if (pending && typeof pending.finally === 'function') pending.finally(() => {});
+      // Do not attach an unobserved finally(): it creates a second rejected
+      // promise on blocked/offline networks even when pending was caught.
     } catch { /* a fetch that throws synchronously is still not fatal */ }
   }
   return { warmed: true, reason: 'STARTED', links, host: VERIFY_SERVER, timeoutMs: timeoutMs ?? null };

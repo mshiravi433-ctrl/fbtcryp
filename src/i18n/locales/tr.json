@@ -4087,7 +4087,34 @@
       "below": "{{value}} altında"
     },
     "voiceInput": "İsteğinizi söyleyin",
-    "listening": "Dinleniyor…"
+    "listening": "Dinleniyor…",
+    "navigation": {
+      "trade": "AI İşlem",
+      "menu": "Asistan menüsü",
+      "core": "FBT Sinir Çekirdeği",
+      "command": "SİNİRSEL KOMUTA",
+      "sections": "Bölümler",
+      "chat": "Sohbet",
+      "chatDesc": "Sohbet ve komutlar",
+      "workspace": "Ajan çalışma alanı",
+      "workspaceDesc": "Plan, araştırma ve izlenebilir raporlar",
+      "agents": "Ajanlar",
+      "agentsDesc": "Otomasyonlar ve izleme",
+      "activity": "Etkinlik",
+      "activityDesc": "Oturumlar, emirler ve geçmiş",
+      "moreDesc": "Piyasalar, sermaye ve araçlar",
+      "cortex": "Korteks",
+      "cortexDesc": "Yerel işleme ve çalışma kanıtları",
+      "actions": "Eylemler",
+      "actionsDesc": "Intent OS komut kataloğu",
+      "depth": "Yanıt derinliği: Otomatik",
+      "back": "Ana uygulamaya dön",
+      "online": "Sunucu bağlı",
+      "offline": "Sunucuya erişilemiyor",
+      "unknown": "Bağlantı doğrulanmadı",
+      "processing": "İşleniyor…",
+      "readOnly": "Araştırma · Salt okunur"
+    }
   },
   "solana": {
     "wallet": {

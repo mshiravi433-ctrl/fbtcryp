@@ -4089,7 +4089,34 @@
       "below": "en dessous de {{value}}"
     },
     "voiceInput": "Dictez votre demande",
-    "listening": "Écoute en cours…"
+    "listening": "Écoute en cours…",
+    "navigation": {
+      "trade": "Trading IA",
+      "menu": "Menu de l’assistant",
+      "core": "Noyau neuronal FBT",
+      "command": "COMMANDE NEURONALE",
+      "sections": "Rubriques",
+      "chat": "Discussion",
+      "chatDesc": "Conversation et commandes",
+      "workspace": "Espace agent",
+      "workspaceDesc": "Plans, recherche et rapports traçables",
+      "agents": "Agents",
+      "agentsDesc": "Automatisations et suivi",
+      "activity": "Activité",
+      "activityDesc": "Sessions, ordres et historique",
+      "moreDesc": "Marchés, capital et outils",
+      "cortex": "Cortex",
+      "cortexDesc": "Traitement local et preuves d’exécution",
+      "actions": "Actions",
+      "actionsDesc": "Catalogue des commandes Intent OS",
+      "depth": "Profondeur : automatique",
+      "back": "Retour à l’application",
+      "online": "Serveur connecté",
+      "offline": "Serveur inaccessible",
+      "unknown": "Connexion non vérifiée",
+      "processing": "Traitement en cours…",
+      "readOnly": "Recherche · Lecture seule"
+    }
   },
   "solana": {
     "wallet": {

@@ -21,7 +21,7 @@ export default function GuidedLabWorkspace({ action, locale = 'en', disabled = f
     <p>{fa ? 'محیط آموزشی و مجازی؛ تغییر تمرین در حافظهٔ محلی همین دستگاه ثبت می‌شود. موجودی و نمودار تمرینی پول یا پیش‌بینی واقعی نیست؛ اطلاعات تمرین به مدل بیرونی ارسال نمی‌شود.' : 'Virtual educational workspace. Exercise changes persist only in this device’s Lab store. Practice balances/charts are not money or forecasts; exercise state is not sent to external models.'}</p>
     {!open ? <button type="button" disabled={disabled} onClick={() => setOpen(true)}>{fa ? 'بازکردن تمرین در همین چت' : 'Open this exercise in chat'}</button> : <>
       <button type="button" onClick={() => setOpen(false)}>{fa ? 'بستن ابزار آزمایشگاه' : 'Close Lab tool'}</button>
-      <fieldset disabled={disabled} style={{ minWidth: 0, border: 0, padding: 0 }}><div className="lab2" inert={disabled}><LabToolBoundary key={action} locale={locale}><Suspense fallback={<p>{fa ? 'بارگذاری ابزار…' : 'Loading tool…'}</p>}><Tool onBack={() => setOpen(false)} /></Suspense></LabToolBoundary></div></fieldset>
+      <fieldset disabled={disabled} style={{ minWidth: 0, border: 0, padding: 0 }}><div className="lab2" inert={disabled ? '' : undefined}><LabToolBoundary key={action} locale={locale}><Suspense fallback={<p>{fa ? 'بارگذاری ابزار…' : 'Loading tool…'}</p>}><Tool onBack={() => setOpen(false)} /></Suspense></LabToolBoundary></div></fieldset>
     </>}
   </section>;
 }

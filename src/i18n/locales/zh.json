@@ -4080,7 +4080,34 @@
       "below": "低于 {{value}}"
     },
     "voiceInput": "说出您的请求",
-    "listening": "正在聆听…"
+    "listening": "正在聆听…",
+    "navigation": {
+      "trade": "AI 交易",
+      "menu": "助手菜单",
+      "core": "FBT 神经核心",
+      "command": "神经指挥",
+      "sections": "功能分区",
+      "chat": "对话",
+      "chatDesc": "对话与指令",
+      "workspace": "智能体工作区",
+      "workspaceDesc": "计划、研究与可追溯报告",
+      "agents": "智能体",
+      "agentsDesc": "自动化与监控",
+      "activity": "活动",
+      "activityDesc": "会话、订单与历史",
+      "moreDesc": "市场、资金与工具",
+      "cortex": "皮层",
+      "cortexDesc": "本地处理与运行证据",
+      "actions": "操作",
+      "actionsDesc": "Intent OS 指令目录",
+      "depth": "回答深度：自动",
+      "back": "返回主应用",
+      "online": "服务器已连接",
+      "offline": "服务器无法访问",
+      "unknown": "连接尚未验证",
+      "processing": "正在处理…",
+      "readOnly": "研究 · 只读"
+    }
   },
   "solana": {
     "wallet": {
