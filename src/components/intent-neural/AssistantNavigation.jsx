@@ -63,7 +63,7 @@ export default function AssistantNavigation({ locale='en', t, aiTab, serverReach
               <div className="iaos-nav-footer">
                 <div className="iaos-nav-info">
                   <AssistantConnectionStatus reachable={serverReachable} checkedAt={serverCheckedAt} t={t} variant="menu" />
-                  <span data-testid="neural-intelligence-chip">{copy('depth')}</span>
+                  <span role="status" data-testid="neural-intelligence-chip">{copy('depth')}</span>
                 </div>
                 <button
                   type="button"

@@ -27,14 +27,18 @@ assert.ok(!panel.includes('intel-mode-${m.id}') && !panel.includes('setIntellige
 ok('the operations panel reports Auto and the evidence limitation');
 
 const unified = read('src/components/IntentAIUnified.jsx');
-assert.ok(unified.includes('neural-intelligence-chip'), 'the header reports response depth');
-assert.ok(unified.includes('Answer depth: Auto') && unified.includes('عمق پاسخ: خودکار'), 'the header is explicitly Auto');
+const navigation = read('src/components/intent-neural/AssistantNavigation.jsx');
+const english = JSON.parse(read('src/i18n/locales/en.json'));
+const persian = JSON.parse(read('src/i18n/locales/fa.json'));
+assert.ok(unified.includes('<AssistantNavigation') && navigation.includes('neural-intelligence-chip'), 'the mounted navigation reports response depth');
+assert.equal(english.intentAIOS.navigation.depth, 'Answer depth: Auto');
+assert.equal(persian.intentAIOS.navigation.depth, 'عمق پاسخ: خودکار');
+assert.ok(navigation.includes("copy('depth')"), 'the badge renders the active locale, not hardcoded text');
 assert.ok(!unified.includes('neural-intelligence-composer'), 'the composer stays uncluttered');
 assert.ok(!unified.includes('setIntelligenceMode') && !unified.includes('onIntelligenceMode'),
   'chat controls cannot override the per-question choice');
-const chipAt = unified.indexOf('data-testid="neural-intelligence-chip"');
-assert.ok(chipAt >= 0 && unified.slice(chipAt - 500, chipAt + 500).includes('role="status"'),
-  'the header badge is informational status, not a mode control');
+assert.ok(navigation.includes('<span role="status" data-testid="neural-intelligence-chip">'),
+  'the depth badge is informational status, not a mode control');
 ok('the navigation drawer reports Auto without a selector');
 
 const moreMenu = read('src/components/intent-neural/NeuralMoreMenu.jsx');
